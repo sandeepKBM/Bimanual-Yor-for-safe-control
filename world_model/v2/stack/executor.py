@@ -17,8 +17,10 @@ Layering: this module imports no adapters and no new nero.contents module; physi
 from __future__ import annotations
 
 import copy
+import math
 import os
 import time
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -579,8 +581,48 @@ def _lookahead_record(ep, rt, plan, certs, pix, th_new, rec, handles):
     _event(rt, kind="future_uncovered", step=bad["step"], t_table=bad["t"], why=bad["why"], t_sim=t_sim)
     esc = (handles or {}).get("escalate")
     if esc is not None and rt.get("where") != "family":
-        esc.notify("future_uncovered", t_sim, dict(step=bad["step"], theta=th_new, why=bad["why"], lookahead=la))
+        esc.notify("future_uncovered", t_sim, dict(step=bad["step"], theta=th_new, why=bad["why"], lookahead=la, where=rt.get("where")))
     return la
+
+
+def _escalate_rest(ep, rt, rec, esc, trigger, ctx=None):
+    """D4 (11-20): the robot is at REST after a recovery.  Safe landing required (landed_safe), else nothing is adopted.  Loop: esc.at_rest(t_sim, ep) -> an adoption dict(segments, certs,
+    handles, pre_phases) | None; a "wait" state advances the sim at rest (ep.run_phases hold, no motion) until the reply is ready or CALLBACK_TIMEOUT_S after the send; any other None = the run
+    stays at rest (esc.state has the reason).  A reply whose certificates do not match its segments is refused here (fail closed).  -> dict(plan, certs, queue, handles) | None."""
+    DT = CR.DT
+    sg = rt.get("sg")
+    t_sim = float(ep.k) * DT
+    if trigger == "contradiction":
+        esc.notify("contradiction", t_sim, dict(ctx or {}, where="nominal"))
+    ok, why = _safe_ok(ep, sg)
+    if not ok:
+        _event(rt, kind="at_rest_unsafe", why=list(why), t_sim=t_sim)
+        esc.unsafe(t_sim, list(why))
+        return None
+    for _ in range(4):
+        t_sim = float(ep.k) * DT
+        res = esc.at_rest(t_sim, ep)
+        if res is not None:
+            segs = list(res["segments"])
+            bad = _check_certs(SimpleNamespace(segments=segs), res["certs"])
+            if bad:
+                _event(rt, kind="replan_refused", why=bad, t_sim=t_sim)
+                esc.reject(res, "certificate mismatch: " + "; ".join(bad))
+                return None
+            if res.get("pre_phases"):
+                ep.reset_track()
+                ep.run_phases(list(res["pre_phases"]))
+            _event(rt, kind="replan_from_rest", t_sim=t_sim, callback_id=res.get("callback_id"), plan_id=res.get("plan_id"), n_segments=len(segs))
+            return dict(plan=SimpleNamespace(segments=segs), certs=res["certs"], queue=list(segs), handles=res.get("handles") or {})
+        st = esc.state
+        if st.get("action") != "wait":
+            if st.get("status") in ("timeout", "late"):
+                _event(rt, kind="callback_timeout", status=st.get("status"), t_sim=t_sim)
+            return None
+        n = max(1, int(math.ceil((float(st["until"]) - t_sim) / DT - 1e-9)))
+        _event(rt, kind="at_rest_wait", t_sim=t_sim, until=float(st["until"]), wait_s=round(n * DT, 3))
+        ep.run_phases([("hold", n * DT)])
+    return None
 
 
 def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, interrupt=None, certs=None, handles=None):
@@ -591,9 +633,16 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
     base pose to the nominal end pose and runs the remaining plan segments.
     certs (11-17, default None = the planner's stored backups, no Rule 3 / 4): {step index: the Rule 1 step record of adapters/rule1_contents.run_cell}.  Each step's admitted program
     (stored backup or read_then_retrace) is armed as the family / interrupt recovery; a missing / mismatched certificate refuses the run before it starts (rec['refused']).
-    handles: dict(rule4=callable(seg, t_branch, theta_new, rest_at=None) -> dict(accepted, record, target, wall_s)) for Rule 4 at run time (None = Rule 4 missing)."""
+    handles: dict(rule4=callable(seg, t_branch, theta_new, rest_at=None) -> dict(accepted, record, target, wall_s)) for Rule 4 at run time (None = Rule 4 missing).
+    handles["escalate"] (D4, 11-20, default None = nothing below happens and the record is unchanged): the run-time call-back hook (nero/contents/runtime_rules.escalation_hook).
+      go_safe_due(pix): a call-back was sent for the future-uncovered step pix -> at THAT boundary the step's certified recovery runs to a safe landing even if the boundary decision is
+      `continue` (event go_safe, rec["go_safe"]).  Any safe landing of the carry (go_safe, or a boundary contradiction's recovery) is a REST: esc.at_rest(t_sim, ep) adopts a ready reply
+      (new segments + certs from the landed state, the queue is replaced, the step index restarts), waits at rest (event at_rest_wait) up to CALLBACK_TIMEOUT_S after the send, or the run
+      stays at rest (rec["escalation"]).  The hook is never called from a family run; U events do not call it."""
     t0 = time.time() if t0 is None else t0
     handles = handles or {}
+    esc = handles.get("escalate")
+    epoch = 0
     hold_viol = ep.track["viol"]
     certs_on = certs is not None
     events = []
@@ -650,8 +699,33 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
                     bev["ran"], bev["certified"] = ev.get("ran"), ev.get("certified")
                     rec["boundary"] = dict(bev, landing=_landing(ep, kb), event=ev)
                     rt["where"] = "nominal"
+                    if esc is not None:
+                        new = _escalate_rest(ep, rt, rec, esc, "contradiction", dict(step=pix, seg=seg, why="boundary contradiction", theta=th_new))
+                        if new is not None:
+                            plan, certs, queue, boundary, ix, pix, epoch = new["plan"], new["certs"], new["queue"], None, -1, -1, epoch + 1
+                            handles.update(new["handles"])
+                            continue
                     break
                 rt["where"] = "nominal"
+        if esc is not None and has_cert and not resumed:
+            gs = esc.go_safe_due(pix)
+            if gs is not None:                                              # D4b: a call-back is out for THIS step (look-ahead said uncovered): go safe first, even on `continue`
+                rt["where"], rt["t_branch"] = "boundary", 0.0
+                ev = _event(rt, kind="go_safe", step=pix, why=gs.get("why"), callback_id=gs.get("callback_id"))
+                ep.reset_track()
+                ep.program_log = []
+                kb = ep.k
+                _execute(ep, rt, dict(kind="fallback" if bk is not None else "uncert", phases=bk, recovery="go_safe", action="go_safe", certified=bk is not None, why="go safe"), True, ev)
+                lg = _landing(ep, kb)
+                rec.setdefault("go_safe", []).append(dict(step=pix, seg=seg, landing=lg, event=ev))
+                rt["where"] = "nominal"
+                esc.mark_safe(pix, bool(lg.get("landed_safe", lg["in_R"])))
+                new = _escalate_rest(ep, rt, rec, esc, "go_safe")
+                if new is not None:
+                    plan, certs, queue, boundary, ix, pix, epoch = new["plan"], new["certs"], new["queue"], None, -1, -1, epoch + 1
+                    handles.update(new["handles"])
+                    continue
+                break
         boundary = None
         sn0 = ep.snapshot()
         branches = [(0.0, sn0)]
@@ -683,7 +757,7 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
                 rt["where"], rt["t_branch"] = "nominal", 0.0
         rec["segments"].append(dict(seg=seg, nominal=nominal, family={0.0: fam}, fl=fl_nom,
                                     accel=(dict(ep.last_accel) if seg != "release" and getattr(ep, "last_accel", None) else None),
-                                    **(dict(resumed=True) if resumed else {})))
+                                    **(dict(resumed=True) if resumed else {}), **(dict(epoch=epoch) if epoch else {})))
         if interrupt is not None and not resumed and "interrupt" not in rec and (interrupt["seg"] == pix or interrupt["seg"] == seg):
             cont = _interrupt(ep, plan, sg, pix, branches, bk, interrupt, rec, rt, end_sn, dict(handles=handles, events=events))
             if cont is None:
@@ -701,6 +775,8 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
         rec["rule3"]["n_uncertified"] = sum(1 for e in events if not e.get("certified", True) and e.get("where") != "family")
         rec["rule3"]["n_uncertified_family"] = sum(1 for e in events if not e.get("certified", True) and e.get("where") == "family")
     rec["pre_hold_viol"] = hold_viol
+    if esc is not None:
+        esc.finish(rec)
     rec["truth_end"] = CR._jsonable(SC.object_truth(ep.m, ep.d))
     rec["end_in_R"] = ep.in_R()
     if hasattr(ep, "landed_safe"):

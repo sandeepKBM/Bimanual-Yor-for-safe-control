@@ -205,3 +205,285 @@ def test_no_network_env_forces_replay_only(tmp_path, monkeypatch):
     ch = ES.Channel("box_bookcase", "claude:claude-sonnet-5-5:high", cache_dir=str(tmp_path), offline=False, budget=PP.RequestBudget(4))
     be = ch._backend()
     assert type(be).__name__ == "CachedVLM" and be.mode == "ro" and type(be.inner).__name__ == "_ReplayOnly"
+
+
+# ================================================================================================================ D4 / D5a: the escalation hook in run_segments (fake episode, no physics)
+# A FakeEp stands in for CarryEpisode: run_segments / the hook are exercised for real; stepping, certificates' physics and the replan pipeline are not (see the sim test at the end).
+import socket                                                      # noqa: E402
+
+from world_model.v2.nero.contents import runtime_rules as RR       # noqa: E402
+
+DT = EX.CR.DT
+SPEC = TH.ReadingSpec("claw_load", "mean", {"m": 1.0}, 0.0, 0.05, "ASSUMED", "test")
+
+
+def _bx(lo, hi):
+    return TH.ThetaSet.box(m=(lo, hi))
+
+
+def _adm_s(step, a_hi, b_hi=None):
+    """one admission: recovery A verified on [1, a_hi] (and B on [1.5, b_hi]) at every table time."""
+    A = _bx(1.0, a_hi)
+    lst = [("A", A)] + ([("B", _bx(1.5, b_hi))] if b_hi else [])
+    return TH.Admission(step, "A", A, {0.0: list(lst), 0.25: list(lst)}, _bx(0.0, 1.2), [], [])
+
+
+class FakeEp:
+    """just what executor.run_segments touches.  Phases advance k (no physics); a hold with ep._bread armed appends the scripted reading of the segment."""
+    def __init__(self, reads):
+        self.k, self.reads, self.seg, self.welded = 0, reads, None, True
+        self.track = dict(viol=None, viol_all=[], tau_ratio=0.1)
+        self.ctl = SimpleNamespace(rec=SimpleNamespace(summary=lambda: {}))
+        self.phases, self.cc, self.last_accel, self.program_log, self._rt, self._bread = [], None, None, [], None, None
+        self.world = self.m = self.d = None
+        self.on_run = None
+
+    def store(self, seg):
+        self.seg = seg
+
+    def reset_track(self):
+        self.track = dict(viol=None, viol_all=[], tau_ratio=0.1)
+
+    def snapshot(self):
+        return self.k
+
+    def restore(self, sn):
+        self.k = sn
+
+    def in_R(self):
+        return True, []
+
+    def landed_safe(self):
+        return (not self.welded), (["welded"] if self.welded else [])
+
+    def run_phases(self, phases, branch=None):
+        for ph in phases:
+            self.phases.append((self.seg, ph[0], round(float(ph[1]), 3) if isinstance(ph[1], (int, float)) else None))
+            if ph[0] == "weld":
+                self.welded = bool(ph[1])
+                continue
+            if ph[0] == "program":
+                self.k += int(round(1.0 / DT))
+                self.welded = False
+                continue
+            dur = ph[2] if ph[0] in ("move", "to") else (ph[1] if isinstance(ph[1], (int, float)) else 0.5)
+            br = self._bread
+            if ph[0] == "hold" and br is not None:
+                br["reads"].append(dict(y=self.reads.get(self.seg, 1.5), nb=0.01, n=br["n_read"], v_max=0.0, valid=True))
+            self.k += int(round(dur / DT))
+            if ph[0] == "stop":
+                pass
+            if ph[0] in ("retreat",):
+                self.welded = False
+
+
+def _seg(name, adm=None, read=True, bk=True):
+    meta = dict(phases=[("move", (0, 0, 0.1), 1.0), ("hold", 0.3)], accel=dict(a=1.0), backup_phases=[("stop", 0.5), ("hold", 0.3), ("weld", False), ("hold", 0.2)] if bk else None,
+                cc=object() if adm is not None else None, program_phases=None, recoveries={},
+                fallback_phases=[("program", dict(kind="fixed", name="fb", phases=[("stop", 0.5), ("weld", False), ("hold", 0.3)]))])
+    if adm is not None:
+        meta.update(admission=adm, theta_0=_bx(0.0, 4.0), read_spec=SPEC if read else None)
+    if meta["cc"] is None:
+        meta.pop("cc")
+    return SimpleNamespace(mode=name, meta=meta)
+
+
+@pytest.fixture
+def fakeexec(monkeypatch):
+    monkeypatch.setattr(EX, "_check_certs", lambda plan, certs: [])
+    monkeypatch.setattr(EX, "_attach", lambda sg, rc: sg)
+    monkeypatch.setattr(EX, "run_phases", lambda ep, phases, branch=None: ep.run_phases(phases, branch))
+    monkeypatch.setattr(EX, "SC", SimpleNamespace(object_truth=lambda m, d: {}))
+    monkeypatch.setattr(RR, "landed_state", lambda ep: dict(obj_xy=[0.0, 0.0], obj_z=0.0, supports=["counter"], at_goal=False, goal_row={}, base_pose=None))
+
+
+def _plan3(a1_hi=3.0, a2_hi=2.0, b2=None):
+    """lift (0), move1 (1), move2 (2), release (3).  Step 1 verifies A on [1, a1_hi], step 2 on [1, a2_hi]."""
+    segs = [_seg("lift", _adm_s(0, 3.0, 3.0)), _seg("move1", _adm_s(1, a1_hi, a1_hi)), _seg("move2", _adm_s(2, a2_hi, b2)), SimpleNamespace(mode="release", meta=dict(phases=[("weld", False), ("hold", 0.2)], accel=None,
+                                                                                                                                         backup_phases=None))]
+    certs = {i: dict(admitted=True, admission=s.meta["admission"].to_json(), read_spec=SPEC.to_json()) for i, s in enumerate(segs[:3])}
+    return SimpleNamespace(segments=segs), certs
+
+
+def _stub_replan(n=2, calls=None):
+    """a replan that adopts: a fresh 2-segment plan (lift, place) with certificates."""
+    def f(c, ep, pend):
+        if calls is not None:
+            calls.append(pend.id)
+        segs = [_seg("n_lift", _adm_s(0, 3.0, 3.0)), _seg("n_place", _adm_s(1, 3.0, 3.0)), SimpleNamespace(mode="release", meta=dict(phases=[("weld", False), ("hold", 0.2)], accel=None, backup_phases=None))]
+        certs = {i: dict(admitted=True, admission=s.meta["admission"].to_json(), read_spec=SPEC.to_json()) for i, s in enumerate(segs[:2])}
+        return dict(ok=True, done=False, why="admitted", segments=segs, certs=certs, plan_id=pend.plan.get("plan_id"), handles={}, pre_phases=[])
+    return f
+
+
+def _run(tmp_path, plan, reads, spec="mock:callback:5.0", escalate=True, replan=None, budget=None, plan_obj=None, **kw):
+    pl, certs = plan_obj if plan_obj is not None else _plan3()
+    ep = FakeEp(reads)
+    ep.run_phases([("hold", 0.4)])
+    ch = chan(tmp_path, plan, spec, budget=budget)
+    hook = RR.escalation_hook(SimpleNamespace(), ch, replan=replan or _stub_replan()) if escalate else None
+    handles = dict(escalate=hook) if escalate else {}
+    rec = dict(segments=[])
+    EX.run_segments(ep, pl, rec, False, None, certs=certs, handles=handles)
+    return rec, ep, hook, ch
+
+
+# reads: the claw-load reading at the end of segment X's hold is the boundary reading of the NEXT step (lift -> step 1, move1 -> step 2, move2 -> release: not read).
+STABLE = dict(lift=1.5, move1=1.5, move2=1.5)
+
+
+def _kinds(rec):
+    return [e["kind"] for e in rec["rule3"]["events"]]
+
+
+def test_stable_keeps_going_no_call(tmp_path, plan, fakeexec):
+    r_off, _, _, _ = _run(tmp_path, plan, STABLE, escalate=False, plan_obj=_plan3())
+    r_on, ep, hook, ch = _run(tmp_path, plan, STABLE, plan_obj=_plan3())
+    assert [s["seg"] for s in r_on["segments"]] == ["lift", "move1", "move2", "release"]
+    assert r_on["callbacks"] == [] and ch.budget.remaining == 4 and r_on["budget_at_carry_start"]["used"] == 0
+    assert "go_safe" not in r_on and r_on["escalation"]["end"] is None
+    def scrub(x):                                                                                    # wall-clock fields differ between two runs of the same code
+        return {k: scrub(v) for k, v in x.items() if k not in ("lookup_s", "wall_s")} if isinstance(x, dict) else ([scrub(v) for v in x] if isinstance(x, list) else x)
+    strip = {k: v for k, v in r_on.items() if k not in ("callbacks", "budget_at_carry_start", "escalation")}
+    assert json.dumps(scrub(strip), sort_keys=True, default=str) == json.dumps(scrub(r_off), sort_keys=True, default=str)             # the hook alone changes nothing
+
+
+# at step 1's boundary: a reading that leaves step 2 uncovered (th = [2.1, 2.2] outside A2 = [1, 2]) but is covered by step 1's A1 = [1, 3] (decision: continue); step 2's boundary reads 1.5 (continue)
+UNCOV = dict(lift=2.15, move1=1.5, move2=1.5)
+
+
+def test_lookahead_sends_and_goes_safe_before_uncovered_step(tmp_path, plan, fakeexec):
+    rec, ep, hook, ch = _run(tmp_path, plan, UNCOV, spec="mock:callback:1000.0")
+    ks = _kinds(rec)
+    assert ks.index("future_uncovered") < ks.index("go_safe")
+    fu = next(e for e in rec["rule3"]["events"] if e["kind"] == "future_uncovered")
+    assert fu["step"] == 2
+    segs = [s["seg"] for s in rec["segments"]]
+    assert segs == ["lift", "move1"]                                              # step 2 never started: the robot went safe at its boundary and stayed
+    gs, = rec["go_safe"]
+    assert gs["step"] == 2 and gs["landing"]["landed_safe"] is True and gs["event"]["ran"] == "fallback"
+    cb, = rec["callbacks"]
+    assert cb["trigger"] == "future_uncovered" and cb["adopt_step"] == 2 and cb["t_send"] > 0 and cb["status"] == "late"
+    assert rec["escalation"]["end"] == "refused" and rec["escalation"]["status"] == "late"
+    # the same world with a short latency adopts the reply at rest and runs the new plan to its end
+    rec2, ep2, hook2, _ = _run(tmp_path / "b", plan, UNCOV, spec="mock:callback:1.0")
+    assert [s["seg"] for s in rec2["segments"]] == ["lift", "move1", "n_lift", "n_place", "release"]
+    assert [s.get("epoch") for s in rec2["segments"]] == [None, None, 1, 1, 1]
+    assert rec2["callbacks"][0]["status"] == "adopted" and rec2["callbacks"][0]["plan_id"] == plan["plan_id"]
+    assert rec2["escalation"]["n_adopted"] == 1 and rec2["escalation"]["end"] is None
+
+
+def test_reply_ready_early_used_at_rest(tmp_path, plan, fakeexec):
+    rec, ep, hook, ch = _run(tmp_path, plan, UNCOV, spec="mock:callback:0.0")
+    ks = _kinds(rec)
+    assert "at_rest_wait" not in ks and ks.index("go_safe") < ks.index("replan_from_rest")
+    assert rec["callbacks"][0]["status"] == "adopted" and rec["callbacks"][0]["t_ready"] == pytest.approx(rec["callbacks"][0]["t_send"])
+
+
+def test_reply_late_waits_at_rest(tmp_path, plan, fakeexec):
+    rec, ep, hook, ch = _run(tmp_path, plan, UNCOV, spec="mock:callback:200.0")
+    ks = _kinds(rec)
+    assert ks.index("go_safe") < ks.index("at_rest_wait") < ks.index("replan_from_rest")
+    w = next(e for e in rec["rule3"]["events"] if e["kind"] == "at_rest_wait")
+    cb = rec["callbacks"][0]
+    assert cb["status"] == "adopted" and w["until"] == pytest.approx(cb["t_ready"]) and w["until"] - cb["t_send"] == pytest.approx(200.0)
+    i0 = next(i for i, p in enumerate(ep.phases) if p[1] == "hold" and p[2] is not None and p[2] > 100)           # the wait is a hold at rest: no move / weld / program in it
+    assert ep.phases[i0][2] == pytest.approx(w["wait_s"]) and 0 < w["wait_s"] <= 200.0
+    assert ep.k * DT >= cb["t_ready"] - 1e-6
+
+
+def test_timeout_stays_safe_refused(tmp_path, plan, fakeexec):
+    # (1) a reply that would take longer than CALLBACK_TIMEOUT_S: the robot waits exactly the timeout from the send, then stays at rest (status late)
+    rec, ep, hook, ch = _run(tmp_path, plan, UNCOV, spec="mock:callback:400.0")
+    cb, = rec["callbacks"]
+    ev = {e["kind"]: e for e in rec["rule3"]["events"]}
+    assert cb["status"] == "late" and rec["escalation"]["end"] == "refused" and "callback_timeout" in ev
+    assert ev["callback_timeout"]["t_sim"] == pytest.approx(cb["t_send"] + ES.CALLBACK_TIMEOUT_S, abs=2 * DT)
+    assert [s["seg"] for s in rec["segments"]] == ["lift", "move1"] and not any(p[1] in ("move", "program") for p in ep.phases[-3:])
+    # (2) the backend itself times out: no reply ever; the same wait, status timeout
+    pl, certs = _plan3()
+    ep = FakeEp(UNCOV)
+    ep.run_phases([("hold", 0.4)])
+    ch = ES.Channel(TASK, "mock:callback", None, False, PP.RequestBudget(4), plan=plan, vlm=_Raises(subprocess.TimeoutExpired("claude", 300.0)))
+    hook = RR.escalation_hook(SimpleNamespace(), ch, replan=_stub_replan())
+    rec = dict(segments=[])
+    EX.run_segments(ep, pl, rec, False, None, certs=certs, handles=dict(escalate=hook))
+    assert rec["callbacks"][0]["status"] == "timeout" and rec["escalation"]["status"] == "timeout" and rec["escalation"]["end"] == "refused"
+    assert [s["seg"] for s in rec["segments"]] == ["lift", "move1"]
+    # (3) a reply that fails validation: refused, stays at rest
+    class Bad(MK.MockCallback):
+        def ask(self, *a, **k):
+            return dict(texts=["not json"], seconds=1.0, wall_s=1.0, cached=False, backend="x")
+    ep = FakeEp(UNCOV)
+    ep.run_phases([("hold", 0.4)])
+    ch = ES.Channel(TASK, "mock:callback", None, False, PP.RequestBudget(4), plan=plan, vlm=Bad())
+    rec = dict(segments=[])
+    EX.run_segments(ep, pl, rec, False, None, certs=certs, handles=dict(escalate=RR.escalation_hook(SimpleNamespace(), ch, replan=_stub_replan())))
+    assert rec["callbacks"][0]["status"] == "refused" and rec["escalation"]["end"] == "refused" and [s["seg"] for s in rec["segments"]] == ["lift", "move1"]
+
+
+# a reading that contradicts the admitted set at step 1's boundary and that NO table covers: the recovery runs for real (the uncertified cascade), the run lands at rest
+CONTRA = dict(lift=3.5, move1=1.5, move2=1.5)
+
+
+def test_contradiction_landing_then_replan(tmp_path, plan, fakeexec):
+    rec, ep, hook, ch = _run(tmp_path, plan, CONTRA, spec="mock:callback:10.0")
+    ks = _kinds(rec)
+    assert ks.index("boundary_contradiction") < ks.index("replan_from_rest") and "go_safe" not in ks      # the landing was the contradiction's recovery, not a go_safe
+    assert rec["boundary"]["landing"]["landed_safe"] is True
+    assert "at_rest_wait" in ks                                                                        # the 10 s call-back was not ready at the landing
+    cb, = rec["callbacks"]                                                                              # ONE call: the look-ahead call at that boundary; the contradiction did not send a second one
+    assert cb["status"] == "adopted" and cb["trigger"] == "future_uncovered"
+    assert [s["seg"] for s in rec["segments"]] == ["lift", "n_lift", "n_place", "release"]
+    # no future step left to be uncovered (a 2-step plan: lift, place, release): the contradiction itself sends the call
+    segs = [_seg("lift", _adm_s(0, 3.0, 3.0)), _seg("place", _adm_s(1, 3.0, 3.0)), SimpleNamespace(mode="release", meta=dict(phases=[("weld", False), ("hold", 0.2)], accel=None, backup_phases=None))]
+    certs = {i: dict(admitted=True, admission=s.meta["admission"].to_json(), read_spec=SPEC.to_json()) for i, s in enumerate(segs[:2])}
+    rec, ep, hook, ch = _run(tmp_path / "c", plan, dict(lift=3.5, place=1.5), spec="mock:callback:3.0", plan_obj=(SimpleNamespace(segments=segs), certs))
+    cb, = rec["callbacks"]
+    assert cb["trigger"] == "contradiction" and cb["status"] == "adopted"
+    assert [s["seg"] for s in rec["segments"]] == ["lift", "n_lift", "n_place", "release"]
+
+
+def test_hook_no_send_in_family(tmp_path, plan):
+    hook = RR.escalation_hook(SimpleNamespace(), chan(tmp_path, plan), replan=_stub_replan())
+    hook.notify("future_uncovered", 1.0, dict(step=2, theta=_bx(2.1, 2.2), why="x", where="family"))
+    assert hook.ch.record() == [] and hook.go_safe_due(5) is None
+    hook.notify("future_uncovered", 1.0, dict(step=2, theta=_bx(2.1, 2.2), why="x", where="nominal"))
+    assert len(hook.ch.record()) == 1 and hook.go_safe_due(1) is None and hook.go_safe_due(2)["step"] == 2
+
+
+def test_callback_budget_4_separate(tmp_path, plan, monkeypatch):
+    monkeypatch.setattr(RR, "landed_state", lambda ep: dict(at_goal=False))
+    plan_budget = PP.RequestBudget(8)
+    ch = chan(tmp_path, plan, "mock:callback:0.0")
+    hook = RR.escalation_hook(SimpleNamespace(), ch, replan=_stub_replan())
+    assert hook.budget_at_carry_start["used"] == 0 and ch.budget is not plan_budget
+    t = 0.0
+    for i in range(4):
+        hook.notify("future_uncovered", t, dict(step=2, theta=_bx(2.1, 2.2), why=f"w{i}"))
+        assert hook.at_rest(t, FakeEp({}))["callback_id"] == i                                      # adopted, the slot is free again
+        t += 10.0
+    assert ch.budget.remaining == 0 and plan_budget.remaining == 8                                  # 4 call-backs spent, the 8 planning requests untouched
+    hook.notify("future_uncovered", t, dict(step=2, theta=_bx(2.1, 2.2), why="fifth"))              # the cap: no call, but the robot still goes safe and then stays
+    assert hook.go_safe_due(2)["step"] == 2
+    assert hook.at_rest(t, FakeEp({})) is None and hook.end["status"] == "cap"
+    rec = {}
+    hook.finish(rec)
+    assert [c["status"] for c in rec["callbacks"]] == ["adopted"] * 4 + ["cap"] and rec["callbacks"][4]["callback_skipped"] == "request_cap" and rec["escalation"]["end"] == "refused"
+
+
+def test_hook_no_network(tmp_path, plan, fakeexec, monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("network socket opened")
+    monkeypatch.setattr(socket, "socket", boom)
+    monkeypatch.setattr(socket, "create_connection", boom)
+    rec, ep, hook, ch = _run(tmp_path, plan, UNCOV, spec="mock:callback:1.0")
+    assert rec["callbacks"][0]["status"] == "adopted"
+    assert ES.CALLBACK_TIMEOUT_S == 300.0 and hook.timeout_s == 300.0                                # ASSUMED (user 11-20)
+
+
+def test_landed_at_goal_ends_done_without_a_call(tmp_path, plan, fakeexec, monkeypatch):
+    monkeypatch.setattr(RR, "landed_state", lambda ep: dict(obj_xy=[0, 0], obj_z=0, supports=["shelf"], at_goal=True, goal_row={}, base_pose=None))
+    rec, ep, hook, ch = _run(tmp_path, plan, UNCOV, spec="mock:callback:1000.0")
+    assert rec["escalation"]["end"] == "done" and [s["seg"] for s in rec["segments"]] == ["lift", "move1"]
+    assert rec["callbacks"][0]["status"] == "unused" and "at_rest_wait" not in _kinds(rec)
