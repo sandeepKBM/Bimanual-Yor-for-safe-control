@@ -437,7 +437,7 @@ def _fit_faces(per, support_top_z, rng):
     return lines, tops, yaw, sides
 
 
-def measure_box(clouds, target_geom_ids, support_top_z=None, rng=None):
+def measure_box(clouds, target_geom_ids, support_top_z=None, rng=None, yaw=None):
     """fit an upright oriented box to one entity from PLANES (design 11-19 phase 2).  Per camera: the top face (highest horizontal plane), the vertical side faces
     (RANSAC lines in xy); yaw = the side-face direction (merged over cameras, weight n_points * range^-2); with the yaw fixed, per camera plane offsets of the 4 signed
     side normals (outermost per signed normal; the camera side gives the outward sign); cameras merged by the same weight.
@@ -468,7 +468,9 @@ def measure_box(clouds, target_geom_ids, support_top_z=None, rng=None):
     if n_cams < MIN_CAMS:
         res["why"] = f"seen by {n_cams} camera(s) < {MIN_CAMS}"
         return res
-    lines, tops, yaw, sides = _fit_faces(per, support_top_z, rng)
+    lines, tops, yaw_fit, sides = _fit_faces(per, support_top_z, rng)
+    yaw_given = None if yaw is None else float(_wrap90(float(yaw)))     # a frame yaw given by the caller (e.g. the shared yaw of a rigid assembly measured from all its boards): the faces are fitted in THAT frame; the field `yaw` is then not an observation of this call
+    yaw = yaw_fit if yaw_given is None else yaw_given
     faces, why = [], []
     top_z = None
     tops_ok = [t for t in tops if t[4] < OCC_FRAC * t[1]]
@@ -498,7 +500,7 @@ def measure_box(clouds, target_geom_ids, support_top_z=None, rng=None):
     if yaw is None:
         why.append("no vertical face")
     else:
-        fields["yaw"].update(value=yaw, observed=True, faces_used=["side_direction"])
+        fields["yaw"].update(value=yaw, observed=yaw_given is None, faces_used=["side_direction"] if yaw_given is None else ["given_frame"])
         nrm = [np.array([np.cos(yaw), np.sin(yaw)]), np.array([-np.sin(yaw), np.cos(yaw)])]
         cand = {(k, s): [] for k in (0, 1) for s in (1, -1)}
         sg_of = [p[2] for p in per]
@@ -563,3 +565,78 @@ def measure_box(clouds, target_geom_ids, support_top_z=None, rng=None):
     res["fit_ok"] = any(fd["observed"] for fd in fields.values())
     res["why"] = "ok" if all(fd["observed"] for f, fd in fields.items() if f != "top_z" and (support_top_z is not None or f not in ("sz", "cz"))) else "; ".join(why)
     return res
+
+
+# ---------------------------------------------------------------- M7 helpers: the floor plane, the bottom edge of a slab (11-20)
+FLOOR_MIN_PTS = 200   # MODEL (our choice): a camera's floor median needs this many floor points
+BOTTOM_PCT = 1.0      # MODEL (our choice): the bottom edge of a slab = this percentile of the z of the points on one of its vertical faces (pooled over the cameras)
+
+
+def measure_floor_z(clouds, m):
+    """height of the floor plane: mean over the cameras of the median z of the points the segmentation labels as geom 'floor' (cameras with >= FLOOR_MIN_PTS such points).
+    -> dict(value, n_cams, n_points) or None when fewer than 2 cameras see enough floor.  (Privileged segmentation, as everywhere in this file.)"""
+    gid = m.geom("floor").id
+    med, npt = [], 0
+    for c in clouds:
+        P = c["points"][c["geom_ids"] == gid]
+        if len(P) >= FLOOR_MIN_PTS:
+            med.append(float(np.median(P[:, 2])))
+            npt += len(P)
+    if len(med) < 2:
+        return None
+    return dict(value=float(np.mean(med)), n_cams=len(med), n_points=int(npt))
+
+
+def face_bottom_z(clouds, target_geom_ids, faces):
+    """bottom edge z of an entity from the points ON one of its vertical faces: `faces` = dicts with normal (xy unit vector, outward) and offset (normal . p) -- a measure_box face list (kind 'side' only) or the
+    four edge planes of a footprint; the face with the most entity points within the plane tolerance (pooled over the cameras) is used; value = the BOTTOM_PCT-th percentile of their z.
+    -> dict(value, n_points, face) or None (no face, < MIN_FACE_PTS points)."""
+    side = [f for f in faces if f.get("kind", "side") == "side"]
+    ids = np.asarray(sorted(set(int(g) for g in target_geom_ids)))
+    pc = [(c["points"][np.isin(c["geom_ids"], ids)], TOL_BASE_M + TOL_SIGMA_K * float(c.get("sigma_m", 0.0))) for c in clouds]
+    best = None
+    for f in side:
+        nrm = np.asarray(f["normal"], float)
+        z = np.concatenate([P[np.abs(P[:, :2] @ nrm - f["offset"]) < tol, 2] for P, tol in pc if len(P)] or [np.zeros(0)])
+        if len(z) >= MIN_FACE_PTS and (best is None or len(z) > len(best[0])):
+            best = (z, f)
+    if best is None:
+        return None
+    z, f = best
+    return dict(value=float(np.percentile(z, BOTTOM_PCT)), n_points=int(len(z)), face=dict(normal=f["normal"], offset=f["offset"]))
+
+
+def top_footprint(clouds, target_geom_ids, top_z):
+    """footprint of an entity from the points on its TOP plane (|z - top_z| < tol, pooled over the cameras): the minimum-area rectangle of their xy convex hull (rotating calipers).  For a slab whose
+    vertical faces the noise hides.  A top face seen through an occluder gives a SMALLER rectangle (a one-sided estimate); the error table of the study carries that.  yaw folded to [-pi/4, pi/4) with
+    sx / sy swapped as measure_box does.  -> dict(cx, cy, sx, sy, yaw, n_points) or None (< 3 * MIN_FACE_PTS points)."""
+    from scipy.spatial import ConvexHull
+    ids = np.asarray(sorted(set(int(g) for g in target_geom_ids)))
+    pts = []
+    for c in clouds:
+        P = c["points"][np.isin(c["geom_ids"], ids)]
+        if len(P):
+            tol = TOL_BASE_M + TOL_SIGMA_K * float(c.get("sigma_m", 0.0))
+            pts.append(P[np.abs(P[:, 2] - top_z) < tol, :2])
+    xy = np.concatenate(pts) if pts else np.zeros((0, 2))
+    if len(xy) < 3 * MIN_FACE_PTS:
+        return None
+    h = xy[ConvexHull(xy).vertices]
+    best = None
+    for i in range(len(h)):
+        e = h[(i + 1) % len(h)] - h[i]
+        th = np.arctan2(e[1], e[0])
+        R = np.array([[np.cos(th), np.sin(th)], [-np.sin(th), np.cos(th)]])
+        q = h @ R.T
+        lo, hi = q.min(0), q.max(0)
+        a = float(np.prod(hi - lo))
+        if best is None or a < best[0]:
+            best = (a, th, lo, hi, R)
+    _, th, lo, hi, R = best
+    cu = 0.5 * (lo + hi) @ R                     # centre back in world xy: R is orthogonal, q = h R^T -> h = q R
+    sx, sy = float(hi[0] - lo[0]), float(hi[1] - lo[1])
+    k = int(round(th / (np.pi / 2)))
+    yaw = float(th - k * np.pi / 2)
+    if k % 2:
+        sx, sy = sy, sx
+    return dict(cx=float(cu[0]), cy=float(cu[1]), sx=sx, sy=sy, yaw=yaw, n_points=int(len(xy)))
