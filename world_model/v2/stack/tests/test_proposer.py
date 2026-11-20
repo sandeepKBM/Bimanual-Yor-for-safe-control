@@ -83,7 +83,7 @@ def test_prompt_has_no_hidden_truth():
     assert "(0.5, 5.0)" not in txt and "0.5, 5.0" not in txt                      # the prior box is not shown
     f = PR.scene_facts("box")
     assert f["task"]["goal_xy"] == [0.18, -0.22] and f["task"]["goal_support"] == "shelf"
-    assert f["robot"]["payload_kg_per_arm_datasheet"] == 3.0
+    assert {x["name"]: x for x in f["robot"]["limits"]}["arm_payload_kg_per_arm"]["value"] == 3.0          # 11-20 (A1b): the robot text is the robot card; limits are {name, value, unit, tag, src}
     assert "teleport" not in txt and set(f["vocabulary"]["recoveries"]) == set(S.RECOVERY_SKILLS)
     assert PR.user_prompt("pot") == PR.user_prompt("pot")                          # deterministic (cache replay)
 

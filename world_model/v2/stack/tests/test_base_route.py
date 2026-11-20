@@ -94,15 +94,17 @@ def test_prompt_behind():
     assert set(sp["supports"]) == {"counter", "counter2"} and sp["goal_support"] == "counter2"
     assert abs(sp["goal_xy"][0] + 1.38) < 1e-3 and abs(sp["goal_xy"][1] + 0.1991) < 1e-3
     t = sp["instruction"]
-    for frag in ("counter 2", "base_move", "+x axis turns with the base", "recovery"):
-        assert frag in t, frag
+    assert "counter 2" in t                                            # 11-20 (A3): the instruction is the goal only; what base_move does is the base_move card, the frame fact is in scene_facts["frame"]
+    for frag in ("base_move", "recovery", "the arms hold still"):
+        assert frag not in t, frag
     for frag in ("Known-good route R1", "Turning in place at the pick pose hits counter 1"):      # USER 11-17: no route hints (cheats)
         assert frag not in t, frag
     f = PR.scene_facts("tray6_behind")
+    assert "+x axis is the world +x axis at the start and turns with the base" in f["frame"] and "base_move" in [c["id"] for c in f["skill_cards"]]
     assert "base_move" in f["vocabulary"]["steps"] and "hidden_parameters" not in f and f["phenomena"] and "routes_known_good" not in str(f)
     assert "prior" not in str(f).lower().replace("prior box", "") and "sanity" not in str(f).lower()
     f6 = PR.scene_facts("tray6")                                       # fixed task: no base block, no base_move, no ranges either
-    assert "base" not in f6["task"] and "hidden_parameters" not in f6 and "base_move" not in f6["vocabulary"]["steps"]
+    assert "base" not in f6["task"] and "hidden_parameters" not in f6 and "base_move" not in f6["vocabulary"]["steps"] and "base_move" not in [c["id"] for c in f6["skill_cards"]]
     assert PR.task_spec("box_behind")["object"]["name"] == "closed crate"
 
 

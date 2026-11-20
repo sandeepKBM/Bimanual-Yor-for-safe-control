@@ -137,7 +137,7 @@ def test_mixed_rows_split_and_prompt_blocks():
     ev = dict(trigger="T4", rule1_refusals=[{k: d[k] for k in ("step_index", "step", "recovery_program", "branch_t", "row", "pair", "distance_m", "d_min_m", "kind", "knobs")} for d in fix],
               fixed_constraints=[dict(step_index=d["step_index"], row=d["row"], why=d["why"]) for d in fixed])
     txt = PR.reask_evidence_block(ev)
-    a, b = txt.index("RULE 1 REFUSALS YOU CAN FIX"), txt.index("FIXED CONSTRAINTS")
+    a, b = txt.index("RULE 1 REFUSALS (step"), txt.index("FIXED CONSTRAINTS")
     assert "(T4)" in txt and "[2]" in txt
     assert "shelf|box_wall_e" in txt[a:b] and "stop_back" not in txt[a:b] and "stop_back[place]" in txt[b:]
     assert PS.t4_signature(fix) == ((2, "collision_swept:obj_world", "shelf|box_wall_e"),)
@@ -166,7 +166,7 @@ def test_a_fixable_reasks_then_rule1_admits(tmp_path, prompts):
     assert any("no program_spec" in p_ for p_ in (r["decision"].get("cert_problems") or [])), r["decision"].get("cert_problems")
     assert len(prompts) == 1
     t = prompts[0]
-    assert "RULE 1 REFUSALS YOU CAN FIX" in t and "shelf|box_wall_e" in t and "0.0071" in t and "0.005" in t and "placement" in t
+    assert "RULE 1 REFUSALS (step" in t and "shelf|box_wall_e" in t and "0.0071" in t and "0.005" in t and "placement" in t
     # (e) no truth in the prompt
     m_true = r.get("M_true") or v.get("M_true")
     assert m_true is not None

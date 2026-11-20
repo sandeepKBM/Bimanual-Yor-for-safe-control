@@ -231,10 +231,9 @@ def schema_for_prompt() -> str:
         "cx, cy (box centre, metres, world frame), cz (box centre HEIGHT, metres), sx, sy, sz (FULL sizes along the box "
         "axes, metres), yaw (radians about +z).\n"
         f"kind is one of {list(KINDS)}. roles (optional list) from {list(ROLES)}: 'carried' = the object to carry, "
-        "'goal_support' = the surface it must end on. Choose entity names yourself (e.g. 'crate', 'bookcase_lower_floor').\n"
-        "Give each field a PRIOR interval [lo, hi] and a one-line reason. Priors are your guesses from the photos; give a "
-        "reason for each; they are never used by the checker (only probe readings and the robot model are). A field you "
-        "cannot guess may be omitted.\n"
+        "'goal_support' = the surface it must end on. Choose the entity names yourself.\n"
+        "Give each field a PRIOR interval [lo, hi] and a one-line reason. Priors are your guesses from the photos; they are "
+        "never used by the checker (only probe readings and the robot model are). A field you cannot guess may be omitted.\n"
         'Reply JSON: {"entities":[{"name":str,"kind":str,"roles":[str],"priors":{"cx":[lo,hi],...},'
         '"why":{"cx":str,...}}]}'
     )

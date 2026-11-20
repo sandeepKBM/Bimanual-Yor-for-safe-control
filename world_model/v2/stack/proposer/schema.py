@@ -62,7 +62,7 @@ MAX_STEPS = 8                  # ASSUMED: longest plan accepted (steps incl. pla
 MAX_WHY = 400                  # ASSUMED: characters of the free-text reason per step
 
 # ---- skills --------------------------------------------------------------------------------------------------------------------
-STEP_SKILLS = {                # name -> {arg: (lo, hi)}; "place": {"support": enum}; tags in the module doc
+STEP_SKILLS = {                # ASSUMED outer ranges (RANGE_TAG); name -> {arg: (lo, hi)}; "place": {"support": enum}
     "lift": {"dz": (0.02, 0.20)},
     "move": {"dx": (-0.30, 0.30), "dy": (-0.30, 0.30), "dz": (-0.20, 0.20)},
     "place": {"support": ("counter", "shelf")},

@@ -175,7 +175,7 @@ def _record(kind, task, spec, be, key, out, wall, system, user, image, plan, rep
     info = LLM.info(spec)
     cache_file = str(Path(be.dir) / f"{key}.json") if isinstance(be, CachedVLM) and key else None
     return dict(kind=kind, task=task, spec=spec, model=info["model"], reasoning=info["reasoning"], backend=info["backend"], caveats=info["caveats"],
-                request_hash=key, raw_reply_path=cache_file, prompt_sha=hashlib.sha256((system + "\n" + user).encode()).hexdigest()[:16],
+                request_hash=key, raw_reply_path=cache_file, prompt_version=PR.PROMPT_VERSION, prompt_sha=hashlib.sha256((system + "\n" + user).encode()).hexdigest()[:16],
                 image=(([str(x) for x in image] or None) if isinstance(image, (list, tuple)) else (str(image) if image else None)), cached=bool(out.get("cached")), wall_s=round(float(wall), 2), latency_s=_latency(out, wall), status=plan["status"],
                 plan_id=plan.get("plan_id"), reasons=plan.get("reasons"), stage=plan.get("stage"), reply_head=reply[:300],
                 note="the plan is the model's reply as validated by stack/proposer/schema.py; no repair, no defaults")

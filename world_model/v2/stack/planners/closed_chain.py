@@ -60,7 +60,7 @@ SMOOTH_MARGIN_LOSS = 0.003                  # ASSUMED [rad]: how much joint marg
 N_GRID = 160                                # TOPP-RA grid points per piece
 FK_TOL_M, FK_TOL_RAD = 1e-6, 1e-6           # MODEL checks of the chosen configurations against MuJoCo FK
 RETREAT_T = 0.8                             # s, legacy release retreat time (carry.run_phases)
-RETREAT_M = 0.05                            # m, = carry.RETREAT
+RETREAT_M = 0.05                            # ASSUMED m, = carry.RETREAT
 QDD_MAX = 6.0    # ASSUMED (USER confirmed 11-17) [rad/s^2]: joint acceleration limit of all 14 arm joints in TOPP-RA (config.py has none; the datasheet publishes none).
 RAMP_T_S = 0.15     # ASSUMED (USER confirmed 11-17) [s]: the TOPP-RA path acceleration s-ddot(t) is smoothed with a box filter of this width (jerk-limited ramps at piece start/end and at the accel->decel flip); +RAMP_T_S to every piece.
 BIG_VEL = 1e3                               # sentinel for the object-offset dimensions' speed (no object speed limit)

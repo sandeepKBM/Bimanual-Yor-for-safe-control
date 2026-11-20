@@ -13,7 +13,7 @@ spec "mock:<kind>":
   t2_reask       first reply = the omit_ph1 plan (no probe, PH1 on its fallback: the checker refuses it on the whole prior -> Rule 2 T2); the Rule 2 re-ask ("RULE 2 RE-ASK") is
                  answered with the fixture plan (PH1 -> weigh), which the checker then admits or refuses on the weigh's reading
 A T4 re-ask ("RULE 2 RE-ASK (T4)", Rule 1 refusal, 11-16) is answered DETERMINISTICALLY from the request text: the previous plan (the "YOUR PREVIOUS PLAN (JSON)" block) with (a) the first
-recovery of every refused step (step_index of "RULE 1 REFUSALS YOU CAN FIX") moved to the next skill of hold -> retrace -> set_down -> hold, and (b) when a refused row's knobs name the
+recovery of every refused step (step_index of "RULE 1 REFUSALS") moved to the next skill of hold -> retrace -> set_down -> hold, and (b) when a refused row's knobs name the
 placement, the "move" step's dx shifted by +0.01 m.  Not a model: it exercises the loop offline; the same request gives the same reply, a new request (a changed plan) a changed one.
 A Rule 2 re-ask ("RULE 2 RE-ASK") is answered with the fixture plan.
 """
@@ -94,7 +94,7 @@ def t4_reply(task, text):
     """the deterministic T4 reply (see the module doc): the previous plan with the refused steps' first recovery rotated and, for placement knobs, the move dx shifted."""
     m = re.search(r"YOUR PREVIOUS PLAN \(JSON\):\n(\{.*?\})\n\n", text, re.S)
     d = json.loads(m.group(1)) if m else fixture_plan_v2(task)
-    rr = re.search(r"RULE 1 REFUSALS YOU CAN FIX[^\n]*\n(\[.*?\])\n", text, re.S)
+    rr = re.search(r"RULE 1 REFUSALS[^\n]*\n(\[.*?\])\n", text, re.S)
     refs = json.loads(rr.group(1)) if rr else []
     for ix in sorted({r["step_index"] for r in refs if r.get("step_index") is not None}):
         lst = d.get("recoveries", {}).get(str(ix))
