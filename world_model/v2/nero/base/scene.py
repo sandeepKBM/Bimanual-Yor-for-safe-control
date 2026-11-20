@@ -218,10 +218,20 @@ def compose(world, **kw):
     return PS.apply_sim_defaults(build_spec(world, **kw).compile())
 
 
+_SWERVE_BUILDERS = {}        # (second_table, base) -> ONE patched callable, so re-entering with the same args gives the same object (same solver fingerprint / hold key)
+
+
+def _swerve_builder(second_table, base):
+    k = (second_table, base)
+    if k not in _SWERVE_BUILDERS:
+        _SWERVE_BUILDERS[k] = lambda world: build_spec(world, second_table=second_table, base=base)
+    return _SWERVE_BUILDERS[k]
+
+
 @contextlib.contextmanager
 def use_swerve_scene(second_table=True, base="swerve"):
     """inside the block contents.scenes.build_spec (hence carry.CarryEpisode(world), which calls it) builds THIS scene.  Restored on exit."""
-    SC.build_spec = lambda world: build_spec(world, second_table=second_table, base=base)
+    SC.build_spec = _swerve_builder(second_table, base)
     try:
         yield
     finally:

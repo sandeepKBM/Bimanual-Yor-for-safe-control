@@ -481,7 +481,7 @@ def solver_fingerprint():
     except Exception as e:      # a patched callable that fails must still change the key
         h.update(repr(e).encode())
     cheap = h.hexdigest()
-    mk = (cheap, id(PS.apply_sim_defaults), id(SC.build_spec), id(ArmIK.solve), id(CL.report))
+    mk = (cheap, PS.apply_sim_defaults, SC.build_spec, ArmIK.solve, CL.report)   # the OBJECTS (not id()): the memo holds references, so a dead callable's address can never be reused by another one while its entry exists
     if mk not in _FP_MODEL_MEMO:
         m = PS.apply_sim_defaults(SC.build_spec(SC.BoxWorld()).compile())
         hm = hashlib.sha1()

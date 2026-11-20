@@ -9,6 +9,8 @@ Same-arm pairs are not checked.  Threshold used by callers: >= CLEARANCE_MIN (5 
 """
 from __future__ import annotations
 
+import weakref
+
 import numpy as np
 import mujoco
 
@@ -57,13 +59,13 @@ def classify(m, obj_body: str):
     return robot, world, obj
 
 
-_HULL = {}
+_HULL = weakref.WeakKeyDictionary()      # model -> {g: (P, r)}; keyed on the model OBJECT (not id(m): MuJoCo reuses a dead model's address, which read another scene's hull)
 
 
 def _hull_pts(m, g):
     """collision hull vertices of geom g in its own frame (mesh: convex hull of the mesh; box: 8 corners)."""
-    key = (id(m), g)
-    if key not in _HULL:
+    per = _HULL.setdefault(m, {})
+    if g not in per:
         if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
             from scipy.spatial import ConvexHull
             did = m.geom_dataid[g]
@@ -78,8 +80,8 @@ def _hull_pts(m, g):
             P = np.array([[r * np.cos(a_), r * np.sin(a_), z] for a_ in t for z in (-hz, hz)])
         else:
             raise NotImplementedError(f"geom type {m.geom_type[g]}")
-        _HULL[key] = (P, float(np.linalg.norm(P, axis=1).max()))
-    return _HULL[key]
+        per[g] = (P, float(np.linalg.norm(P, axis=1).max()))
+    return per[g]
 
 
 def _gjk(Wa, Wb, tol=1e-10, maxit=60):

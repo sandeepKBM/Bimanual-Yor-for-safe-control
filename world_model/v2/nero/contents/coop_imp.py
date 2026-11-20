@@ -21,6 +21,8 @@ The arm-arm clearance rows of FL-MPC are NOT present (no QP); the carry plan kee
 """
 from __future__ import annotations
 
+import weakref
+
 import mujoco
 import numpy as np
 
@@ -45,13 +47,13 @@ GAINS = dict(
     H_FD=0.05,      # ASSUMED finite-difference stencil for the reference accelerations [s]
     eps_jd=1e-4,    # numerical Jdot qdot step [s]
 )
-_SCR = {}
+_SCR = weakref.WeakKeyDictionary()      # model -> MjData; keyed on the model object, not id(m) (address reuse returned another model's MjData)
 
 
 def _scratch(m):
-    if id(m) not in _SCR:
-        _SCR[id(m)] = mujoco.MjData(m)
-    return _SCR[id(m)]
+    if m not in _SCR:
+        _SCR[m] = mujoco.MjData(m)
+    return _SCR[m]
 
 
 def grasp_matrix(p_cl, p_o):

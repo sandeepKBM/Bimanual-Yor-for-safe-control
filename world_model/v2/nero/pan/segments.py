@@ -25,6 +25,7 @@ every result.
 from __future__ import annotations
 
 import copy
+import weakref
 import dataclasses
 import os
 import zlib
@@ -126,7 +127,7 @@ BOUNDS = {
 ENV_GEOMS = ("pan_table_top", "stove_pad", "counter_near", "floor")
 
 
-_VERT_CACHE = {}
+_VERT_CACHE = weakref.WeakKeyDictionary()      # model -> {side: (gs, boxes)}; keyed on the model object, not id(m) (address reuse)
 
 
 _BOX_EDGES = [(a, b) for a in range(8) for b in range(a + 1, 8) if bin(a ^ b).count("1") == 1]   # cube corners differing in one bit
@@ -143,8 +144,8 @@ def _arm_env_clearance(m, d, side, distmax=0.05):
     Can only under-read the distance by about EDGE_STEP/2 sampling error, never over-read it for these shapes.
     History 10-29: mj_geomDistance returned 0.0 for separated mesh/box pairs (closest point 0.5 m off the box) and a vertex-only
     test read 3.3 mm at a box-edge contact."""
-    key = (id(m), side)
-    if key not in _VERT_CACHE:
+    per = _VERT_CACHE.setdefault(m, {})
+    if side not in per:
         from scipy.spatial import ConvexHull
         gs = []
         for g in range(m.ngeom):
@@ -157,8 +158,8 @@ def _arm_env_clearance(m, d, side, distmax=0.05):
                 c = Vh.mean(axis=0)
                 gs.append((g, Vh, H.equations.copy(), c, float(np.linalg.norm(Vh - c, axis=1).max())))
         boxes = [m.geom(n).id for n in ENV_GEOMS if m.geom_type[m.geom(n).id] == mujoco.mjtGeom.mjGEOM_BOX]
-        _VERT_CACHE[key] = (gs, boxes)
-    gs, boxes = _VERT_CACHE[key]
+        per[side] = (gs, boxes)
+    gs, boxes = per[side]
     sgn = np.array([[(k >> 2) & 1, (k >> 1) & 1, k & 1] for k in range(8)]) * 2.0 - 1.0
     best = distmax
     for g, Vh, Eq, c, rad in gs:
