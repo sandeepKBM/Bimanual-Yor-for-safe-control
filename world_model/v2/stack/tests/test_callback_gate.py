@@ -42,7 +42,7 @@ def test_callback_record_has_latency(tmp_path, plan):
     assert rec["status"] == "ok" and new["status"] == "ok" and rec["latency_s"] == pytest.approx(2.5) and rec["adopt_step"] == 2 and rec["cached"] is False
     # a cache hit reports the STORED original latency, not the replay's wall time
     new2, rec2 = PP.callback(TASK, plan, dict(step=1), dict(why="x"), vlm=be, budget=PP.RequestBudget(4), timeout_s=300.0, adopt_step=2, spec="mock:callback")
-    assert rec2["cached"] is True and rec2["latency_s"] == pytest.approx(2.5) and rec2["request_hash"] == rec["request_hash"] and rec2["wall_s"] == 0.0
+    assert rec2["cached"] is True and rec2["latency_s"] == pytest.approx(2.5) and rec2["request_hash"] == rec["request_hash"] and rec2["wall_s"] < 1.0      # cached: no request sent (wall_s = cache read time; 0.01 s seen under load)
     # a stored record without a latency fails closed
     f = Path(rec["raw_reply_path"])
     d = json.loads(f.read_text())
