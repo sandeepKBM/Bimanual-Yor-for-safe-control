@@ -75,3 +75,37 @@ def cover_timing(admission, thetas, t: "float | None" = None) -> dict:
     if xs.size == 0:
         return dict(p50=None, p95=None, max=None, n=0)
     return dict(p50=float(np.percentile(xs, 50)), p95=float(np.percentile(xs, 95)), max=float(xs.max()), n=int(xs.size))
+
+
+_RANK = {"ok": 0, "switch": 1, "uncovered": 2}
+
+
+def lookahead(theta_new, admissions, from_step: int) -> list:
+    """D1 look-ahead (11-20).  PURE.  For every step j >= from_step of `admissions` (dict step -> Admission | None, or a list indexed by step) check EVERY table time of its admission
+    with cover() on theta_new.  -> [dict(step, t, status, recovery, why)] in step order:
+      "ok"        the admitted recovery covers theta_new at every table time
+      "switch"    at some table time another listed recovery (or the certified fallback) covers it, the admitted one does not
+      "uncovered" at some table time nothing certified covers it (t = the first such time)
+      "no_table"  the step has no Admission (or an empty table): nothing to check against (e.g. a base step without a table)
+    t = the first time of the step's worst status (None for no_table); recovery = the recovery named there (None when uncovered / no_table)."""
+    items = sorted(admissions.items()) if isinstance(admissions, dict) else list(enumerate(admissions))
+    out = []
+    for step, adm in items:
+        if int(step) < int(from_step):
+            continue
+        if adm is None or not getattr(adm, "table", None):
+            out.append(dict(step=int(step), t=None, status="no_table", recovery=None, why="no admission table for this step: nothing to check against"))
+            continue
+        worst = None
+        for t in sorted(float(k) for k in adm.table):
+            dec = cover(theta_new, adm, t)
+            if dec.action == "continue":
+                st, rec = "ok", dec.recovery
+            elif dec.action == "switch" or (dec.action == "fallback" and dec.certified):
+                st, rec = "switch", dec.recovery
+            else:
+                st, rec = "uncovered", None
+            if worst is None or _RANK[st] > _RANK[worst["status"]]:
+                worst = dict(step=int(step), t=t, status=st, recovery=rec, why=dec.why)
+        out.append(worst)
+    return out

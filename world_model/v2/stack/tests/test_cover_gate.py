@@ -80,3 +80,28 @@ def test_every_uncovered_answer_is_uncertified():
         d = COV.cover(box(float(a), float(b)), adm, float(rng.uniform(0.0, 0.9)))
         assert (d.recovery is None) == (d.certified is False), d
         assert d.action in ("continue", "switch", "fallback")
+
+
+# ---------------------------------------------------------------- D1 look-ahead (11-20)
+def test_lookahead_all_times():
+    adm = _adm()
+    # box(1.2, 1.8): covered by A at t = 0 and t = 0.5, NOT at t = 0.25 (only B from 1.5 is listed there, fallback_ok_on is [0, 1.2]).  cover() at one time misses it.
+    th = box(1.2, 1.8)
+    assert COV.cover(th, adm, 0.0).action == "continue" and COV.cover(th, adm, 0.5).action == "continue"
+    la = COV.lookahead(th, {2: adm}, 0)
+    assert la == [dict(step=2, t=0.25, status="uncovered", recovery=None, why=la[0]["why"])]
+    # inside A everywhere, but only B is listed at 0.25 -> "switch" at the first such time
+    la = COV.lookahead(box(1.6, 1.9), {1: adm, 3: adm}, 0)
+    assert [(x["step"], x["status"], x["t"], x["recovery"]) for x in la] == [(1, "switch", 0.25, "B"), (3, "switch", 0.25, "B")]
+    adm_ok = TH.Admission(0, "A", box(1.0, 2.0), {0.0: [("A", box(1.0, 2.0))], 0.4: [("A", box(1.0, 2.0))]}, None, [], [])
+    assert COV.lookahead(box(1.2, 1.8), [adm_ok], 0)[0]["status"] == "ok"
+    # from_step excludes earlier steps; an empty theta_new is uncovered (fail closed)
+    assert [x["step"] for x in COV.lookahead(box(1.2, 1.8), {0: adm, 1: adm, 2: adm}, 2)] == [2]
+    assert COV.lookahead(_empty(), {0: adm_ok}, 0)[0]["status"] == "uncovered"
+
+
+def test_lookahead_no_table():
+    adm = _adm()
+    la = COV.lookahead(box(1.2, 1.8), {1: None, 2: adm, 3: TH.Admission(3, "A", box(1.0, 2.0), {}, None, [], [])}, 1)
+    assert [(x["step"], x["status"]) for x in la] == [(1, "no_table"), (2, "uncovered"), (3, "no_table")]
+    assert la[0]["t"] is None and la[0]["recovery"] is None

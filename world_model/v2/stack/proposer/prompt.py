@@ -358,3 +358,24 @@ def geo_plan_prompt(task, gs):
             "GEOMETRY STRUCTURE (JSON; 'set' = what the probes and the robot model established; a field with status 'missing' or 'contradiction' is unusable by the checker):\n"
             + json.dumps(gs.codex_view(), sort_keys=True) + "\n\n"
             "Now give the plan in the plan format of the system prompt (phenomena, probes, steps, recoveries, fallback). Return the JSON object now.")
+
+
+# ----------------------------------------------------------------------------------------------------------------------- run-time call-back (USER 11-20, D3)
+CALLBACK_MARK = "RUN-TIME CALL-BACK"      # the prompt's block label
+
+
+def callback_prompt(task, plan_dict, state, evidence, facts=None, adopt_step=None, world=None):
+    """The call-back sent while the robot runs: the running plan, the robot's state at send time, the evidence (checker numbers, the new reading), the step the new plan is adopted at.
+    The reply is a COMPLETE plan from rest in the existing reply format.  State and evidence lose belief-box corners and the contents COM (_scrub, as the re-ask).  Deterministic text."""
+    f = facts if facts is not None else scene_facts(task, world)
+    ev = _scrub(dict(evidence or {}))
+    adopt = adopt_step if adopt_step is not None else (evidence or {}).get("adopt_step", (state or {}).get("adopt_step"))
+    return (f"TASK_ID: {task}\n"
+            f"TASK: {f['task']['instruction']}\n\n"
+            f"SCENE FACTS (JSON):\n{json.dumps(f, sort_keys=True)}\n\n"
+            f"{CALLBACK_MARK}\n"
+            "YOUR RUNNING PLAN (JSON):\n" + json.dumps(S.reply_of(plan_dict), sort_keys=True) + "\n\n"
+            "ROBOT STATE AT SEND TIME (JSON):\n" + json.dumps(_scrub(dict(state or {})), sort_keys=True, default=str) + "\n\n"
+            "EVIDENCE (JSON):\n" + json.dumps(ev, sort_keys=True, default=str) + "\n\n"
+            f"ADOPT STEP: {adopt}\n\n"
+            "Return a COMPLETE plan, to be started from rest, in the same JSON format (phenomena, probes, steps, recoveries, fallback). Return the JSON object now.")

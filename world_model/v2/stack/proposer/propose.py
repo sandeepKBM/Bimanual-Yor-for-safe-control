@@ -18,6 +18,7 @@ import json
 import os
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 from world_model.v2.house.lang.backend import Backend, CachedVLM
 from world_model.v2.nero.pan import llm as LLM
@@ -87,22 +88,54 @@ def _offline(offline, kind="codex"):
     return bool(offline) or (kind != "mock" and os.environ.get("BIMANUAL_NO_NETWORK") == "1")
 
 
-def make_backend(spec, cache_dir, offline=False):
+def model_of(spec):
+    """spec -> model name (no backend built, no network)."""
+    if spec.startswith("mock:callback"):
+        return "mock-callback"
+    if spec.startswith("mock:"):
+        return "mock"
+    return LLM.info(spec)["model"]
+
+
+def make_backend(spec, cache_dir, offline=False, timeout_s=None):
+    """the ONE place a proposer / call-back backend is built.  timeout_s (D3, 11-20) goes to the live CLI backend.  'mock:callback[:latency]' = the call-back mock."""
     kind, *rest = spec.split(":")
     off = _offline(offline, kind)
-    if kind == "mock":
+    if kind == "mock" and rest and rest[0] == "callback":
+        inner = MK.MockCallback(float(rest[1]) if len(rest) > 1 else 0.0)
+    elif kind == "mock":
         inner = MK.MockProposer(rest[0] if rest else "fixture")
     elif off:
         if not cache_dir:
             raise ValueError("offline replay needs a cache_dir")
         inner = _ReplayOnly(rest[0] if rest else "unknown", rest[1] if len(rest) > 1 else None)
     else:
-        inner = LLM.make(spec)                                # raw backend: no network call happens before .ask
+        inner = LLM.make(spec, timeout_s=timeout_s)            # raw backend: no network call happens before .ask
         if not cache_dir:
             raise ValueError("a live proposer must have a cache_dir (every request is stored)")
     if not cache_dir:
         return inner
     return CachedVLM(inner, cache_dir, mode="ro" if off else "rw")
+
+
+class ReplayCallback(Backend):
+    """returns the stored reply of ONE earlier call-back with its stored latency (cached=True, orig_wall_s); keeps the request hash of the prompt it was asked."""
+    name = "replay-callback"
+
+    def __init__(self, entry, model):
+        self.entry, self.model, self.last_hash = entry, model, None
+
+    def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
+        self.last_hash = CachedVLM.key(SimpleNamespace(inner=SimpleNamespace(model=self.model)), text, [], system, MAX_NEW_TOKENS, 0.0, 1)
+        st = self.entry.get("status")
+        if st != "ok" and st != "refused":
+            raise RuntimeError(f"replayed original call-back status {st}: {self.entry.get('reasons')}" + (" (timeout)" if st == "timeout" else ""))
+        reply = self.entry.get("reply_text")
+        if reply is None and self.entry.get("raw_reply_path"):
+            reply = json.loads(Path(self.entry["raw_reply_path"]).read_text())["response"]["texts"][0]
+        if reply is None:
+            raise RuntimeError("replay entry has no reply (neither reply_text nor raw_reply_path)")
+        return dict(texts=[reply], seconds=0.0, wall_s=0.0, cached=True, backend=self.name, orig_wall_s=self.entry.get("latency_s"))
 
 
 def _imgs(image, images):
@@ -128,12 +161,22 @@ def _ask(be, system, user, image):
     return out["texts"][0], out, key, time.time() - t0
 
 
+def _latency(out, wall):
+    """D3 (11-20): the latency the robot would wait: the wall time of a real call, on a cache hit the STORED original wall time (house/lang/backend.py orig_wall_s).
+    None when the cache record has none (legacy record): callback() then fails closed."""
+    if out.get("cached"):
+        v = out.get("orig_wall_s")
+        return None if v is None else round(float(v), 3)
+    v = out.get("wall_s")                 # the backend's own wall time of the call (a mock reports its configured latency); the caller's stopwatch otherwise
+    return round(float(wall if v is None else v), 3)
+
+
 def _record(kind, task, spec, be, key, out, wall, system, user, image, plan, reply):
     info = LLM.info(spec)
     cache_file = str(Path(be.dir) / f"{key}.json") if isinstance(be, CachedVLM) and key else None
     return dict(kind=kind, task=task, spec=spec, model=info["model"], reasoning=info["reasoning"], backend=info["backend"], caveats=info["caveats"],
                 request_hash=key, raw_reply_path=cache_file, prompt_sha=hashlib.sha256((system + "\n" + user).encode()).hexdigest()[:16],
-                image=(([str(x) for x in image] or None) if isinstance(image, (list, tuple)) else (str(image) if image else None)), cached=bool(out.get("cached")), wall_s=round(float(wall), 2), status=plan["status"],
+                image=(([str(x) for x in image] or None) if isinstance(image, (list, tuple)) else (str(image) if image else None)), cached=bool(out.get("cached")), wall_s=round(float(wall), 2), latency_s=_latency(out, wall), status=plan["status"],
                 plan_id=plan.get("plan_id"), reasons=plan.get("reasons"), stage=plan.get("stage"), reply_head=reply[:300],
                 note="the plan is the model's reply as validated by stack/proposer/schema.py; no repair, no defaults")
 
@@ -284,6 +327,57 @@ def propose_until_accepted(task, check, scene_facts=None, image=None, backend_sp
             plan = dict(status="plan_rejected", stage="proposer", reasons=[err], task=task)
             info = dict(n_reasks=len(rejected), attempts=hist, accepted_plan_id=None, proposer_wall_s=round(time.time() - t0, 2), proposer_error=err, final="proposer_error")
             return plan, None, dict(kind="proposer_error", task=task, spec=backend_spec, status="plan_rejected", stage="proposer", reasons=[err]), info
+
+
+CALLBACK_BUDGET_MAX = 4                     # USER 11-20: call-backs per world (planning budget = 8, separate)
+
+
+def _cb_rec(task, spec, status, reasons, **kw):
+    d = dict(kind="callback", task=task, spec=spec, status=status, reasons=reasons, latency_s=None, request_hash=None, plan_id=None)
+    d.update(kw)
+    return d
+
+
+def callback(task, plan, state, evidence, *, vlm, budget, timeout_s=None, adopt_step=None, spec=None, scene_facts=None, world=None):
+    """D3 (11-20): ONE synchronous run-time call-back.  plan = the running plan (status-ok dict), state = the robot's state at send time, evidence = checker numbers + the new reading,
+    adopt_step = the step j the new plan must be adopted at.  vlm = a backend (CachedVLM / raw; timeout_s is set where it is built, llm.make(timeout_s=)).  budget = the CALL-BACK
+    RequestBudget (not the planning one).  -> (plan dict | None, record).  Never raises: record["status"] in ok | refused (the reply failed validation; plan None) | cap | error | timeout.
+    The record has latency_s (wall time of a real call; on a cache hit the stored original latency; a record without one -> status error, fail closed), adopt_step, request_hash."""
+    import subprocess
+    spec = spec or getattr(vlm, "spec", None) or f"{getattr(vlm, 'name', 'backend')}:{getattr(vlm, 'model', '?')}"
+    extra = dict(adopt_step=adopt_step, timeout_s=timeout_s, previous_plan_id=(plan or {}).get("plan_id"))
+    try:
+        f = scene_facts if scene_facts is not None else PR.scene_facts(task, world)
+        user = PR.callback_prompt(task, plan, state, evidence, f, adopt_step)
+        supports = tuple(f["task"]["supports"])
+    except Exception as e:
+        return None, _cb_rec(task, spec, "error", [f"prompt: {type(e).__name__}: {e}"], **extra)
+    try:
+        if budget is not None:
+            budget.charge()
+    except RequestCapReached as e:
+        return None, _cb_rec(task, spec, "cap", [str(e)], **extra)
+    try:
+        reply, out, key, wall = _ask(vlm, PR.SYSTEM, user, None)
+    except subprocess.TimeoutExpired as e:
+        return None, _cb_rec(task, spec, "timeout", [f"timed out after {timeout_s or e.timeout} s"], **dict(extra, latency_s=timeout_s))
+    except Exception as e:
+        msg = f"{type(e).__name__}: {e}"
+        low = msg.lower()
+        if "timed out" in low or "timeout" in low:
+            return None, _cb_rec(task, spec, "timeout", [msg], **dict(extra, latency_s=timeout_s))
+        return None, _cb_rec(task, spec, "error", [msg], **extra)
+    try:
+        d, rec = _finish("callback", task, spec, vlm, key, out, wall, PR.SYSTEM, user, None, reply, supports, extra)
+    except Exception as e:
+        return None, _cb_rec(task, spec, "error", [f"{type(e).__name__}: {e}"], request_hash=key, **extra)
+    if rec.get("latency_s") is None:
+        rec["status"], rec["reasons"] = "error", ["no stored latency for this request (fail closed)"]
+        return None, rec
+    if d.get("status") != "ok":
+        rec["status"] = "refused"
+        return None, rec
+    return d, rec
 
 
 def main(argv=None):

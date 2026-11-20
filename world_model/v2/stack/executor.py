@@ -554,6 +554,35 @@ def _run_family(ep, sg, rt, branch_list, bk, fam, label_end=True):
     return fam
 
 
+def _lookahead_record(ep, rt, plan, certs, pix, th_new, rec, handles):
+    """D1 look-ahead (11-20), RECORD ONLY: after Theta is recomputed at a boundary, check every later non-release step's admission on th_new (cover.lookahead).
+    Appends to rec["lookahead"]; logs _event(kind="future_uncovered", step=j) for the first uncovered step; with handles["escalate"] and rt["where"] != "family" calls
+    handles["escalate"].notify("future_uncovered", t_sim, ctx).  Never changes the run: any error is recorded, not raised.  -> the lookahead list ([] on error)."""
+    from world_model.v2.stack.checks import cover as COV
+    from world_model.v2.stack.theta import Admission
+    t_sim = float(ep.k) * CR.DT
+    try:
+        adms = {}
+        for j in range(pix + 1, len(plan.segments)):
+            if plan.segments[j].mode == "release":
+                continue
+            c = (certs or {}).get(j)
+            adms[j] = Admission.from_json(c["admission"]) if (c is not None and c.get("admitted") and c.get("admission") is not None) else None
+        la = COV.lookahead(th_new, adms, pix + 1)
+    except Exception as e:
+        rec.setdefault("lookahead", []).append(dict(from_step=pix, t_sim=t_sim, error=repr(e), steps=[]))
+        return []
+    rec.setdefault("lookahead", []).append(dict(from_step=pix, t_sim=t_sim, steps=la))
+    bad = next((x for x in la if x["status"] == "uncovered"), None)
+    if bad is None:
+        return la
+    _event(rt, kind="future_uncovered", step=bad["step"], t_table=bad["t"], why=bad["why"], t_sim=t_sim)
+    esc = (handles or {}).get("escalate")
+    if esc is not None and rt.get("where") != "family":
+        esc.notify("future_uncovered", t_sim, dict(step=bad["step"], theta=th_new, why=bad["why"], lookahead=la))
+    return la
+
+
 def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, interrupt=None, certs=None, handles=None):
     """the segment loop of world_trial on an existing episode (11-02: probe.py runs it after the probe, same episode).
     interrupt (11-13 F2, default None): dict(seg=<index into plan.segments | mode name>, t=<s from that segment's start>, resume=False, level=None, [theta_new, admission, stop]).
@@ -605,6 +634,7 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
             rec.setdefault("boundary_reads", []).append(bev)
             if rd["valid"]:
                 th_new = TH.theta_from_reading(sg.meta["read_spec"], sg.meta["theta_0"], rd["y"], theta_t=sg.meta["admission"].theta_cert)
+                _lookahead_record(ep, rt, plan, certs, pix, th_new, rec, handles)      # D1 (11-20): record only; the run continues exactly as before
                 rt["where"], rt["t_branch"] = "boundary", 0.0
                 plan_b = _decide(ep, rt, th_new, 0.0)
                 bev.update(_decision_json(plan_b))
