@@ -156,3 +156,53 @@ def test_episode_tracks_planned_lift_without_ik():
     assert tr["viol"] is None and tr["path_unreachable"] == 0 and tr["path_ik_err_max"] < 1e-6 and tr["path_q_margin_min"] > 0.0
     assert all(e.get("planned") for e in ep.path_log)
     assert ep.d.xpos[ep.obj][2] - ep.z0 == pytest.approx(0.05, abs=0.01)             # lifted 5 cm (tray)
+
+
+def _old_key(inp):
+    """the e583b72 PlanInputs.key, frozen here (11-20 B3): the keys (and plan-cache file names) of every plan without a grasp / moved base must not change."""
+    import hashlib
+    import json
+    from world_model.v2.stack import tasks as TK
+    from world_model.v2.stack.planners import base_route as BR
+    w = inp.world
+    tops = SC.support_tops(w)
+    d = dict(task=inp.task, obj_xy=list(w.obj_xy), tops={k: dict(top=v["top"], x=list(v["x"]), y=list(v["y"])) for k, v in tops.items()},
+             box=list(w.box_outer) if inp.task == "box" else None, shelf_t=getattr(w, "shelf_t", None),
+             q0={s: [round(float(x), 9) for x in inp.q0[s]] for s in SIDES}, lim=[CC.SRSArm_limits(inp.arms[s]) for s in SIDES],
+             params=dict(CLEAR_M=CC.CLEAR_M[inp.task], GOAL=TK.GOAL_DXY[inp.task], LAT=CC.LAT_CLEAR, DY=list(map(float, CC.DY_GRID)), MW=CC.MARGIN_WANT, MG=CC.M_GOOD,
+                         DS=CC.DS, PSI=CC.PSI_STEP_DEG, DQ=CC.DQ_MAX, SS=list(CC.SMOOTH_SIGMAS), SL=CC.SMOOTH_MARGIN_LOSS, LAT_LEG=True, SM_LEG=False), v=4)
+    if CC.is_base_task(inp.task_name):
+        be = CC._BASE_BACKEND or BR.default_backend()
+        d["geo"] = dict(obj_xy=list(w.obj_xy), obj_yaw=float(getattr(w, "obj_yaw", 0.0)), box_outer=list(getattr(w, "box_outer", ()) or ()),
+                        counter_top=float(w.counter_top), bc_dxy=list(getattr(w, "bc_dxy", ())), bc_yaw=float(getattr(w, "bc_yaw", 0.0)), bc_l1_h=getattr(w, "bc_l1_h", None),
+                        c2_dxy=list(getattr(w, "c2_dxy", ())), goal=be.goal(w),
+                        supports={k: {kk: (list(vv) if isinstance(vv, (tuple, list)) else vv) for kk, vv in v.items()} for k, v in be.supports(w).items()})
+    if inp.wp is not None:
+        w_ = inp.wp
+        wd = dict(names=list(w_.names), deltas=[[round(float(x), 9) for x in dd] for dd in w_.deltas], backups=list(w_.backups), lands=bool(w_.lands))
+        if w_.base:
+            wd["base"] = [[int(a), [[k, float(v)] for k, v in r]] for a, r, lv in w_.base]
+        d["wp"] = wd
+    return hashlib.sha256(json.dumps(d, sort_keys=True, default=float).encode()).hexdigest()[:20]
+
+
+def test_default_keys_unchanged():
+    """PlanInputs.key and WaypointPlan.key_data of today's plans (no grasp, no moved base) equal the e583b72 algorithm (frozen copy above): fixed-base default plans, a waypoint plan, a base
+    waypoint plan.  The new fields (grasp, pre_base, base_dpose) enter the key only when set, and then change it."""
+    import dataclasses
+    for task in ("box", "tray6"):
+        inp = CC._nominal_inputs(task)
+        assert inp.key() == _old_key(inp), task
+    wp = CC.WaypointPlan(("s0_lift", "s1_move", "s2_place"), ((0, 0, 0.18), (-0.2, 0, 0), (0, 0, -0.18)), ("set_down",) * 3)
+    inp = CC._nominal_inputs("box", wp)
+    assert inp.key() == _old_key(inp)
+    wpb = CC.WaypointPlan(("s0_lift", "s2_place"), ((0, 0, 0.05), (0, 0, -0.05)), ("set_down", "hold"), True, ((1, (("line", -0.5), ("turn", 180.0), ("line", 0.5)), "L1"),))
+    inpb = CC._nominal_inputs("tray6_behind", wpb)
+    assert inpb.key() == _old_key(inpb)
+    assert set(wpb.key_data()) == {"names", "deltas", "backups", "lands", "base"} and "grasp" not in wp.key_data() and "pre_base" not in wp.key_data()
+    g = dataclasses.replace(wpb, grasp=(("same", None, 0.0),))
+    p = dataclasses.replace(g, pre_base=(((("line", 0.05),), "L1", "tucked"),))
+    assert g.key_data() != wpb.key_data() and p.key_data() != g.key_data() and "level" not in str(p.key_data()) and CC.WaypointPlan.from_data(p.key_data(level=True)) == p
+    w2 = dataclasses.replace(inp.world, base_dpose=(0.05, 0.0, 0.0))
+    inp2 = CC.PlanInputs(inp.m, w2, {s: inp.q0[s] for s in SIDES}, "box", wp=wp)
+    assert inp2.key() != inp.key()

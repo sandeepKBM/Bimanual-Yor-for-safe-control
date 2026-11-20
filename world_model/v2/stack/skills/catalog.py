@@ -331,17 +331,19 @@ CARDS = {c.id: c for c in (
                "base_route_max_segments", "base_route_max_line_m", "base_route_max_turn_deg", "base_route_rest_gap_s", "step_min_height_above_start_support_m"),
               ("end exactly on the commanded pose: the base ends with a non-zero pose error", "drive sideways: a route has line and turn segments only", "choose its speed or acceleration",
                "move an arm joint while it drives", "go through a modelled counter or table: the planner refuses a route that sweeps the base, arms or object into one")),
-    SkillCard("grasp", "step", "Both arms bring the claws to the two tabs of the object and close the jaws on them. The arm joints move from the current pose to the planned hold pose, at which each "
-              "claw centre point is within the position and angle tolerance of the tab; then the nut of each claw's lead screw is driven until the jaws close on the tab (the nut force is the "
-              "actuator limit). In the simulation the closed claw is a rigid weld. side same puts the left claw on the +y tab and the right claw on the -y tab; swap exchanges them. roll_deg "
-              "turns a claw about its approach axis (none, 0 or 180); pitch_deg tilts the approach direction. NOT YET OFFERED: grasp is being added as a plan step; the closing time, "
-              "the stand-off and the tolerance are ASSUMED values that are not in code yet.",
+    SkillCard("grasp", "step", "Both arms bring the claws, open, to the two tabs of the object and close the jaws on them. The joint path runs from the current arm pose to the pre-grasp pose "
+              "(the hold pose backed off by the stand-off below along each claw's approach axis, claws fully open) and from there straight along the approach axis to the planned hold pose, at which each "
+              "claw centre point is on its tab; then the nut of each claw's lead screw is driven until the jaws close on the tab (the nut force is the actuator limit; the closing time is below). "
+              "In the simulation the closed claw is a rigid weld. side same puts the left claw on the +y tab and the right claw on the -y tab; swap exchanges them. roll_deg turns a claw "
+              "about its approach axis (null = the solver chooses, 0 or 180); pitch_deg tilts the approach direction about the object's x axis, positive = both claw tips point down. "
+              "The base does not move during the grasp, and the object stands on its start support throughout it.",
               (dict(name="side", type="string", unit="-", range="same | swap"), dict(name="roll_deg", type="number or null", unit="deg", range="null | 0 | 180"),
-               dict(name="pitch_deg", type="number", unit="deg", range="not fixed yet")),
+               dict(name="pitch_deg", type="number", unit="deg", range="{grasp_pitch_range_deg}")),
               "The joint positions of both arms (they move to the hold pose), the opening of both claws (closed on the tabs), and what is held (the object).",
-              ("claw_nut_force_N", "claw_jaw_gap_open_m", "claw_jaw_gap_closed_m", "claw_handle_thickness_m", "claw_grasp_clearance_per_side_m", "arm_joint_speed_deg_s"),
+              ("claw_nut_force_N", "claw_jaw_gap_open_m", "claw_jaw_gap_closed_m", "claw_handle_thickness_m", "claw_grasp_clearance_per_side_m", "arm_joint_speed_deg_s",
+               "grasp_pitch_range_deg", "grasp_standoff_m", "grasp_close_time_s"),
               ("set the squeeze force: the nut force is the actuator limit and the squeeze force of the real claw is unknown", "grasp a tab thicker than the closed jaw gap", "grasp without a hold pose "
-               "inside the joint ranges: the planner refuses"), offered=False),
+               "inside the joint ranges and clear of the world: the planner refuses", "move the base or the object")),
     # ---- recoveries
     _rec("hold", "The arms decelerate to rest with constant deceleration over {recovery_stop_time_s} s and then keep holding the object at the state where they stopped. " + _RECOVERY_TAIL,
          "The joint positions of both arms (stopped where they were reached; no further motion), the claws stay closed, the object stays held; the base stops if it was driving.",
@@ -432,6 +434,21 @@ CARDS = {c.id: c for c in (
 )}
 
 
+_ARMS_INPUT = dict(name="arms", type="string", unit="-", range="pregrasp | tucked; given on the base_move before the grasp step only")
+_ARMS_MECH = (" On the base_move before the grasp step the route is driven with the object standing on counter 1: it does not move with the base and the sweep treats it as an obstacle, "
+              "and the argument arms sets the arm pose held during the drive: pregrasp = both arms at the pre-grasp pose of the planned grasp (the hold pose backed off by the stand-off along "
+              "the approach axis, claws fully open); tucked = both arms at one fixed folded pose with the claws inside the base footprint. The arms move to that pose before the base starts "
+              "and the grasp step then starts from it. After the base_move the pose of the base is the commanded end pose.")
+_ARMS_CHANGES = " For the base_move before the grasp step the arm joint positions first go to the arms pose, with the claws open."
+
+
+def _base_move_with_arms(c):
+    """the base_move card of a grasp task: the same card + the `arms` input and the pre-grasp mechanism (the object stands on its support)."""
+    import dataclasses
+    return dataclasses.replace(c, mechanism=c.mechanism + _ARMS_MECH, inputs=c.inputs + (_ARMS_INPUT,), changes=c.changes + _ARMS_CHANGES,
+                               limits=c.limits + ("grasp_standoff_m",))
+
+
 def skill_cards(task, kinds=None, facts=None):
     """-> list of rendered card dicts (id, kind, mechanism, inputs, changes, limits, cannot) of the OFFERED cards of `kinds` (default: all kinds) for `task`.  base_move is offered for the
     table-behind tasks only (schema.BASE_TASKS).  Order = CARDS order.  Numbers come from `facts` (default: robot_card.load_facts(), adapters/robot_facts.py)."""
@@ -443,8 +460,12 @@ def skill_cards(task, kinds=None, facts=None):
             continue
         if c.id == "base_move" and task not in S.BASE_TASKS:
             continue
+        if c.id == "grasp" and task not in S.GRASP_TASKS:
+            continue
         if c.tasks is not None and task not in c.tasks:
             continue
+        if c.id == "base_move" and task in S.GRASP_TASKS:
+            c = _base_move_with_arms(c)
         out.append(c.render(facts))
     return out
 

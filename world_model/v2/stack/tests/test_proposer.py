@@ -316,3 +316,79 @@ def test_v2_compile_accepts_a_v2_plan_dict():
     plan = dict(MK.fixture_plan("tray6"), status="ok", task="tray6")
     cp = PC.compile_plan(plan, "tray6", build=False)
     assert cp.names == ["s0_lift", "s1_move", "s2_place"] and cp.belief == {}
+
+
+def test_system_prompt_unchanged_for_non_grasp_tasks():
+    """11-20 B2: PR.SYSTEM and PR.system(task) of every non-grasp task are byte-identical to e583b72's SYSTEM (cached replies / replay keys stay valid); the grasp task differs."""
+    import hashlib
+    SHA = "d77689d8c1c4702f9c8cd358321a0c81b547bdf433d25a17919752a12e27d916"       # sha256 of prompt.SYSTEM at e583b72 (3180 chars)
+    assert hashlib.sha256(PR.SYSTEM.encode()).hexdigest() == SHA
+    for t in S.TASKS:
+        if t not in S.GRASP_TASKS:
+            assert hashlib.sha256(PR.system(t).encode()).hexdigest() == SHA, t
+    assert all(PR.system(t) != PR.SYSTEM for t in S.GRASP_TASKS)
+
+
+def test_grasp_step_schema():
+    """11-20 B2: the grasp task starts with grasp (optionally after one base_move(arms)); every other task rejects a grasp step and the `arms` argument."""
+    BK = "box_bookcase"
+    sup = ("counter", "bookcase_l1")
+    base = MK.fixture_plan_v2(BK)
+    assert [s["skill"] for s in base["steps"]][:2] == ["grasp", "lift"]
+    assert S.validate(base, BK, sup).steps[0].call.args == dict(side="same", roll_deg=None, pitch_deg=0.0)
+    pre = MK.fixture_plan_v2(BK, "pregrasp")
+    tp = S.validate(pre, BK, sup)
+    assert [s.call.skill for s in tp.steps][:3] == ["base_move", "grasp", "lift"] and tp.steps[0].call.args["arms"] == "pregrasp"
+    assert MK.MockProposer("pregrasp").kind == "pregrasp"
+
+    def bad(mut, frag):
+        d = copy.deepcopy(base)
+        mut(d)
+        with pytest.raises(S.PlanRejected) as e:
+            S.validate(d, BK, sup)
+        assert any(frag in r for r in e.value.reasons), (frag, e.value.reasons)
+
+    bad(lambda d: d["steps"].pop(0), "exactly one grasp")                                                                   # no grasp
+    bad(lambda d: (d["steps"].insert(1, dict(d["steps"][0])), d["recoveries"].update({"6": [dict(skill="hold", args={})]})), "exactly one grasp")
+    bad(lambda d: d["steps"][0]["args"].update(side="left"), "side")
+    bad(lambda d: d["steps"][0]["args"].update(roll_deg=90), "roll_deg")
+    bad(lambda d: d["steps"][0]["args"].update(pitch_deg=10.5), "pitch_deg")
+    bad(lambda d: d["steps"][0]["args"].update(pitch_deg=True), "pitch_deg")
+    bad(lambda d: d["steps"][0]["args"].pop("roll_deg"), "missing keys")
+    bad(lambda d: d["steps"][2].update(skill="grasp", args=dict(side="same", roll_deg=0, pitch_deg=0.0)), "exactly one grasp")   # a second grasp in the carry part
+    bad(lambda d: d["steps"][1]["args"].update(arms="tucked"), "unknown keys")                                              # arms on a non-base_move step
+    d = copy.deepcopy(pre)
+    d["steps"][0]["args"].pop("arms")
+    with pytest.raises(S.PlanRejected) as e:
+        S.validate(d, BK, sup)
+    assert any("needs the argument arms" in r for r in e.value.reasons)
+    d = copy.deepcopy(pre)
+    d["steps"][0]["args"]["arms"] = "folded"
+    with pytest.raises(S.PlanRejected) as e:
+        S.validate(d, BK, sup)
+    assert any("arms" in r for r in e.value.reasons)
+    d = copy.deepcopy(pre)
+    d["steps"][3]["args"]["arms"] = "tucked"                                                                                   # the carry base_move takes no arms
+    with pytest.raises(S.PlanRejected) as e:
+        S.validate(d, BK, sup)
+    assert any("arms is an argument" in r for r in e.value.reasons)
+    # a second pre-grasp-style base_move after the grasp counts against "at most one base_move after the grasp"
+    d = copy.deepcopy(base)
+    d["steps"].insert(3, dict(skill="base_move", args=dict(route=[dict(line=0.1)]), why="x"))
+    d["recoveries"] = {str(i): [dict(skill="hold", args={})] for i in range(7)}
+    with pytest.raises(S.PlanRejected) as e:
+        S.validate(d, BK, sup)
+    assert any("at most one base_move" in r for r in e.value.reasons)
+    # non-grasp tasks reject the grasp step and keep their schema
+    for task in ("box", "tray6_behind", "box_behind"):
+        d = MK.fixture_plan_v2(task)
+        d["steps"].insert(0, dict(skill="grasp", args=dict(side="same", roll_deg=None, pitch_deg=0.0), why="x"))
+        d["recoveries"] = {str(i): [dict(skill="hold", args={})] for i in range(len(d["steps"]))}
+        with pytest.raises(S.PlanRejected) as e:
+            S.validate(d, task, sup2(task))
+        assert any("unknown skill 'grasp'" in r for r in e.value.reasons), task
+        assert "grasp" not in S.step_skills(task) and "arms" not in S.vocabulary(None, base=True)["steps"]["base_move"]
+        with pytest.raises(ValueError):
+            MK.fixture_plan_v2(task, "pregrasp")
+    assert "grasp" in S.step_skills(BK) and S.vocabulary(None, base=True, grasp=True)["steps"]["grasp"]["pitch_deg"] == S.GRASP_PITCH_DEG
+    assert "grasp" in S.motion_skills(BK) and "grasp" not in S.motion_skills("box_behind")

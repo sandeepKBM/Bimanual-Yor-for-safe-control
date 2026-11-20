@@ -62,6 +62,8 @@ class Common:
     drop_eps: float = 1e-4                             # initial gap above support [m]
     obj_yaw: float = 0.0                               # object yaw about z at its start [rad] (base/geom_prior draws it; 0 = nominal)
     c2_dxy: tuple = (0.0, 0.0)                         # counter2 offset [m] from the point mirror of the counter (table-behind tasks; base/geom_prior; 0 = nominal)
+    base_dpose: tuple = (0.0, 0.0, 0.0)                # robot base offset from its nominal pose (dx m, dy m, dyaw deg about the base geometry centre), world frame: the planning world after a pre-grasp
+                                                       # base_move (stack/planners/closed_chain.planning_world); (0, 0, 0) = nominal.  Applied by build_spec (apply_base_pose).
 
     @property
     def grasp_y(self):
@@ -379,6 +381,41 @@ def build_spec(world):
             W.add_geom(name="shelf", type=mujoco.mjtGeom.mjGEOM_BOX, size=[(x1 - x0) / 2, w.shelf_yhalf, w.shelf_t / 2],
                        pos=[(x0 + x1) / 2, w.shelf_yc, w.shelf_top - w.shelf_t / 2], contype=1, conaffinity=1,
                        friction=[w.shelf_mu, *FRIC], rgba=[0.6, 0.5, 0.4, 1])
+    if tuple(float(v) for v in getattr(world, "base_dpose", (0.0, 0.0, 0.0))) != (0.0, 0.0, 0.0):
+        apply_base_pose(spec, world.base_dpose)
+    return spec
+
+
+def _qz(deg):
+    a = np.deg2rad(deg) / 2
+    return np.array([np.cos(a), 0.0, 0.0, np.sin(a)])
+
+
+def _qmul(a, b):
+    w1, x1, y1, z1 = a
+    w2, x2, y2, z2 = b
+    return np.array([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2])
+
+
+def apply_base_pose(spec, base_pose):
+    """THE spec edit that moves the robot base (the one implementation: nyu_hold base_pose, build_spec of a world with base_dpose, the swerve scene through it).
+    base_pose = (dx, dy, dyaw_deg): T' = Trans(dx, dy) . Rot_z(dyaw about the base geometry centre nero/base/scene.base_geometry()[0]) . T0 on body "base" (pos, quat; MODEL).
+    The pose T0 is the one the spec compiles to now (a spec that was moved before is moved again, additively)."""
+    from ..base import scene as BS
+    dx, dy, dyaw = (float(v) for v in base_pose)
+    m0 = spec.compile()
+    bid = m0.body("base").id
+    assert int(m0.body_parentid[bid]) == 0, "body 'base' is not a child of the world body"
+    p0, q0 = m0.body_pos[bid].copy(), m0.body_quat[bid].copy()
+    c = np.asarray(BS.base_geometry()[0], float)[:2]
+    a = np.deg2rad(dyaw)
+    R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+    p = p0.copy()
+    p[:2] = c + R @ (p0[:2] - c) + np.array([dx, dy])
+    b = spec.body("base")
+    b.pos = p.tolist()
+    b.alt.type = mujoco.mjtOrientation.mjORIENTATION_QUAT
+    b.quat = _qmul(_qz(dyaw), q0).tolist()
     return spec
 
 

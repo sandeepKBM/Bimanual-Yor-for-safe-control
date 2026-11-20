@@ -150,9 +150,12 @@ def scene_facts(task, world=None):
                  "(lift, move, place) are world-frame translations of the object; the robot's +x axis is the world +x axis at the start and turns with the base (after a 180 degree turn the robot faces -x).")
     else:
         frame = "world frame, metres, z up.  Decreasing x moves the object toward the robot.  The left arm holds the +y handle/tab, the right arm the -y one."
+    grasped = task in S.GRASP_TASKS
     common = dict(task=sp, robot=robot_limits(), frame=frame,
-                  grasp="Both claws are rigidly welded to the object at its handles/tabs for the whole motion (ASSUMED: grasping is not part of this task).  The object stays level.",
-                  vocabulary=S.vocabulary(tuple(sp["supports"]), base=behind))
+                  grasp=("At the start both claws are open and the object stands on its start support; the grasp step closes both claws on its tabs, and from then on each claw is rigidly welded "
+                         "to its tab (ASSUMED: the closed claw is a rigid grasp).  The object stays level while it is carried." if grasped else
+                         "Both claws are rigidly welded to the object at its handles/tabs for the whole motion (ASSUMED: grasping is not part of this task).  The object stays level."),
+                  vocabulary=S.vocabulary(tuple(sp["supports"]), base=behind, grasp=grasped))
     from world_model.v2.stack.skills import catalog as CAT
     c = CAT.cards(task)
     return dict(common, phenomena=c["phenomena"], measuring_skills=c["skills"], skill_cards=CAT.skill_cards(task, ("step", "recovery")))
@@ -210,9 +213,17 @@ A reply is valid only if all of the following hold:
 9. An unknown skill, an unknown phenomenon id, an extra key, a missing key or a number outside its range makes the reply invalid; it is rejected, not repaired."""
 
 
-def system():
-    """the system prompt of the current format: role + reply format + validity contract only (v3, USER 11-20); the physics of the robot and of each skill is in the cards."""
-    return SYSTEM_V3
+SYSTEM_V3_GRASP = (SYSTEM_V3
+                   .replace("The last step is release, exactly one place comes directly before it, and there is at most one base_move.",
+                            "The first step is grasp, or a base_move followed by grasp; the last step is release, exactly one place comes directly before it, and there is at most one base_move after the grasp.")
+                   .replace("every motion step (lift, move, place, base_move) has at least one recovery skill", "every motion step (grasp, lift, move, place, base_move) has at least one recovery skill"))
+assert SYSTEM_V3_GRASP != SYSTEM_V3
+
+
+def system(task=None):
+    """the system prompt of the current format: role + reply format + validity contract only (v3, USER 11-20); the physics of the robot and of each skill is in the cards.
+    A grasp task (schema.GRASP_TASKS) has the contract lines that list the step shapes written for the grasp step; every other task: SYSTEM_V3 unchanged."""
+    return SYSTEM_V3_GRASP if task in S.GRASP_TASKS else SYSTEM_V3
 
 
 def __getattr__(name):                        # PR.SYSTEM is read at call time (propose.py), so the env switch applies per call
