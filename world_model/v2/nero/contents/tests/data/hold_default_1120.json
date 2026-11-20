@@ -1,0 +1,434 @@
+{
+ "code": "cee461f",
+ "task": "box_bookcase",
+ "fingerprint": "5778e55a8abdf0cafb387a5d39aec86158c0a5d1",
+ "rows": [
+  {
+   "world": 0,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (16/12 IK solutions incl. exact SRS)",
+   "t_s": 32.2
+  },
+  {
+   "world": 1,
+   "ok": true,
+   "margin": 0.016897987975997494,
+   "hold_min": 0.022189626972373297,
+   "lift_min": 0.0221896269401464,
+   "cands": [
+    9,
+    2
+   ],
+   "t_s": 18.2
+  },
+  {
+   "world": 2,
+   "ok": true,
+   "margin": 0.11392386242792658,
+   "hold_min": 0.01931814581361104,
+   "lift_min": 0.02218611448229709,
+   "cands": [
+    9,
+    5
+   ],
+   "t_s": 20.4
+  },
+  {
+   "world": 3,
+   "ok": true,
+   "margin": 0.09952530941572693,
+   "hold_min": 0.01047412181087792,
+   "lift_min": 0.022185608968090242,
+   "cands": [
+    10,
+    5
+   ],
+   "t_s": 21.1
+  },
+  {
+   "world": 4,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (18/0 IK solutions incl. exact SRS)",
+   "t_s": 20.0
+  },
+  {
+   "world": 5,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (0/15 IK solutions incl. exact SRS)",
+   "t_s": 21.3
+  },
+  {
+   "world": 6,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (17/0 IK solutions incl. exact SRS)",
+   "t_s": 14.7
+  },
+  {
+   "world": 7,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (18/13 IK solutions incl. exact SRS)",
+   "t_s": 36.6
+  },
+  {
+   "world": 8,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (13/11 IK solutions incl. exact SRS)",
+   "t_s": 29.7
+  },
+  {
+   "world": 9,
+   "ok": true,
+   "margin": 0.050530266152276085,
+   "hold_min": 0.012039096916322996,
+   "lift_min": 0.02218563619768952,
+   "cands": [
+    10,
+    4
+   ],
+   "t_s": 19.5
+  },
+  {
+   "world": 10,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (15/0 IK solutions incl. exact SRS)",
+   "t_s": 14.5
+  },
+  {
+   "world": 11,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (18/0 IK solutions incl. exact SRS)",
+   "t_s": 14.5
+  },
+  {
+   "world": 12,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (15/14 IK solutions incl. exact SRS)",
+   "t_s": 35.3
+  },
+  {
+   "world": 13,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (19/0 IK solutions incl. exact SRS)",
+   "t_s": 18.5
+  },
+  {
+   "world": 14,
+   "ok": true,
+   "margin": 0.04933668675119923,
+   "hold_min": 0.015904781635427172,
+   "lift_min": 0.022189339922683418,
+   "cands": [
+    7,
+    4
+   ],
+   "t_s": 20.6
+  },
+  {
+   "world": 15,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (15/12 IK solutions incl. exact SRS)",
+   "t_s": 33.1
+  },
+  {
+   "world": 16,
+   "ok": true,
+   "margin": 0.010148260878113389,
+   "hold_min": 0.015530698215331101,
+   "lift_min": 0.02202784034262184,
+   "cands": [
+    8,
+    2
+   ],
+   "t_s": 18.2
+  },
+  {
+   "world": 17,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (13/0 IK solutions incl. exact SRS)",
+   "t_s": 18.9
+  },
+  {
+   "world": 18,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (15/0 IK solutions incl. exact SRS)",
+   "t_s": 17.4
+  },
+  {
+   "world": 19,
+   "ok": true,
+   "margin": 0.08736473598691281,
+   "hold_min": 0.01179748866587343,
+   "lift_min": 0.022186875613563275,
+   "cands": [
+    8,
+    4
+   ],
+   "t_s": 19.7
+  },
+  {
+   "world": 20,
+   "ok": true,
+   "margin": 0.008448990336781351,
+   "hold_min": 0.012748548467318611,
+   "lift_min": 0.02205369324742183,
+   "cands": [
+    3,
+    6
+   ],
+   "t_s": 17.9
+  },
+  {
+   "world": 21,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (13/18 IK solutions incl. exact SRS)",
+   "t_s": 34.1
+  },
+  {
+   "world": 22,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (17/0 IK solutions incl. exact SRS)",
+   "t_s": 18.5
+  },
+  {
+   "world": 23,
+   "ok": true,
+   "margin": 0.03277959422798795,
+   "hold_min": 0.01989828473571201,
+   "lift_min": 0.022185102464435353,
+   "cands": [
+    7,
+    4
+   ],
+   "t_s": 18.9
+  },
+  {
+   "world": 24,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (16/0 IK solutions incl. exact SRS)",
+   "t_s": 15.6
+  },
+  {
+   "world": 25,
+   "ok": true,
+   "margin": 0.09345743394942198,
+   "hold_min": 0.00924043115471164,
+   "lift_min": 0.022189019848312196,
+   "cands": [
+    10,
+    5
+   ],
+   "t_s": 20.0
+  },
+  {
+   "world": 26,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (0/16 IK solutions incl. exact SRS)",
+   "t_s": 14.8
+  },
+  {
+   "world": 27,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (17/0 IK solutions incl. exact SRS)",
+   "t_s": 18.3
+  },
+  {
+   "world": 28,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (16/0 IK solutions incl. exact SRS)",
+   "t_s": 18.7
+  },
+  {
+   "world": 29,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (0/18 IK solutions incl. exact SRS)",
+   "t_s": 16.1
+  },
+  {
+   "world": 30,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (14/0 IK solutions incl. exact SRS)",
+   "t_s": 15.7
+  },
+  {
+   "world": 31,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (13/0 IK solutions incl. exact SRS)",
+   "t_s": 19.6
+  },
+  {
+   "world": 32,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (16/0 IK solutions incl. exact SRS)",
+   "t_s": 16.3
+  },
+  {
+   "world": 33,
+   "ok": true,
+   "margin": 0.008814785044434304,
+   "hold_min": 0.007466958310306951,
+   "lift_min": 0.02199504828076851,
+   "cands": [
+    10,
+    16
+   ],
+   "t_s": 35.4
+  },
+  {
+   "world": 34,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (19/15 IK solutions incl. exact SRS)",
+   "t_s": 41.7
+  },
+  {
+   "world": 35,
+   "ok": true,
+   "margin": 0.09020978962954782,
+   "hold_min": 0.021798284945796522,
+   "lift_min": 0.02218492593103723,
+   "cands": [
+    10,
+    6
+   ],
+   "t_s": 21.6
+  },
+  {
+   "world": 36,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (16/0 IK solutions incl. exact SRS)",
+   "t_s": 16.9
+  },
+  {
+   "world": 37,
+   "ok": true,
+   "margin": 0.004230343835556748,
+   "hold_min": 0.015939065325501454,
+   "lift_min": 0.021961863995041263,
+   "cands": [
+    6,
+    14
+   ],
+   "t_s": 28.9
+  },
+  {
+   "world": 38,
+   "ok": true,
+   "margin": 0.05366678967607719,
+   "hold_min": 0.005152366242097222,
+   "lift_min": 0.022187308962236463,
+   "cands": [
+    10,
+    4
+   ],
+   "t_s": 19.3
+  },
+  {
+   "world": 39,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (0/13 IK solutions incl. exact SRS)",
+   "t_s": 18.9
+  },
+  {
+   "world": 40,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (19/10 IK solutions incl. exact SRS)",
+   "t_s": 37.3
+  },
+  {
+   "world": 41,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (16/0 IK solutions incl. exact SRS)",
+   "t_s": 19.6
+  },
+  {
+   "world": 42,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (0/16 IK solutions incl. exact SRS)",
+   "t_s": 19.2
+  },
+  {
+   "world": 43,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (20/14 IK solutions incl. exact SRS)",
+   "t_s": 38.3
+  },
+  {
+   "world": 44,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (17/0 IK solutions incl. exact SRS)",
+   "t_s": 15.5
+  },
+  {
+   "world": 45,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (13/0 IK solutions incl. exact SRS)",
+   "t_s": 18.4
+  },
+  {
+   "world": 46,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (16/0 IK solutions incl. exact SRS)",
+   "t_s": 17.9
+  },
+  {
+   "world": 47,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (15/0 IK solutions incl. exact SRS)",
+   "t_s": 16.0
+  },
+  {
+   "world": 48,
+   "ok": false,
+   "err": "RuntimeError",
+   "msg": "no hold pose with >= 5 mm clearance (17/0 IK solutions incl. exact SRS)",
+   "t_s": 19.9
+  },
+  {
+   "world": 49,
+   "ok": true,
+   "margin": 0.12640831337624583,
+   "hold_min": 0.005879807833512023,
+   "lift_min": 0.02218526629012137,
+   "cands": [
+    8,
+    4
+   ],
+   "t_s": 20.0
+  }
+ ],
+ "host": "rlab4 (Slurm hold 1331849)",
+ "note": "default nyu_hold.solve verdicts, box_bookcase varied worlds 0-49, code cee461f; P0-7 of plan 11-20"
+}
