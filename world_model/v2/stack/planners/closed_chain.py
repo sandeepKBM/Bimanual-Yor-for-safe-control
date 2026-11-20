@@ -1057,7 +1057,7 @@ def geometry_for(inp: PlanInputs):
             ap = AP.approach_for(inp)
             g.info = dict(g.info, approach=ap.info)
             if inp.wp.pre_base:
-                g.info = dict(g.info, pre_base=BR.check_pre(inp.world, inp.wp, _BASE_BACKEND, ap.q_arm(inp.wp.pre_base[0][2])))
+                g.info = dict(g.info, pre_base=BR.check_pre(inp.world, inp.wp, _BASE_BACKEND, ap.q_arm(inp.wp.pre_base[0][2]), claw_frac=ap.claw_open))
         _GEO[k] = g
     return _GEO[k]
 
@@ -1218,9 +1218,9 @@ def _pre_base_segment(inp, ap, level, t0):
 
     def qf(tt, pc=pc, q_end=q_end, t_arm=t_arm):
         return _q_ref(pc)(tt) if (pc is not None and tt < t_arm) else q_end
-    meta = dict(phases=phases, pre_base_ref=ref, q_arm=q_arm, arms=arms, accel=dict(source="base_card", level=lv), backup_phases=[("base_stop", BASE_STOP_MAX_S), ("hold", 0.5)],
+    meta = dict(phases=phases, pre_base_ref=ref, q_arm=q_arm, arms=arms, claw_open=ap.claw_open, standoff_m=ap.standoff_m, accel=dict(source="base_card", level=lv), backup_phases=[("base_stop", BASE_STOP_MAX_S), ("hold", 0.5)],
                 end_pose=list(BR.route_end(BR.route_start(tuple(be.start_pose(inp.world)), tuple(route)), tuple(route))), cc=None)
-    return Segment(mode="approach", t0=t0, t1=t0 + t_arm + dur_base, q_ref=qf, x_obj=_obj_static(inp), weld={s: False for s in SIDES}, gripper={s: CLAW_OPEN_FRAC for s in SIDES}, meta=meta)
+    return Segment(mode="approach", t0=t0, t1=t0 + t_arm + dur_base, q_ref=qf, x_obj=_obj_static(inp), weld={s: False for s in SIDES}, gripper={s: ap.claw_open for s in SIDES}, meta=meta)
 
 
 CLAW_OPEN_FRAC = 1.0      # opening fraction of the claws before the grasp (gripper.set_opening: 1 = fully open)
@@ -1248,7 +1248,7 @@ def _grasp_segment(inp, ap, t0):
             return fin
         i = int(np.searchsorted(bounds, tt, side="right") - 1)
         return _q_ref(legs[i])(tt - bounds[i])
-    meta = dict(phases=phases, backup_phases=None, accel=None, cc=None, q_hold=ap.q_hold, q_pre=ap.q_pre, standoff_m=ap.standoff_m, summary={f"leg{i}": pc.summary() for i, pc in enumerate(legs)})
+    meta = dict(phases=phases, backup_phases=None, accel=None, cc=None, claw_open=ap.claw_open, q_hold=ap.q_hold, q_pre=ap.q_pre, standoff_m=ap.standoff_m, summary={f"leg{i}": pc.summary() for i, pc in enumerate(legs)})
     dur = T_legs + AP.CLOSE_T_S + 0.3
     return Segment(mode="grasp", t0=t0, t1=t0 + dur, q_ref=qf, x_obj=_obj_static(inp), weld={s: False for s in SIDES}, gripper={s: 0.0 for s in SIDES}, meta=meta)
 

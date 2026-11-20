@@ -458,7 +458,7 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=TRACK_MARGIN_M):
     return info
 
 
-def check_pre(world, wp, backend=None, q_arm=None, margin_m=TRACK_MARGIN_M):
+def check_pre(world, wp, backend=None, q_arm=None, margin_m=TRACK_MARGIN_M, claw_frac=1.0):
     """the checks of the base_move BEFORE the grasp (11-20 B3).  world = the PLANNING world (base at the route's end pose); wp.pre_base = ((route, level, arms),); q_arm = {side: q} the arm pose
     held during the drive (approach.Approach.q_arm(arms)).  The object stands on counter 1: it does not ride and is an OBSTACLE (sweep load_rides=False); both claws fully open.  The route is
     swept from its start pose (route_start of the end pose) and must stay >= the backend clearance (+ margin) from every world geom and from the object.  Raises PlanRefused
@@ -473,8 +473,8 @@ def check_pre(world, wp, backend=None, q_arm=None, margin_m=TRACK_MARGIN_M):
     p0 = route_start(p_end, route)
     poses = route_poses(p0, route)
     clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
-    r = be.sweep(world, poses, q_hold=q_arm, clearance_min=clr + margin_m, load_rides=False, claw_frac=1.0)
-    info = dict(route=[list(s) for s in route], level=level, arms=arms, start_pose=[float(a) for a in p0], end_pose=[float(a) for a in p_end], n_poses=len(poses),
+    r = be.sweep(world, poses, q_hold=q_arm, clearance_min=clr + margin_m, load_rides=False, claw_frac=claw_frac)
+    info = dict(route=[list(s) for s in route], level=level, arms=arms, claw_frac=float(claw_frac), start_pose=[float(a) for a in p0], end_pose=[float(a) for a in p_end], n_poses=len(poses),
                 sweep_min_dist_m=float(r["min_dist"]), sweep_worst=r["worst"], clearance_min_m=clr, tracking_margin_m=float(margin_m),
                 tracking_margin_tag="no MEASURED base path-tracking error wired: 0 (ASSUMED)", object="static obstacle on counter 1", sampling=dict(step_m=STEP_M, step_deg=STEP_DEG, tag="ASSUMED A7"))
     if r["min_dist"] < clr + margin_m:
