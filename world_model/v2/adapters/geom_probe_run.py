@@ -12,9 +12,12 @@ from __future__ import annotations
 import json
 import math
 
+import numpy as np
+
 from world_model.v2.stack import geometry as G
 
 PROBES = ("measure_box", "measure_support")
+EXTRA_FIELDS = ("top_z",)          # study-table keys that are not Reading fields (they are not written into a GeometrySet)
 
 
 def err_table_from_study(path):
@@ -25,7 +28,7 @@ def err_table_from_study(path):
     for tgt, fl in raw.items():
         errs[tgt], ns[tgt] = {}, {}
         for f, rec in fl.items():
-            if f not in G.FIELDS:
+            if f not in G.FIELDS and f not in EXTRA_FIELDS:
                 raise ValueError(f"study {path}: {tgt}: unknown field {f!r}")
             errs[tgt][f] = float(rec["max"])
             ns[tgt][f] = rec.get("n")
@@ -68,4 +71,232 @@ def run_probe(request, m, d, world, gs, err_table, noise="clean", rng=None, mapp
         r = G.Reading(probe=probe, value=val, err=float(tab[f]), guarantee="sampled", noise_model=nm, n=ntab.get(f), source="MEASURED", note=note)
         gs.add_reading(entity, f, r)
         out.append(r)
+    return out
+
+
+# =================================================================================================================================================================================
+# M7 (11-20): the SCENE probe -- every entity's seven fields from the four room cameras, for the box_bookcase scene.
+#
+# Why a per-entity measure_box is not enough (evidence: nero/results/geom_probe_fill_2026-11-20/DIAGNOSIS.md): a bookcase board's back end abuts the back board, its sides abut the side boards and its
+# bottom is hidden, so the "both opposite faces seen" rule leaves cx, cy, cz, sx, sz of the boards unobserved.  What the cameras DO see: the front (x+) plane of every board, the outer AND inner
+# y planes of the side boards, both x planes of the back board, every board's top, the floor plane.  The missing numbers are derived from those planes plus the contacts below.
+#
+# MODEL (rigid-assembly contacts of nero/base/scene._add_bookcase; the study worlds satisfy them by construction, so the error table can NOT cover a violation):
+#   C1  the bookcase is one rigid yaw psi: the shared yaw = the median of the boards' own measured yaws (circular, mod 90 deg); every board is refitted in that frame (measure_box(yaw=psi)).
+#   C2  the back end of every board and side board abuts the FRONT (x+) face of the back board:  u_back_end = u_in(back).  sx = u_front(own x+ plane) - u_in(back), cu = their mean.
+#   C3  base / mid / top span the space between the side boards' INNER faces:  v-range = [v_in(right side), v_in(left side)].  The back board spans the side boards' OUTER faces (its own y pair is used when seen).
+#   C4  floor / plinth: own y pair (measured); plinth top = floor-board bottom, plinth bottom = base top.
+#   C5  all thin boards share one thickness T = the back board's measured x pair (u_in - u_out).  sz = T, cz = top_z - T/2 for floor / base / mid / top.
+#   C6  side boards and back board: top flush with the top board's top_z; bottom = the measured floor plane (they stand on the floor).
+#   C9  fallback when a board's own front plane is not seen: all boards' front edges are flush (one plane): the plinth's own front plane (a 0.13 m strip), else the front plane of the POOLED points of all the bookcase boards.
+#   C10 fallback when a narrow board's own y pair is not seen: floor board and plinth share their y range: the y pair of the pooled points of both.
+#   C11 fallback when a slab's own vertical faces are not seen: the footprint = the minimum-area rectangle of the points on its top plane (geom_probe.top_footprint); a partly occluded top gives a smaller rectangle (the table carries it).
+#   C7  a free slab (counter, pan_table): bottom edge = the 1st percentile of the z of its points on its best vertical face (geom_probe.face_bottom_z); sz = top_z - bottom.
+#   C8  the crate rests on the counter: support_top_z = the counter's MEASURED top_z (not a truth value).
+# MEASURED: plane offsets, top_z, yaw, floor z.  Segmentation is the privileged sim one (ASSUMED stand-in).  The error table is MEASURED per (entity, field) over a study run (max over n).
+# =================================================================================================================================================================================
+BOOK_BACK = "bookcase_back"
+BOOK_SIDES = ("bookcase_side_left", "bookcase_side_right")
+BOOK_SPAN = ("bookcase_l1_base", "bookcase_mid", "bookcase_top")        # span the full inner width (C3)
+BOOK_NARROW = ("bookcase_l1_floor", "bookcase_plinth")                  # own y pair (C4)
+BOOK_TOPPED = ("bookcase_l1_floor", "bookcase_l1_base", "bookcase_mid", "bookcase_top")   # boards whose top_z is observed (C5)
+BOOK_ALL = (BOOK_BACK,) + BOOK_SIDES + BOOK_SPAN + BOOK_NARROW
+SLABS = ("counter", "pan_table")
+SCENE_ENTITIES = ("crate",) + SLABS + BOOK_ALL
+YAW_MIN_BOARDS = 3          # MODEL (our choice): the shared yaw needs this many boards with an observed own yaw
+
+
+def _face_u(res, fam, sign):
+    """coordinate along +axis (fam 'x'|'y' of the frame) of the kind=='side' face (fam, sign) of a measure_box result; None when not seen."""
+    best = None
+    for f in res.get("faces", []):
+        if f.get("kind") == "side" and f.get("family") == fam:
+            n = f["normal"]
+            ax = n[0] if fam == "x" else n[1]
+            if (ax > 0) == (sign > 0):
+                if best is None or f["n_points"] > best["n_points"]:
+                    best = f
+    if best is None:
+        return None
+    return float(best["offset"]) * (1.0 if sign > 0 else -1.0)
+
+
+def _circ_median_90(a):
+    """median of angles modulo pi/2 (all within +-pi/4 of the circular mean)."""
+    a = np.asarray(a, float)
+    mu = np.angle(np.mean(np.exp(4j * a))) / 4
+    d = (a - mu + np.pi / 4) % (np.pi / 2) - np.pi / 4
+    return float((mu + np.median(d) + np.pi / 4) % (np.pi / 2) - np.pi / 4)
+
+
+def measure_scene(clouds, m, entities=SCENE_ENTITIES, rng=None):
+    """-> (derived, info).  derived = {entity: {field: dict(value, how)}} for the fields of G.FIELDS (+ 'top_z' where the entity's own fit observes it); a field that cannot be built is absent (MISSING).
+    info = dict(psi, floor_z, notes) for the report.  No hidden truth is read: `m` is used for the segmentation ids only."""
+    from world_model.v2.nero.contents import geom_probe as GP
+    ents = [e for e in entities if e in SCENE_ENTITIES]
+    ids = {e: GP.entity_geoms(m, e) for e in ents}
+    der = {e: {} for e in ents}
+    info = dict(psi=None, floor_z=None, notes=[])
+
+    def put(e, f, v, how):
+        if v is not None and math.isfinite(v):
+            der[e][f] = dict(value=float(v), how=how)
+
+    r1 = {e: GP.measure_box(clouds, ids[e], rng=np.random.default_rng(0) if rng is None else rng) for e in ents if e != "crate"}
+    # ---- free slabs and the crate (C7, C8)
+    for e in SLABS:
+        if e not in r1:
+            continue
+        fl = r1[e]["fields"]
+        for f in ("cx", "cy", "sx", "sy", "yaw", "top_z"):
+            if fl[f]["observed"]:
+                put(e, f, fl[f]["value"], "own fit: " + "/".join(fl[f]["faces_used"]))
+        tf = None
+        if fl["top_z"]["observed"] and not all(fl[f]["observed"] for f in ("cx", "cy", "sx", "sy", "yaw")):     # C11: the vertical faces are hidden by the noise: the footprint of the top plane
+            tf = GP.top_footprint(clouds, ids[e], fl["top_z"]["value"])
+            if tf is not None:
+                for f in ("cx", "cy", "sx", "sy", "yaw"):
+                    if f not in der[e]:
+                        put(e, f, tf[f], f"C11 top-plane footprint ({tf['n_points']} points)")
+        faces = r1[e]["faces"]
+        if tf is not None:                                                  # the footprint's four edge planes serve as the vertical faces
+            cc, ss = math.cos(tf["yaw"]), math.sin(tf["yaw"])
+            faces = [dict(normal=[sg * cc, sg * ss], offset=sg * (tf["cx"] * cc + tf["cy"] * ss) + 0.5 * tf["sx"]) for sg in (1, -1)] + \
+                    [dict(normal=[-sg * ss, sg * cc], offset=sg * (-tf["cx"] * ss + tf["cy"] * cc) + 0.5 * tf["sy"]) for sg in (1, -1)]
+        bot = GP.face_bottom_z(clouds, ids[e], faces) if fl["top_z"]["observed"] else None
+        if bot is not None:
+            put(e, "sz", fl["top_z"]["value"] - bot["value"], f"C7 top_z - p{GP.BOTTOM_PCT:g} z of {bot['n_points']} face points")
+            put(e, "cz", 0.5 * (fl["top_z"]["value"] + bot["value"]), "C7")
+    if "crate" in ents:
+        sup = der.get("counter", {}).get("top_z")
+        rc = GP.measure_box(clouds, ids["crate"], support_top_z=None if sup is None else sup["value"], rng=np.random.default_rng(0) if rng is None else rng)
+        for f in G.FIELDS:
+            if rc["fields"][f]["observed"]:
+                put("crate", f, rc["fields"][f]["value"], "own fit: " + "/".join(rc["fields"][f]["faces_used"]) + ("; C8 support_top_z = measured counter top_z" if f in ("cz", "sz") else ""))
+    # ---- the bookcase
+    bk = [e for e in BOOK_ALL if e in r1]
+    if not bk:
+        return der, info
+    yaws = [r1[e]["fields"]["yaw"]["value"] for e in bk if r1[e]["fields"]["yaw"]["observed"]]
+    if len(yaws) < YAW_MIN_BOARDS:
+        info["notes"].append(f"shared yaw: {len(yaws)} boards observed < {YAW_MIN_BOARDS}")
+        return der, info
+    psi = _circ_median_90(yaws)
+    info["psi"] = psi
+    c, s = math.cos(psi), math.sin(psi)
+    r2 = {e: GP.measure_box(clouds, ids[e], rng=np.random.default_rng(0) if rng is None else rng, yaw=psi) for e in bk}
+    pooled_ids = sorted(set(g for e in bk for g in ids[e]))
+    rp = GP.measure_box(clouds, pooled_ids, rng=np.random.default_rng(0) if rng is None else rng, yaw=psi)
+    u_front_pool = _face_u(rp, "x", +1)
+    u_pl = _face_u(r2["bookcase_plinth"], "x", +1) if "bookcase_plinth" in r2 else None         # the plinth is 0.13 m tall: its front plane is seen when a 2 cm board's is not (zed2i_lab: pooled front plane is 2.7 cm off, plinth's 1 mm)
+    u_front_ref, ref_name = (u_pl, "the plinth") if u_pl is not None else (u_front_pool, "the pooled boards")
+    nar = [e for e in BOOK_NARROW if e in bk]
+    rn = GP.measure_box(clouds, sorted(set(g for e in nar for g in ids[e])), rng=np.random.default_rng(0) if rng is None else rng, yaw=psi) if len(nar) == 2 else None
+    fz = GP.measure_floor_z(clouds, m)
+    info["floor_z"] = None if fz is None else fz["value"]
+    for e in bk:
+        put(e, "yaw", psi, f"C1 median of {len(yaws)} boards' own yaws")
+        tz = r2[e]["fields"]["top_z"]
+        if tz["observed"]:
+            put(e, "top_z", tz["value"], "own top plane")
+
+    def world(cu, cv):
+        return cu * c - cv * s, cu * s + cv * c
+
+    u_in = _face_u(r2[BOOK_BACK], "x", +1) if BOOK_BACK in r2 else None
+    u_out = _face_u(r2[BOOK_BACK], "x", -1) if BOOK_BACK in r2 else None
+    T = None if (u_in is None or u_out is None) else u_in - u_out
+    if T is not None:
+        put(BOOK_BACK, "sx", T, "own x pair (back x+ and x- planes)")
+    pairs = {}
+    for e in BOOK_SIDES:
+        if e in r2:
+            a, b = _face_u(r2[e], "y", +1), _face_u(r2[e], "y", -1)
+            if a is not None and b is not None:
+                put(e, "sy", a - b, "own y pair (outer and inner planes)")
+                pairs[e] = (a, b)
+    left = right = None
+    if len(pairs) == 2:                                      # the +y side board (larger mean y coordinate): outer = its y+ plane, inner = its y- plane; the -y board the other way round
+        left, right = sorted(pairs, key=lambda e: -(pairs[e][0] + pairs[e][1]))
+        v_L_out, v_L_in = pairs[left]
+        v_R_in, v_R_out = pairs[right]
+    # sides: u-range (C2) and v from own pair; z (C6)
+    top_board = r2.get("bookcase_top", {}).get("fields", {}).get("top_z", {})
+    zt = top_board.get("value") if top_board.get("observed") else None
+    zf = info["floor_z"]
+    for e in bk:
+        uf = _face_u(r2[e], "x", +1)
+        how_u = "C2 own x+ plane - back x+ plane"
+        if uf is None and u_front_ref is not None:
+            uf, how_u = u_front_ref, f"C2+C9 front plane of {ref_name} (flush) - back x+ plane"
+        if e != BOOK_BACK and uf is not None and u_in is not None:
+            put(e, "sx", uf - u_in, how_u)
+            cu = 0.5 * (uf + u_in)
+        else:
+            cu = None
+        cv = sv = None
+        if e in BOOK_SIDES and e in pairs:
+            a, b = _face_u(r2[e], "y", +1), _face_u(r2[e], "y", -1)
+            cv, sv = 0.5 * (a + b), a - b
+        elif e in BOOK_SPAN and left is not None:
+            cv, sv = 0.5 * (v_L_in + v_R_in), v_L_in - v_R_in
+            put(e, "sy", sv, "C3 inner planes of the side boards")
+        elif e in BOOK_NARROW:
+            a, b = _face_u(r2[e], "y", +1), _face_u(r2[e], "y", -1)
+            how_v = "C4 own y pair"
+            if (a is None or b is None) and rn is not None:
+                a, b, how_v = _face_u(rn, "y", +1), _face_u(rn, "y", -1), "C4+C10 pooled y pair of floor board and plinth"
+            if a is not None and b is not None:
+                cv, sv = 0.5 * (a + b), a - b
+                put(e, "sy", sv, how_v)
+        elif e == BOOK_BACK:
+            a, b = _face_u(r2[e], "y", +1), _face_u(r2[e], "y", -1)
+            if a is not None and b is not None:
+                cv, sv = 0.5 * (a + b), a - b
+                put(e, "sy", sv, "own y pair")
+            elif left is not None:
+                cv, sv = 0.5 * (v_L_out + v_R_out), v_L_out - v_R_out
+                put(e, "sy", sv, "C3 outer planes of the side boards")
+            cu = None if (u_in is None or u_out is None) else 0.5 * (u_in + u_out)
+        if cu is not None and cv is not None:
+            wx, wy = world(cu, cv)
+            put(e, "cx", wx, "C1/C2/C3 u,v -> world")
+            put(e, "cy", wy, "C1/C2/C3 u,v -> world")
+        # z
+        if e in BOOK_TOPPED and T is not None and e in der and "top_z" in der[e]:
+            put(e, "sz", T, "C5 thickness of the back board")
+            put(e, "cz", der[e]["top_z"]["value"] - 0.5 * T, "C5 top_z - T/2")
+        elif e in (BOOK_SIDES + (BOOK_BACK,)) and zt is not None and zf is not None:
+            put(e, "sz", zt - zf, "C6 top board top_z - floor plane z")
+            put(e, "cz", 0.5 * (zt + zf), "C6")
+    if "bookcase_plinth" in bk and T is not None and "bookcase_l1_floor" in der and "bookcase_l1_base" in der and "top_z" in der["bookcase_l1_floor"] and "top_z" in der["bookcase_l1_base"]:
+        top = der["bookcase_l1_floor"]["top_z"]["value"] - T
+        bot = der["bookcase_l1_base"]["top_z"]["value"]
+        put("bookcase_plinth", "sz", top - bot, "C4 floor-board bottom - base top_z")
+        put("bookcase_plinth", "cz", 0.5 * (top + bot), "C4")
+    return der, info
+
+
+def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None, n_table=None, clouds=None):
+    """fill `gs` from the four room cameras: one Reading per derived field of every entity of `gs` that has a sim target (name or mapping[name]) AND an error-table entry.  Fail closed: no table entry,
+    no reading, no field.  -> list of (entity, field, Reading).  Never reads the true box (m / d only render and segment)."""
+    from world_model.v2.nero.contents import geom_probe as GP
+    mapping = mapping or {}
+    tgt = {e: mapping.get(e, e) for e in gs.entities}
+    inv = {v: k for k, v in tgt.items()}
+    if clouds is None:
+        clouds = GP.lab_clouds(m, d, world, noise=noise, rng=rng)
+    der, info = measure_scene(clouds, m, [t for t in tgt.values() if t in SCENE_ENTITIES])
+    nm = f"lab_clouds noise={noise if isinstance(noise, str) else 'custom'}; {GP.SEGMENTATION}"
+    out = []
+    for t, fl in der.items():
+        e = inv[t]
+        tab, ntab = (err_table or {}).get(t, {}), (n_table or {}).get(t, {})
+        for f, rec in fl.items():
+            if f not in G.FIELDS or f not in tab:
+                continue
+            r = G.Reading(probe="measure_scene", value=rec["value"], err=float(tab[f]), guarantee="sampled", noise_model=nm, n=ntab.get(f), source="MEASURED",
+                          note=f"{rec['how']} (MODEL contacts C1-C8 of adapters/geom_probe_run.py)")
+            gs.add_reading(e, f, r)
+            out.append((e, f, r))
     return out
