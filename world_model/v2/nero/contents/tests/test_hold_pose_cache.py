@@ -55,3 +55,24 @@ def test_entry_round_trip_and_atomic(monkeypatch, tmp_path):
     assert len(calls) == 1
     for s in q:
         assert np.array_equal(a[s], q[s]) and np.array_equal(b[s], q[s])
+
+
+def test_grasp_and_base_pose_entries_are_separate_and_default_call_is_unchanged(monkeypatch, tmp_path):
+    """B1 (11-20): the default entry has no suffix and is solved with solve(world) only; a non-default grasp / base_pose is its own entry and is passed on to solve."""
+    qa, qb = {"left": np.zeros(7), "right": np.ones(7)}, {"left": np.ones(7), "right": np.zeros(7)}
+    calls = []
+
+    def fake_solve(world=None, **kw):
+        calls.append(kw)
+        return dict(q=qb if kw else qa)
+    monkeypatch.setenv("BIMANUAL_PLAN_CACHE", str(tmp_path))
+    monkeypatch.setattr(NH, "_HOLD_MEMO", {})
+    monkeypatch.setattr(NH, "solve", fake_solve)
+    w = SC.BoxWorld()
+    a = NH.hold_pose(w)
+    b = NH.hold_pose(w, grasp=dict(pitch_deg=5.0))
+    c = NH.hold_pose(w, base_pose=(0.0, -0.05, 0.0))
+    assert calls == [{}, dict(grasp=dict(pitch_deg=5.0)), dict(base_pose=(0.0, -0.05, 0.0))]
+    assert np.array_equal(a["left"], qa["left"]) and np.array_equal(b["left"], qb["left"]) and np.array_equal(c["left"], qb["left"])
+    names = sorted(f.stem for f in (tmp_path / "hold_pose").iterdir())
+    assert len(names) == 3 and sum(n == NH._hold_key(w) for n in names) == 1
