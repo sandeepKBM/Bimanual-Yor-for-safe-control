@@ -104,7 +104,7 @@ def validate_geo_reply(d):
 
 def _probe_ids():
     from world_model.v2.stack.skills import catalog as CAT
-    return tuple(c["id"] for c in CAT.geometry_cards() if c.get("kind") == "probe")
+    return tuple(c["id"] for c in CAT.geometry_cards() if c.get("kind") in ("probe", "geometry_probe"))
 
 
 def check_caps(round_i, queries, budget):
