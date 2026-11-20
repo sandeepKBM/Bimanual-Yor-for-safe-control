@@ -77,6 +77,31 @@ class TaskSpec:
     limits: dict = field(default_factory=dict) # name -> Bound (tilt, speed, torque, ...)
 
 
+@dataclass(frozen=True)
+class GraspSpec:
+    """how the object is grasped (a request, no physics): which arm side takes it, the gripper roll about the approach axis, the pitch.
+    side "same" = the arm on the object's side, "swap" = the other arm; roll_deg None = the planner picks ("auto"), else 0 or 180; pitch_deg in degrees."""
+    side: str = "same"
+    roll_deg: float | None = None
+    pitch_deg: float = 0.0
+
+    def __post_init__(self):
+        if self.side not in ("same", "swap"):
+            raise ValueError(f"GraspSpec.side {self.side!r} not in ('same', 'swap')")
+        if self.roll_deg not in (None, 0, 180):
+            raise ValueError(f"GraspSpec.roll_deg {self.roll_deg!r} not in (None, 0, 180)")
+
+    def is_default(self) -> bool:
+        return self == GraspSpec()
+
+    def key(self) -> str:
+        """"default" for the default spec, else side:roll:pitch, e.g. "swap:auto:0", "same:180:-10"."""
+        if self.is_default():
+            return "default"
+        roll = "auto" if self.roll_deg is None else f"{self.roll_deg:g}"
+        return f"{self.side}:{roll}:{self.pitch_deg:g}"
+
+
 # ----------------------------------------------------------------------------------------------------------------------- plans
 Mode = Literal["approach", "pregrasp", "grasp", "lift", "carry", "place", "release", "retreat", "probe", "observe", "backup", "hold"]
 

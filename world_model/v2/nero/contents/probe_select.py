@@ -292,8 +292,63 @@ def _why(weigh, events):
     return "no_probe_selected"
 
 
-def run_world(c: Ctx):
-    """-> rec (the record of the fixed-base job, plus rec["v2"] and the table-behind fields the caller adds)."""
+@dataclass
+class _RunState:
+    """the mutable state of one run_world call, shared by the phase functions (no behaviour of its own).  run_world builds it with _start; each _phase_* reads and updates it."""
+    c: Ctx
+    t0: float
+    task: str
+    pt: str
+    ep: object
+    e: float
+    c0: tuple
+    phi: object
+    cfg: dict
+    M: float
+    weigh: object
+    skills: dict
+    cur_pd: dict
+    cur_wp: object
+    first_wp: object
+    seen: set
+    cum: object
+    mode: str | None
+    cur_cp: object = None
+    ran: set = dataclasses.field(default_factory=set)
+    events: list = dataclasses.field(default_factory=list)
+    readings: list = dataclasses.field(default_factory=list)
+    estimate: object = None
+    attempts: list = dataclasses.field(default_factory=list)
+    reasks: list = dataclasses.field(default_factory=list)
+    t_events: list = dataclasses.field(default_factory=list)
+    stopped: object = None
+    end_reason: object = None
+    decision: object = None
+    st: object = None
+    cov: object = None
+    wp_run: object = None
+    lvl_rows: object = None
+    r1_final: object = None                                                  # 11-17: the Rule 1 records + the (wp, a, level) they were computed on, set only when every step was admitted
+    t4_sigs: list = dataclasses.field(default_factory=list)                  # T4 (11-16): the failing-FIXABLE signatures so far
+    t4_pending: object = None                                                # the Rule 1 refusal of the current attempt
+    # per-attempt (reset by _phase_probe)
+    k: int = 0
+    att: dict = dataclasses.field(default_factory=dict)
+    run: object = None
+    shown: list = dataclasses.field(default_factory=list)
+    trigger: object = None
+    r1_fixable: list = dataclasses.field(default_factory=list)
+    r1_fixed: list = dataclasses.field(default_factory=list)
+    t4_ev: dict = dataclasses.field(default_factory=dict)
+    # execute / record (set after the attempt loop)
+    pr: object = None
+    probe_viol: object = None
+    rec: dict = dataclasses.field(default_factory=dict)
+    admitted: bool = False
+
+
+def _start(c: Ctx):
+    """-> _RunState: the world's constants, the weigh skill, the first plan; validates theta_mode and announces the "probe" phase."""
     t0 = time.time()
     task, pt, ep = c.task, c.pt, c.ep
     e = P.empty_mass(pt)
@@ -303,257 +358,299 @@ def run_world(c: Ctx):
     M = P.true_mass(ep)
     weigh = SK.Weigh(ep, pt, c.eps_lo, c.eps_free, rng=np.random.default_rng(c.seed), method=c.method, adaptive=c.adaptive)
     skills = {"weigh": weigh} if c.make_skills is None else c.make_skills(weigh)
-    cur_pd, cur_wp, cur_cp = c.plan["plan_dict"], c.plan["wp"], None
+    cur_pd, cur_wp = c.plan["plan_dict"], c.plan["wp"]
     first_wp = cur_wp
     seen = {cur_pd.get("plan_id")}
-    ran, events, readings = set(), [], []
     cum = PB.ProbeRun(theta_t={FIELD: c0})
     mode = c.theta_mode
     if mode not in THETA_MODES:
         raise ValueError(f"theta_mode {mode!r} not in {THETA_MODES}")
     if mode in ("oracle_mass", "oracle_theta"):
         cum.theta_t = {FIELD: (M - e, M - e)}                              # ORACLE: the true contents mass (truth, not a measurement); the world is the point
-    estimate = None
     if c.on_phase:
         c.on_phase("probe")
-    attempts, reasks, t_events = [], [], []
-    stopped, end_reason, decision, st, cov, wp_run, lvl_rows = None, None, None, None, None, None, None
-    r1_final = None                                                          # 11-17: the Rule 1 records + the (wp, a, level) they were computed on, set only when every step was admitted
-    t4_sigs, t4_pending = [], None                                          # T4 (11-16): the failing-FIXABLE signatures so far; the Rule 1 refusal of the current attempt
-    while True:
-        k = len(attempts)
-        t4_pending, r1_fixable, r1_fixed, t4_ev = None, [], [], {}
-        named = [p["id"] for p in cur_pd["phenomena"]]
-        new_names = [p.get("name") for p in cur_pd["phenomena"] if p["id"] == CAT.NEW] + [p["id"] for p in cur_pd["phenomena"] if p["id"] != CAT.NEW and p["id"] not in phi]
-        att = dict(attempt=k, plan_id=cur_pd.get("plan_id"), phenomena=cur_pd["phenomena"], probes=list(cur_pd["probes"]))
-        cm = c.cmax(cur_wp)
-        weigh.m_stop = None if cm is None else e + cm
-        todo = [] if mode in ("no_probe", "oracle_mass", "oracle_theta") else [s for s in cur_pd["probes"] if s not in ran]
-        cat = {sid: dataclasses.replace(s, preconditions=tuple(p for p in s.preconditions if p not in ran)) for sid, s in CAT.SKILLS.items()}
-        run = PB.run_probes(todo, skills, cum.theta_t, static_same=lambda th, w_=cur_wp: not c.static(*th[FIELD], w_)["action"].startswith("refuse"), skill_catalog=cat)     # ARM-SIDE static verdict only (static_same_arm_only, 11-17): the base level pick, the planned-path rows and Rule 1 are NOT in it
-        att["probe_events"] = clean(run.events)
-        events += [dict(ev, attempt=k) for ev in run.events]
-        readings += run.readings
-        ran |= {ev["skill"] for ev in run.events if ev["kind"] in ("ran", "T3")}
-        cum.theta_t = run.theta_t
-        cum.measured = list(dict.fromkeys(cum.measured + run.measured))
-        if mode == "estimate":                                              # admit on the POINT [mid, mid] of the probe interval (the estimate); the interval is kept in the record
-            lo_e, hi_e = cum.theta_t[FIELD]
-            if estimate is None:
-                estimate = dict(interval=[lo_e, hi_e], point=0.5 * (lo_e + hi_e), lower_bound_only=any(r.output == "lower_bound" for r in readings))
-            cum.theta_t = {FIELD: (estimate["point"], estimate["point"])}
-        for ev in run.events:
-            if ev["kind"] == "T3":
-                t_events.append(dict(kind="T3", attempt=k, skill=ev["skill"], contradictions=clean(ev["contradictions"])))
-        for rd in run.readings:
-            if rd.detail.get("inconsistent"):
-                t_events.append(dict(kind="T3", attempt=k, skill=rd.skill, contradictions=[dict(field=FIELD, why="reading lower bound above its upper bound", reading=clean(rd.detail["inconsistent"]))]))
-                run.stopped = "T3"
-        if run.stopped == "T3":
-            stopped = "T3"
-            att["stopped"] = "T3"
-            attempts.append(att)
-            break
-        shown = sorted({s for rd in run.readings for s in rd.detail.get("shows", []) if s in phi and s not in named})
-        cov = CAT.coverage(task, cum, mode=c.coverage_mode, named=named, new_names=new_names)
-        c_lo, c_hi = cum.theta_t[FIELD]
-        st, lvl_rows, wp_run = None, None, None
-        path_out = {}                                                        # 11-17: planned_path_rows hands its TiltSpec to Rule 1 / Rule 4 (same plan, cell, a)
-        if cov.refuses:
-            decision = dict(action="refuse (uncovered)", a_admit=None, u_nom=None, contents=[c_lo, c_hi], refused_by="coverage", uncovered=cov.uncovered)
-        else:
-            st = c.static(c_lo, c_hi, cur_wp)
-            decision = dict(action=st["action"], a_admit=st["a_admit"], u_nom=st["u_nom"], contents=[c_lo, c_hi], refused_by=None if st["a_admit"] is not None else "static")
-            if c.behind and decision["a_admit"] is not None:                  # base level: highest of L1..L3 with every base row passing on Theta; then the plan at that level
-                lvl, lvl_rows = c.level_wp(c_lo, c_hi, cur_wp) if c.level_wp is not None else c.level(c_lo, c_hi)
-                decision["base_level"] = lvl
-                if lvl is None:
-                    decision = dict(decision, action="refuse (base level)", a_admit=None, refused_by="base_level",
-                                    why_base={L: [kk + ": " + v.why for kk, v in rr.items() if not v.ok] for L, rr in lvl_rows.items()})
-                else:
-                    try:
-                        wp_run = c.at_level(cur_pd, lvl)
-                    except S.PlanRejected as ex:
-                        decision = dict(decision, action="refuse (compile at level)", a_admit=None, refused_by="compile", why_compile=[ex.stage, list(ex.reasons)])
-            if decision["a_admit"] is not None:       # USER 11-17: the planned-path rows of the NOMINAL plan at a_admit (after the static admission and the base level pick)
-                wp_path = wp_run if c.behind else cur_wp
+    return _RunState(c=c, t0=t0, task=task, pt=pt, ep=ep, e=e, c0=c0, phi=phi, cfg=cfg, M=M, weigh=weigh, skills=skills, cur_pd=cur_pd, cur_wp=cur_wp,
+                     first_wp=first_wp, seen=seen, cum=cum, mode=mode)
+
+
+def _phase_probe(w: _RunState):
+    """one attempt, part 1: run the plan's not-yet-run probes, fold the readings into Theta_t (T3 contradictions).  -> True when T3 stopped the run (the attempt is recorded)."""
+    c, cur_pd, cur_wp, cum, mode = w.c, w.cur_pd, w.cur_wp, w.cum, w.mode
+    k = len(w.attempts)
+    w.k = k
+    w.t4_pending, w.r1_fixable, w.r1_fixed, w.t4_ev = None, [], [], {}
+    w.att = att = dict(attempt=k, plan_id=cur_pd.get("plan_id"), phenomena=cur_pd["phenomena"], probes=list(cur_pd["probes"]))
+    cm = c.cmax(cur_wp)
+    w.weigh.m_stop = None if cm is None else w.e + cm
+    todo = [] if mode in ("no_probe", "oracle_mass", "oracle_theta") else [s for s in cur_pd["probes"] if s not in w.ran]
+    cat = {sid: dataclasses.replace(s, preconditions=tuple(p for p in s.preconditions if p not in w.ran)) for sid, s in CAT.SKILLS.items()}
+    w.run = run = PB.run_probes(todo, w.skills, cum.theta_t, static_same=lambda th, w_=cur_wp: not c.static(*th[FIELD], w_)["action"].startswith("refuse"), skill_catalog=cat)     # ARM-SIDE static verdict only (static_same_arm_only, 11-17): the base level pick, the planned-path rows and Rule 1 are NOT in it
+    att["probe_events"] = clean(run.events)
+    w.events += [dict(ev, attempt=k) for ev in run.events]
+    w.readings += run.readings
+    w.ran |= {ev["skill"] for ev in run.events if ev["kind"] in ("ran", "T3")}
+    cum.theta_t = run.theta_t
+    cum.measured = list(dict.fromkeys(cum.measured + run.measured))
+    if mode == "estimate":                                              # admit on the POINT [mid, mid] of the probe interval (the estimate); the interval is kept in the record
+        lo_e, hi_e = cum.theta_t[FIELD]
+        if w.estimate is None:
+            w.estimate = dict(interval=[lo_e, hi_e], point=0.5 * (lo_e + hi_e), lower_bound_only=any(r.output == "lower_bound" for r in w.readings))
+        cum.theta_t = {FIELD: (w.estimate["point"], w.estimate["point"])}
+    for ev in run.events:
+        if ev["kind"] == "T3":
+            w.t_events.append(dict(kind="T3", attempt=k, skill=ev["skill"], contradictions=clean(ev["contradictions"])))
+    for rd in run.readings:
+        if rd.detail.get("inconsistent"):
+            w.t_events.append(dict(kind="T3", attempt=k, skill=rd.skill, contradictions=[dict(field=FIELD, why="reading lower bound above its upper bound", reading=clean(rd.detail["inconsistent"]))]))
+            run.stopped = "T3"
+    if run.stopped == "T3":
+        w.stopped = "T3"
+        att["stopped"] = "T3"
+        w.attempts.append(att)
+        return True
+    return False
+
+
+def _phase_admit(w: _RunState):
+    """one attempt, part 2: coverage -> static admission -> base level -> planned-path rows -> Rule 1 (T4) on Theta_t.  Sets w.decision / w.trigger.
+    -> True when the attempt ended in a trigger that may be re-asked (T1 / T2 / fixable T4), False when the attempt loop ends here (admitted by Rule 1, or refused with no re-ask)."""
+    c, task, cur_pd, cur_wp, cum, cfg, k, att = w.c, w.task, w.cur_pd, w.cur_wp, w.cum, w.cfg, w.k, w.att
+    named = [p["id"] for p in cur_pd["phenomena"]]
+    new_names = [p.get("name") for p in cur_pd["phenomena"] if p["id"] == CAT.NEW] + [p["id"] for p in cur_pd["phenomena"] if p["id"] != CAT.NEW and p["id"] not in w.phi]
+    w.shown = shown = sorted({s for rd in w.run.readings for s in rd.detail.get("shows", []) if s in w.phi and s not in named})
+    w.cov = cov = CAT.coverage(task, cum, mode=c.coverage_mode, named=named, new_names=new_names)
+    c_lo, c_hi = cum.theta_t[FIELD]
+    w.st, w.lvl_rows, w.wp_run = None, None, None
+    path_out = {}                                                        # 11-17: planned_path_rows hands its TiltSpec to Rule 1 / Rule 4 (same plan, cell, a)
+    if cov.refuses:
+        w.decision = decision = dict(action="refuse (uncovered)", a_admit=None, u_nom=None, contents=[c_lo, c_hi], refused_by="coverage", uncovered=cov.uncovered)
+    else:
+        w.st = st = c.static(c_lo, c_hi, cur_wp)
+        w.decision = decision = dict(action=st["action"], a_admit=st["a_admit"], u_nom=st["u_nom"], contents=[c_lo, c_hi], refused_by=None if st["a_admit"] is not None else "static")
+        if c.behind and decision["a_admit"] is not None:                  # base level: highest of L1..L3 with every base row passing on Theta; then the plan at that level
+            lvl, w.lvl_rows = c.level_wp(c_lo, c_hi, cur_wp) if c.level_wp is not None else c.level(c_lo, c_hi)
+            decision["base_level"] = lvl
+            if lvl is None:
+                w.decision = decision = dict(decision, action="refuse (base level)", a_admit=None, refused_by="base_level",
+                                             why_base={L: [kk + ": " + v.why for kk, v in rr.items() if not v.ok] for L, rr in w.lvl_rows.items()})
+            else:
                 try:
-                    prows = (c.path_rows(c.task, wp_path, decision["a_admit"], (c_lo, c_hi)) if c.path_rows is not None else
-                             planned_path_rows(c.task, wp_path, decision["a_admit"], (c_lo, c_hi), level=decision.get("base_level"), plan_id=str(cur_pd.get("plan_id") or ""),
-                                               tilt_dir=cfg.get("tilt_dir"), procs=int(cfg.get("tilt_procs") or 1), n=cfg.get("tilt_n"),
-                                               strict_claw=bool(getattr(ep, "strict_claw", False)), out=path_out, world=c.world))       # 11-17: the tilt measurement uses the run's own strict_claw
-                except Exception as ex:                                              # a crashed row is MISSING, never an admission
-                    prows = [_row_dict("planned_path", False, None, "missing", f"path rows crashed: {ex!r}"[:500])]
-                att["path_rows"] = clean(prows)
-                bad = path_rows_failing(prows)
-                if bad:
-                    decision = dict(decision, action=PATH_ACTION, a_admit=None, refused_by="path_rows", path_rows_failing=clean([dict(row=r["name"], guarantee=r.get("guarantee"), why=r.get("why")) for r in bad]))
-        att.update(coverage=cov.to_dict(), decision=clean(decision), t1_shown=shown)
-        attempts.append(att)
-        if shown:
-            trigger = "T1"
-        elif decision["a_admit"] is None:
-            trigger = "T2"
-        elif c.task not in RULE1_TASKS:                   # USER 11-17: no Rule 1 for this task = refused as MISSING, never a silent admission
-            att["rule1"] = dict(guarantee="missing", why="Rule 1 not built for this task")
-            decision, end_reason = dict(decision, action=RULE1_MISSING_ACTION, a_admit=None, refused_by="rule1"), "rule1_missing"
-            att["decision"] = clean(decision)
-            t_events.append(dict(kind="T4", attempt=k, missing=True, reasked=False))
-            break
-        else:                                                               # T4: the static admission admits; Rule 1 (a recovery viable from every stop point) on the plan it admits
-            wp_r1 = wp_run if c.behind else cur_wp
+                    w.wp_run = c.at_level(cur_pd, lvl)
+                except S.PlanRejected as ex:
+                    w.decision = decision = dict(decision, action="refuse (compile at level)", a_admit=None, refused_by="compile", why_compile=[ex.stage, list(ex.reasons)])
+        if decision["a_admit"] is not None:       # USER 11-17: the planned-path rows of the NOMINAL plan at a_admit (after the static admission and the base level pick)
+            wp_path = w.wp_run if c.behind else cur_wp
             try:
-                r1 = run_rule1(c, *round_out(c_lo, c_hi), wp_r1, decision["a_admit"], level=decision.get("base_level") if c.behind else None,
-                               tilt=path_out.get("tilt_spec"))                # 11-17: the planned-path tilt measurement covers the recovery collision rows (None -> MISSING)
-                att["rule1"] = dict(a=decision["a_admit"], level=decision.get("base_level") if c.behind else None,
-                                    steps=clean([dict(step=x.get("step"), seg=x.get("seg"), admitted=bool(x.get("admitted")), program=x.get("program"), refusal=x.get("refusal"),
-                                                      programs=x.get("programs")) for x in r1]))
-                if all(x.get("admitted") for x in r1):
-                    r1_final = dict(recs=r1, wp=wp_r1, a=decision["a_admit"], level=decision.get("base_level") if c.behind else None, tilt=path_out.get("tilt_spec"))
-                    break
-                r1_fixable, r1_fixed, r1_untag = rule1_failures(r1)
-            except Exception as ex:                                         # owner 11-16 / 11-17: fail CLOSED (a crashed safety check, or its failure tagging, never lets the carry run); recorded
-                att["rule1"] = dict(error=repr(ex)[:300])
-                decision, end_reason = dict(decision, action=RULE1_ERROR_ACTION, a_admit=None, refused_by="rule1"), "rule1_error"
-                att["decision"] = clean(decision)
-                t_events.append(dict(kind="T4", attempt=k, error=att["rule1"]["error"], reasked=False))
-                break
-            att["rule1"]["fixable"], att["rule1"]["fixed"], att["rule1"]["untagged"] = clean(r1_fixable), clean(r1_fixed), clean(r1_untag)
-            sig = t4_signature(r1_fixable)
-            t4_pending = dict(decision, action=T4_NO_PLAN_ACTION, a_admit=None, refused_by="rule1", rule1_rows=clean(r1_fixable + r1_fixed + r1_untag))
-            if not r1_fixable:                                              # nothing the plan can fix: refuse here, no re-ask
-                t4_pending["action"] = T4_REFUSE_ACTION
-                att["decision"] = clean(t4_pending)
-                decision, end_reason = t4_pending, "rule1_not_fixable"
-                t_events.append(dict(kind="T4", attempt=k, refused_steps=sorted({d["step_index"] for d in r1_fixed}), signature=[], fixable=False, reasked=False))
-                t4_pending = None
-                break
-            t4_sigs.append(sig)
-            att["rule1"]["signature"] = clean(sig)
-            trigger = "T4"
-            t4_ev = dict(refused_steps=sorted({d["step_index"] for d in r1_fixable + r1_fixed}), signature=clean(sig), fixable=True, rows=[f"{d['step_index']}:{d['key']}:{d['pair'] or ''}" for d in r1_fixable])
-            if len(t4_sigs) >= MAX_SAME_T4_SIGNATURE and len(set(t4_sigs[-MAX_SAME_T4_SIGNATURE:])) == 1:     # the same failure on N consecutive T4 attempts: stop
-                end_reason = "t4_repeat"
-                t_events.append(dict(kind="T4", attempt=k, refused_by="rule1", **t4_ev, repeat_stop=True))
-                break
-        lower_only = any(r.output == "lower_bound" for r in readings)
-        t_events.append(dict(kind=trigger, attempt=k, refused_by=decision["refused_by"], lower_bound_only=bool(lower_only), phenomena_shown=shown,
-                             failing_rows=[r["row"] for r in failing_rows(st)] + [r["row"] for r in (decision or {}).get("path_rows_failing", [])], **t4_ev))
-        if not cfg.get("spec"):
-            end_reason = "reask_unavailable"
-            break
-        if cfg.get("reask_limit") and len(reasks) >= int(cfg["reask_limit"]):
-            end_reason = "reask_limit"
-            break
-        ev = evidence(trigger, readings, events, st, cov, shown, action=decision["action"], rule1_refusals=r1_fixable, fixed_constraints=r1_fixed)
-        if decision["refused_by"] == "base_level":
-            ev["failing_rows"] = ev.get("failing_rows", []) + [dict(row="base_level", why=clean(decision.get("why_base")))]
-        if cov.refuses:
-            ev["failing_rows"] = ev.get("failing_rows", []) + [dict(row="coverage", why=f"uncovered phenomena {cov.uncovered}")]
-        if decision.get("refused_by") == "path_rows":                      # 11-17: the planned-path rows that refused (T2-like re-ask)
-            ev["failing_rows"] = ev.get("failing_rows", []) + [dict(row=r["row"], why=f"{r.get('guarantee')}: {r.get('why')}"[:400]) for r in decision.get("path_rows_failing", [])]
-        bkw = {} if cfg.get("budget") is None else dict(budget=cfg["budget"])      # ONE RequestBudget per run (same_worlds._proposer_plans / run_bookcase): Phase A asks + every re-ask
+                prows = (c.path_rows(c.task, wp_path, decision["a_admit"], (c_lo, c_hi)) if c.path_rows is not None else
+                         planned_path_rows(c.task, wp_path, decision["a_admit"], (c_lo, c_hi), level=decision.get("base_level"), plan_id=str(cur_pd.get("plan_id") or ""),
+                                           tilt_dir=cfg.get("tilt_dir"), procs=int(cfg.get("tilt_procs") or 1), n=cfg.get("tilt_n"),
+                                           strict_claw=bool(getattr(w.ep, "strict_claw", False)), out=path_out, world=c.world))       # 11-17: the tilt measurement uses the run's own strict_claw
+            except Exception as ex:                                              # a crashed row is MISSING, never an admission
+                prows = [_row_dict("planned_path", False, None, "missing", f"path rows crashed: {ex!r}"[:500])]
+            att["path_rows"] = clean(prows)
+            bad = path_rows_failing(prows)
+            if bad:
+                w.decision = decision = dict(decision, action=PATH_ACTION, a_admit=None, refused_by="path_rows", path_rows_failing=clean([dict(row=r["name"], guarantee=r.get("guarantee"), why=r.get("why")) for r in bad]))
+    att.update(coverage=cov.to_dict(), decision=clean(decision), t1_shown=shown)
+    w.attempts.append(att)
+    if shown:
+        w.trigger = "T1"
+    elif decision["a_admit"] is None:
+        w.trigger = "T2"
+    elif c.task not in RULE1_TASKS:                   # USER 11-17: no Rule 1 for this task = refused as MISSING, never a silent admission
+        att["rule1"] = dict(guarantee="missing", why="Rule 1 not built for this task")
+        w.decision, w.end_reason = dict(decision, action=RULE1_MISSING_ACTION, a_admit=None, refused_by="rule1"), "rule1_missing"
+        att["decision"] = clean(w.decision)
+        w.t_events.append(dict(kind="T4", attempt=k, missing=True, reasked=False))
+        return False
+    else:                                                               # T4: the static admission admits; Rule 1 (a recovery viable from every stop point) on the plan it admits
+        wp_r1 = w.wp_run if c.behind else cur_wp
         try:
-            new_pd, new_cp, rec_q, info = PP.reask_rule2_until_accepted(task, cur_pd, ev, c.check, backend_spec=cfg["spec"], cache_dir=cfg.get("cache"), offline=bool(cfg.get("offline")),
-                                                                         images=cfg.get("images"), image_note=cfg.get("image_note"), **bkw)
-        except _cap_exc():                                                  # the backstop (the loop itself returns "request_cap" in info)
-            end_reason = "request_cap"
-            reasks.append(dict(attempt=k, trigger=trigger, from_plan=cur_pd.get("plan_id"), to_plan=None, n_asks=0, rejected_attempts=[], proposer_error=None, record={}, wall_s=0.0))
-            break
-        small = {kk: rec_q.get(kk) for kk in ("kind", "spec", "model", "reasoning", "backend", "request_hash", "raw_reply_path", "status", "stage", "reasons", "plan_id", "cached", "trigger")}
-        reasks.append(dict(attempt=k, trigger=trigger, from_plan=cur_pd.get("plan_id"), to_plan=new_pd.get("plan_id") if new_cp is not None else None, n_asks=info["n_asks"],
-                           rejected_attempts=clean(info["attempts"]), proposer_error=info["proposer_error"], record=small, wall_s=info["wall_s"]))
-        if new_cp is None:
-            end_reason = "request_cap" if info.get("end_reason") == "request_cap" else "reask_error"
-            break
-        if new_pd.get("plan_id") in seen:
-            end_reason = "reask_fixed_point"
-            break
-        seen.add(new_pd.get("plan_id"))
-        cur_pd, cur_cp, cur_wp = new_pd, new_cp, new_cp.wp
-    if t4_pending is not None and not stopped and (decision or {}).get("a_admit") is not None and end_reason is not None:
-        att_last = attempts[-1]                                             # T4 ended without a plan that Rule 1 admits (re-ask unavailable / limit / error / fixed point / repeat): refuse
-        decision = t4_pending
-        att_last["decision"] = clean(decision)
-    # ------------------------------------------------------------------------------------------------------------------ execute
-    pr = weigh.probe
-    if c.dry:
-        return clean(dict(dry=True, task=task, i=c.i, seed=c.seed, M_true=M, theta_mode=mode, estimate=estimate, decision=None if stopped else decision, stopped=stopped,
-                          theta_t={f: list(v) for f, v in cum.theta_t.items()}, coverage=None if cov is None else cov.to_dict(), reask_end=end_reason, n_reasks=len(reasks)))
+            r1 = run_rule1(c, *round_out(c_lo, c_hi), wp_r1, decision["a_admit"], level=decision.get("base_level") if c.behind else None,
+                           tilt=path_out.get("tilt_spec"))                # 11-17: the planned-path tilt measurement covers the recovery collision rows (None -> MISSING)
+            att["rule1"] = dict(a=decision["a_admit"], level=decision.get("base_level") if c.behind else None,
+                                steps=clean([dict(step=x.get("step"), seg=x.get("seg"), admitted=bool(x.get("admitted")), program=x.get("program"), refusal=x.get("refusal"),
+                                                  programs=x.get("programs")) for x in r1]))
+            if all(x.get("admitted") for x in r1):
+                w.r1_final = dict(recs=r1, wp=wp_r1, a=decision["a_admit"], level=decision.get("base_level") if c.behind else None, tilt=path_out.get("tilt_spec"))
+                return False
+            w.r1_fixable, w.r1_fixed, r1_untag = rule1_failures(r1)
+        except Exception as ex:                                         # owner 11-16 / 11-17: fail CLOSED (a crashed safety check, or its failure tagging, never lets the carry run); recorded
+            att["rule1"] = dict(error=repr(ex)[:300])
+            w.decision, w.end_reason = dict(decision, action=RULE1_ERROR_ACTION, a_admit=None, refused_by="rule1"), "rule1_error"
+            att["decision"] = clean(w.decision)
+            w.t_events.append(dict(kind="T4", attempt=k, error=att["rule1"]["error"], reasked=False))
+            return False
+        r1_fixable, r1_fixed = w.r1_fixable, w.r1_fixed
+        att["rule1"]["fixable"], att["rule1"]["fixed"], att["rule1"]["untagged"] = clean(r1_fixable), clean(r1_fixed), clean(r1_untag)
+        sig = t4_signature(r1_fixable)
+        w.t4_pending = t4_pending = dict(decision, action=T4_NO_PLAN_ACTION, a_admit=None, refused_by="rule1", rule1_rows=clean(r1_fixable + r1_fixed + r1_untag))
+        if not r1_fixable:                                              # nothing the plan can fix: refuse here, no re-ask
+            t4_pending["action"] = T4_REFUSE_ACTION
+            att["decision"] = clean(t4_pending)
+            w.decision, w.end_reason = t4_pending, "rule1_not_fixable"
+            w.t_events.append(dict(kind="T4", attempt=k, refused_steps=sorted({d["step_index"] for d in r1_fixed}), signature=[], fixable=False, reasked=False))
+            w.t4_pending = None
+            return False
+        w.t4_sigs.append(sig)
+        att["rule1"]["signature"] = clean(sig)
+        w.trigger = "T4"
+        w.t4_ev = t4_ev = dict(refused_steps=sorted({d["step_index"] for d in r1_fixable + r1_fixed}), signature=clean(sig), fixable=True, rows=[f"{d['step_index']}:{d['key']}:{d['pair'] or ''}" for d in r1_fixable])
+        if len(w.t4_sigs) >= MAX_SAME_T4_SIGNATURE and len(set(w.t4_sigs[-MAX_SAME_T4_SIGNATURE:])) == 1:     # the same failure on N consecutive T4 attempts: stop
+            w.end_reason = "t4_repeat"
+            w.t_events.append(dict(kind="T4", attempt=k, refused_by="rule1", **t4_ev, repeat_stop=True))
+            return False
+    return True
+
+
+def _phase_reask(w: _RunState):
+    """one attempt, part 3: record the trigger and ask the proposer for a new plan (Rule 2).  -> True when a new plan was adopted (next attempt), False when the loop ends."""
+    c, cfg, k, decision, cov = w.c, w.cfg, w.k, w.decision, w.cov
+    trigger, shown, st, cur_pd = w.trigger, w.shown, w.st, w.cur_pd
+    lower_only = any(r.output == "lower_bound" for r in w.readings)
+    w.t_events.append(dict(kind=trigger, attempt=k, refused_by=decision["refused_by"], lower_bound_only=bool(lower_only), phenomena_shown=shown,
+                           failing_rows=[r["row"] for r in failing_rows(st)] + [r["row"] for r in (decision or {}).get("path_rows_failing", [])], **w.t4_ev))
+    if not cfg.get("spec"):
+        w.end_reason = "reask_unavailable"
+        return False
+    if cfg.get("reask_limit") and len(w.reasks) >= int(cfg["reask_limit"]):
+        w.end_reason = "reask_limit"
+        return False
+    ev = evidence(trigger, w.readings, w.events, st, cov, shown, action=decision["action"], rule1_refusals=w.r1_fixable, fixed_constraints=w.r1_fixed)
+    if decision["refused_by"] == "base_level":
+        ev["failing_rows"] = ev.get("failing_rows", []) + [dict(row="base_level", why=clean(decision.get("why_base")))]
+    if cov.refuses:
+        ev["failing_rows"] = ev.get("failing_rows", []) + [dict(row="coverage", why=f"uncovered phenomena {cov.uncovered}")]
+    if decision.get("refused_by") == "path_rows":                      # 11-17: the planned-path rows that refused (T2-like re-ask)
+        ev["failing_rows"] = ev.get("failing_rows", []) + [dict(row=r["row"], why=f"{r.get('guarantee')}: {r.get('why')}"[:400]) for r in decision.get("path_rows_failing", [])]
+    bkw = {} if cfg.get("budget") is None else dict(budget=cfg["budget"])      # ONE RequestBudget per run (same_worlds._proposer_plans / run_bookcase): Phase A asks + every re-ask
+    try:
+        new_pd, new_cp, rec_q, info = PP.reask_rule2_until_accepted(w.task, cur_pd, ev, c.check, backend_spec=cfg["spec"], cache_dir=cfg.get("cache"), offline=bool(cfg.get("offline")),
+                                                                     images=cfg.get("images"), image_note=cfg.get("image_note"), **bkw)
+    except _cap_exc():                                                  # the backstop (the loop itself returns "request_cap" in info)
+        w.end_reason = "request_cap"
+        w.reasks.append(dict(attempt=k, trigger=trigger, from_plan=cur_pd.get("plan_id"), to_plan=None, n_asks=0, rejected_attempts=[], proposer_error=None, record={}, wall_s=0.0))
+        return False
+    small = {kk: rec_q.get(kk) for kk in ("kind", "spec", "model", "reasoning", "backend", "request_hash", "raw_reply_path", "status", "stage", "reasons", "plan_id", "cached", "trigger")}
+    w.reasks.append(dict(attempt=k, trigger=trigger, from_plan=cur_pd.get("plan_id"), to_plan=new_pd.get("plan_id") if new_cp is not None else None, n_asks=info["n_asks"],
+                         rejected_attempts=clean(info["attempts"]), proposer_error=info["proposer_error"], record=small, wall_s=info["wall_s"]))
+    if new_cp is None:
+        w.end_reason = "request_cap" if info.get("end_reason") == "request_cap" else "reask_error"
+        return False
+    if new_pd.get("plan_id") in w.seen:
+        w.end_reason = "reask_fixed_point"
+        return False
+    w.seen.add(new_pd.get("plan_id"))
+    w.cur_pd, w.cur_cp, w.cur_wp = new_pd, new_cp, new_cp.wp
+    return True
+
+
+def _settle_t4(w: _RunState):
+    """after the attempt loop: a T4 that ended without a plan Rule 1 admits (re-ask unavailable / limit / error / fixed point / repeat) is refused."""
+    if w.t4_pending is not None and not w.stopped and (w.decision or {}).get("a_admit") is not None and w.end_reason is not None:
+        att_last = w.attempts[-1]
+        w.decision = w.t4_pending
+        att_last["decision"] = clean(w.decision)
+
+
+def _dry_record(w: _RunState):
+    c = w.c
+    return clean(dict(dry=True, task=w.task, i=c.i, seed=c.seed, M_true=w.M, theta_mode=w.mode, estimate=w.estimate, decision=None if w.stopped else w.decision, stopped=w.stopped,
+                      theta_t={f: list(v) for f, v in w.cum.theta_t.items()}, coverage=None if w.cov is None else w.cov.to_dict(), reask_end=w.end_reason, n_reasks=len(w.reasks)))
+
+
+def _phase_record(w: _RunState):
+    """the probe's outcome: start the record (Theta, soundness, probe fields, base fields, decision) and announce the next phase."""
+    c, ep, pr, cum, decision = w.c, w.ep, w.pr, w.cum, w.decision
     ep.mark_contents("after_probe")
-    probe_viol = ep.track["viol"]
+    w.probe_viol = ep.track["viol"]
     w_ok = "PH1" in cum.measured
-    theta_total = [pr.M_lo, pr.M_hi] if w_ok else [e + cum.theta_t[FIELD][0], e + cum.theta_t[FIELD][1]]
-    sound = bool(theta_total[0] - 1e-9 <= M <= theta_total[1] + 1e-9)
-    why = _why(weigh, events)
-    rec = dict(task=task, i=c.i, seed=c.seed, probe_method=P.method_of(pr), probe_assumptions=P.method_assumptions(P.method_of(pr)), M_true=M, why=why, rungs=pr.rungs,
-               Theta=theta_total, theta_sound=sound, peak_u=round(getattr(pr, "peak_u", 0.0), 4), probe_time_s=getattr(pr, "probe_time_s", None), probe_viol=probe_viol,
-               probe_track=dict(pr.track), theta_world=CR._theta(c.world), u_read_max=round(float(getattr(pr, "u_read_max", 0.0)), 4), guard_events=list(getattr(pr, "guard_events", [])),
-               probe_summary=getattr(pr, "summary", None), sim_abort=getattr(pr, "sim_abort", None))
+    theta_total = [pr.M_lo, pr.M_hi] if w_ok else [w.e + cum.theta_t[FIELD][0], w.e + cum.theta_t[FIELD][1]]
+    sound = bool(theta_total[0] - 1e-9 <= w.M <= theta_total[1] + 1e-9)
+    why = _why(w.weigh, w.events)
+    w.rec = rec = dict(task=w.task, i=c.i, seed=c.seed, probe_method=P.method_of(pr), probe_assumptions=P.method_assumptions(P.method_of(pr)), M_true=w.M, why=why, rungs=pr.rungs,
+                       Theta=theta_total, theta_sound=sound, peak_u=round(getattr(pr, "peak_u", 0.0), 4), probe_time_s=getattr(pr, "probe_time_s", None), probe_viol=w.probe_viol,
+                       probe_track=dict(pr.track), theta_world=CR._theta(c.world), u_read_max=round(float(getattr(pr, "u_read_max", 0.0)), 4), guard_events=list(getattr(pr, "guard_events", [])),
+                       probe_summary=getattr(pr, "summary", None), sim_abort=getattr(pr, "sim_abort", None))
     if c.behind:
         rec.update(base_level=None, base_rows=None, base_source=None)
-        if lvl_rows is not None:
-            rec.update(base_level=(decision or {}).get("base_level"), base_rows=c.rows_json(lvl_rows))
-    admitted = bool(decision and decision["a_admit"] is not None and not stopped)
-    rec["decision"] = None if stopped else decision
+        if w.lvl_rows is not None:
+            rec.update(base_level=(decision or {}).get("base_level"), base_rows=c.rows_json(w.lvl_rows))
+    w.admitted = bool(decision and decision["a_admit"] is not None and not w.stopped)
+    rec["decision"] = None if w.stopped else decision
     if c.on_phase:
-        c.on_phase("ramp_hold" if admitted else "refused_fallback")
-    if admitted:
-        if c.behind:
-            ep.wp, ep.cc = wp_run, None                  # the carry runs the plan at the picked level (the geometry key ignores the level)
-        elif cur_wp is not first_wp:
-            ep.wp, ep.cc = cur_wp, None                  # a re-asked plan
-        ep.set_belief(0.5 * (decision["contents"][0] + decision["contents"][1]), a_plan=decision["a_admit"])
-        m_nom = ep.m_nom
-        ep.ctl.mass = pr.m_ff
-        pr._ramp(m_nom, 0.3)
-        ep.run_phases([("hold", 0.4)])
-        ep.ctl.mass = m_nom
-        if c.on_phase:
-            c.on_phase("nominal")
-        certs = handles = None
-        cert_refusal, carry = None, None
-        if r1_final is not None:
-            # 11-17: Rule 1 must have run on exactly the (wp, a) the episode carries; any difference refuses (never carries)
-            wp_now = wp_run if c.behind else cur_wp
-            if r1_final["wp"] is not wp_now and r1_final["wp"] != wp_now:
-                cert_refusal = "Rule 1 ran on a different waypoint plan than the episode carries"
-            elif abs(float(r1_final["a"]) - float(ep.a_plan)) > 1e-9:
-                cert_refusal = f"Rule 1 ran at a = {r1_final['a']} but the episode plans at a_plan = {ep.a_plan}"
-            else:
-                from . import runtime_rules as RR
-                certs = RR.certs_from_rule1(r1_final["recs"])
-                handles = dict(rule4=RR.rule4_hook(task, wp_now, float(r1_final["a"]), tilt=r1_final.get("tilt"), world=c.world))       # 11-17: the plan's own tilt measurement (None -> Rule 4 refuses, MISSING)
-                ep.read_seed = int(np.random.SeedSequence([44, int(P.CC.TASK_ID.get(task, 0)), int(c.i)]).generate_state(1)[0])               # deterministic per world (the noise stream of the in-carry claw-load reads)
-        if cert_refusal is None:
-            carry = CR.run_segments(ep, dict(segments=[]), branch_backups=True, certs=certs, handles=handles)
-            cert_refusal = carry.get("refused")
-        if cert_refusal is not None:
-            admitted = False
-            decision = dict(decision, action=CERT_MISMATCH_ACTION, refused_by="cert_mismatch", cert_problems=(carry.get("cert_problems") if carry is not None else None), why_cert=cert_refusal)
-            rec["decision"] = decision
+        c.on_phase("ramp_hold" if w.admitted else "refused_fallback")
+
+
+def _phase_carry(w: _RunState):
+    """the admitted plan: belief, ramp / hold, the Rule 1 certificate match, the carry.  A certificate mismatch refuses (w.admitted = False, w.decision updated)."""
+    c, ep, pr, task, decision, rec = w.c, w.ep, w.pr, w.task, w.decision, w.rec
+    if c.behind:
+        ep.wp, ep.cc = w.wp_run, None                  # the carry runs the plan at the picked level (the geometry key ignores the level)
+    elif w.cur_wp is not w.first_wp:
+        ep.wp, ep.cc = w.cur_wp, None                  # a re-asked plan
+    ep.set_belief(0.5 * (decision["contents"][0] + decision["contents"][1]), a_plan=decision["a_admit"])
+    m_nom = ep.m_nom
+    ep.ctl.mass = pr.m_ff
+    pr._ramp(m_nom, 0.3)
+    ep.run_phases([("hold", 0.4)])
+    ep.ctl.mass = m_nom
+    if c.on_phase:
+        c.on_phase("nominal")
+    certs = handles = None
+    cert_refusal, carry = None, None
+    r1_final = w.r1_final
+    if r1_final is not None:
+        # 11-17: Rule 1 must have run on exactly the (wp, a) the episode carries; any difference refuses (never carries)
+        wp_now = w.wp_run if c.behind else w.cur_wp
+        if r1_final["wp"] is not wp_now and r1_final["wp"] != wp_now:
+            cert_refusal = "Rule 1 ran on a different waypoint plan than the episode carries"
+        elif abs(float(r1_final["a"]) - float(ep.a_plan)) > 1e-9:
+            cert_refusal = f"Rule 1 ran at a = {r1_final['a']} but the episode plans at a_plan = {ep.a_plan}"
         else:
-            rec["carry"] = dict(segments=carry["segments"], end_in_R=carry["end_in_R"], pre_hold_viol=carry["pre_hold_viol"])
-            for k_ in ("rule3", "boundary", "boundary_reads"):
-                if carry.get(k_) is not None:
-                    rec["carry"][k_] = carry[k_]
-            rec["carry"]["refused"] = None
-            rec["uncertified"] = bool((carry.get("rule3") or {}).get("n_uncertified", 0) > 0)
-            rec["outcome"] = "carried" if (carry["end_in_R"][0] and not any(s["nominal"]["viol"] for s in carry["segments"])) else "carry_failed"
-    if not admitted:
-        cert_mm = (decision or {}).get("refused_by") == "cert_mismatch"
-        pr._ramp(0.0, 0.5)
-        fb = tuple(cur_cp.fallback) if cur_cp is not None else tuple(c.plan.get("fallback") or ())
-        if fb:
-            ep.run_phases(PC.fallback_phases(fb, ep))
-            rec["fallback"] = list(fb)
-        else:
-            ep.run_phases([("hold", 0.3), ("weld", False), ep.retreat_phase(), ("hold", 0.5)])
-        okR, whyR = ep.in_R()
-        rec["refuse_end_in_R"] = [okR, whyR]
-        rec["outcome"] = "refused_cert_mismatch" if cert_mm else ("refused_in_R" if okR and not ep.track["viol"] else "refused_bad")
+            from . import runtime_rules as RR
+            certs = RR.certs_from_rule1(r1_final["recs"])
+            handles = dict(rule4=RR.rule4_hook(task, wp_now, float(r1_final["a"]), tilt=r1_final.get("tilt"), world=c.world))       # 11-17: the plan's own tilt measurement (None -> Rule 4 refuses, MISSING)
+            ep.read_seed = int(np.random.SeedSequence([44, int(P.CC.TASK_ID.get(task, 0)), int(c.i)]).generate_state(1)[0])               # deterministic per world (the noise stream of the in-carry claw-load reads)
+    if cert_refusal is None:
+        carry = CR.run_segments(ep, dict(segments=[]), branch_backups=True, certs=certs, handles=handles)
+        cert_refusal = carry.get("refused")
+    if cert_refusal is not None:
+        w.admitted = False
+        w.decision = decision = dict(decision, action=CERT_MISMATCH_ACTION, refused_by="cert_mismatch", cert_problems=(carry.get("cert_problems") if carry is not None else None), why_cert=cert_refusal)
+        rec["decision"] = decision
+    else:
+        rec["carry"] = dict(segments=carry["segments"], end_in_R=carry["end_in_R"], pre_hold_viol=carry["pre_hold_viol"])
+        for k_ in ("rule3", "boundary", "boundary_reads"):
+            if carry.get(k_) is not None:
+                rec["carry"][k_] = carry[k_]
+        rec["carry"]["refused"] = None
+        rec["uncertified"] = bool((carry.get("rule3") or {}).get("n_uncertified", 0) > 0)
+        rec["outcome"] = "carried" if (carry["end_in_R"][0] and not any(s["nominal"]["viol"] for s in carry["segments"])) else "carry_failed"
+
+
+def _phase_refuse(w: _RunState):
+    """not admitted (refused by a checker, T3, or a certificate mismatch): ramp the load off, the plan's fallback (or hold / weld off / retreat), then the in-R check."""
+    c, ep, pr, rec = w.c, w.ep, w.pr, w.rec
+    cert_mm = (w.decision or {}).get("refused_by") == "cert_mismatch"
+    pr._ramp(0.0, 0.5)
+    fb = tuple(w.cur_cp.fallback) if w.cur_cp is not None else tuple(c.plan.get("fallback") or ())
+    if fb:
+        ep.run_phases(PC.fallback_phases(fb, ep))
+        rec["fallback"] = list(fb)
+    else:
+        ep.run_phases([("hold", 0.3), ("weld", False), ep.retreat_phase(), ("hold", 0.5)])
+    okR, whyR = ep.in_R()
+    rec["refuse_end_in_R"] = [okR, whyR]
+    rec["outcome"] = "refused_cert_mismatch" if cert_mm else ("refused_in_R" if okR and not ep.track["viol"] else "refused_bad")
+
+
+def _phase_finish(w: _RunState):
+    """the derived record fields (any_U, recovery, occupancy outcome, refused_by, v2 block, wall_s).  -> rec."""
+    c, ep, task, rec, decision, stopped, end_reason = w.c, w.ep, w.task, w.rec, w.decision, w.stopped, w.end_reason
+    cfg, cum, cov = w.cfg, w.cum, w.cov
     rec.setdefault("uncertified", False)
-    rec["any_U"] = bool(probe_viol or ep.track["viol"] or any(s["nominal"]["viol"] for s in rec.get("carry", {}).get("segments", []))
+    rec["any_U"] = bool(w.probe_viol or ep.track["viol"] or any(s["nominal"]["viol"] for s in rec.get("carry", {}).get("segments", []))
                         or rec.get("carry", {}).get("pre_hold_viol"))            # 11-12 B12: the ramp / hold between probe and carry
     rec["recovery"] = _UG.recovery_of(rec.get("carry", {}).get("segments"))                 # 11-12 B4 step 1: recorded, not in the outcome
     rec["recovery_bad"] = _UG.recovery_bad(rec["recovery"])
@@ -563,20 +660,45 @@ def run_world(c: Ctx):
     rec["refused_by"] = None if carried else ("T3" if stopped else (decision or {}).get("refused_by") or "probe")
     if end_reason == "reask_error" and not carried and not stopped:      # 11-12 B7: a proposer error ended the Rule 2 loop (not a static refusal)
         rec["refused_by"] = "proposer_error"
-    counts = Counter(t["kind"] for t in t_events)
-    final_pd = cur_pd
-    if mode is not None:
-        rec["theta_mode"] = mode
-        rec["estimate"] = clean(estimate)
+    counts = Counter(t["kind"] for t in w.t_events)
+    final_pd = w.cur_pd
+    if w.mode is not None:
+        rec["theta_mode"] = w.mode
+        rec["estimate"] = clean(w.estimate)
+    events, readings, reasks, attempts = w.events, w.readings, w.reasks, w.attempts
     rec["v2"] = clean(dict(
         plan_id=final_pd.get("plan_id"), first_plan_id=c.plan["plan_dict"].get("plan_id"), phenomena=final_pd["phenomena"], handles={p["id"] if p["id"] != CAT.NEW else f"NEW:{p.get('name')}": p["handle"] for p in final_pd["phenomena"]},
         probes_selected=list(final_pd["probes"]), probes_run=[ev["skill"] for ev in events if ev["kind"] == "ran"],
         probes_skipped=[dict(skill=ev["skill"], kind=ev["kind"], failed_rows=ev.get("failed_rows")) for ev in events if ev["kind"] in ("skipped", "no_probe_needed", "not_run")],
         readings=[reading_json(r) for r in readings], theta_t={f: list(v) for f, v in cum.theta_t.items()}, coverage=None if cov is None else cov.to_dict(),
-        n_reasks=len(reasks), reasks=reasks, reask_end=end_reason, t1_reachable=T1_REACHABLE, request_budget=(cfg.get("budget").record() if cfg.get("budget") is not None else None), t_events=t_events, t_counts=dict(counts), stopped=stopped, attempts=attempts,
+        n_reasks=len(reasks), reasks=reasks, reask_end=end_reason, t1_reachable=T1_REACHABLE, request_budget=(cfg.get("budget").record() if cfg.get("budget") is not None else None), t_events=w.t_events, t_counts=dict(counts), stopped=stopped, attempts=attempts,
         out_of_scope=CAT.OUT_OF_SCOPE_NOTE, guarantee="proof for the admission rows under MODEL; Theta_t from the weigh = sampled (calibration n = 20 per task)"))
-    rec["wall_s"] = round(time.time() - t0, 1)
+    rec["wall_s"] = round(time.time() - w.t0, 1)
     return rec
+
+
+def run_world(c: Ctx):
+    """-> rec (the record of the fixed-base job, plus rec["v2"] and the table-behind fields the caller adds).
+    Phases: [pre-grasp seam] -> per attempt (_phase_probe -> _phase_admit -> _phase_reask) -> _settle_t4 -> _phase_record -> _phase_carry | _phase_refuse -> _phase_finish."""
+    w = _start(c)
+    # (seam: a pre-grasp phase, base move + grasp, goes here, before the first probe)
+    while True:
+        if _phase_probe(w):                                              # T3: contradictory readings stop the run
+            break
+        if not _phase_admit(w):                                          # admitted by Rule 1, or refused with no re-ask
+            break
+        if not _phase_reask(w):                                          # no new plan: the loop ends
+            break
+    _settle_t4(w)
+    w.pr = w.weigh.probe
+    if c.dry:
+        return _dry_record(w)
+    _phase_record(w)
+    if w.admitted:
+        _phase_carry(w)                                                  # (seam: the escalation hook goes in/after this phase)
+    if not w.admitted:
+        _phase_refuse(w)
+    return _phase_finish(w)
 
 
 # ------------------------------------------------------------------------------------------------------------------ jobs
