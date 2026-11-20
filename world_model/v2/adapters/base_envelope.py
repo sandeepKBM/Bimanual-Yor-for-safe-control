@@ -163,6 +163,9 @@ def envelope(task: str) -> BaseEnvelope:
 
 def torque_row(task: str, contents, level: str, source: str = "measured", world=None):
     """base_torque row of `contents` (OB.Contents) on task at `level`; source "measured" admits (sampled), "command" is reported only (proof of the model)."""
+    if CS.is_set_world(world):      # M4: the row must hold at every crate-size vertex; the worst is returned
+        sv = CS.size_vertices(world)
+        return CS.worst_row([BM.torque_row(BaseEnvelope(task, w), CS.contents_at(contents, w), BT.accels(level, source)) for _, w in sv], [l for l, _ in sv])
     env = envelope(task) if world is None else BaseEnvelope(task, world)
     return BM.torque_row(env, contents, BT.accels(level, source))
 
@@ -215,6 +218,12 @@ def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measur
     tasks only) base_open_content, all on the acceleration box of `source` ("measured" = the base card, sampled; "command" is for comparison only).  Robot masses and
     the arm envelope are the scene of `world` (geometry: crate size, object / counter pose; None = the task's default scene); the hidden contents enter only through spec.contents.
     -> (level | None, {level: {row name: Row}}); None = no level passes -> refuse."""
+    if CS.is_set_world(world):      # M4: every row at every crate-size vertex (single-world path below, unchanged); the worst vertex per row is the level's row
+        sv = CS.size_vertices(world)
+        per = [pick_level(task, type("S", (), {"contents": CS.contents_at(spec.contents, w)})(), levels, source, wp, w)[1] for _, w in sv]
+        rows = {L: {k: (BT.set_tip_row if k == "base_tip" else CS.worst_row)([p[L][k] for p in per], [l for l, _ in sv]) for k in per[0][L]} for L in levels}
+        ok = [L for L in levels if all(x.ok for x in rows[L].values())]
+        return (ok[-1] if ok else None), rows
     rows, best = {}, None
     note = plan_lift_note(wp)      # record only: the decision is unchanged
     for L in levels:

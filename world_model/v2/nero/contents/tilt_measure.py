@@ -34,6 +34,16 @@ def cell_key(task, cell):
     return f"{task}|{cell[0]}-{cell[1]}"
 
 
+def _failure(base, e, t0):
+    """record of an episode that raised: GraspUnreachable (no hold pose on that member / world) = REFUSED (unmeasured; key `refused`), reported apart from errors (user 11-20); else `error`.
+    Classified by the exception class (isinstance), or by the repr prefix when the class object differs (a re-imported module)."""
+    from .nyu_hold import GraspUnreachable
+    wall = round(time.time() - t0, 1)
+    if isinstance(e, GraspUnreachable) or type(e).__name__ == "GraspUnreachable" or repr(e).startswith("GraspUnreachable("):
+        return dict(base, refused=repr(e)[:200], wall_s=wall)
+    return dict(base, error=repr(e), wall_s=wall)
+
+
 def _episode(args):
     task, cell, a, i, seed, planner = args
     os.environ["BIMANUAL_PLANNER"] = planner
@@ -52,7 +62,7 @@ def _episode(args):
         out = dict(base, tilt_seg=segs, tilt_max=max(segs.values()) if segs else None, pre_hold_viol=r.get("pre_hold_viol"),
                    stopped_at=list(viol) if viol else None, wall_s=round(time.time() - t0, 1))
     except Exception as e:
-        out = dict(base, error=repr(e), wall_s=round(time.time() - t0, 1))
+        out = _failure(base, e, t0)
     return out
 
 
@@ -102,10 +112,11 @@ def build_table(rows, tasks, a_levels, n, meta):
         for a, rs in lv.items():
             ok = sorted((r for r in rs if "error" not in r and r.get("tilt_max") is not None), key=lambda r: r["i"])
             t = np.array([r["tilt_max"] for r in ok])
-            n_err, n_stop = len(rs) - len(ok), sum(1 for r in ok if r.get("stopped_at"))
+            n_ref = sum(1 for r in rs if r.get("refused") or str(r.get("error", "")).startswith("GraspUnreachable("))                    # GraspUnreachable: no hold pose on that member = refused (unmeasured), not an error
+            n_err, n_stop = len(rs) - len(ok) - n_ref, sum(1 for r in ok if r.get("stopped_at"))
             n_over = int((t >= ul).sum()) if len(t) else 0
             n_fail = n_err + sum(1 for r in ok if r.get("stopped_at") or r["tilt_max"] >= ul)      # union: errored, stopped early, or peak >= U
-            levels[a] = dict(n=len(ok), n_total=len(rs), n_errors=n_err, n_stopped=n_stop, n_over=n_over, n_fail=n_fail, u_limit_deg=ul,
+            levels[a] = dict(n=len(ok), n_total=len(rs), n_errors=n_err, n_refused=n_ref, n_stopped=n_stop, n_over=n_over, n_fail=n_fail, u_limit_deg=ul,
                              p50=round(float(np.percentile(t, 50)), 4) if len(t) else None, p95=round(float(np.percentile(t, 95)), 4) if len(t) else None,
                              max=round(float(t.max()), 4) if len(t) else None,
                              per_seg_max={s: round(max(r["tilt_seg"].get(s, 0.0) for r in ok), 4) for s in (("lift", "carry", "place", "release") + tuple(sorted({k for r in ok for k in r["tilt_seg"]} - {"lift", "carry", "place", "release"})))} if ok else None,
@@ -142,19 +153,96 @@ def plan_seeds(task, plan_id, cell, n, avoid=()):
     return out
 
 
-def _plan_world(task, cell, seed):
-    """a world drawn i.i.d. uniform from the CURRENT belief cell (carry_cert.sample_world on the base task), with the task's world_kw as smoke.behind_world applies them."""
+def _plan_world(task, cell, seed, geom=None):
+    """a world drawn i.i.d. uniform from the CURRENT belief cell (carry_cert.sample_world on the base task), with the task's world_kw as smoke.behind_world applies them.
+    geom (M5, 11-20) = dict of the scene GEOMETRY fields (GEOM_FIELDS) of one member of the measured set: they overwrite the world's, after world_kw; the contents COM is drawn inside
+    THAT member's crate."""
     import numpy as np
     from dataclasses import replace
     from . import carry_cert as CC
+    from . import scenes as SC
     from ...stack import tasks as TK
     bt = TK.fixed_task(task)
-    w = CC.sample_world(bt, cell, np.random.default_rng(seed))
+    cw = SC.BoxWorld(box_outer=tuple(geom["box_outer"])) if geom and "box_outer" in geom and bt == "box" else None
+    w = CC.sample_world(bt, cell, np.random.default_rng(seed), world=cw)
     if bt == "box" and TK.TASKS[task].base:
         w = replace(w, **dict(TK.task("box_behind").world_kw))
     if task in TK.TASKS:
         w = replace(w, **dict(TK.task(task).world_kw))
+    if geom:
+        w = replace(w, **{k: (tuple(v) if isinstance(v, (list, tuple)) else v) for k, v in geom.items()})
     return w
+
+
+# ---------------------------------------------------------------------------------------------------------------------------- M5: measurement worlds drawn from the measured geometry set G
+GEOM_FIELDS = ("obj_xy", "obj_yaw", "box_outer", "counter_centre", "counter_half", "bc_dxy", "bc_yaw", "bc_l1_h", "c2_dxy")      # the sim-world geometry fields adapters/geom_world overwrites
+CORNER_FIELDS = ("sx", "sy", "sz")      # ASSUMED: the fields of the carried crate whose 2^3 = 8 lo/hi corners are measured (the size sets the load's mass distribution and the grip); every other field is varied by the random members
+SIZE_FIELDS = ("sx", "sy", "sz")        # MODEL: fields that are physical sizes (box extents); a drawn member needs every one > 0
+MAX_REDRAW = 1000                       # ASSUMED: redraw cap (only guards a set whose size interval is not positive)
+GEOM_PLAN_ID = "geomset_members_v1"     # the seed id of set-drawn measurements: NOT the plan's id, so two methods measured on the same set / cell / n get the SAME worlds (same seeds, same members)
+
+
+class _PointSet:
+    """a GeometrySet stand-in with every interval collapsed to one member value (what geom_world.point_world reads: entities, entities_with_role, box_hull)."""
+
+    def __init__(self, gs, vals):
+        self._gs, self.vals = gs, vals
+
+    @property
+    def entities(self):
+        return self._gs.entities
+
+    def entities_with_role(self, role):
+        return self._gs.entities_with_role(role)
+
+    def box_hull(self, name):
+        from ...stack.theta import Interval
+        return {f: Interval(float(v), float(v)) for f, v in self.vals[name].items()}
+
+
+def set_members(gw, n, seeds):
+    """the n members of the measured set `gw` (adapters/geom_world.GeomWorld) the carries are drawn on.  Member i < 8 = the i-th of the 2^3 crate-size corners (CORNER_FIELDS lo/hi, itertools order; all
+    other fields at their interval midpoint); i >= 8 = a random member: EVERY field of EVERY entity uniform in its interval, rng = default_rng(seeds[i]).  n < 8 takes the first n corners (stated, not a
+    cover of the corners).  -> [dict(i, kind, label, vals {entity: {field: value}}, geom {GEOM_FIELDS: value}, in_set True)].  Raises stack.geometry.GeometryMissing when a field has no reading."""
+    import itertools
+    import numpy as np
+    from ...adapters import geom_world as GW
+    ents = list(gw.gs.entities)
+    bnd = {e: GW.field_bounds(gw, e) for e in ents}            # GeometryMissing here = fail closed
+    car = GW.carried_entity(gw)
+    corners = list(itertools.product((0, 1), repeat=len(CORNER_FIELDS)))
+    out = []
+    for i in range(n):
+        n_rej = 0
+        if i < len(corners):
+            vals = {e: {f: 0.5 * (lo + hi) for f, (lo, hi) in b.items()} for e, b in bnd.items()}
+            for f, k in zip(CORNER_FIELDS, corners[i]):
+                vals[car][f] = bnd[car][f][k]
+            kind, label = "corner", "_".join(f"{f}{'lo' if k == 0 else 'hi'}" for f, k in zip(CORNER_FIELDS, corners[i]))
+        else:
+            rng = np.random.default_rng(int(seeds[i]))
+            n_rej = 0
+            while True:             # MODEL: a physical size is > 0 -> redraw (same rng, so deterministic from the seed) a member with any size field <= 0
+                vals = {e: {f: float(rng.uniform(lo, hi)) for f, (lo, hi) in b.items()} for e, b in bnd.items()}
+                if all(v > 0.0 for e in ents for f, v in vals[e].items() if f in SIZE_FIELDS):
+                    break
+                n_rej += 1
+                if n_rej > MAX_REDRAW:
+                    raise ValueError(f"set_members: {MAX_REDRAW} draws in a row with a size <= 0 (seed {int(seeds[i])}): the set's size interval is not positive")
+            kind, label = "random", f"random_seed{int(seeds[i])}"
+        pw = GW.point_world(GW.GeomWorld(gs=_PointSet(gw.gs, vals), task=gw.task, base_world=gw.base_world, entity_geom=gw.entity_geom))
+        geom = {k: getattr(pw, k) for k in GEOM_FIELDS if hasattr(pw, k)}
+        inside = all(bnd[e][f][0] <= v <= bnd[e][f][1] for e in ents for f, v in vals[e].items())
+        out.append(dict(i=i, kind=kind, label=label, vals=vals, geom=geom, in_set=bool(inside), n_rejected=n_rej))
+    return out
+
+
+def set_tag(gw):
+    """a short hash of the set's interval bounds (cache key and record)."""
+    import hashlib
+    from ...adapters import geom_world as GW
+    b = {e: GW.field_bounds(gw, e) for e in sorted(gw.gs.entities)}
+    return hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest()[:12]
 
 
 def swing_twist(Rrel):
@@ -292,6 +380,7 @@ def _plan_episode(args):
     11-17: also the per-piece rotation / pivot drift of the load (RotTrack, record key `rot`) for the collision row's tilt cover (adapters/collision_rows)."""
     task, plan_id, wp, cell, a, i, seed, level, *rest = args
     strict_claw = bool(rest[0]) if rest else False               # 11-17: the run's own strict_claw (probe_select passes ep.strict_claw); default False = as before
+    member = rest[1] if len(rest) > 1 else None                  # M5: a member of the measured set (set_members record) or None = the task's world as today
     os.environ["BIMANUAL_PLANNER"] = "closed_chain"
     import dataclasses
     from . import carry as CR
@@ -300,8 +389,10 @@ def _plan_episode(args):
     t0 = time.time()
     key = cell_key(task, cell)
     base = dict(key=key, task=task, cell=list(cell), a=a, i=i, seed=seed, planner="closed_chain", plan_id=plan_id, level=level)
+    if member is not None:
+        base["member"] = dict(i=member["i"], kind=member["kind"], label=member["label"], in_set=member["in_set"])
     try:
-        w = _plan_world(task, cell, seed)
+        w = _plan_world(task, cell, seed, None if member is None else member["geom"])
         if level is not None and getattr(wp, "base", None):
             wp = dataclasses.replace(wp, base=tuple((x, r, level) for x, r, _ in wp.base))
         td = TK.TASKS[task]
@@ -319,22 +410,32 @@ def _plan_episode(args):
         out = dict(base, tilt_seg=segs, tilt_max=max(segs.values()) if segs else None, pre_hold_viol=r.get("pre_hold_viol"),
                    stopped_at=list(viol) if viol else None, rot=rt.result(ep), wall_s=round(time.time() - t0, 1))
     except Exception as e:
-        out = dict(base, error=repr(e), wall_s=round(time.time() - t0, 1))
+        out = _failure(base, e, t0)
     return out
 
 
-def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=1, out_dir=None, level=None, plan_id="", strict_claw=False):
+def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=1, out_dir=None, level=None, plan_id="", strict_claw=False, world_set=None):
     """MEASURE the peak object tilt of THIS compiled plan (closed_chain WaypointPlan, base move included for base tasks) at plan acceleration a (and base `level`) over n worlds drawn
     i.i.d. from the belief cell `cell` = (lo, hi) (seeds plan_seeds(...), recorded), nominal carry, default physics.  Same per-episode records / TABLE.json schema as main().
     Always measured fresh in this run (in-run memo only).  Writes OUT_DIR/{episodes.jsonl, TABLE.json}.  -> (table dict, info dict(table_path, seeds, n, wall_s, procs)).
-    n is ASSUMED (a max over n is a measurement, not a bound over the cell); noise model = NOISE (sim only) with base motion now INCLUDED for base tasks."""
+    n is ASSUMED (a max over n is a measurement, not a bound over the cell); noise model = NOISE (sim only) with base motion now INCLUDED for base tasks.
+    world_set (M5, 11-20; None = as before, the belief-cell draw on the task's scene): an adapters/geom_world.GeomWorld = the measured geometry set G.  The n carries then run on members of G:
+    the first 8 are the 2^3 crate-size corners (CORNER_FIELDS, ASSUMED), the rest random members (every field uniform in its interval); the seeds are plan_seeds(task, GEOM_PLAN_ID, cell, n), independent
+    of plan_id, so two methods measured on the same set / cell / n see the same worlds.  The record (TABLE.json meta["world_set"], episodes `member`) states n, seeds, which member each carry was, and
+    whether it lies inside G.  Guarantee: MEASURED, sampled (a max over n members, not a bound over G).  Fail closed: a field without a reading raises GeometryMissing."""
     cell = (float(cell[0]), float(cell[1]))
-    ck = (task, plan_id, cell, round(float(a), 6), level, int(n), _git_head(), bool(strict_claw))
+    stag = set_tag(world_set) if world_set is not None else None
+    ck = (task, plan_id, cell, round(float(a), 6), level, int(n), _git_head(), bool(strict_claw), stag)
     if ck in _PLAN_CACHE:
         return _PLAN_CACHE[ck]
     t0 = time.time()
-    seeds = plan_seeds(task, plan_id or seed_base, cell, n)
-    jobs = [(task, plan_id, wp, cell, float(a), i, seeds[i], level, bool(strict_claw)) for i in range(n)]
+    members = None
+    if world_set is None:
+        seeds = plan_seeds(task, plan_id or seed_base, cell, n)
+    else:
+        seeds = plan_seeds(task, GEOM_PLAN_ID, cell, n)
+        members = set_members(world_set, n, seeds)
+    jobs = [(task, plan_id, wp, cell, float(a), i, seeds[i], level, bool(strict_claw)) + ((members[i],) if members is not None else ()) for i in range(n)]
     out = pathlib.Path(out_dir) if out_dir else None
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
@@ -350,6 +451,13 @@ def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=1, out
                 env={k: v for k, v in os.environ.items() if k.startswith("BIMANUAL_")}, carry_physics="carry_cert default (config.carry_physics())",
                 plan_id=plan_id, level=level, n_tag="ASSUMED (n worlds per plan)", base_motion="INCLUDED for base tasks (CarryEpisode base=swerve, the behind_job carry path)",
                 strict_claw=bool(strict_claw), seeds_note="sha256(salt | task | plan_id | cell | i): never the run's own world seeds", seeds=seeds)
+    if members is not None:
+        meta["world_set"] = dict(tag=stag, n=n, n_corner=sum(m["kind"] == "corner" for m in members), n_random=sum(m["kind"] == "random" for m in members), seeds=seeds,
+                                 seed_id=GEOM_PLAN_ID, corner_fields=list(CORNER_FIELDS), all_in_set=all(m["in_set"] for m in members),
+                                 n_rejected_nonpositive_size=sum(m["n_rejected"] for m in members), n_members_with_rejection=sum(m["n_rejected"] > 0 for m in members),
+                                 positive_size_tag="MODEL: a physical size (sx, sy, sz of every entity) is > 0; random draws with any size <= 0 are redrawn from the same seeded rng (corners not redrawn)",
+                                 members=[dict(i=m["i"], kind=m["kind"], label=m["label"], in_set=m["in_set"], geom=m["geom"]) for m in members],
+                                 tag_note="n ASSUMED (existing default 20); corner fields ASSUMED; guarantee MEASURED, sampled (a max over n members of G, not a bound over G)")
     tab = build_table(rows, [task], [float(a)], n, meta)
     tab["leaves_out"] = LEAVES_OUT.replace("base motion, ", "")
     info = dict(table_path=meta["file"], seeds=seeds, n=n, wall_s=round(time.time() - t0, 1), procs=int(procs or 1))
