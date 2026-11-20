@@ -1,0 +1,16 @@
+{
+ "what": "wall time of one live Sonnet request (claude -p, claude-sonnet-5-5, effort high), sequential, no cache, from westeros",
+ "tag": "MEASURED",
+ "n": 12,
+ "n_ok": 12,
+ "p50_s": 25.689999999999998,
+ "p95_s": 32.7315,
+ "max_s": 36.4,
+ "min_s": 21.77,
+ "prompt_chars": 9347,
+ "reply_chars_max": 2030,
+ "leaves_out": "V3 prompt not built yet (today's SYSTEM + box_bookcase USER + a call-back tail, text only, no images); one host, one time of day; parallel callers / rate limits not measured",
+ "statement": "max over n=12, not a bound",
+ "date": "2026-11-20",
+ "plan_step": "P0-3"
+}
