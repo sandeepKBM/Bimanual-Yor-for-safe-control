@@ -240,6 +240,18 @@ def default_waypoint(task, world, backend=None):
             skip.append(form)
 
 
+def roof_room_worst(be, world, goal_support, zc):
+    """M2 (proof under MODEL over the measured set): the gap between the crate top and the compartment roof at lift height zc, at the WORST end: the crate at its UPPER height standing on the
+    HIGHEST start top, the roof at its LOWEST.  = z_roof - (t0 + zc + crate height) for a point world (the truth backend)."""
+    gb = BR.geo_bounds(be, world)
+    gbs = gb["supports"]
+    crate = gb.get("crate")
+    hz = float(crate["size_hi"][2]) if crate else float(be.object_box(world)["half"][2]) * 2
+    zr = gbs[goal_support].get("z_roof")
+    roof_lo = float(zr[0]) if zr is not None else float(be.supports(world)[goal_support]["z_roof"])
+    return roof_lo - (float(gbs["counter"]["top"][1]) + zc + hz)
+
+
 def default_waypoint_form(task, world, backend=None, skip_forms=()):
     """-> (route form, WaypointPlan).  skip_forms: route forms the caller found to fail the whole-route check.  The default plan of a table-behind task (ASSUMED shape, design section 2): lift CLEAR_M -> base_move (TaskDef route R1) -> straight down onto the goal support
     (the route puts the place pose of the object at the pick pose in the robot frame: scene.place_pose_xy), then release.  Arm-space deltas, base frame."""
@@ -248,13 +260,16 @@ def default_waypoint_form(task, world, backend=None, skip_forms=()):
     sup = be.supports(world)
     gs = sup[td.goal_support]
     t0 = float(sup["counter"]["top"])
-    zc = max(float(gs["top"]), t0) + CLEAR_M[td.kind] - t0           # lift clears the highest support on the path by CLEAR_M (= CLEAR_M for equal tops)
+    gb = BR.geo_bounds(be, world)                                      # M2: the measured set's bounds (the truth backend: degenerate, every number below is then the point number)
+    gbs = gb["supports"]
+    t0_lo, t0_hi = (float(v) for v in gbs["counter"]["top"])
+    gs_hi = float(gbs[td.goal_support]["top"][1])
+    zc = max(gs_hi, t0_hi) + CLEAR_M[td.kind] - t0_lo                  # lift clears the highest support on the path by CLEAR_M at the WORST end (= max(goal top, t0) + CLEAR_M - t0 for a point world)
     dz = float(gs["top"]) - (t0 + zc)
     g = be.goal(world)
     ins = float(g["insert_m"])
     if td.insert_m > 0 and "z_roof" in gs:                            # the crate (carried at lift height) must fit under the compartment roof during the insert
-        hz = float(be.object_box(world)["half"][2]) * 2
-        room = float(gs["z_roof"]) - (t0 + zc + hz)
+        room = roof_room_worst(be, world, td.goal_support, zc)
         if room < float(getattr(be, "CLEARANCE_MIN", 0.005)):
             raise PlanRefused(f"{td.name}: the crate top at lift height is {room * 1e3:.1f} mm below the compartment roof (needs >= {float(getattr(be, 'CLEARANCE_MIN', 0.005)) * 1e3:.1f} mm)",
                               reason="roof_clearance", room_m=float(room))
@@ -302,10 +317,11 @@ def inputs_for_world(task, world, wp=None):
     """PlanInputs of `task` in the RUN world (its geometry), hold pose of contents/capture_nyu.json.  Table-behind: the compiled swerve scene of the world (geometry backend);
     other tasks: SC.compose(world).  Cached per (task, world, wp)."""
     from world_model.v2.nero.contents import envelope as E, scenes as SC
-    k = (str(task), repr(world), wp)
+    be = _BASE_BACKEND or BR.default_backend()                                         # M3: a set backend's compose() is the GROWN scene (the collision rows then run on it)
+    k = (str(task), repr(world), wp, getattr(be, "__name__", repr(be)))
     if k not in _WORLD_INPUTS:
         wpl = planning_world(world, wp)                                                # a pre-grasp base_move: the planning world has the base at its end pose
-        m = BR.default_backend().compose(wpl) if is_base_task(task) else SC.compose(wpl)
+        m = be.compose(wpl) if is_base_task(task) else SC.compose(wpl)
         hq = _hold_or_refuse(wpl) if (wp is None or not wp.grasp) else _hold_or_refuse(wpl, wp.grasp[0])
         _WORLD_INPUTS[k] = PlanInputs(m, wpl, hq, task, wp=wp)
     return _WORLD_INPUTS[k]
@@ -329,11 +345,19 @@ def _nominal_inputs(task, wp=None):
 
 
 # ----------------------------------------------------------------------------------------------------------------------- object path
+def _tops(inp):
+    """support tops of the plan's world: the geometry backend for a table-behind task (a set backend's world is not a sim-world dataclass), contents.scenes.support_tops otherwise."""
+    from world_model.v2.nero.contents import scenes as SC
+    if is_base_task(inp.task_name):
+        return (_BASE_BACKEND or BR.default_backend()).supports(inp.world)
+    return SC.support_tops(inp.world)
+
+
 def object_path(inp: PlanInputs, dy):
     """-> (nodes (4,3) object offsets S, C1, C2, G; info).  Offsets from the start pose of obj_ref."""
     from world_model.v2.nero.contents import scenes as SC
     w, task = inp.world, inp.task
-    tops = SC.support_tops(w)
+    tops = _tops(inp)
     t0 = tops["counter"]["top"]
     if inp.wp is not None:                                  # proposer's waypoints (WaypointPlan): its own nodes; dy only on the end of a pure rise
         nodes = inp.wp.nodes()
@@ -352,7 +376,7 @@ def _collides(inp: PlanInputs, nodes, n=400):
     """object volume (AABB of the box, bloated LAT_CLEAR laterally; CLEAR_M[task] above the slab except on the landing move) vs the shelf slab along the polyline.  -> first colliding offset or None."""
     from world_model.v2.nero.contents import scenes as SC
     w = inp.world
-    tops = SC.support_tops(w)
+    tops = _tops(inp)
     if inp.task != "box" or "shelf" not in tops:
         return None
     hx, hy, H = w.box_outer[0] / 2, w.box_outer[1] / 2, w.box_outer[2]

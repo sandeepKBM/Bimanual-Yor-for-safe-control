@@ -482,7 +482,14 @@ class Ctx:
         return CS.spec_from_total(self.task, lo, hi, self.world)
 
     # ------------------------------------------------------------------ geometry of the landings
+    def _be(self):
+        from world_model.v2.stack.planners import base_route as BR
+        return BR.default_backend()
+
     def start_support(self):
+        """the start support (counter 1).  Table-behind tasks: the geometry backend (M2, 11-20: the one reader of the counter; the truth backend answers contents.scenes.support_tops, a set backend the measured counter)."""
+        if self.td.base:
+            return self._be().start_support(self.world)
         return SC.support_tops(self.world)["counter"]
 
     def goal(self, model: PathModel):
@@ -499,7 +506,23 @@ class Ctx:
         if not self.td.base:
             return None
         from world_model.v2.stack.planners import base_route as BR
-        return BR.default_backend().support_geo(self.world, self.td.goal_support)
+        be = BR.default_backend()
+        g = be.support_geo(self.world, self.td.goal_support)
+        f = getattr(be, "support_geo_bounds", None)
+        return g if f is None else dict(g, bounds=f(self.world, self.td.goal_support))      # a set backend: the row is then the minimum over every member (checks/support.py); the truth backend adds nothing
+
+    def start_dest(self):
+        """the object's xy where the start landing sets it down."""
+        if self.td.base:
+            return np.asarray(self._be().start_dest(self.world), float)
+        return np.asarray(PE.o_ref(self.world), float)[:2]
+
+    def start_geo(self):
+        """the oriented start landing geo + bounds of a set backend; None (the truth backend, other tasks) = the axis-aligned point row."""
+        if not self.td.base:
+            return None
+        f = getattr(self._be(), "start_geo", None)
+        return None if f is None else f(self.world)
 
     def support_arg(self, sup):
         g = self.support_geo()
@@ -664,13 +687,14 @@ class Ctx:
                 i = model.ext_store[i]["i_last"]          # an extended sample is on the side of the base move of the last planned sample it continues
             b = model.geo.bounds
             return sc.post_base(seg if b[seg][0] <= i <= b[seg][1] else next(s_ for s_, (a_, b_) in b.items() if a_ <= i <= b_))
+        dmin = RCOL.d_min_table_for(model.cc.inp)      # M3: + the crate set's load margin (0 for the truth backend)
         st = [self._coll_state(model, i, post(i)) for i in idxs]
         n = len(idxs)
         tt, n_ref = np.arange(n, dtype=float), 0
         Dst = {c: np.stack([x[0][c] for x in st]) for c in RCOL.CLASSES}
         Xst, Rst = np.stack([x[1] for x in st]), np.stack([x[2] for x in st])
         if n > 1:          # USER 11-17: adaptive refinement of the tight intervals (collision_rows.refine_samples)
-            tt, Dst, Xst, Rst, n_ref = RCOL.refine_samples(sc, [self._coll_args(model, i, post(i)) for i in idxs], Dst, Xst, Rst, RCOL.d_min_table())
+            tt, Dst, Xst, Rst, n_ref = RCOL.refine_samples(sc, [self._coll_args(model, i, post(i)) for i in idxs], Dst, Xst, Rst, dmin)
         m_ = len(tt)
         h = np.diff(tt)
         sp = RCOL._geom_speeds(sc, Xst, Rst, 1.0) if m_ > 1 else {}
@@ -690,7 +714,7 @@ class Ctx:
                 v[c] = np.zeros(1)
             d[c] = D.min(1)
             names[c] = [f"{sc.nm(sc.pairs[c][i][0])}|{sc.nm(sc.pairs[c][i][1]) if sc.pairs[c][i][1] >= 0 else 'floor'}" for i in D.argmin(1)]
-        row = KC.swept_clearance_row(d, v, tt, RCOL.d_min_table(), name=nm, pair_names=names)
+        row = KC.swept_clearance_row(d, v, tt, dmin, name=nm, pair_names=names)
         row.assumptions = dict(row.assumptions, samples=f"{n} geometry samples (indices {idxs[0]}..{idxs[-1]}), swept bound per 1 cm interval (dt = 1 per sample)",
                                swept_refinement=(f"adaptive: an interval with bound < d_min (endpoints >= d_min) is halved up to {RCOL.SWEPT_MAX_DEPTH} times (min step = 1/{2 ** RCOL.SWEPT_MAX_DEPTH} of the interval, "
                                                  f"ASSUMED, USER to confirm), state linear in q and p (the row's MODEL), own speed bound per sub-interval; {n_ref} midpoints added, {m_} points tested"),
@@ -777,7 +801,7 @@ class Ctx:
         em, ec, cont = self.em, self.ec, self.spec_for(lo, hi).contents
         if kind == "set_down" and arg == "start":
             sup = self.start_support()
-            s = SUP.support_row(self.td, np.asarray(PE.o_ref(self.world), float)[:2], sup["x"], sup["y"], em, ec, cont)
+            s = SUP.support_row(self.td, self.start_dest(), sup["x"], sup["y"], em, ec, cont, geo=self.start_geo())
             rows = [s, self.witness(model, 0, theta, "plan from the start: the whole plan, depth 1")]
         elif kind == "set_down" and arg == "goal":
             sup, dest = self.goal(model)

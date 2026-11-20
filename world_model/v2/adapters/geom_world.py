@@ -362,8 +362,89 @@ def obstacles(world, prefix="bookcase"):
     return BSW.obstacles(grown_world(world), prefix)
 
 
-def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN):
-    """base_sweep.sweep on the GROWN scene (crate at its upper size; arms at hold_q(world) of the point world unless q_hold is given)."""
+def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN, **kw):
+    """base_sweep.sweep on the GROWN scene (crate at its upper size; arms at hold_q(world) of the point world unless q_hold is given).  M3: the load group's distances are reduced by
+    load_margin(world) (the crate's position half-widths and its yaw swept at the half diagonal), so a pass means every member of the set clears by the same margin (MODEL).
+    **kw: load_rides, q_per_pose, claw_frac (as base_sweep.sweep); a caller-given load_margin is ADDED to the set's."""
     _episode(world)
     qh = q_hold if q_hold is not None else hold_q(world)
-    return BSW.sweep(grown_world(world), poses, q_hold=qh, obj_off=obj_off, clearance_min=clearance_min)
+    kw["load_margin"] = float(kw.get("load_margin", 0.0)) + load_margin(world)
+    return BSW.sweep(grown_world(world), poses, q_hold=qh, obj_off=obj_off, clearance_min=clearance_min, **kw)
+
+
+# ------------------------------------------------------------------------------------------------------------------------------ the bounds calls (M2 / M3, 11-20)
+def start_support(world):
+    """POINT: the start support (counter 1): dict(top, x, y), as base_sweep.start_support (read here so Rule 1's start landing has no second reader of the counter)."""
+    return supports(world)["counter"]
+
+
+def start_dest(world):
+    """POINT: the carried crate's xy (MODEL: the crate's reference point is its centre)."""
+    return np.asarray(object_box(world)["xy"], float)
+
+
+def _turn(world):
+    """the base heading change start -> route end (MODEL: scene.goal heading - the scene's start yaw)."""
+    return float(goal(world)["heading"] - start_pose(world)[2])          # goal() registers the grown episode first (the robot yaw is read from it)
+
+
+def _abs_rot_hw(hw, a):
+    """world-axis half-widths of a box (hx, hy) turned rigidly by angle a: |R(a)| (hx, hy)."""
+    c, s = abs(math.cos(a)), abs(math.sin(a))
+    return (c * hw[0] + s * hw[1], s * hw[0] + c * hw[1])
+
+
+def _sup_bounds(world, ent):
+    b = field_bounds(world, ent)
+    hw = lambda f: 0.5 * (b[f][1] - b[f][0])
+    mid = lambda f: 0.5 * (b[f][0] + b[f][1])
+    return dict(entity=ent, top=(b["cz"][0] + b["sz"][0] / 2, b["cz"][1] + b["sz"][1] / 2), centre=(mid("cx"), mid("cy")), centre_hw=(hw("cx"), hw("cy")),
+                half_lo=(b["sx"][0] / 2, b["sy"][0] / 2), yaw=mid("yaw"), yaw_hw=hw("yaw"), z_roof=None)
+
+
+def geo_bounds(world):
+    """BOUNDS (the measured intervals) of what the closed-form rows read; same keys as base_sweep.geo_bounds.  Fails closed (GeometryMissing) on any missing field, and on a bookcase
+    goal with no `bookcase_mid` board (the roof height has no other source)."""
+    gw = world
+    goal_key = "bookcase_l1" if BS.is_bookcase(gw.base_world) else "counter2"
+    sup = {"counter": _sup_bounds(gw, start_support_entity(gw)), goal_key: _sup_bounds(gw, goal_entity(gw))}
+    if goal_key == "bookcase_l1":
+        mids = [n for n in gw.gs.entities if geom_of(gw, n) == "bookcase_mid"]
+        if not mids:
+            raise GeometryMissing("bookcase roof: no entity 'bookcase_mid' in the set (the compartment roof height has no other source)")
+        b = field_bounds(gw, mids[0])
+        sup[goal_key]["z_roof"] = (b["cz"][0] - b["sz"][1] / 2, b["cz"][1] - b["sz"][0] / 2)           # underside of the mid board: [cz_lo - sz_hi/2, cz_hi - sz_lo/2]
+    cb = field_bounds(gw, carried_entity(gw))
+    crate = dict(size_lo=(cb["sx"][0], cb["sy"][0], cb["sz"][0]), size_hi=(cb["sx"][1], cb["sy"][1], cb["sz"][1]),
+                 pos_hw=(0.5 * (cb["cx"][1] - cb["cx"][0]), 0.5 * (cb["cy"][1] - cb["cy"][0])), z_hw=0.5 * (cb["cz"][1] - cb["cz"][0]), yaw=0.5 * (cb["yaw"][0] + cb["yaw"][1]), yaw_hw=0.5 * (cb["yaw"][1] - cb["yaw"][0]))
+    return dict(supports=sup, crate=crate, tag="MEASURED set (max over n of the noise study, no safety factor); box is sampled, rows over it are proofs under MODEL")
+
+
+def load_margin(world):
+    """MODEL [m]: every member of the crate set lies within this distance of the GROWN crate (the upper-size crate at the midpoint pose): |(cx, cy, cz) half-widths| (translation) + the half
+    diagonal of the upper size x the yaw half-width (a rotation by d about the centre moves a point by <= 2 sin(d/2) r <= d r).  The load group's distances shrink by at most this."""
+    c = geo_bounds(world)["crate"]
+    diag = 0.5 * math.hypot(c["size_hi"][0], c["size_hi"][1])                  # rotation is about z: the xy half diagonal
+    return float(math.hypot(c["pos_hw"][0], c["pos_hw"][1], c["z_hw"]) + diag * c["yaw_hw"])
+
+
+def _bounds_dict(b_sup, crate, e_pos, footprint_lo=None):
+    return dict(sup_centre_hw=tuple(b_sup["centre_hw"]), sup_yaw_hw=float(b_sup["yaw_hw"]), sup_half_lo=tuple(b_sup["half_lo"]), obj_pos_hw=tuple(float(v) for v in e_pos),
+                obj_yaw_hw=float(crate["yaw_hw"]), footprint_lo=tuple(footprint_lo if footprint_lo is not None else crate["size_lo"][:2]))
+
+
+def support_geo_bounds(world, goal_support):
+    """the `bounds` of stack/checks/support.support_row for the GOAL landing: the support's centre / yaw / lower size, the crate's lower footprint and yaw half-width, and the crate's
+    position half-widths carried through the base turn (|R(turn)| hw: the route is exact, only where the crate starts is uncertain)."""
+    gb = geo_bounds(world)
+    return _bounds_dict(gb["supports"][goal_support], gb["crate"], _abs_rot_hw(gb["crate"]["pos_hw"], _turn(world)))
+
+
+def start_geo(world):
+    """the oriented START landing geo (counter 1 under the crate at its start pose) + bounds, for support_row (Rule 1's set_down:start).  Point values = the midpoints."""
+    gb = geo_bounds(world)
+    ob = object_box(world)
+    c = gb["supports"]["counter"]
+    fb = field_bounds(world, c["entity"])
+    return dict(sup_yaw=float(c["yaw"]), sup_centre=tuple(c["centre"]), sup_half=(0.25 * (fb["sx"][0] + fb["sx"][1]), 0.25 * (fb["sy"][0] + fb["sy"][1])),
+                obj_yaw=float(ob["yaw"]), footprint=(2 * ob["half"][0], 2 * ob["half"][1]), bounds=_bounds_dict(c, gb["crate"], gb["crate"]["pos_hw"]))

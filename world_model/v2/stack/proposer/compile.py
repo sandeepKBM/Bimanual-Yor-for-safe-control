@@ -89,6 +89,26 @@ def _over(s, cx, cy):
     return bool(s["x"][0] <= cx <= s["x"][1] and s["y"][0] <= cy <= s["y"][1])
 
 
+def _widths(sb):
+    """does this support's bounds entry carry any width (a measured set)?  The truth backend's is degenerate: the legacy test runs."""
+    return bool(sb) and (any(float(v) > 0.0 for v in sb.get("centre_hw", (0.0, 0.0))) or float(sb.get("yaw_hw", 0.0)) > 0.0 or float(sb["top"][1]) > float(sb["top"][0]))
+
+
+def _over_all(s, sb, cx, cy, e_pos):
+    """is (cx, cy) over the support for EVERY member of the measured set?  e_pos = world-axis half-widths of (cx, cy) (the crate's start-position error carried through the base turn).
+    Exact over the yaw interval (stack/checks/support.rect_margin): the point against the lower-size rectangle, centre +- hw, yaw +- hw.  A degenerate bounds entry: the legacy `_over`."""
+    if not sb or (not _widths(sb) and not any(float(v) > 0.0 for v in e_pos)):
+        return _over(s, cx, cy)
+    from world_model.v2.stack.checks import support as SUP
+    e = (float(e_pos[0]) + float(sb["centre_hw"][0]), float(e_pos[1]) + float(sb["centre_hw"][1]))
+    return bool(SUP.rect_margin((cx - sb["centre"][0], cy - sb["centre"][1]), e, sb["half_lo"], float(sb["yaw"]), float(sb["yaw_hw"])) >= 0.0)
+
+
+def _abs_rot(hw, a):
+    c, sn = abs(np.cos(a)), abs(np.sin(a))
+    return (float(c * hw[0] + sn * hw[1]), float(sn * hw[0] + c * hw[1]))
+
+
 def _reject(reasons):
     raise S.PlanRejected("compile", reasons)
 
@@ -170,6 +190,10 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
     sup = spec["supports"]
     t0 = sup["counter"]["top"]
     sx, sy = spec["start_xy"]
+    gb = BR.geo_bounds(be, w)                                   # M2: bounds of the scene facts (degenerate for the truth backend: every check below is then today's)
+    sb = gb["supports"]
+    crate_hw = tuple(float(v) for v in (gb["crate"]["pos_hw"] if gb.get("crate") else (0.0, 0.0)))     # crate start-position half-widths (world axes at the start)
+    t0_lo = float(sb["counter"]["top"][0]) if "counter" in sb else None
     steps_all = tp.steps[:len(tp.steps) - 1]
     i0, pre_wp, grasp_wp, pre_steps = 0, (), (), []
     errs = []
@@ -231,10 +255,15 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
             dw = np.array([0.0, 0.0, top - (t0 + pos[2])])
             cx, cy = wxy()
             s_ = sup[a["support"]]
-            if not _over(s_, cx, cy):
+            e_pos = _abs_rot(crate_hw, cur[2] - yaw0)             # the crate's start-position error, turned with the base
+            sbk = sb.get(a["support"])
+            if not _over_all(s_, sbk, cx, cy, e_pos):
+                widths = _widths(sbk) or any(e_pos)
                 errs.append(f"step {i} place({a['support']}): the object centre ({cx:.3f}, {cy:.3f}) is not over the support (x {s_['x']}, y {s_['y']})"
+                            + (f" for every member of the measured set (crate position +-({e_pos[0]:.4f}, {e_pos[1]:.4f}) m, support centre +-{tuple(round(v, 4) for v in sbk['centre_hw'])} m, yaw +-{sbk['yaw_hw']:.4f} rad)" if widths else "")
                             + ("" if bases else "; the plan has no base_move: the goal is behind the robot"))
-            if dw[2] > -MIN_MOVE_M:
+            dw_worst = dw[2] + ((float(sbk["top"][1]) - 0.5 * (float(sbk["top"][0]) + float(sbk["top"][1]))) if sbk else 0.0) + ((0.5 * (float(sb["counter"]["top"][0]) + float(sb["counter"]["top"][1])) - t0_lo) if t0_lo is not None else 0.0)
+            if dw_worst > -MIN_MOVE_M:                            # the smallest descent over the set: goal top at its highest, start top at its lowest (0 extra for the truth backend)
                 errs.append(f"step {i} place({a['support']}): the object underside is at {t0 + pos[2]:.3f} m, the support top at {top:.3f} m; nothing to lower (needs >= {MIN_MOVE_M} m)")
         d = np.array([*(BR.rot(dyaw).T @ dw[:2]), dw[2]])
         new = pos + d
@@ -257,10 +286,15 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
                 end_support=tp.steps[n_motion - 1].call.args.get("support") if n_motion else None,
                 miss_m=float(np.hypot(end[0] - spec["goal_xy"][0], end[1] - spec["goal_xy"][1])), base_end_pose=[float(x) for x in cur],
                 base_end_pose_tag="nominal route end (sim truth, no odometry error: ASSUMED A5)")
+    e_goal = float(np.hypot(*crate_hw))                           # the end xy of any member is within the crate's start-position half-width norm of the point end (a rotation keeps the norm)
+    if e_goal > 0.0:
+        goal["miss_worst_m"] = float(goal["miss_m"] + e_goal)
+        goal["miss_worst_tag"] = "point miss + |crate start-position half-widths| (proof under MODEL over the measured set)"
     if goal["end_support"] != spec["goal_support"]:
         errs.append(f"the plan places on {goal['end_support']!r}, the task goal is on {spec['goal_support']!r}")
-    if goal["miss_m"] > spec["goal_tol_m"]:
-        errs.append(f"the plan ends at world xy ({end[0]:.3f}, {end[1]:.3f}), {goal['miss_m']:.3f} m from the goal ({spec['goal_xy'][0]}, {spec['goal_xy'][1]}); tolerance {spec['goal_tol_m']} m")
+    if goal["miss_m"] + e_goal > spec["goal_tol_m"]:
+        errs.append(f"the plan ends at world xy ({end[0]:.3f}, {end[1]:.3f}), {goal['miss_m']:.3f} m from the goal ({spec['goal_xy'][0]}, {spec['goal_xy'][1]})"
+                    + (f" (+{e_goal:.4f} m for the crate position set)" if e_goal > 0.0 else "") + f"; tolerance {spec['goal_tol_m']} m")
     if errs:
         if level is None and bases:
             raise S.PlanRejected("planner", [e for e in errs if "level" in e] + ["reason=base_level"] + [e for e in errs if "level" not in e])

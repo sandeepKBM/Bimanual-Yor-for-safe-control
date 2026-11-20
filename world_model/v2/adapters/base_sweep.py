@@ -187,6 +187,47 @@ def support_geo(world, goal_support):
                 footprint=(2 * ob["half"][0], 2 * ob["half"][1]) if hasattr(world, "box_outer") else None)
 
 
+# ------------------------------------------------------------------------------------------------------------------------------ the bounds calls (M2/M3, 11-20)
+# The truth backend answers every bounds call DEGENERATE (lo == hi, half-widths 0): a row that takes interval bounds then computes exactly its point number.  The set backend
+# (adapters/geom_world.py) answers the same calls with the measured intervals.
+def start_support(world):
+    """MODEL: the start support (counter 1) of the world: dict(top, x, y) (= contents.scenes.support_tops(world)["counter"]; Rule 1's start landing reads it here)."""
+    return SC.support_tops(world)["counter"]
+
+
+def start_dest(world):
+    """the object reference xy at the start (Rule 1's start landing destination: payload_envelope.o_ref of the world)."""
+    from world_model.v2.adapters import payload_envelope as PE
+    return np.asarray(PE.o_ref(world), float)[:2]
+
+
+def start_geo(world):
+    """None: the truth backend's start landing is the axis-aligned point row (support_row without geo); the set backend returns the oriented geo with bounds."""
+    return None
+
+
+def load_margin(world):
+    """MODEL [m]: how far the carried crate can sit from its point pose in the set (position half-widths + the yaw swept at the crate's half diagonal).  0 for the truth backend."""
+    return 0.0
+
+
+def geo_bounds(world):
+    """BOUNDS of the scene facts the closed-form rows read: dict(supports={key: dict(top=(lo, hi), centre, centre_hw, half_lo, yaw, yaw_hw, z_roof=(lo, hi)|None)},
+    crate=dict(size_lo, size_hi, pos_hw, yaw, yaw_hw)).  Truth: degenerate (every half-width 0, lo == hi == the point value)."""
+    sup = supports(world)
+    out = {}
+    for k, v in sup.items():
+        (x0, x1), (y0, y1) = v["x"], v["y"]
+        cen = v.get("centre") or (0.5 * (x0 + x1), 0.5 * (y0 + y1))
+        half = v.get("half") or (0.5 * (x1 - x0), 0.5 * (y1 - y0))
+        zr = v.get("z_roof")
+        out[k] = dict(top=(float(v["top"]), float(v["top"])), centre=(float(cen[0]), float(cen[1])), centre_hw=(0.0, 0.0), half_lo=(float(half[0]), float(half[1])),
+                      yaw=float(v.get("yaw", 0.0)), yaw_hw=0.0, z_roof=None if zr is None else (float(zr), float(zr)))
+    ob = object_box(world)
+    size = tuple(2.0 * float(h) for h in ob["half"])
+    return dict(supports=out, crate=dict(size_lo=size, size_hi=size, pos_hw=(0.0, 0.0), z_hw=0.0, yaw=float(ob["yaw"]), yaw_hw=0.0), tag="truth backend: degenerate bounds (point values)")
+
+
 def _qz(a):
     return np.array([np.cos(a / 2), 0.0, 0.0, np.sin(a / 2)])
 
@@ -198,10 +239,11 @@ def _dist(m, d, a, b):
         return float(mujoco.mj_geomDistance(m, d, a, b, DMAX, np.zeros(6)))
 
 
-def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN, load_rides=True, q_per_pose=None, claw_frac=None):
+def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN, load_rides=True, q_per_pose=None, claw_frac=None, load_margin=0.0):
     """poses: [(seg_index, x, y, yaw), ...] of the base rotation centre (world frame); the first pose is the start pose.
     load_rides=False (before the grasp): the carried bodies (crate, contents, ...) stay where they stand and are OBSTACLES like the world geoms (robot geoms vs them are checked);
     obj_off is then unused.  claw_frac: opening fraction of both claws (1 = fully open, gripper.set_opening) in place of the episode's hold opening; None = unchanged.  q_per_pose: optional list (one per pose) of {side: q (7,)} arm configurations, in place of the single q_hold (arm-path clearance at a fixed base).
+    load_margin: [m] subtracted from every distance of the group "load" (the carried crate can sit up to this far from its point pose: set backend, M3; 0 = unchanged).
     -> dict(min_dist, worst=dict(seg, pose, group, pair, dist), by_segment {seg: min}, n_poses, n_pairs, clearance_min, ok)."""
     ep = _episode(world)
     m = ep.m
@@ -272,6 +314,8 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
                         continue                                  # all hull points lie within rad of the geom origin: no pair closer than DMAX
                     n_pairs += 1
                     dist = _dist(m, d, g1, g2)
+                    if grp == "load" and load_margin:
+                        dist -= load_margin
                     if dist < by_seg.get(seg, DMAX):
                         by_seg[seg] = float(dist)
                     if dist < best["dist"]:

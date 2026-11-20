@@ -36,9 +36,50 @@ TRACK_MARGIN_M = 0.0        # no MEASURED base path-tracking error is wired yet 
 MIN_LINE_M = 1e-6
 
 
+_BACKEND_OVERRIDE = None       # use_backend(): a module with base_sweep's calls (the measured-set backend adapters/geom_world); None = the truth backend
+
+
 def default_backend():
-    """the MuJoCo backend.  Resolved by a lazy import string, as stack/registry.py does for its components (the stack core must not import adapters)."""
+    """the MuJoCo backend.  Resolved by a lazy import string, as stack/registry.py does for its components (the stack core must not import adapters).  use_backend() overrides it
+    (M2/M3: one switch for the planner, the compile checks and Rule 1's rows)."""
+    if _BACKEND_OVERRIDE is not None:
+        return _BACKEND_OVERRIDE
     return importlib.import_module("world_model.v2.adapters.base_sweep")
+
+
+import contextlib
+
+
+@contextlib.contextmanager
+def use_backend(be):
+    """inside the block default_backend() answers `be` (e.g. importlib.import_module("world_model.v2.adapters.geom_world")); restored on exit."""
+    global _BACKEND_OVERRIDE
+    old, _BACKEND_OVERRIDE = _BACKEND_OVERRIDE, be
+    try:
+        yield be
+    finally:
+        _BACKEND_OVERRIDE = old
+
+
+def geo_bounds(be, world):
+    """the bounds of the scene facts the closed-form rows read (backend.geo_bounds: supports' top / roof / centre / half / yaw intervals, the crate's size / position / yaw intervals).
+    A backend without the call (a test double) is DEGENERATE: its point supports and object box with every half-width 0 -- the rows then compute exactly their point numbers."""
+    f = getattr(be, "geo_bounds", None)
+    if f is not None:
+        return f(world)
+    sup = be.supports(world)
+    out = {}
+    for k, v in sup.items():
+        zr = v.get("z_roof")
+        out[k] = dict(top=(float(v["top"]), float(v["top"])), z_roof=None if zr is None else (float(zr), float(zr)), centre_hw=(0.0, 0.0), yaw_hw=0.0)
+    return dict(supports=out, crate=None, tag="backend without geo_bounds: degenerate (point values)")
+
+
+def z_under_worst(be, world, off_z, goal_key):
+    """M2 (proof under MODEL over the measured set): the crate underside above the goal support during the base move at its WORST end: the crate rests on the LOWEST start support top and
+    is lifted by off_z, the goal support is at its HIGHEST top.  = top1 + off_z - top2 for a point world (the truth backend)."""
+    gbs = geo_bounds(be, world)["supports"]
+    return float(gbs["counter"]["top"][0]) + float(off_z) - float(gbs[goal_key]["top"][1])
 
 
 def _refuse(msg, **info):
@@ -385,9 +426,11 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=TRACK_MARGIN_M):
     off = np.asarray(geo.offs[i_hold], float)
     q_hold = {s: np.asarray(geo.q[s][i_hold], float) for s in geo.q}
     z_under2 = top1 + float(off[2]) - top2                            # object underside above counter 2 (flat object: underside = start support top + offset)
-    if z_under2 < clear_m - 1e-9:
-        _refuse(f"{task}: during the base move the object underside is {z_under2:.3f} m above counter 2 (top {top2:.3f} m); needs >= {clear_m:.3f} m "
-                f"(closed_chain.CLEAR_M, ASSUMED)", reason="base_height", z_under=float(z_under2), need=float(clear_m))
+    z_under2_w = z_under_worst(be, world, float(off[2]), gs)          # M2: worst end over the measured set (degenerate for the truth backend: the same number)
+    if z_under2_w < clear_m - 1e-9:
+        _refuse(f"{task}: during the base move the object underside is {z_under2:.3f} m above counter 2 (top {top2:.3f} m)"
+                + ("" if z_under2_w == z_under2 else f", {z_under2_w:.3f} m at the worst end of the measured set (start top {gbs['counter']['top'][0]:.4f}, goal top {gbs[gs]['top'][1]:.4f})")
+                + f"; needs >= {clear_m:.3f} m (closed_chain.CLEAR_M, ASSUMED)", reason="base_height", z_under=float(z_under2_w), need=float(clear_m))
     p0 = be.start_pose(world)
     poses = route_poses(p0, route)
     clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
@@ -403,6 +446,9 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=TRACK_MARGIN_M):
                 table2_margin_min=float(min(geo.margin[s][i_hold:].min() for s in geo.margin)),
                 table2_end_error_box="TODO: not evaluated (no MEASURED base end-error box wired)",
                 sampling=dict(step_m=STEP_M, step_deg=STEP_DEG, tag="ASSUMED A7"))
+    if z_under2_w != z_under2:                                         # only a measured set differs: truth-backend records keep exactly their keys
+        info["z_under_counter2_worst_m"] = float(z_under2_w)
+        info["geo_bounds_tag"] = "worst end of the measured set (proof under MODEL over it)"
     if r["min_dist"] < clr + margin_m:
         w = r["worst"]
         k, v = route[w["seg"]]
