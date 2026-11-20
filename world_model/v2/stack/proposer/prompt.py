@@ -71,8 +71,7 @@ def task_spec(task, world=None):
 
 def _task_spec_behind(task, world=None):
     """table-behind tasks (tray6_behind, box_behind; docs/status/table_behind_design_2026-11-09.md section 2 "Proposer prompt").  Goal = TaskDef.goal_dxy on TaskDef.goal_support
-    (counter2), world frame.  Two counters with their world extents (MODEL: nero/base/scene mirror), the base start pose, route R1 as the known-good route, the one scene fact about turning at the
-    pick pose, the planner's refusal rule.  NO contents prior and no sanity ranges (user 11-08: skills supply numbers, the model names phenomena)."""
+    (counter2), world frame.  Two counters with their world extents (MODEL: nero/base/scene mirror), the base start pose.  Skill facts (what base_move does, what the planner refuses) are in the skill cards, not here.  NO contents prior and no sanity ranges (user 11-08: skills supply numbers, the model names phenomena)."""
     from world_model.v2.nero.contents import objects as OB, scenes as SC
     from world_model.v2.stack import tasks as TK
     from world_model.v2.stack.planners import base_route as BR
@@ -97,15 +96,11 @@ def _task_spec_behind(task, world=None):
         what = f"the serving tray with {n} mugs of coffee (the fill of each mug is hidden)"
         tail = "  Do not spill."
     text = (f"Carry {what} from where it stands on counter 1 (xy = ({round(float(w.obj_xy[0]), 4)}, {round(float(w.obj_xy[1]), 4)}), object centre) to counter 2 BEHIND the robot, "
-            f"at xy = ({goal[0]}, {goal[1]}) (object centre), set it down there and let go.{tail}  "
-            f"The robot base can drive: the step skill base_move(route) moves the whole robot, the arms hold still and keep carrying the object during it; "
-            f"the robot's +x axis turns with the base (so after a 180 degree turn the robot faces -x).  base_move is a motion step like lift and place: give it a recovery too.  "
-            f"The planner refuses a base route that sweeps the base, arms or object into a counter or table.  "
-            + "Place only on counter 2 (support name \"counter2\").")
+            f"at xy = ({goal[0]}, {goal[1]}) (object centre), on the support named \"counter2\", set it down there and let go.{tail}")
     obj["start_xy"] = [round(float(w.obj_xy[0]), 4), round(float(w.obj_xy[1]), 4)]
     obj["start_support"] = "counter"
     base = dict(start_pose_xy_yaw_deg=[round(float(p0[0]), 4), round(float(p0[1]), 4), round(float(np.degrees(p0[2])), 2)],
-                note="pose of the base rotation centre; in-place turns turn about it; a line moves along the robot's CURRENT +x axis (negative = backwards)",
+                note="pose of the base rotation centre",
                 supports_world_frame_xy_m=dict(counter_1=sup["counter"], counter_2=sup["counter2"]))
     return dict(task=task, instruction=text, start_xy=obj["start_xy"], goal_xy=goal, goal_support=td.goal_support, goal_top=sup[td.goal_support]["top"],
                 goal_tol_m=GOAL_TOL_M, supports=sup, object=obj, base=base)
@@ -139,11 +134,10 @@ def _task_spec_bookcase(task, world=None):
 
 
 def robot_limits():
-    """datasheet / config numbers shown to the model (nero/config.py is the one source; nothing is copied into this file)."""
-    from world_model.v2.nero import config as C
-    tl = np.asarray(C.tau_limit(), float)
-    return dict(arms=2, arm_dof=7, payload_kg_per_arm_datasheet=C.MANUAL["payload_kg"], joint_speed_deg_s=list(C.MANUAL["joint_speed_deg_s"]),
-                joint_torque_limit_Nm=[round(float(x), 2) for x in tl], reach_m_datasheet=C.MANUAL["reach_m"])
+    """the robot card (stack/skills/robot_card.py): mechanism, inputs, changes, limits (value, unit, tag, source), cannot.  Every number is read from its source by
+    adapters/robot_facts.py (nero/config.py is the one source of arm and claw limits; nothing is copied into this file).  Thin wrapper kept for the callers."""
+    from world_model.v2.stack.skills import robot_card as RC
+    return RC.render()
 
 
 def scene_facts(task, world=None):
@@ -153,7 +147,7 @@ def scene_facts(task, world=None):
     behind = task in S.BASE_TASKS
     if behind:
         frame = ("world frame, metres, z up.  The left arm holds the +y handle/tab, the right arm the -y one (at the start; they turn with the base).  Arm-step numbers "
-                 "(lift, move, place) are world-frame translations of the object; the robot's +x axis is the world +x axis at the start.")
+                 "(lift, move, place) are world-frame translations of the object; the robot's +x axis is the world +x axis at the start and turns with the base (after a 180 degree turn the robot faces -x).")
     else:
         frame = "world frame, metres, z up.  Decreasing x moves the object toward the robot.  The left arm holds the +y handle/tab, the right arm the -y one."
     common = dict(task=sp, robot=robot_limits(), frame=frame,
@@ -161,7 +155,7 @@ def scene_facts(task, world=None):
                   vocabulary=S.vocabulary(tuple(sp["supports"]), base=behind))
     from world_model.v2.stack.skills import catalog as CAT
     c = CAT.cards(task)
-    return dict(common, phenomena=c["phenomena"], measuring_skills=c["skills"])
+    return dict(common, phenomena=c["phenomena"], measuring_skills=c["skills"], skill_cards=CAT.skill_cards(task, ("step", "recovery")))
 
 
 SYSTEM_V2 = """You are the high-level planner of a two-arm robot (two 7-DoF NERO arms) in a simulation. You write the plan; a separate low-level planner turns it into joint motions and a checker verifies it before anything moves. You never control joints.
@@ -189,9 +183,36 @@ Rules:
 9. Unknown skills, unknown phenomenon ids, extra keys, missing keys or numbers outside the ranges make the whole reply invalid; it is then rejected, not repaired."""
 
 
+PROMPT_VERSION = "v3"          # recorded with every proposer call (propose.py _record); v2 = SYSTEM_V2 + the vocabulary-only skill text of 11-09..11-19
+
+SYSTEM_V3 = f"""You are the high-level planner of a two-arm robot in a simulation. You write the plan; a separate low-level planner turns it into joint motions and a checker verifies it before anything moves. You never control joints. The robot card and the skill cards in the request state what the robot is, what each skill does physically, its inputs, what it changes, its limits and what it cannot do.
+
+The object holds hidden contents. You name the physical effects (phenomena) of the hidden contents that matter for the task and say how each is handled: measured by one of the robot's measuring skills, or not measurable. The measuring skills produce the numbers; the checker uses them.
+
+Return ONE JSON object and nothing else (no prose outside it, no code fence needed). Format:
+{{"phenomena": [{{"id": "<phenomenon id from the cards>", "why": "<one short sentence>", "handle": {{"measure": "<measuring skill id>"}}}},
+               {{"id": "<phenomenon id from the cards>", "why": "<one short sentence>", "handle": {{"unmeasurable": "<one short sentence: why no skill measures it>"}}}},
+               {{"id": "NEW", "name": "<short name>", "why": "<one short sentence>", "handle": {{"unmeasurable": "<one short sentence>"}}}}],
+ "probes": [{{"skill": "<measuring skill id>"}}, ...],
+ "steps": [{{"skill": "<name>", "args": {{...}}, "why": "<one short sentence>"}}, ...],
+ "recoveries": {{"<step index>": [{{"skill": "<recovery skill>", "args": {{}}}}, ...], ...}},
+ "fallback": [{{"skill": "<recovery skill>", "args": {{}}}}, ...]}}
+
+A reply is valid only if all of the following hold:
+1. phenomena: each id is a phenomenon id from the cards, or "NEW" with a "name"; each appears once. The handle is exactly one of {{"measure": <id of a measuring skill whose card says it measures this phenomenon>}} or {{"unmeasurable": <reason>}}.
+2. probes: each measuring skill appears once, in the order it runs; every skill in probes is the handle of at least one phenomenon and every skill used as a handle is in probes. The checker may skip a probe that its own limits do not allow.
+3. A number appears only in the arguments of steps; there is no number about the contents anywhere else.
+4. steps: at most {S.MAX_STEPS} steps; each skill is a step skill of the skill cards and each argument is inside the range on its card; all lengths are metres in the world frame. The last step is release, exactly one place comes directly before it, and there is at most one base_move.
+5. recoveries: every motion step (lift, move, place, base_move) has at least one recovery skill from the recovery cards; the keys are the 0-based step indices as strings; only the first recovery listed for a step is executed. Recoveries take no "covers" field.
+6. fallback: 1 to 3 recovery skills, run if the whole plan is not admitted (nothing has moved yet; the object is on its start support).
+7. The plan is rejected if its object ends farther from the task goal than the goal tolerance, or not on the named support.
+8. The reply has no speed or acceleration field: the checker admits or slows the plan.
+9. An unknown skill, an unknown phenomenon id, an extra key, a missing key or a number outside its range makes the reply invalid; it is rejected, not repaired."""
+
+
 def system():
-    """the system prompt of the current format (schema v2)."""
-    return SYSTEM_V2
+    """the system prompt of the current format: role + reply format + validity contract only (v3, USER 11-20); the physics of the robot and of each skill is in the cards."""
+    return SYSTEM_V3
 
 
 def __getattr__(name):                        # PR.SYSTEM is read at call time (propose.py), so the env switch applies per call
@@ -200,12 +221,15 @@ def __getattr__(name):                        # PR.SYSTEM is read at call time (
     raise AttributeError(name)
 
 
+RETURN_MARK = "Return the JSON object now."       # the last line of every prompt; rejection_prompt strips it from the original prompt by this constant
+
+
 def user_prompt(task, facts=None, world=None):
     f = facts if facts is not None else scene_facts(task, world)
     return (f"TASK_ID: {task}\n"
             f"TASK: {f['task']['instruction']}\n\n"
             f"SCENE FACTS (JSON):\n{json.dumps(f, sort_keys=True)}\n\n"
-            "Return the JSON object now.")
+            + RETURN_MARK)
 
 
 def reask_prompt(task, plan_dict, evidence, facts=None, world=None):
@@ -217,8 +241,7 @@ def reask_prompt(task, plan_dict, evidence, facts=None, world=None):
             f"SCENE FACTS (JSON):\n{json.dumps(f, sort_keys=True)}\n\n"
             "YOUR PREVIOUS PLAN (JSON):\n" + json.dumps(S.reply_of(plan_dict), sort_keys=True) + "\n\n"
             + reask_evidence_block(evidence) + "\n"
-            "Return a COMPLETE new plan in the same JSON format (phenomena, probes, steps, recoveries, fallback). Name the phenomena and the probes again; "
-            "change the steps and recoveries to what the evidence above requires. Return the JSON object now.")
+            "Return a COMPLETE new plan in the same JSON format (phenomena, probes, steps, recoveries, fallback). " + RETURN_MARK)
 
 
 REASK_MARK = "RULE 2 RE-ASK"          # the mock proposer keys on it (mock.py)
@@ -263,7 +286,7 @@ def reask_evidence_block(ev):
             "T4": f"{REASK_MARK} (T4): the checker refuses step(s) {steps_t4} of your plan (Rule 1: no recovery works for every remaining world from every stop point)."}[trig]
     parts = [head]
     ev = _scrub_evidence(ev)                                 # USER 11-17: no belief-box corner / worst vertex in the evidence (a clue towards the answer)
-    parts.append("READINGS (the robot's measurements; treat as correct; a one-sided reading has hi = null, i.e. only a lower bound was read):\n"
+    parts.append("READINGS (the robot's measurements; a one-sided reading has hi = null, i.e. only a lower bound was read):\n"
                  + json.dumps(ev.get("readings", []), sort_keys=True))
     if ev.get("probes_skipped"):
         parts.append("PROBES THE CHECKER DID NOT RUN (probe, why, failing limit rows):\n" + json.dumps(ev["probes_skipped"], sort_keys=True))
@@ -272,10 +295,10 @@ def reask_evidence_block(ev):
     if ev.get("failing_rows"):
         parts.append("FAILING CHECKER ROWS ON THE CURRENT SET:\n" + json.dumps(ev["failing_rows"], sort_keys=True))
     if ev.get("rule1_refusals"):
-        parts.append("RULE 1 REFUSALS YOU CAN FIX (step, recovery, stop time, row, pair, distance vs limit, which of your plan's choices affects it):\n"
+        parts.append("RULE 1 REFUSALS (step, recovery, stop time, row, pair, distance vs limit):\n"
                      + json.dumps(ev["rule1_refusals"], sort_keys=True))
     if ev.get("fixed_constraints"):
-        parts.append("FIXED CONSTRAINTS (you cannot change these; do not try):\n" + json.dumps(ev["fixed_constraints"], sort_keys=True))
+        parts.append("FIXED CONSTRAINTS (not set by the plan):\n" + json.dumps(ev["fixed_constraints"], sort_keys=True))
     if ev.get("coverage"):
         parts.append("COVERAGE (the checker's own phenomenon list: measured, on an approved fallback, or uncovered):\n" + json.dumps(ev["coverage"], sort_keys=True))
     return "\n\n".join(parts) + "\n"
@@ -285,7 +308,10 @@ def rejection_prompt(task, attempts, facts=None, world=None, prefix=None):
     """Rule 2 re-ask after a REJECTED plan (user 11-09: no cap on re-asks).  attempts = [{"plan": <validated plan dict or None>, "reply": <raw reply text>, "stage", "reasons"}, ...]
     oldest first.  The prompt = the original prompt + every rejected plan with the checker's structured rejection.  Only what the checker said: no truth, no world seed."""
     f = facts if facts is not None else scene_facts(task, world)
-    parts = [user_prompt(task, f).rsplit("\n\nReturn the JSON object now.", 1)[0], ""]
+    up = user_prompt(task, f)
+    if not up.endswith("\n\n" + RETURN_MARK):                 # a text change of the prompt tail must not silently leave the old tail in the request
+        raise ValueError("user_prompt no longer ends with RETURN_MARK")
+    parts = [up[:-len("\n\n" + RETURN_MARK)], ""]
     if prefix:                                               # a Rule 2 re-ask whose new plan was rejected: the evidence block stays in the request (it is part of the cache key)
         parts += [prefix, ""]
     for i, at in enumerate(attempts, 1):
@@ -294,9 +320,8 @@ def rejection_prompt(task, attempts, facts=None, world=None, prefix=None):
                 if pl and pl.get("status") == "ok" else "(the reply did not parse or validate; raw reply follows)\n" + str(at.get("reply") or ""))
         parts += [f"REJECTED PLAN {i} (JSON):", body,
                   f"REJECTION {i}: stage={at['stage']}; reasons: " + json.dumps(list(at["reasons"])), ""]
-    parts.append("The checker rejected your plan; it was not run. Propose a COMPLETE corrected plan in the same JSON format that avoids the reasons above "
-                 "(stages: parse/schema = the reply format or ranges; compile = the plan's own consistency with the task; planner = the arms cannot build it, e.g. a joint limit "
-                 "or a collision at the named step). Change only what the reasons require. Return the JSON object now.")
+    parts.append("The checker rejected the plan above; it was not run (stages: parse/schema = the reply format or ranges; compile = the plan's own consistency with the task; "
+                 "planner = the arms cannot build it). Give a COMPLETE plan in the same JSON format. " + RETURN_MARK)
     return "\n".join(parts)
 
 
@@ -334,8 +359,7 @@ GEO_REPLY_FORMAT = (
     ' "probes": [{"probe": "measure_box"|"measure_support", "entity": "<an entity name above>"}, ...],\n'
     ' "why": str}\n'
     "boxes: for every entity and every photo that shows it, the 2D box [u0, v0, u1, v1] in pixels around it (omit a photo that does not show it). "
-    "Priors are guesses with a reason each; the checker never uses them, only probe readings and the robot model. Ask for a probe on every entity whose geometry the plan needs "
-    "(the carried object, the surface it starts on, the surface it must end on, and anything the arms or base could hit).")
+    "Priors are guesses with a reason each; the checker never uses them, only probe readings and the robot model. A reading exists only for a probe you request.")
 
 
 def geo_first_prompt(task):
@@ -343,21 +367,28 @@ def geo_first_prompt(task):
     from world_model.v2.stack import geometry as GM
     from world_model.v2.stack.skills import catalog as CAT
     parts = [f"TASK_ID: {task}", f"TASK: {geo_task_spec(task)}", GEO_PHOTOS,
-             "ROBOT (self-knowledge, JSON):\n" + json.dumps(robot_limits(), sort_keys=True),
+             "ROBOT CARD (JSON):\n" + json.dumps(robot_limits(), sort_keys=True),
              "GEOMETRY SCHEMA:\n" + GM.schema_for_prompt(),
-             "PROBE CARDS (JSON):\n" + json.dumps(CAT.geometry_cards(), sort_keys=True),
+             "PROBE AND QUERY CARDS (JSON):\n" + json.dumps(CAT.geometry_cards(task), sort_keys=True),
              "GEOMETRY STRUCTURE SO FAR (empty):\n" + json.dumps(GM.GeometrySet().codex_view(), sort_keys=True),
              GEO_REPLY_FORMAT]
     return "\n\n".join(parts) + "\n"
 
 
 def geo_plan_prompt(task, gs):
-    """second round: the established geometry (priors, readings, sets, status, contradictions) and the ask for the plan in the existing plan schema."""
+    """second round: the established geometry (priors, readings, sets, status, contradictions), the robot card, the phenomenon / measuring-skill cards and the step / recovery cards (the
+    plan format of the system prompt refers to them), and the ask for the plan in the existing plan schema."""
     _geo_check_task(task)
+    from world_model.v2.stack.skills import catalog as CAT
+    c = CAT.cards(task)
     return (f"TASK_ID: {task}\nTASK: {geo_task_spec(task)}\n\n"
+            "ROBOT CARD (JSON):\n" + json.dumps(robot_limits(), sort_keys=True) + "\n\n"
+            "PHENOMENON CARDS (JSON):\n" + json.dumps(c["phenomena"], sort_keys=True) + "\n\n"
+            "MEASURING SKILL CARDS (JSON):\n" + json.dumps(c["skills"], sort_keys=True) + "\n\n"
+            "STEP AND RECOVERY CARDS (JSON):\n" + json.dumps(CAT.skill_cards(task, ("step", "recovery")), sort_keys=True) + "\n\n"
             "GEOMETRY STRUCTURE (JSON; 'set' = what the probes and the robot model established; a field with status 'missing' or 'contradiction' is unusable by the checker):\n"
             + json.dumps(gs.codex_view(), sort_keys=True) + "\n\n"
-            "Now give the plan in the plan format of the system prompt (phenomena, probes, steps, recoveries, fallback). Return the JSON object now.")
+            "Give the plan in the plan format of the system prompt (phenomena, probes, steps, recoveries, fallback). " + RETURN_MARK)
 
 
 # ----------------------------------------------------------------------------------------------------------------------- run-time call-back (USER 11-20, D3)

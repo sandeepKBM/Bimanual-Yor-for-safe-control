@@ -7,7 +7,9 @@ Build spec: docs/status/probe_selection_build_spec_2026-11-09.md (steps 1-2, 4).
               no row covers them; they are kept OUT of PHI(task) (TaskDef.phenomena) and stated as a limit in every result (OUT_OF_SCOPE).
   SKILLS      SkillEntry per measuring skill.  Only status "built" (today: `weigh`, PH1) gets a card and can be selected.  Design entries are listed for the record.
   FALLBACK    what the checker assumes for a phenomenon no skill measured.  Every entry is already in code (no new assumption); status "approved" | "out_of_scope".
-  cards(task) what the prompt shows: phenomenon cards (the object's kind) + built skill cards (robot facts: measure, output, resolution; never a contents range).
+  cards(task) what the prompt shows: phenomenon cards (the object's kind) + the built measuring-skill cards (never a contents range).
+  SkillCard / CARDS / skill_cards(task, kinds) (11-20, USER: first principles): mechanism, inputs, changes, limits (tagged, sourced), cannot, for every step, recovery,
+              measuring probe, geometry probe and model query; numbers are read from adapters/robot_facts.py (see the section 'skill cards' at the end).
 
 Every number is a `stack.types.Bound` with its tag (MEASURED / MODEL / ASSUMED) and src (AGENTS.md bounds rule).
 """
@@ -45,7 +47,7 @@ PHENOMENA = {p.id: p for p in (
                ("contents_mass_kg",), ("payload", "payload_rest", "support", "probe_rung"), ("box", "tray", "pot")),
     Phenomenon("PH2", "horizontal centre of mass", "The contents sit off-centre, so the load is uneven between the two arms and puts a torque on the object about its grasp axis.",
                ("contents_com_xy",), ("payload", "support", "tilt"), ("box", "tray", "pot")),
-    Phenomenon("PH3", "centre-of-mass height", "How high the contents sit changes how strongly accelerations and tilts load the grasp and tip the object.",
+    Phenomenon("PH3", "centre-of-mass height", "How high the contents sit changes how strongly accelerations and tilts load the grasp and can overturn the object.",
                ("contents_com_z",), ("tilt", "dynamic"), ("box", "tray", "pot")),
     Phenomenon("PH4", "liquid slosh", "Liquid in the mugs moves when the tray accelerates or tilts; the surface rises on one side.",
                ("liquid_slosh",), ("open_content",), ("tray",), in_scope=False),
@@ -102,13 +104,7 @@ WEIGH = SkillEntry(
     needs_checker=True, one_sided=False, tracker=_WEIGH_TRACKER,
     cost="a few seconds of simulated time at the start pose, before any motion toward the goal",
     calib=_CALIB, code="world_model.v2.adapters.skills_contents:Weigh",
-    card=dict(
-        id="weigh", measures=["PH1"],
-        does=("the two arms push the held object up a few millimetres in small steps and read the joint torques; this gives the TOTAL mass of the object. "
-              "It reads no moments, so it does not give the position of the contents, their height, or how they are split."),
-        output=("an interval on the total hidden mass, or only a lower bound when a larger push would exceed the arms' limits"),
-        resolution=f"measured calibration residual (max over n = 20 worlds per task): {_EPS_LO.hi} kg on a lower bound, {_EPS_FREE.hi} kg on a free interval",
-        limit_check="the checker tests every push against the arms' joint-torque limit before it runs and skips the weigh when a push is not admissible"))
+    card=dict(id="weigh"))              # the LLM-facing five-field card is CARDS["weigh"] (skill_cards); this field only names it
 
 DESIGN = (
     SkillEntry(id="hold_moment", status="design", measures=("PH2",), theta_fields=("contents_com_xy",), output="interval", range=None,
@@ -203,11 +199,11 @@ def phenomenon_card(p):
 
 
 def cards(task):
-    """what the prompt shows for `task`: one card per phenomenon that can occur in the task's object kind (in-scope or not: the model may name any), one per BUILT skill.
-    Deterministic (sorted by id).  Holds no contents prior, no sanity range, no hidden truth."""
+    """what the prompt shows for `task`: one card per phenomenon that can occur in the task's object kind (in-scope or not: the model may name any), one per BUILT measuring skill
+    (skill_cards kind "probe", the five-field format).  Deterministic (sorted by id).  Holds no contents prior, no sanity range, no hidden truth."""
     k = kind_of(task)
     return dict(phenomena=[phenomenon_card(p) for _, p in sorted(PHENOMENA.items()) if k in p.objects],
-                skills=[dict(s.card) for _, s in sorted(built().items())])
+                skills=skill_cards(task, ("probe",)))
 
 
 # ----------------------------------------------------------------------------------------------------------------------- coverage (checks/coverage.py is pure: it gets the catalog's data here)
@@ -233,35 +229,226 @@ def all_bounds():
     return out
 
 
-# ----------------------------------------------------------------------------------------------------------------------- geometry probe cards (11-19; behind BIMANUAL_GEOM_PROBE=1)
-# Pure data, no physics.  NOT part of cards(task): the geometry prompt (stack/proposer/prompt.geo_first_prompt) adds them.  The error table does not exist yet:
-# every `err` below is MISSING until the owner's noise study writes it (a field with no table entry gets NO reading: fail closed).
-GEOM_NOISE_TABLE = "nero/results/geom_noise_2026-11-19/"          # MEASURED once the study is done (not yet); sampled guarantee
-GEOM_CAMERAS = ("room_front", "room_left", "room_back", "room_right")   # the four lab-fixed room cameras (USER 11-19)
+
+
+# ----------------------------------------------------------------------------------------------------------------------- skill cards (USER 11-20: first principles)
+# One SkillCard per skill the proposer can call or query.  Five fields: mechanism (how it works physically), inputs (arguments, units, ranges), changes (the ROBOT'S OWN state it
+# changes), limits (physical limits: value, unit, tag MEASURED / MODEL / ASSUMED / DATASHEET, source), cannot.  No example and no advice (stack/tests/test_skill_cards_gate.py).
+# Every number is a {placeholder} or a limit entry read from adapters/robot_facts.py through stack/skills/robot_card.py (this file holds none); the three catalog bounds
+# (weigh range, residuals, own limits) are the Bound objects above, with their own tag and src.
+from world_model.v2.stack.skills import robot_card as RC          # noqa: E402
+
+GEOM_NOISE_TABLE = "nero/results/geom_noise_2026-11-19/"          # MEASURED once the study is done; sampled guarantee
+GEOM_CAMERAS = ("room_front", "room_left", "room_back", "room_right")   # MODEL names of the four lab-fixed room cameras (USER 11-19)
 GEOM_GUARANTEE = "sampled"
-_GEOM_FIELDS_NOTE = ("fields cx, cy, cz, sx, sy, sz, yaw; each observed field comes back as value +- err (err = half-width of an interval from the error table, "
-                     "MISSING until the noise study exists); a field the cameras cannot see (e.g. the hidden bottom of a box on a support, the yaw of a near-square footprint) "
-                     "comes back as NOT observed and gives no reading; a one-sided face bound (only the visible face of a thing) is a bound on that face, not a size")
+CARD_FIELDS = ("mechanism", "inputs", "changes", "limits", "cannot")
+CARD_KINDS = ("step", "recovery", "probe", "geometry_probe", "model_query")
 
 
-def geometry_cards():
-    """-> list of dicts: the geometry probe cards and the two robot-model queries, as the geometry prompt shows them.  Deterministic, no scene number."""
-    base = dict(guarantee=GEOM_GUARANTEE, cameras=list(GEOM_CAMERAS), error_table=GEOM_NOISE_TABLE,
-                err="MISSING: no error table exists yet (the noise study is not done); until then a probe's err is not available to the checker",
-                source="MEASURED", request_format='{"probe": "<id>", "entity": "<your entity name>"}')
-    return [
-        dict(base, id="measure_box", kind="probe",
-             does=("the four room cameras (fixed in the room, depth) look at your entity (the robot finds it with the 2D box you gave per photo) and fit an upright oriented box "
-                   "to its points; returns " + _GEOM_FIELDS_NOTE),
-             returns="per field: value, err (half-width), observed flag; faces used"),
-        dict(base, id="measure_support", kind="probe",
-             does=("the same four cameras look at a SUPPORT entity (a counter top or a bookcase board) and read its top surface and extent; returns " + _GEOM_FIELDS_NOTE
-                   + ".  Use it for the surface the object must end on."),
-             returns="per field: value, err (half-width), observed flag; one-sided face bounds where only one face is visible"),
-        dict(id="arm_room", kind="model_query", source="MODEL", guarantee="proof",
-             does="asks the robot model whether both arms, holding the object at a pose you name, stay in free space (arm-arm clearance, tables, floor). Uses only the geometry sets the probes established",
-             request_format='{"query": "arm_room", "object_pose": {"x": m, "y": m, "z": m, "yaw": rad}}'),
-        dict(id="path_clear", kind="model_query", source="MODEL", guarantee="proof",
-             does="asks the robot model whether the base and the carried object sweep clear of the entities along the waypoints you name. Uses only the geometry sets the probes established",
-             request_format='{"query": "path_clear", "waypoints": [{"x": m, "y": m, "yaw": rad}, ...]}'),
-    ]
+@dataclass(frozen=True)
+class SkillCard:
+    id: str
+    kind: str                      # one of CARD_KINDS
+    mechanism: str                 # str.format placeholders = robot_facts names
+    inputs: tuple                  # of dict(name, type, unit, range)
+    changes: str
+    limits: tuple                  # of a robot_facts name (str) or a literal dict(name, value, unit, tag, src)
+    cannot: tuple
+    offered: bool = True           # False: written for a skill that is not a plan step / query yet; never shown
+    tasks: tuple | None = None     # None = every task; else the task ids that see it
+
+    def render(self, facts):
+        return dict(id=self.id, kind=self.kind, mechanism=RC.fmt(self.mechanism, facts), inputs=RC.fmt(list(self.inputs), facts), changes=RC.fmt(self.changes, facts),
+                    limits=[RC.limit(e, facts) if isinstance(e, str) else (e(facts) if callable(e) else dict(RC.fmt(e, facts))) for e in self.limits], cannot=RC.fmt(list(self.cannot), facts))
+
+
+def _lit(name, bound, unit=None):
+    """a limit entry from a catalog Bound: value [lo, hi], or just hi for an upper limit (lo = -inf: the name says "at_most")."""
+    v = bound.hi if bound.lo == -INF else [bound.lo, bound.hi]
+    return dict(name=name, value=v, unit=unit or bound.unit, tag=bound.tag, src=bound.src)
+
+
+def _weigh_range(facts):
+    """WEIGH.range (0 .. 2 x the per-arm payload), computed from the payload fact (the Bound's own text copies the number)."""
+    pay = facts["arm_payload_kg_per_arm"]
+    return dict(name="weigh_mass_range", value=[0.0, 2 * pay["value"]], unit="kg", tag="MODEL", src="2 x arm_payload_kg_per_arm (" + pay["src"] + "); stack/skills/catalog.py:WEIGH.range")
+
+
+_ARM_PLAN = ("arm_joint_speed_deg_s", "arm_plan_joint_accel_limit_rad_s2", "arm_joint_torque_limit_Nm", "arm_payload_kg_per_arm")
+_PATH_MECH = ("Both arms move the object, held by both claws, along one straight line in the world frame while it keeps its orientation. The planner puts both claw poses on that "
+              "line, solves the joint angles of each 7-joint arm analytically at every path point (one free arm angle per point, chosen together with the solution branch to stay "
+              "away from the joint ranges and to keep the joint path continuous), times the path so that the joint speeds stay within the datasheet speeds and the joint accelerations "
+              "within the planning limit, and the arm controller tracks the resulting joint trajectory with joint torques. A step the planner cannot build inside the joint ranges, or "
+              "whose object path hits a modelled scene object, is refused with the reason.")
+
+_RECOVERY_TAIL = "The recovery runs from the commanded state inside the step it belongs to."
+
+
+def _rec(id_, mech, changes, limits, cannot):
+    return SkillCard(id_, "recovery", mech, (dict(name="(none)", type="no arguments", unit="-", range="args is the empty object"),), changes, tuple(limits), tuple(cannot))
+
+
+CARDS = {c.id: c for c in (
+    SkillCard("lift", "step", _PATH_MECH + " The object path of a lift is a straight rise; when a lift is the first step, the planner may add a small sideways offset to its end point to keep the joints inside their ranges.",
+              (dict(name="dz", type="number", unit="m", range="{step_lift_dz_m}"),),
+              "The joint positions of both arms: both claws rise by dz and the object rises with them, level. The claws stay closed on the object. The base pose is unchanged.",
+              _ARM_PLAN + ("step_lift_dz_m", "step_min_motion_m", "lift_end_lateral_offset_range_m"),
+              ("rotate the object", "rise by a different amount on each arm", "go through a modelled scene object", "sense the load: the motion is planned, not force-controlled")),
+    SkillCard("move", "step", _PATH_MECH,
+              (dict(name="dx", type="number", unit="m", range="{step_move_dx_m}"), dict(name="dy", type="number", unit="m", range="{step_move_dy_m}"),
+               dict(name="dz", type="number", unit="m", range="{step_move_dz_m}")),
+              "The joint positions of both arms: both claws translate by (dx, dy, dz) in the world frame and the object translates with them, level. The claws stay closed on the object. "
+              "The base pose is unchanged.",
+              _ARM_PLAN + ("step_move_dx_m", "step_move_dy_m", "step_move_dz_m", "step_min_motion_m", "step_min_height_above_start_support_m"),
+              ("rotate the object", "follow a curved path: one move is one straight line", "move horizontally while the object underside is closer to its start support than the limit above, "
+               "or go below the start support", "go through a modelled scene object")),
+    SkillCard("place", "step", _PATH_MECH + " The descent length is the height of the object underside above the top of the named support, computed from the support heights of the scene facts; the "
+              "object centre has to be over the named support's extent.",
+              (dict(name="support", type="string", unit="-", range="one of the support names in the scene facts"),),
+              "The joint positions of both arms: both claws descend vertically by the computed height, the object descends with them, level, and ends at the support top height. The claws "
+              "stay closed on the object, which is still held.",
+              _ARM_PLAN + ("step_min_motion_m",),
+              ("sense contact: the descent ends at the computed height, not on a force reading", "lower onto a support the object centre is not over", "release the object (release does)")),
+    SkillCard("release", "step", "Both claws release the object (in the simulation the rigid weld between each claw and the object is switched off; on the robot the jaws open), and the object is then carried by whatever it rests on. After the release, each claw moves outward "
+              "away from the object (the left claw toward +y, the right claw toward -y) with its orientation fixed, by the retreat distance below or less where the arm joint ranges "
+              "do not allow it, and the arms hold still.",
+              (dict(name="(none)", type="no arguments", unit="-", range="args is the empty object"),),
+              "What is held (nothing: both claws have released the object). The joint positions of both arms change by the small outward retreat of each claw.",
+              ("release_retreat_m", "claw_jaw_gap_open_m", "arm_joint_speed_deg_s"),
+              ("catch or support the object: after the release nothing but its support holds it", "take the object back: nothing in a plan grasps it again", "be undone")),
+    SkillCard("base_move", "step", "The whole robot drives along a route of line and turn segments: a line moves along the robot's current +x axis (negative = backwards), a turn rotates in place about "
+              "the base rotation centre. Each of the four wheel modules is steered by a position servo and driven by a velocity servo. For every segment the controller follows a trapezoidal "
+              "speed profile (accelerate, cruise, decelerate to rest, then a rest gap of {base_route_rest_gap_s} s) with feed-forward from the profile and feedback on the pose error; "
+              "the steer targets are slew-limited and the twist command is reduced while a module's steer angle is far from its target. The arm joints hold their reference positions "
+              "while the base moves, so the arms turn and move with the base and the object, held by both claws, rides on the robot. The speed level (a set of speed and acceleration "
+              "limits) is chosen by the checker's stability admission (a zero-moment-point test against the wheel polygon), not by the plan.",
+              (dict(name="route", type="list of segments", unit="-", range="{base_route_max_segments} segments at most; each segment is an object with exactly one key, line (m) or turn (deg)"),
+               dict(name="line", type="number", unit="m", range="[-{base_route_max_line_m}, {base_route_max_line_m}]"),
+               dict(name="turn", type="number", unit="deg, counter-clockwise", range="[-{base_route_max_turn_deg}, {base_route_max_turn_deg}]")),
+              "The base pose (x, y, yaw in the world frame) and, through it, the world pose of both arms and of the held object. The arm joint positions, the claw opening and what is held "
+              "do not change.",
+              ("base_level_L1", "base_level_L2", "base_level_L3", "base_yor_max_vel", "base_yor_max_accel", "base_steer_rate_max_rad_s", "base_measured_peak_accel_by_level",
+               "base_route_max_segments", "base_route_max_line_m", "base_route_max_turn_deg", "base_route_rest_gap_s", "step_min_height_above_start_support_m"),
+              ("end exactly on the commanded pose: the base ends with a non-zero pose error", "drive sideways: a route has line and turn segments only", "choose its speed or acceleration",
+               "move an arm joint while it drives", "go through a modelled counter or table: the planner refuses a route that sweeps the base, arms or object into one")),
+    SkillCard("grasp", "step", "Both arms bring the claws to the two tabs of the object and close the jaws on them. The arm joints move from the current pose to the planned hold pose, at which each "
+              "claw centre point is within the position and angle tolerance of the tab; then the nut of each claw's lead screw is driven until the jaws close on the tab (the nut force is the "
+              "actuator limit). In the simulation the closed claw is a rigid weld. side same puts the left claw on the +y tab and the right claw on the -y tab; swap exchanges them. roll_deg "
+              "turns a claw about its approach axis (none, 0 or 180); pitch_deg tilts the approach direction. NOT YET OFFERED: grasp is being added as a plan step; the closing time, "
+              "the stand-off and the tolerance are ASSUMED values that are not in code yet.",
+              (dict(name="side", type="string", unit="-", range="same | swap"), dict(name="roll_deg", type="number or null", unit="deg", range="null | 0 | 180"),
+               dict(name="pitch_deg", type="number", unit="deg", range="not fixed yet")),
+              "The joint positions of both arms (they move to the hold pose), the opening of both claws (closed on the tabs), and what is held (the object).",
+              ("claw_nut_force_N", "claw_jaw_gap_open_m", "claw_jaw_gap_closed_m", "claw_handle_thickness_m", "claw_grasp_clearance_per_side_m", "arm_joint_speed_deg_s"),
+              ("set the squeeze force: the nut force is the actuator limit and the squeeze force of the real claw is unknown", "grasp a tab thicker than the closed jaw gap", "grasp without a hold pose "
+               "inside the joint ranges: the planner refuses"), offered=False),
+    # ---- recoveries
+    _rec("hold", "The arms decelerate to rest with constant deceleration over {recovery_stop_time_s} s and then keep holding the object at the state where they stopped. " + _RECOVERY_TAIL,
+         "The joint positions of both arms (stopped where they were reached; no further motion), the claws stay closed, the object stays held; the base stops if it was driving.",
+         ("recovery_stop_time_s", "arm_joint_torque_limit_Nm"),
+         ("bring the object to a support: the object stays where it is, in the air if it was in the air", "continue the plan")),
+    _rec("retrace", "After the stop of {recovery_stop_time_s} s, the arms go back along the planned joint path of this step in reverse, from rest to rest, at the recovery object acceleration, to the "
+         "start of this step, and keep holding. For a base_move step the base route is driven in reverse. " + _RECOVERY_TAIL,
+         "The joint positions of both arms (back to the start of this step; for a base_move the base pose back to the route start), the claws stay closed, the object stays held.",
+         ("recovery_stop_time_s", "recovery_object_accel_m_s2", "arm_joint_speed_deg_s"),
+         ("go back past the start of this step", "put the object down: it is still held at the end")),
+    _rec("set_down", "After the stop of {recovery_stop_time_s} s, the arms retrace this step and all earlier steps in reverse, from rest to rest, at the recovery object acceleration, to the start of "
+         "the first step, where the object stands on its start support; both claws release the object (weld off in the simulation) and each retreats outward by the retreat distance below. After a base_move the object is not near "
+         "its start support: set_down then continues the remaining plan steps forward, down onto the goal support, releases the object there and retreats from the goal. " + _RECOVERY_TAIL,
+         "The joint positions of both arms (back to the start pose, or forward to the goal pose after a base move), what is held (nothing: both claws have released the object).",
+         ("recovery_stop_time_s", "recovery_object_accel_m_s2", "release_retreat_m", "arm_joint_speed_deg_s"),
+         ("keep the object held", "act as a re-grasp: the object stays where it was set down")),
+    _rec("let_go", "After the stop of {recovery_stop_time_s} s and a short hold, both claws release the object where they are (weld off in the simulation) and each retreats outward by the retreat distance below. The object is released "
+         "where it is. " + _RECOVERY_TAIL,
+         "What is held (nothing: both claws have released the object); the joint positions of both arms change by the small outward retreat.",
+         ("recovery_stop_time_s", "release_retreat_m"),
+         ("catch the object: released in the air it falls", "be used on a base_move step: the checker refuses it there")),
+    # ---- measuring probe
+    SkillCard("weigh", "probe", "Measures phenomenon PH1 (total hidden mass) only. Starting with both claws closed on the object, which rests on its start support, the two claws rise together in height "
+              "steps of at most {probe_height_step_m} m; a step is shortened when the load limits leave less headroom, and the probe stops when a step would be shorter than "
+              "{probe_height_step_min_m} m. At each height the arms hold still for {probe_hold_per_step_s} s while the joint torques are read; each joint reading carries noise of up to "
+              "{probe_torque_noise_Nm} Nm. From the torques and the arm Jacobian the vertical load on each claw is computed (load = e_z . (J^T)^+ (torque - bias) / g). While the support still "
+              "carries part of the weight the read load grows with each step; when consecutive steps no longer change it the object hangs free and the read load is its total weight. The "
+              "result is an interval on the hidden contents' mass: the read load plus or minus a calibrated residual and the worst-case propagation of the torque noise, or only a lower bound "
+              "when a larger rise would exceed the arms' limits or the height cap.",
+              (dict(name="(none)", type="no arguments", unit="-", range="listed as {{\"skill\": \"weigh\"}} in probes and named as the handle of a phenomenon"),),
+              "The joint positions of both arms: both claws rise by at most {probe_height_cap_m} m during the probe and are moved back to the start height before it ends. The claws stay "
+              "closed and the object stays held.",
+              ("probe_height_step_m", "probe_height_step_min_m", "probe_height_cap_m", "probe_hold_per_step_s", "probe_torque_noise_Nm", "arm_payload_kg_per_arm", "arm_joint_torque_limit_Nm",
+               _weigh_range, _lit("weigh_residual_lower_bound", _EPS_LO), _lit("weigh_residual_free_interval", _EPS_FREE),
+               _lit("weigh_row_rung_utilisation_at_most", WEIGH.own_limits[0][1]), _lit("weigh_row_rung_overshoot_at_most", WEIGH.own_limits[1][1])),
+              ("give the position or the height of the contents, or how they are split between the arms: it reads the vertical load only",
+               "separate the contents' mass from the object's mass: the empty object mass is a number in the scene facts",
+               "run a push that exceeds an arm's joint-torque limit or the claw payload limit: the checker skips the probe then",
+               "read more finely than the calibrated residual")),
+    # ---- geometry probes (geometry mode)
+    SkillCard("measure_box", "geometry_probe", "Four depth cameras fixed in the room ({room_cameras}) look at the entity you name; the robot does not move. Each depth image is back-projected into 3D "
+              "points with a pinhole model, and the pixels of the robot itself are dropped. The entity's points are selected with the 2D box you gave per photo (in the simulation the selection "
+              "is the simulator's own segmentation). An upright oriented box is fitted to them: the footprint (sx, sy, yaw) is the minimum-area rectangle of the points in a thin band below "
+              "the top, the top height is a high percentile of the point heights, and the bottom is the support's top height when it is known, otherwise the lowest visible point. The result "
+              "lists, per field cx, cy, cz, sx, sy, sz, yaw, a value, an error half-width from the error table and an observed flag.",
+              (dict(name="probe", type="string", unit="-", range="measure_box"), dict(name="entity", type="string", unit="-", range="a name from your entities list"),
+               dict(name="boxes", type="[u0, v0, u1, v1] per photo", unit="pixels", range="inside the photo; given in the entity")),
+              "Nothing: the joints, the claws and the base keep their state; the cameras are fixed in the room and the readings are added to the geometry structure.",
+              ("room_cameras", dict(name="segmentation", value="the simulator's own segmentation", unit="-", tag="ASSUMED", src="nero/contents/geom_probe.py:SEGMENTATION"),
+               dict(name="reading_guarantee", value=GEOM_GUARANTEE, unit="-", tag="MEASURED", src=GEOM_NOISE_TABLE + " (the error table; sampled over the noise study's worlds)")),
+              ("give an error half-width that is not in the error table: a field with no entry there gets no reading", "see the bottom of an entity that stands on a support, unless the support top is "
+               "known", "give the yaw of a footprint that is nearly square", "see inside the object", "give more than a bound on a face that only one camera sees")),
+    SkillCard("measure_support", "geometry_probe", "The same four room cameras and the same fitting pipeline as measure_box, applied to a support entity (a counter top or a bookcase board): "
+              "the depth points of the support are selected with your 2D boxes and the fit reads its top surface height and its extent. The result lists, per field, a value, an error "
+              "half-width from the error table and an observed flag; a face that only one camera sees gives a one-sided bound on that face.",
+              (dict(name="probe", type="string", unit="-", range="measure_support"), dict(name="entity", type="string", unit="-", range="a name from your entities list"),
+               dict(name="boxes", type="[u0, v0, u1, v1] per photo", unit="pixels", range="inside the photo; given in the entity")),
+              "Nothing: the joints, the claws and the base keep their state; the readings are added to the geometry structure.",
+              ("room_cameras", dict(name="segmentation", value="the simulator's own segmentation", unit="-", tag="ASSUMED", src="nero/contents/geom_probe.py:SEGMENTATION"),
+               dict(name="reading_guarantee", value=GEOM_GUARANTEE, unit="-", tag="MEASURED", src=GEOM_NOISE_TABLE + " (the error table; sampled over the noise study's worlds)")),
+              ("give an error half-width that is not in the error table: a field with no entry there gets no reading", "see a surface hidden under an object", "see inside the support")),
+    # ---- model queries (the checker's own model; no motion)
+    SkillCard("arm_room", "model_query", "Answers come from the checker's model (the robot's compiled kinematics and collision geometry), not from a measurement. For the object held at the pose "
+              "you name, the model solves both arms' joint angles with the claws on the object's tabs and tests the joint ranges and the clearance between the arms, the tables and the floor, "
+              "over the geometry sets that the probes established.",
+              (dict(name="query", type="string", unit="-", range="arm_room"), dict(name="object_pose", type="object {{x, y, z, yaw}}", unit="m, m, m, rad", range="world frame"),),
+              "Nothing: it is a computation; no joint, claw or base state changes.",
+              (dict(name="answer_source", value="the checker's model; guarantee sampled over the measured set", unit="-", tag="MODEL", src="stack/skills/catalog.py:GEOM_GUARANTEE"),),
+              ("answer for a field that has no probe reading: the query fails closed", "give a measurement")),
+    SkillCard("path_clear", "model_query", "Answers come from the checker's model (the robot's compiled geometry), not from a measurement. The model sweeps the base and the carried object along "
+              "the waypoints you name and tests the swept volume against the entities that the probes established.",
+              (dict(name="query", type="string", unit="-", range="path_clear"), dict(name="waypoints", type="list of {{x, y, yaw}}", unit="m, m, rad", range="world frame"),),
+              "Nothing: it is a computation; no joint, claw or base state changes.",
+              (dict(name="answer_source", value="the checker's model; guarantee sampled over the measured set", unit="-", tag="MODEL", src="stack/skills/catalog.py:GEOM_GUARANTEE"),),
+              ("answer for a field that has no probe reading: the query fails closed", "give a measurement")),
+    SkillCard("reach_room", "model_query", "Answers come from the checker's model (the planner's analytic arm kinematics), not from a measurement. For each robot axis (forward, back, left, right, "
+              "one at a time) the model reports the largest offset of the object from the grasp pose at which both arms have a pose inside their joint ranges, scanned outward in fixed steps.",
+              (dict(name="height", type="number", unit="m", range="object height above its grasp height"),),
+              "Nothing: it is a computation; no joint, claw or base state changes.",
+              (dict(name="answer_source", value="the checker's model; guarantee sampled over the measured set", unit="-", tag="MODEL", src="stack/skills/catalog.py:GEOM_GUARANTEE"),),
+              ("check combined offsets or the continuity of the joint path", "give a measurement"), offered=False),
+    SkillCard("grasp_room", "model_query", "Answers come from the checker's model (the hold-pose solver on the compiled model), not from a measurement. For the crate geometry the probes established, "
+              "the model tests whether both claws have a hold pose inside the joint ranges, within the grasp tolerance of the tabs and clear of the world.",
+              (dict(name="(none)", type="no arguments", unit="-", range="uses the crate entity"),),
+              "Nothing: it is a computation; no joint, claw or base state changes.",
+              (dict(name="answer_source", value="the checker's model; guarantee sampled over the measured set", unit="-", tag="MODEL", src="stack/skills/catalog.py:GEOM_GUARANTEE"),),
+              ("answer for a field that has no probe reading: the query fails closed", "give a measurement"), offered=False),
+)}
+
+
+def skill_cards(task, kinds=None, facts=None):
+    """-> list of rendered card dicts (id, kind, mechanism, inputs, changes, limits, cannot) of the OFFERED cards of `kinds` (default: all kinds) for `task`.  base_move is offered for the
+    table-behind tasks only (schema.BASE_TASKS).  Order = CARDS order.  Numbers come from `facts` (default: robot_card.load_facts(), adapters/robot_facts.py)."""
+    from world_model.v2.stack.proposer import schema as S
+    facts = facts if facts is not None else RC.load_facts()
+    out = []
+    for c in CARDS.values():
+        if not c.offered or (kinds is not None and c.kind not in kinds):
+            continue
+        if c.id == "base_move" and task not in S.BASE_TASKS:
+            continue
+        if c.tasks is not None and task not in c.tasks:
+            continue
+        out.append(c.render(facts))
+    return out
+
+
+def geometry_cards(task=None, facts=None):
+    """the geometry probe cards and the model-query cards of the geometry prompt, in the five-field format.  Deterministic; no scene number."""
+    return skill_cards(task, ("geometry_probe", "model_query"), facts)
