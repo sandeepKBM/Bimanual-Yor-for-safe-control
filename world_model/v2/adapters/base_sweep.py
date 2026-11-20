@@ -8,8 +8,9 @@ The stack core cannot import physics; base_route.py calls this backend (duck-typ
   BACKEND.start_pose(world)              (x, y, yaw) of the base rotation centre at the start (MODEL: scene.base_geometry, SwerveBase._yaw0)
   BACKEND.levels()                       {level: (v m/s, a m/s^2, w rad/s, alpha rad/s^2)}   (nero/base/smoke.LEVELS, ASSUMED)
   BACKEND.hold_q(world)                  {side: q (7,)} claw hold pose of the carry (nyu_hold.hold_pose of the world: claws on its tabs; what compile._inputs uses)
-  BACKEND.sweep(world, poses, q_hold, obj_off, clearance_min)
-                                         swept clearance of a base route: -> dict(min_dist, worst, by_segment, n_poses, clearance_min, ...)
+  BACKEND.sweep(world, poses, q_hold, obj_off, clearance_min, load_rides=True, q_per_pose=None, claw_frac=None)
+                                         swept clearance of a base route: -> dict(min_dist, worst, by_segment, n_poses, clearance_min, ...).  load_rides=False: the load stays on its
+                                         support as an obstacle (before the grasp); q_per_pose: one arm configuration per pose (arm-path clearance)
 
 sweep() is a KINEMATIC copy of the two-table swerve scene (a CarryEpisode is built once per world and its qpos copied): for every pose of the base rotation
 centre along the route the whole free-joint tree of the base (arms included, arm joints at q_hold) and every other free body (tray, mugs, crate, contents, lid)
@@ -30,6 +31,7 @@ import mujoco
 
 from world_model.v2.nero import adapters as NA
 from world_model.v2.nero import config as C
+from world_model.v2.nero import gripper as G
 from world_model.v2.nero.base import scene as BS
 from world_model.v2.nero.base import smoke as SM
 from world_model.v2.nero.base import swerve as SW
@@ -54,6 +56,8 @@ def _episode(world):
         from ..nero.contents import nyu_hold as NH, envelope as E
         try:
             hq = None                                                  # claws on the world's tabs
+            if tuple(getattr(world, "base_dpose", (0.0, 0.0, 0.0))) != (0.0, 0.0, 0.0):
+                raise NH.GraspUnreachable("planning world with a moved base: the episode is only a geometry carrier")     # no hold solve for it (the grasp is solved by hold_q)
             NH.hold_pose(world)
         except NH.GraspUnreachable:      # geometry queries (start_pose, object_box, goal) never read the arms; sweep() takes hold_q(world) itself and raises
             cap = json.loads(E.CAP_FILE.read_text())["pot"]["q"]["W0_liftoff"]
@@ -94,20 +98,38 @@ def obstacles(world, prefix="bookcase"):
     return out
 
 
+def _dpose(world):
+    """the world's base offset from the scene's nominal base pose (dx m, dy m, dyaw rad) (Common.base_dpose; (0, 0, 0) = nominal)."""
+    dx, dy, dyaw = (float(v) for v in getattr(world, "base_dpose", (0.0, 0.0, 0.0)))
+    return dx, dy, float(np.radians(dyaw))
+
+
 def start_pose(world):
+    """(x, y, yaw) of the base rotation centre at the start of `world`: the nominal centre plus the world's base_dpose (after a pre-grasp base_move the planning world's start pose
+    IS the commanded end pose); the yaw is read from the compiled (moved) model."""
     c, _ = BS.base_geometry()
-    ep = _episode(world)
+    dx, dy, dyaw = _dpose(world)
+    w0 = __import__("dataclasses").replace(world, base_dpose=(0.0, 0.0, 0.0)) if (dx, dy, dyaw) != (0.0, 0.0, 0.0) else world
+    ep = _episode(w0)                                            # the yaw of the scene itself; the model of a turned base is not read (its settled yaw drifts when the turn touches the scene)
     sb = SW.SwerveBase(ep.m, ep.d)
-    return (float(c[0]), float(c[1]), float(sb._yaw0))
+    return (float(c[0]) + dx, float(c[1]) + dy, float(sb._yaw0) + dyaw)
 
 
 def levels():
     return {k: tuple(v) for k, v in SM.LEVELS.items()}
 
 
-def hold_q(world=None):
+def hold_q(world=None, grasp=None):
+    """{side: q (7,)} claw hold pose of `world` (nyu_hold.hold_pose; 11-19: claws on the RUN world's tabs, not the nominal capture).  grasp = None | stack.types.GraspSpec | dict
+    (side / roll_deg / pitch_deg).  A world with a base_dpose (the planning world after a pre-grasp base_move) is solved as the NOMINAL world with base_pose = its base_dpose, so the
+    base geoms are in the clearance check (nyu_hold.solve base_pose; the model is the same as the dpose world's)."""
+    from dataclasses import replace
     from ..nero.contents import nyu_hold as NH, scenes as SC
-    return NH.hold_pose(world if world is not None else SC.TrayWorld())      # 11-19: claws on the RUN world's tabs (nyu_hold.hold_pose), not the nominal capture
+    w = world if world is not None else SC.TrayWorld()
+    dp = tuple(float(v) for v in getattr(w, "base_dpose", (0.0, 0.0, 0.0)))
+    if dp != (0.0, 0.0, 0.0):
+        return NH.hold_pose(replace(w, base_dpose=(0.0, 0.0, 0.0)), grasp=grasp, base_pose=dp)
+    return NH.hold_pose(w, grasp=grasp) if grasp is not None else NH.hold_pose(w)
 
 
 def compose(world):
@@ -126,7 +148,7 @@ def goal(world):
     retreat_m (first route segment, ASSUMED scene constants), support = goal support name)."""
     bc = BS.is_bookcase(world)
     gxy = np.asarray(BS.place_pose_xy(world), float)
-    yaw0 = start_pose(world)[2]
+    yaw0 = start_pose(world)[2] - _dpose(world)[2]               # the SCENE's base yaw: the goal heading does not depend on a pre-grasp turn (11-20 B3)
     heading = float(yaw0 + np.pi + (float(world.bc_yaw) if bc else 0.0))
     ins = float(BS.BC_INSERT_M) if bc else 0.0
     pre = gxy - ins * np.array([np.cos(heading), np.sin(heading)])
@@ -176,8 +198,10 @@ def _dist(m, d, a, b):
         return float(mujoco.mj_geomDistance(m, d, a, b, DMAX, np.zeros(6)))
 
 
-def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN):
+def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN, load_rides=True, q_per_pose=None, claw_frac=None):
     """poses: [(seg_index, x, y, yaw), ...] of the base rotation centre (world frame); the first pose is the start pose.
+    load_rides=False (before the grasp): the carried bodies (crate, contents, ...) stay where they stand and are OBSTACLES like the world geoms (robot geoms vs them are checked);
+    obj_off is then unused.  claw_frac: opening fraction of both claws (1 = fully open, gripper.set_opening) in place of the episode's hold opening; None = unchanged.  q_per_pose: optional list (one per pose) of {side: q (7,)} arm configurations, in place of the single q_hold (arm-path clearance at a fixed base).
     -> dict(min_dist, worst=dict(seg, pose, group, pair, dist), by_segment {seg: min}, n_poses, n_pairs, clearance_min, ok)."""
     ep = _episode(world)
     m = ep.m
@@ -186,12 +210,14 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
     qh = q_hold if q_hold is not None else hold_q(world)
     for s in C.SIDES:
         d.qpos[ep.addr[s]] = np.asarray(qh[s], float)
+        if claw_frac is not None:
+            G.set_opening(m, d, s, float(claw_frac))
     base_b = m.body("base").id
     root = m.body_rootid[base_b]
     free = [j for j in range(m.njnt) if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE]
     base_j = [j for j in free if m.jnt_bodyid[j] == base_b][0]
     load_j = [j for j in free if j != base_j]
-    c0 = np.array(BS.base_geometry()[0], float)
+    c0 = np.array(start_pose(world)[:2], float)                  # centre of the compiled (moved by base_dpose) base: the rotation centre of the SE(2) displacements below
     yaw0 = SW.SwerveBase(m, ep.d)._yaw0
     ox = np.array(obj_off, float)
     R0 = np.array([[np.cos(yaw0), -np.sin(yaw0), 0.0], [np.sin(yaw0), np.cos(yaw0), 0.0], [0.0, 0.0, 1.0]])
@@ -204,7 +230,13 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
     load_roots = {int(m.jnt_bodyid[j]) for j in load_j}
     robot_g = [g for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] == root and valid(g)]
     load_g = [g for g in range(m.ngeom) if int(m.body_rootid[m.geom_bodyid[g]]) in load_roots and valid(g)]
-    groups = (("robot", robot_g), ("load", load_g))
+    if load_rides:
+        groups = (("robot", robot_g), ("load", load_g))
+    else:                                                          # the load stays put: an obstacle for the robot; it is not moved by the displacement below
+        world_g = world_g + load_g
+        groups = (("robot", robot_g),)
+        load_j = []
+        q_ref = d.qpos.copy()
     gname = lambda g: m.geom(g).name or (m.body(m.geom_bodyid[g]).name + "/geom")
     rad = {}
     for g in robot_g + load_g + world_g:
@@ -214,11 +246,16 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
             pass
     best = dict(dist=DMAX)
     by_seg, n_pairs = {}, 0
-    for (seg, x, y, yaw) in poses:
+    if q_per_pose is not None and len(q_per_pose) != len(poses):
+        raise ValueError("sweep: q_per_pose needs one arm configuration per pose")
+    for ip, (seg, x, y, yaw) in enumerate(poses):
         dl = yaw - yaw0
         R = np.array([[np.cos(dl), -np.sin(dl), 0.0], [np.sin(dl), np.cos(dl), 0.0], [0.0, 0.0, 1.0]])
         t = np.array([x - c0[0], y - c0[1], 0.0])
         d.qpos[:] = q_ref
+        if q_per_pose is not None:
+            for s_ in C.SIDES:
+                d.qpos[ep.addr[s_]] = np.asarray(q_per_pose[ip][s_], float)
         for j in [base_j] + load_j:
             a = m.jnt_qposadr[j]
             p = q_ref[a:a + 3].copy()

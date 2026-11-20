@@ -987,10 +987,12 @@ def plan_admission(ctx: Ctx, cell, lo, hi):
 
 
 def steps_of(ctx: Ctx, model: PathModel) -> list:
-    """[(index, name)] in plan order: the arm moves, with the base move ("base_move") where a table-behind plan has it.  The release is not a step (no stored backup)."""
+    """[(index, name)] in plan order: ("pre_base_move",) and "grasp" first when the plan has them (11-20 B3), then the arm moves, with the base move ("base_move") where a table-behind plan has it.  The release is not a step (no stored backup)."""
     out = list(model.names)
     if ctx.wp is not None and ctx.wp.base:
         out.insert(ctx.wp.base[0][0], "base_move")
+    if ctx.wp is not None and ctx.wp.grasp:                  # 11-20 B3: [pre-grasp base_move] -> grasp -> the carry steps: the indices are the proposer's step indices
+        out = (["pre_base_move"] if ctx.wp.pre_base else []) + ["grasp"] + out
     return list(enumerate(out))
 
 
@@ -1230,6 +1232,8 @@ def run_cell(task, cell, out: pathlib.Path, n_sampled=0, procs=1, planner=None, 
         elif model is None:
             rows = [R1.row_to_dict(r) for r in adm0.rows if r.name.startswith(("torque_payload", "support_dest", "open_content")) and not r.ok] or [R1.row_to_dict(r) for r in adm0.rows]
             rec.update(admitted=False, refusal=f"the plan itself is refused by the static admission ({adm0.action}); no step is started", rows=rows, guarantee=adm0.verdict.guarantee)
+        elif seg in ("pre_base_move", "grasp"):                 # 11-20 B3: no Rule 1 row for these steps yet (series B5: grasp_rows / pre_records); fail closed
+            rec.update(admitted=False, refusal=f"no Rule 1 row for the {seg} step yet (series B5)", rows=[], guarantee="none", refusal_tag="NOT_BUILT:grasp_rows")
         elif seg == "base_move":
             rec.update(base_stop_record(ctx, model, theta_t, ix, level=level))
         else:

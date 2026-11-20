@@ -93,10 +93,18 @@ class WaypointPlan:
     base: tuple = ()                 # table-behind (11-09): ((after, route, level),) -- ONE base_move after `after` arm moves (1 <= after <= len(names));
                                      # route = (("line", m) | ("turn", deg), ...); level "L1".. (the base speed level, does not enter the arm geometry key).
                                      # deltas are ARM-SPACE offsets in the BASE frame (start-aligned): the object keeps its base-frame offset across the base move.
+    grasp: tuple = ()                # grasp tasks (schema.GRASP_TASKS, 11-20 B3): ((side, roll_deg | None, pitch_deg),) -- the plan STARTS with the grasp step (the claws are open, the object
+                                     # stands on its support); () = today's welded start.  The hold pose the carry geometry starts from is the solver's pose for this grasp.
+    pre_base: tuple = ()             # ((route, level, arms),) -- at most one base_move BEFORE the grasp (needs `grasp`); route as in `base`; level = the base speed level; arms in
+                                     # ("pregrasp", "tucked") = the arm pose held while the base drives.  The object stays on its support (a static obstacle for the sweep).
 
     def __post_init__(self):
         if not (len(self.names) == len(self.deltas) == len(self.backups) >= 1):
             raise ValueError("WaypointPlan: names, deltas, backups must have the same length >= 1")
+        if len(self.grasp) > 1 or len(self.pre_base) > 1:
+            raise ValueError("WaypointPlan: at most one grasp and one pre-grasp base_move")
+        if self.pre_base and not self.grasp:
+            raise ValueError("WaypointPlan: a pre-grasp base_move needs the grasp step")
         for a, r, lv in self.base:
             if not (isinstance(a, int) and 1 <= a <= len(self.names)):
                 raise ValueError(f"WaypointPlan.base: 'after' {a!r} must be an int in 1..{len(self.names)}")
@@ -114,12 +122,18 @@ class WaypointPlan:
         d = dict(names=list(self.names), deltas=[[round(float(x), 9) for x in d] for d in self.deltas], backups=list(self.backups), lands=bool(self.lands))
         if self.base:                                                   # fixed-base keys (and cache files) are unchanged
             d["base"] = [[int(a), [[k, float(v)] for k, v in r]] + ([lv] if level else []) for a, r, lv in self.base]
+        if self.grasp:                                                  # default (welded start) keys are unchanged: the new fields enter only when set
+            d["grasp"] = [[str(g[0]), None if g[1] is None else int(g[1]), float(g[2])] for g in self.grasp]
+        if self.pre_base:
+            d["pre_base"] = [[[[k, float(v)] for k, v in r], str(arms)] + ([lv] if level else []) for r, lv, arms in self.pre_base]
         return d
 
     @classmethod
     def from_data(cls, w):
         base = tuple((int(b[0]), tuple((str(k), float(v)) for k, v in b[1]), str(b[2]) if len(b) > 2 else "L1") for b in w.get("base", ()))
-        return cls(tuple(w["names"]), tuple(tuple(x) for x in w["deltas"]), tuple(w["backups"]), bool(w["lands"]), base)
+        grasp = tuple((str(g[0]), None if g[1] is None else int(g[1]), float(g[2])) for g in w.get("grasp", ()))
+        pre = tuple((tuple((str(k), float(v)) for k, v in b[0]), str(b[2]) if len(b) > 2 else "L1", str(b[1])) for b in w.get("pre_base", ()))
+        return cls(tuple(w["names"]), tuple(tuple(x) for x in w["deltas"]), tuple(w["backups"]), bool(w["lands"]), base, grasp, pre)
 
 
 def kind_of(task):
@@ -183,6 +197,8 @@ class PlanInputs:
                             counter_top=float(w.counter_top), bc_dxy=list(getattr(w, "bc_dxy", ())), bc_yaw=float(getattr(w, "bc_yaw", 0.0)), bc_l1_h=getattr(w, "bc_l1_h", None),
                             c2_dxy=list(getattr(w, "c2_dxy", ())), goal=be.goal(w),
                             supports={k: {kk: (list(vv) if isinstance(vv, (tuple, list)) else vv) for kk, vv in v.items()} for k, v in be.supports(w).items()})
+        if tuple(float(v) for v in getattr(w, "base_dpose", (0.0, 0.0, 0.0))) != (0.0, 0.0, 0.0):      # a moved base (the planning world after a pre-grasp base_move): only then a key field
+            d["base_dpose"] = [round(float(v), 9) for v in w.base_dpose]
         if self.wp is not None:                                                        # only a waypoint plan adds a key: default-plan keys (and cache files) are unchanged
             d["wp"] = self.wp.key_data()
         return hashlib.sha256(json.dumps(d, sort_keys=True, default=float).encode()).hexdigest()[:20]
@@ -255,10 +271,31 @@ def default_waypoint_form(task, world, backend=None, skip_forms=()):
 _WORLD_INPUTS = {}
 
 
-def _hold_or_refuse(world):
-    """claw hold pose of the world's own tabs (nyu_hold.hold_pose, MODEL, 11-19); no pose -> PlanRefused(reason="grasp_unreachable")."""
+def _hold_or_refuse(world, grasp=None):
+    """claw hold pose of the world's own tabs (nyu_hold.hold_pose, MODEL, 11-19); no pose -> PlanRefused(reason="grasp_unreachable").
+    grasp = None (today's grasp) | a WaypointPlan.grasp entry (side, roll_deg, pitch_deg)."""
     be = _BASE_BACKEND or BR.default_backend()
-    return {s: np.asarray(q).tolist() for s, q in be.hold_q(world).items()}      # backend.hold_q = nyu_hold.hold_pose; GraspUnreachable is a PlanRefused (reason "grasp_unreachable")
+    hq = be.hold_q(world) if grasp is None else be.hold_q(world, TY.GraspSpec(str(grasp[0]), None if grasp[1] is None else int(grasp[1]), float(grasp[2])))
+    return {s: np.asarray(q).tolist() for s, q in hq.items()}      # backend.hold_q = nyu_hold.hold_pose; GraspUnreachable is a PlanRefused (reason "grasp_unreachable")
+
+
+def planning_world(world, wp, backend=None):
+    """the world the grasp and the carry are planned in (11-20 B3): `world` (the run world, base at its scene pose) with its base moved to the COMMANDED end pose of the pre-grasp
+    base_move (Common.base_dpose = end pose - the scene's start pose; yaw wrapped to [-180, 180) deg, rounded 1e-9).  No pre-grasp move: `world` itself.  The measured end-pose error
+    box is not modelled (B5: the commanded pose is used, ASSUMED)."""
+    if wp is None or not wp.pre_base:
+        return world
+    return planning_world_route(world, wp.pre_base[0][0], backend)
+
+
+def planning_world_route(world, route, backend=None):
+    """planning_world for a pre-grasp route (normalized): `world` with its base at the end pose of `route` driven from the scene's start pose."""
+    be = backend or _BASE_BACKEND or BR.default_backend()
+    w0 = dataclasses.replace(world, base_dpose=(0.0, 0.0, 0.0))
+    p0 = be.start_pose(w0)
+    pe = BR.route_end(p0, route)
+    dyaw = (np.degrees(pe[2] - p0[2]) + 180.0) % 360.0 - 180.0
+    return dataclasses.replace(w0, base_dpose=(round(float(pe[0] - p0[0]), 9), round(float(pe[1] - p0[1]), 9), round(float(dyaw), 9)))
 
 
 def inputs_for_world(task, world, wp=None):
@@ -267,8 +304,10 @@ def inputs_for_world(task, world, wp=None):
     from world_model.v2.nero.contents import envelope as E, scenes as SC
     k = (str(task), repr(world), wp)
     if k not in _WORLD_INPUTS:
-        m = BR.default_backend().compose(world) if is_base_task(task) else SC.compose(world)
-        _WORLD_INPUTS[k] = PlanInputs(m, world, _hold_or_refuse(world), task, wp=wp)
+        wpl = planning_world(world, wp)                                                # a pre-grasp base_move: the planning world has the base at its end pose
+        m = BR.default_backend().compose(wpl) if is_base_task(task) else SC.compose(wpl)
+        hq = _hold_or_refuse(wpl) if (wp is None or not wp.grasp) else _hold_or_refuse(wpl, wp.grasp[0])
+        _WORLD_INPUTS[k] = PlanInputs(m, wpl, hq, task, wp=wp)
     return _WORLD_INPUTS[k]
 
 
@@ -280,12 +319,13 @@ def _nominal_inputs(task, wp=None):
     if is_base_task(task):                                                         # table-behind: the task's own world (n_cups, world_kw) and the two-table swerve scene
         be = BR.default_backend()
         w = be.world_default(task)
+        w = planning_world(w, wp)
         m = be.compose(w)
     else:
         w = (SC.TrayWorld(n_cups=int(task[4:]) if task.startswith("tray") and task[4:].isdigit() else 2) if k == "tray"
              else (SC.PotWorld() if k == "pot" else SC.BoxWorld()))
         m = SC.compose(w)
-    return PlanInputs(m, w, _hold_or_refuse(w), task, wp=wp)
+    return PlanInputs(m, w, _hold_or_refuse(w) if (wp is None or not wp.grasp) else _hold_or_refuse(w, wp.grasp[0]), task, wp=wp)
 
 
 # ----------------------------------------------------------------------------------------------------------------------- object path
@@ -988,6 +1028,12 @@ def geometry_for(inp: PlanInputs):
         g = plan_geometry(inp)
         if inp.wp is not None and inp.wp.base:                   # base route: swept clearance, height over counter 2, table-2 reach info (base_route.check; raises PlanRefused)
             g.info = dict(g.info, base=BR.check(inp.world, inp.task_name, inp.wp, g, CLEAR_M[inp.task], backend=_BASE_BACKEND))
+        if inp.wp is not None and inp.wp.grasp:                  # 11-20 B3: the approach to the grasp (clearance of the arm legs) and the pre-grasp base_move sweep; raise PlanRefused
+            from world_model.v2.stack.planners import approach as AP
+            ap = AP.approach_for(inp)
+            g.info = dict(g.info, approach=ap.info)
+            if inp.wp.pre_base:
+                g.info = dict(g.info, pre_base=BR.check_pre(inp.world, inp.wp, _BASE_BACKEND, ap.q_arm(inp.wp.pre_base[0][2])))
         _GEO[k] = g
     return _GEO[k]
 
@@ -1085,6 +1131,16 @@ class ClosedChainPlanner:
         inp = inputs if inputs is not None else (inputs_from_episode(ep) if ep is not None else _nominal_inputs(name))
         cc = plan_for(inp, a)
         segs, t = [], 0.0
+        if inp.wp is not None and inp.wp.grasp:                          # 11-20 B3: [pre-grasp base_move (mode "approach")] -> grasp (mode "grasp") -> the carry segments
+            from world_model.v2.stack.planners import approach as AP
+            ap = AP.approach_for(inp)
+            if inp.wp.pre_base:
+                sg0 = _pre_base_segment(inp, ap, args.get("level_pre"), t)
+                segs.append(sg0)
+                t = sg0.t1
+            sg1 = _grasp_segment(inp, ap, t)
+            segs.append(sg1)
+            t = sg1.t1
         base = inp.wp.base[0] if (inp.wp is not None and inp.wp.base) else None
         names = list(cc.geo.bounds)
         for ix, sg in enumerate(names + ["release"]):
@@ -1107,6 +1163,70 @@ class ClosedChainPlanner:
         return BimanualPlan(segments=segs, planner=NAME,
                             provenance=dict(legacy=False, task=kind_of(name), a_plan=a, geometry=_geo_info(cc.geo), key=inp.key(), summary=cc.summary()),
                             assumptions=assumptions())
+
+
+def _obj_static(inp):
+    """x_obj of a segment before the carry: the object stands on its start support at its start pose (z relative to the support 0, yaw = the start yaw)."""
+    yw = float(getattr(inp.world, "obj_yaw", 0.0))
+    x = np.array([inp.world.obj_xy[0], inp.world.obj_xy[1], 0.0, np.cos(yw / 2), 0.0, 0.0, np.sin(yw / 2)])
+    return lambda t, x=x: x
+
+
+def _pre_base_segment(inp, ap, level, t0):
+    """the base_move BEFORE the grasp: Segment mode "approach", weld off, claws open.  Phases (executor, B4): [("jpath", {side: (n,7) q path}, T)] (the arms go from the start pose TUCKED_Q to
+    the arms pose; absent for arms="tucked"), then [("base_move", ref)].  ref = dict(route, level).  meta: pre_base_ref, q_arm (the pose held during the drive), accel = base card,
+    backup_phases = base_stop (11-16: always on) -> hold, end_pose = the commanded end pose (the planning world's start pose)."""
+    route, lv, arms = inp.wp.pre_base[0]
+    lv = level or lv or BASE_LEVEL_DEFAULT
+    be = _BASE_BACKEND or BR.default_backend()
+    ref = dict(route=[[k, float(v)] for k, v in route], level=lv)
+    q_arm = ap.q_arm(arms)
+    phases, t = [], 0.0
+    if arms == "pregrasp" and ap.to_pre is not None:
+        phases.append(("jpath", {s: ap.to_pre.q[s] for s in SIDES}, ap.to_pre.T))
+        t += ap.to_pre.T
+    dur_base = BR.route_duration(route, lv, be.levels())
+    phases.append(("base_move", ref))
+    pc = ap.to_pre if (arms == "pregrasp" and ap.to_pre is not None) else None
+    q_end = {s: (q_arm[s].copy(), np.zeros(7), np.zeros(7)) for s in SIDES}
+    q_ref = _q_ref(pc) if pc is not None else None
+    t_arm = t
+
+    def qf(tt, pc=pc, q_end=q_end, t_arm=t_arm):
+        return _q_ref(pc)(tt) if (pc is not None and tt < t_arm) else q_end
+    meta = dict(phases=phases, pre_base_ref=ref, q_arm=q_arm, arms=arms, accel=dict(source="base_card", level=lv), backup_phases=[("base_stop", BASE_STOP_MAX_S), ("hold", 0.5)],
+                end_pose=list(BR.route_end(BR.route_start(tuple(be.start_pose(inp.world)), tuple(route)), tuple(route))), cc=None)
+    return Segment(mode="approach", t0=t0, t1=t0 + t_arm + dur_base, q_ref=qf, x_obj=_obj_static(inp), weld={s: False for s in SIDES}, gripper={s: CLAW_OPEN_FRAC for s in SIDES}, meta=meta)
+
+
+CLAW_OPEN_FRAC = 1.0      # opening fraction of the claws before the grasp (gripper.set_opening: 1 = fully open)
+
+
+def _grasp_segment(inp, ap, t0):
+    """Segment mode "grasp": the arms go (travel pose ->) pre-grasp pose -> hold pose with the claws open, then the claws close on the tabs and the weld is switched on.  Phases (executor,
+    B4): ("jpath", {side: (n,7) q path}, T) per leg (the first only when the arms are not already at the pre-grasp pose), ("claw", frac, T) closing, ("weld", True), ("hold", 0.3).
+    No backup (nothing is held yet; a grasp segment never arms the boundary read); meta.q_hold = the hold pose the carry starts from."""
+    arms = inp.wp.pre_base[0][2] if inp.wp.pre_base else "tucked"
+    phases, legs = [], []
+    if not (arms == "pregrasp" and inp.wp.pre_base) and ap.to_pre is not None:
+        legs.append(ap.to_pre)
+    legs.append(ap.final)
+    for pc in legs:
+        phases.append(("jpath", {s: pc.q[s] for s in SIDES}, pc.T))
+    from world_model.v2.stack.planners import approach as AP
+    phases += [("claw", 0.0, AP.CLOSE_T_S), ("weld", True), ("hold", 0.3)]
+    T_legs = sum(pc.T for pc in legs)
+    fin = {s: (ap.q_hold[s].copy(), np.zeros(7), np.zeros(7)) for s in SIDES}
+    bounds = np.cumsum([0.0] + [pc.T for pc in legs])
+
+    def qf(tt, legs=legs, bounds=bounds, fin=fin, T=T_legs):
+        if tt >= T:
+            return fin
+        i = int(np.searchsorted(bounds, tt, side="right") - 1)
+        return _q_ref(legs[i])(tt - bounds[i])
+    meta = dict(phases=phases, backup_phases=None, accel=None, cc=None, q_hold=ap.q_hold, q_pre=ap.q_pre, standoff_m=ap.standoff_m, summary={f"leg{i}": pc.summary() for i, pc in enumerate(legs)})
+    dur = T_legs + AP.CLOSE_T_S + 0.3
+    return Segment(mode="grasp", t0=t0, t1=t0 + dur, q_ref=qf, x_obj=_obj_static(inp), weld={s: False for s in SIDES}, gripper={s: 0.0 for s in SIDES}, meta=meta)
 
 
 def _base_segment(inp, cc, prev, base, level, t0):

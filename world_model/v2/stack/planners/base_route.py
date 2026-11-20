@@ -410,3 +410,31 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=TRACK_MARGIN_M):
                 f"{r['min_dist'] * 1e3:.1f} mm (need >= {(clr + margin_m) * 1e3:.1f} mm)",
                 reason="base_sweep", segment=int(w["seg"]), pair=list(w["pair"]), dist_m=float(r["min_dist"]), pose=list(w["pose"]), info=info)
     return info
+
+
+def check_pre(world, wp, backend=None, q_arm=None, margin_m=TRACK_MARGIN_M):
+    """the checks of the base_move BEFORE the grasp (11-20 B3).  world = the PLANNING world (base at the route's end pose); wp.pre_base = ((route, level, arms),); q_arm = {side: q} the arm pose
+    held during the drive (approach.Approach.q_arm(arms)).  The object stands on counter 1: it does not ride and is an OBSTACLE (sweep load_rides=False); both claws fully open.  The route is
+    swept from its start pose (route_start of the end pose) and must stay >= the backend clearance (+ margin) from every world geom and from the object.  Raises PlanRefused
+    (reason "base_sweep_pre").  -> info dict."""
+    be = backend or default_backend()
+    route, level, arms = wp.pre_base[0]
+    route = tuple(route)
+    errs = check_ranges(route)
+    if errs:
+        _refuse("; ".join(errs), reason="base_route_range")
+    p_end = tuple(be.start_pose(world))
+    p0 = route_start(p_end, route)
+    poses = route_poses(p0, route)
+    clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
+    r = be.sweep(world, poses, q_hold=q_arm, clearance_min=clr + margin_m, load_rides=False, claw_frac=1.0)
+    info = dict(route=[list(s) for s in route], level=level, arms=arms, start_pose=[float(a) for a in p0], end_pose=[float(a) for a in p_end], n_poses=len(poses),
+                sweep_min_dist_m=float(r["min_dist"]), sweep_worst=r["worst"], clearance_min_m=clr, tracking_margin_m=float(margin_m),
+                tracking_margin_tag="no MEASURED base path-tracking error wired: 0 (ASSUMED)", object="static obstacle on counter 1", sampling=dict(step_m=STEP_M, step_deg=STEP_DEG, tag="ASSUMED A7"))
+    if r["min_dist"] < clr + margin_m:
+        w = r["worst"]
+        k, v = route[w["seg"]]
+        _refuse(f"pre-grasp base_move segment {w['seg']} ({k} {v:g}{' m' if k == 'line' else ' deg'}) collides: {w['group']} geom {w['pair'][0]} vs world geom {w['pair'][1]} at "
+                f"{r['min_dist'] * 1e3:.1f} mm (need >= {(clr + margin_m) * 1e3:.1f} mm; arms {arms}, object an obstacle)",
+                reason="base_sweep_pre", segment=int(w["seg"]), pair=list(w["pair"]), dist_m=float(r["min_dist"]), pose=list(w["pose"]), info=info)
+    return info

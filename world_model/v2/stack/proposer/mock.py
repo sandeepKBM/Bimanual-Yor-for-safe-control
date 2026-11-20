@@ -10,6 +10,9 @@ spec "mock:<kind>":
   wrong_skill    the fixture plan that claims `weigh` measures PH2 (a skill that does not measure it)
   new_phenomenon the fixture plan plus a phenomenon "NEW" (named, unmeasurable)
   numeric        the fixture plan plus a numeric contents belief and a `covers` range (v1 fields): rejected in v2
+  pregrasp       grasp tasks (schema.GRASP_TASKS) only: the fixture plan (which starts with grasp: side same, roll null, pitch 0) with a pre-grasp base_move (arms = pregrasp, route line -0.05
+                 then +0.05: no net displacement, so the carry route of the fixture still reaches the goal) in front of it; recovery = hold on the new step
+  (box_bookcase is a grasp task, 11-20: its fixture starts with the grasp step, recoveries: hold on the grasp)
   t2_reask       first reply = the omit_ph1 plan (no probe, PH1 on its fallback: the checker refuses it on the whole prior -> Rule 2 T2); the Rule 2 re-ask ("RULE 2 RE-ASK") is
                  answered with the fixture plan (PH1 -> weigh), which the checker then admits or refuses on the weigh's reading
 A T4 re-ask ("RULE 2 RE-ASK (T4)", Rule 1 refusal, 11-16) is answered DETERMINISTICALLY from the request text: the previous plan (the "YOUR PREVIOUS PLAN (JSON)" block) with (a) the first
@@ -25,18 +28,20 @@ import re
 from world_model.v2.house.lang.backend import Backend
 from world_model.v2.stack.proposer import schema as S
 
-KINDS = ("fixture", "malformed", "unknown_skill", "omit_ph1", "wrong_skill", "new_phenomenon", "numeric", "t2_reask")
+KINDS = ("fixture", "malformed", "unknown_skill", "omit_ph1", "wrong_skill", "new_phenomenon", "numeric", "t2_reask", "pregrasp")
 
 
 def _motion(task):
     """(steps, recoveries) of the fixture plan: the legacy carry.PLANS shapes (ASSUMED, user-confirmed 11-02); table-behind: lift, the known-good route R1, place on counter 2."""
     if task == "box_bookcase":                # the default plan of the task (tasks.py route RB + insert_m; ASSUMED): the MOCK's fixture, never shown to the proposer
-        steps = [dict(skill="lift", args=dict(dz=0.03), why="raise the crate off counter 1"),
+        steps = [dict(skill="grasp", args=dict(side="same", roll_deg=None, pitch_deg=0.0), why="close both claws on the crate tabs"),      # 11-20 (B2): the bookcase plan starts with the grasp
+                 dict(skill="lift", args=dict(dz=0.03), why="raise the crate off counter 1"),
                  dict(skill="base_move", args=dict(route=[dict(line=-0.5), dict(turn=180.0), dict(line=1.0), dict(line=0.25)]), why="route RB: back, turn, drive into the opening"),
                  dict(skill="move", args=dict(dx=-0.05, dy=0.0, dz=0.0), why="push the crate the last 5 cm into the compartment (world -x after the turn)"),
                  dict(skill="place", args=dict(support="bookcase_l1"), why="lower it onto the plinth"),
                  dict(skill="release", args={}, why="let go")]
-        return steps, {"0": [dict(skill="set_down", args={})], "1": [dict(skill="retrace", args={})], "2": [dict(skill="retrace", args={})], "3": [dict(skill="hold", args={})]}
+        return steps, {"0": [dict(skill="hold", args={})], "1": [dict(skill="set_down", args={})], "2": [dict(skill="retrace", args={})], "3": [dict(skill="retrace", args={})],
+                       "4": [dict(skill="hold", args={})]}
     if task in S.BASE_TASKS:                  # route R1 = tasks.py TaskDef.routes, ASSUMED
         steps = [dict(skill="lift", args=dict(dz=0.05), why="raise the object clear of counter 1"),
                  dict(skill="base_move", args=dict(route=[dict(line=-0.5), dict(turn=180.0), dict(line=0.5)]), why="route R1: back, turn around, forward to counter 2"),
@@ -78,6 +83,12 @@ def fixture_plan_v2(task, variant="fixture"):
     if variant == "new_phenomenon":
         ph.append(dict(id="NEW", name="contents shift", why="the contents may move during the carry", handle=dict(unmeasurable="no skill watches the contents move")))
     steps, rec = _motion(task)
+    if variant == "pregrasp":
+        if task not in S.GRASP_TASKS:
+            raise ValueError(f"mock variant pregrasp: {task!r} is not a grasp task {S.GRASP_TASKS}")
+        pre = [dict(skill="base_move", args=dict(route=[dict(line=-0.05), dict(line=0.05)], arms="pregrasp"), why="drive 5 cm back and forward with the arms at the pre-grasp pose")]
+        steps = pre + steps
+        rec = {"0": [dict(skill="hold", args={})], **{str(int(k) + 1): v for k, v in rec.items()}}
     d = dict(phenomena=ph, probes=probes, steps=steps, recoveries=rec, fallback=[dict(skill="let_go", args={})])
     if variant == "numeric":
         d["belief"] = {"contents_kg": [0.5, 5.0]}
@@ -151,6 +162,8 @@ class MockProposer(Backend):
             reply = json.dumps(fixture_plan_v2(task, "omit_ph1"))
         elif self.kind == "malformed":
             reply = "Sure, here is my plan: {\"belief\": {\"contents_kg\": [0, 5]}, \"steps\": [ lift the thing"
+        elif self.kind == "pregrasp":
+            reply = json.dumps(fixture_plan_v2(task, "pregrasp"))
         elif self.kind in ("omit_ph1", "wrong_skill", "new_phenomenon", "numeric"):
             reply = json.dumps(fixture_plan_v2(task, self.kind))
         elif self.kind == "unknown_skill":

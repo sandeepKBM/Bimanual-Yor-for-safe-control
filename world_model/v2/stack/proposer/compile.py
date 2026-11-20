@@ -93,8 +93,9 @@ def _reject(reasons):
     raise S.PlanRejected("compile", reasons)
 
 
-def compile_plan(plan, task, world=None, build=True, level=None):
+def compile_plan(plan, task, world=None, build=True, level=None, level_pre=None):
     """plan: a status-ok plan dict (propose()) or a schema.TaskPlan.  -> CompiledPlan.
+    level_pre: the base speed level of the base_move BEFORE the grasp (grasp tasks; None = `level`).
     level: the base speed level of a base_move step ("L1" ...), chosen by the caller (adapters.base_tip_model.pick_level(task, spec)); None with a base_move -> PlanRejected
     ("planner": no base level passes the tip row).  Ignored for fixed-base plans."""
     if isinstance(plan, dict):
@@ -107,7 +108,7 @@ def compile_plan(plan, task, world=None, build=True, level=None):
         tp, pid = plan, S.plan_id(plan.to_dict())
     spec = PR.task_spec(task, world)
     if task in S.BASE_TASKS:
-        return _compile_behind(tp, task, world, build, level, pid, spec)
+        return _compile_behind(tp, task, world, build, level, pid, spec, level_pre)
     sup = spec["supports"]
     t0 = sup["counter"]["top"]                      # the object starts on the counter
     sx, sy = spec["start_xy"]
@@ -163,22 +164,45 @@ def compile_plan(plan, task, world=None, build=True, level=None):
     return cp
 
 
-def _compile_behind(tp, task, world, build, level, pid, spec):
+def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
     be = CCP._BASE_BACKEND or BR.default_backend()
     w = world if world is not None else be.world_default(task)
     sup = spec["supports"]
     t0 = sup["counter"]["top"]
     sx, sy = spec["start_xy"]
-    p0 = be.start_pose(w)                                       # (x, y, yaw) of the base rotation centre at the start (MODEL)
+    steps_all = tp.steps[:len(tp.steps) - 1]
+    i0, pre_wp, grasp_wp, pre_steps = 0, (), (), []
+    errs = []
+    w_plan = w
+    if task in S.GRASP_TASKS:                                   # 11-20 B3: [base_move(arms)]? grasp, then the carry steps; the planning world has the base at the pre-grasp end pose
+        if steps_all and steps_all[0].call.skill == "base_move" and "arms" in steps_all[0].call.args:
+            st, rc = steps_all[0], steps_all[0].recoveries
+            route = BR.normalize_route(st.call.args["route"])
+            lp = level_pre or level
+            if lp is None:
+                errs.append("step 0 base_move (before the grasp): no base level passes the tip row (level_pre=None); the planner cannot time the route")
+            pre_wp = ((route, str(lp), st.call.args["arms"]),)
+            w_plan = CCP.planning_world_route(w, route, be)
+            pre_steps.append(dict(index=0, name="s0_pre_base_move", skill="base_move", args=dict(route=[[k, v] for k, v in route], arms=st.call.args["arms"]), delta=[0.0, 0.0, 0.0],
+                                  backup=rc[0].skill, why=st.why, alternatives=[dict(skill=r.skill, covers=r.covers) for r in rc], unexecuted=[dict(skill=r.skill, covers=r.covers) for r in rc[1:]],
+                                  base_end_pose=[float(x) for x in be.start_pose(w_plan)], level=lp, phase="pre_grasp"))
+            i0 = 1
+        if i0 < len(steps_all) and steps_all[i0].call.skill == "grasp":
+            st, rc = steps_all[i0], steps_all[i0].recoveries
+            a = st.call.args
+            grasp_wp = ((a["side"], a["roll_deg"], a["pitch_deg"]),)
+            pre_steps.append(dict(index=i0, name=f"s{i0}_grasp", skill="grasp", args=dict(a), delta=[0.0, 0.0, 0.0], backup=rc[0].skill, why=st.why,
+                                  alternatives=[dict(skill=r.skill, covers=r.covers) for r in rc], unexecuted=[dict(skill=r.skill, covers=r.covers) for r in rc[1:]], phase="grasp"))
+            i0 += 1
+    p0 = be.start_pose(w_plan)                                  # (x, y, yaw) of the base rotation centre at the start of the carry part (MODEL; after a pre-grasp move = its commanded end pose)
     c0, yaw0 = np.array(p0[:2], float), float(p0[2])
     pb0 = BR.rot(yaw0).T @ (np.array([sx, sy]) - c0)            # object reference in the base frame
     cur = tuple(p0)
     pos = np.zeros(3)                                           # arm-space offset (base frame, start-aligned) of the object
-    names, deltas, backups, steps, bases = [], [], [], [], []
-    errs = []
+    names, deltas, backups, steps, bases = [], [], [], list(pre_steps), []
     wxy = lambda: cur_xy(cur, pb0, pos)
     n_motion = len(tp.steps) - 1
-    for i, st in enumerate(tp.steps[:n_motion]):
+    for i, st in list(enumerate(tp.steps[:n_motion]))[i0:]:
         sk, a = st.call.skill, st.call.args
         rc = st.recoveries
         if sk == "base_move":
@@ -241,7 +265,7 @@ def _compile_behind(tp, task, world, build, level, pid, spec):
         if level is None and bases:
             raise S.PlanRejected("planner", [e for e in errs if "level" in e] + ["reason=base_level"] + [e for e in errs if "level" not in e])
         _reject(errs)
-    wp = CCP.WaypointPlan(tuple(names), tuple(deltas), tuple(backups), True, tuple(bases))
+    wp = CCP.WaypointPlan(tuple(names), tuple(deltas), tuple(backups), True, tuple(bases), grasp_wp, pre_wp)
     cp = CompiledPlan(task, wp, steps, tuple(r.skill for r in tp.fallback), tp.belief, goal, pid)
     cp.assumptions = dict(cp.assumptions, base_route=dict(tag="ASSUMED", value=dict(MAX_SEGMENTS=BR.MAX_SEGMENTS, MAX_LINE_M=BR.MAX_LINE_M, MAX_TURN_DEG=BR.MAX_TURN_DEG,
                                                                                     STEP_M=BR.STEP_M, STEP_DEG=BR.STEP_DEG, GAP_S=BR.GAP_S, TRACK_MARGIN_M=BR.TRACK_MARGIN_M),
@@ -258,7 +282,10 @@ def cur_xy(cur, pb0, pos):
 
 def build_geometry(cp, world=None):
     """run the closed-chain planner on the compiled waypoints (the geometry goes to the on-disk plan cache).  PlanRefused -> PlanRejected('planner', reason)."""
-    inp = CCP._nominal_inputs(cp.task, cp.wp) if world is None else CCP.PlanInputs(*(_inputs(cp.task, world)), wp=cp.wp)
+    if cp.wp.grasp:                                    # 11-20 B3: the planning world (base at the pre-grasp end pose) and the hold pose of the planned grasp
+        inp = CCP._nominal_inputs(cp.task, cp.wp) if world is None else CCP.inputs_for_world(cp.task, world, cp.wp)
+    else:
+        inp = CCP._nominal_inputs(cp.task, cp.wp) if world is None else CCP.PlanInputs(*(_inputs(cp.task, world)), wp=cp.wp)
     try:
         g = CCP.geometry_for(inp)
     except CCP.PlanRefused as e:
