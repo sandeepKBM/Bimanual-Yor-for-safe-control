@@ -612,6 +612,12 @@ def _phase_carry(w: _RunState):
             certs = RR.certs_from_rule1(r1_final["recs"])
             handles = dict(rule4=RR.rule4_hook(task, wp_now, float(r1_final["a"]), tilt=r1_final.get("tilt"), world=c.world))       # 11-17: the plan's own tilt measurement (None -> Rule 4 refuses, MISSING)
             ep.read_seed = int(np.random.SeedSequence([44, int(P.CC.TASK_ID.get(task, 0)), int(c.i)]).generate_state(1)[0])               # deterministic per world (the noise stream of the in-carry claw-load reads)
+            cb = w.cfg.get("callback")                        # D4 (11-20): plan["proposer"]["callback"] = a stack.proposer.escalate.Channel, or dict(spec, cache, offline, replay, budget, timeout_s); absent = no hook, the record is unchanged
+            if cb is not None:
+                from world_model.v2.stack.proposer import escalate as ES
+                ch = cb if isinstance(cb, ES.Channel) else ES.Channel(task, cb["spec"], cb.get("cache"), bool(cb.get("offline")), cb.get("budget"), replay=cb.get("replay"),
+                                                                       timeout_s=float(cb.get("timeout_s", ES.CALLBACK_TIMEOUT_S)), plan=w.cur_pd)
+                handles["escalate"] = RR.escalation_hook(c, ch, run_state=w)
     if cert_refusal is None:
         carry = CR.run_segments(ep, dict(segments=[]), branch_backups=True, certs=certs, handles=handles)
         cert_refusal = carry.get("refused")
@@ -621,12 +627,14 @@ def _phase_carry(w: _RunState):
         rec["decision"] = decision
     else:
         rec["carry"] = dict(segments=carry["segments"], end_in_R=carry["end_in_R"], pre_hold_viol=carry["pre_hold_viol"])
-        for k_ in ("rule3", "boundary", "boundary_reads"):
+        for k_ in ("rule3", "boundary", "boundary_reads", "callbacks", "budget_at_carry_start", "escalation", "go_safe"):
             if carry.get(k_) is not None:
                 rec["carry"][k_] = carry[k_]
         rec["carry"]["refused"] = None
         rec["uncertified"] = bool((carry.get("rule3") or {}).get("n_uncertified", 0) > 0)
         rec["outcome"] = "carried" if (carry["end_in_R"][0] and not any(s["nominal"]["viol"] for s in carry["segments"])) else "carry_failed"
+        if (carry.get("escalation") or {}).get("end") == "refused":      # D4d: the robot stayed at rest after a go-safe / recovery (no adoption): not a carry, not a refusal-fallback (it must not move again)
+            rec["outcome"] = "escalation_refused"
 
 
 def _phase_refuse(w: _RunState):
