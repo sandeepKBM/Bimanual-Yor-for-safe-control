@@ -39,6 +39,11 @@ def _cc():
     return CC
 
 
+def _appr():
+    from world_model.v2.stack.planners import approach as AP
+    return AP
+
+
 def _br():
     from world_model.v2.stack.planners import base_route as BR
     return BR
@@ -160,6 +165,9 @@ FACTS = [
     ("step_move_dz_m", _step_range("move", "dz"), "m", "ASSUMED", "stack/proposer/schema.py:STEP_SKILLS"),
     ("step_min_motion_m", lambda: _compile().MIN_MOVE_M, "m", "ASSUMED", "stack/proposer/compile.py:MIN_MOVE_M"),
     ("step_min_height_above_start_support_m", lambda: _compile().MIN_CLEAR_M, "m", "ASSUMED", "stack/proposer/compile.py:MIN_CLEAR_M"),
+    ("grasp_pitch_range_deg", lambda: _schema().GRASP_PITCH_DEG, "deg", "ASSUMED", "stack/proposer/schema.py:GRASP_PITCH_DEG"),
+    ("grasp_standoff_m", lambda: _appr().STANDOFF_M, "m", "ASSUMED", "stack/planners/approach.py:STANDOFF_M"),
+    ("grasp_close_time_s", lambda: _appr().CLOSE_T_S, "s", "ASSUMED", "stack/planners/approach.py:CLOSE_T_S"),
     ("recovery_stop_time_s", lambda: _types().STOP_T_S, "s", "ASSUMED", "stack/types.py:STOP_T_S"),
     ("recovery_object_accel_m_s2", lambda: _carry().A_BACKUP, "m/s^2", "ASSUMED", "nero/contents/carry.py:A_BACKUP"),
     ("release_retreat_m", lambda: _cc().RETREAT_M, "m", "ASSUMED", "stack/planners/closed_chain.py:RETREAT_M"),

@@ -204,8 +204,8 @@ def propose(task, scene_facts=None, image=None, backend_spec=DEFAULT_SPEC, cache
     user = _user(PR.user_prompt(task, f), images, image_note)
     if budget is not None:
         budget.charge()
-    reply, out, key, wall = _ask(be, PR.SYSTEM, user, image)
-    return _finish("plan", task, backend_spec, be, key, out, wall, PR.SYSTEM, user, image, reply, tuple(f["task"]["supports"]))
+    reply, out, key, wall = _ask(be, PR.system(task), user, image)
+    return _finish("plan", task, backend_spec, be, key, out, wall, PR.system(task), user, image, reply, tuple(f["task"]["supports"]))
 
 
 def reask(task, plan, evidence, scene_facts=None, backend_spec=DEFAULT_SPEC, cache_dir=None, offline=False, image=None, world=None, images=None, image_note=None, budget=None):
@@ -220,9 +220,9 @@ def reask(task, plan, evidence, scene_facts=None, backend_spec=DEFAULT_SPEC, cac
     user = _user(PR.reask_prompt(task, plan, evidence, f), images, image_note)
     if budget is not None:
         budget.charge()
-    reply, out, key, wall = _ask(be, PR.SYSTEM, user, image)
+    reply, out, key, wall = _ask(be, PR.system(task), user, image)
     extra = dict(trigger=evidence.get("trigger"), evidence=evidence, previous_plan_id=plan.get("plan_id"))
-    return _finish("reask", task, backend_spec, be, key, out, wall, PR.SYSTEM, user, image, reply, tuple(f["task"]["supports"]), extra)
+    return _finish("reask", task, backend_spec, be, key, out, wall, PR.system(task), user, image, reply, tuple(f["task"]["supports"]), extra)
 
 
 def reask_rule2_until_accepted(task, plan, evidence, check, scene_facts=None, image=None, backend_spec=DEFAULT_SPEC, cache_dir=None, offline=False, world=None, images=None, image_note=None, budget=None):
@@ -277,8 +277,8 @@ def reask_rejected(task, attempts, scene_facts=None, backend_spec=DEFAULT_SPEC, 
     user = _user(PR.rejection_prompt(task, attempts, f, prefix=prefix), images, image_note)
     if budget is not None:
         budget.charge()
-    reply, out, key, wall = _ask(be, PR.SYSTEM, user, image)
-    return _finish("reask_rejected", task, backend_spec, be, key, out, wall, PR.SYSTEM, user, image, reply, tuple(f["task"]["supports"]),
+    reply, out, key, wall = _ask(be, PR.system(task), user, image)
+    return _finish("reask_rejected", task, backend_spec, be, key, out, wall, PR.system(task), user, image, reply, tuple(f["task"]["supports"]),
                    dict(previous_plan_id=(attempts[-1].get("plan") or {}).get("plan_id"), n_prior_rejections=len(attempts)))
 
 
@@ -358,7 +358,7 @@ def callback(task, plan, state, evidence, *, vlm, budget, timeout_s=None, adopt_
     except RequestCapReached as e:
         return None, _cb_rec(task, spec, "cap", [str(e)], **extra)
     try:
-        reply, out, key, wall = _ask(vlm, PR.SYSTEM, user, None)
+        reply, out, key, wall = _ask(vlm, PR.system(task), user, None)
     except subprocess.TimeoutExpired as e:
         return None, _cb_rec(task, spec, "timeout", [f"timed out after {timeout_s or e.timeout} s"], **dict(extra, latency_s=timeout_s))
     except Exception as e:
@@ -368,7 +368,7 @@ def callback(task, plan, state, evidence, *, vlm, budget, timeout_s=None, adopt_
             return None, _cb_rec(task, spec, "timeout", [msg], **dict(extra, latency_s=timeout_s))
         return None, _cb_rec(task, spec, "error", [msg], **extra)
     try:
-        d, rec = _finish("callback", task, spec, vlm, key, out, wall, PR.SYSTEM, user, None, reply, supports, extra)
+        d, rec = _finish("callback", task, spec, vlm, key, out, wall, PR.system(task), user, None, reply, supports, extra)
     except Exception as e:
         return None, _cb_rec(task, spec, "error", [f"{type(e).__name__}: {e}"], request_hash=key, **extra)
     if rec.get("latency_s") is None:
@@ -393,7 +393,7 @@ def main(argv=None):
     ap.add_argument("--out", help="write {plan, record} JSON here")
     a = ap.parse_args(argv)
     if a.print_prompt:
-        print(PR.SYSTEM + "\n\n" + PR.user_prompt(a.task))
+        print(PR.system(a.task) + "\n\n" + PR.user_prompt(a.task))
         return
     plan, rec = propose(a.task, backend_spec=a.spec, cache_dir=a.cache, offline=a.offline)
     print(json.dumps(dict(plan=plan, record=rec), indent=1, default=str))

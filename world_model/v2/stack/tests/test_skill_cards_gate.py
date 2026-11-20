@@ -42,8 +42,9 @@ def test_five_fields(facts):
     ids = {c.id for c in CAT.CARDS.values()}
     assert {"lift", "move", "place", "release", "base_move", "grasp", "hold", "retrace", "set_down", "let_go", "weigh", "measure_box", "measure_support",
             "arm_room", "path_clear", "grasp_room", "reach_room"} <= ids
-    assert not CAT.CARDS["grasp"].offered and not CAT.CARDS["grasp_room"].offered and not CAT.CARDS["reach_room"].offered
-    assert "grasp" not in [c["id"] for c in CAT.skill_cards("box_bookcase")]
+    assert CAT.CARDS["grasp"].offered and not CAT.CARDS["grasp_room"].offered and not CAT.CARDS["reach_room"].offered     # 11-20 B2: grasp is offered to the grasp tasks only
+    assert "grasp" in [c["id"] for c in CAT.skill_cards("box_bookcase")]
+    assert all("grasp" not in [c["id"] for c in CAT.skill_cards(t)] for t in ("box", "tray6", "pot", "tray6_behind", "box_behind"))
     assert "base_move" in [c["id"] for c in CAT.skill_cards("box_bookcase")] and "base_move" not in [c["id"] for c in CAT.skill_cards("box")]
 
 
@@ -105,7 +106,7 @@ def test_weigh_range_equals_catalog_bound(facts):
 def test_card_gate_covers_the_prompt():
     """the plan prompt of a behind task carries the robot card and the step / recovery cards; nothing else states a limit."""
     f = PR.scene_facts("box_bookcase")
-    assert f["robot"]["id"] == "robot" and {c["id"] for c in f["skill_cards"]} == {"lift", "move", "place", "release", "base_move", "hold", "retrace", "set_down", "let_go"}
+    assert f["robot"]["id"] == "robot" and {c["id"] for c in f["skill_cards"]} == {"lift", "move", "place", "release", "base_move", "grasp", "hold", "retrace", "set_down", "let_go"}
     assert [c["id"] for c in f["measuring_skills"]] == ["weigh"]
     for c in f["skill_cards"] + f["measuring_skills"] + [f["robot"]]:
         assert set(c) == {"id", "kind", *FIVE}

@@ -72,14 +72,29 @@ BASE_STEP_SKILLS = {           # only offered for BASE_TASKS (fixed-base plans /
     "base_move": {"route": dict(segments="1..4", line_m=[-1.0, 1.0], turn_deg=[-180.0, 180.0])},
 }
 BASE_TAG = "ASSUMED outer ranges (design 2026-11-09 A3: <= 4 segments, |line| <= 1.0 m, |turn| <= 180 deg); the sweep clearance and reach are decided by the planner (PlanRefused)"
-MOTION_SKILLS = ("lift", "move", "place", "base_move")
+GRASP_TASKS = ("box_bookcase",)    # tasks whose plan STARTS with the grasp step (the crate stands on counter 1, the claws open); every other task starts welded, as before (11-20 plan series B)
+GRASP_STEP_SKILLS = {          # only offered for GRASP_TASKS.  roll_deg: null (the solver chooses) | 0 | 180; pitch_deg: degrees, tip down positive (nyu_hold.solve)
+    "grasp": {"side": ("same", "swap"), "roll_deg": (None, 0, 180), "pitch_deg": (-10.0, 10.0)},
+}
+GRASP_PITCH_DEG = [-10.0, 10.0]   # ASSUMED (owner default 11-20, from the pitch exploration: world 2 solves at +10, pitch rescued only 1 of 9 finger-to-counter worlds); the pitch_deg range of the grasp step
+PRE_ARMS = ("pregrasp", "tucked")  # ASSUMED (user 11-20: the proposer chooses the arm pose while the base moves before the grasp); the `arms` argument of the pre-grasp base_move
+GRASP_TAG = "ASSUMED outer ranges (owner 11-20): pitch_deg in GRASP_PITCH_DEG; the hold pose and its clearance are decided by the solver (PlanRefused grasp_unreachable)"
+MOTION_SKILLS = ("lift", "move", "place", "base_move", "grasp")
 RECOVERY_SKILLS = ("hold", "retrace", "set_down", "let_go")
 RANGE_TAG = "ASSUMED outer range per motion; reach is decided by the planner (PlanRefused)"
 
 
 def step_skills(task=None):
-    """the step skills offered for `task`: STEP_SKILLS, plus base_move for the table-behind tasks."""
+    """the step skills offered for `task`: STEP_SKILLS, plus base_move for the table-behind tasks, plus grasp for GRASP_TASKS.  For a grasp task base_move also takes `arms` (PRE_ARMS;
+    required on the base_move before the grasp, absent on the one after it): see _plan_parts."""
+    if task in GRASP_TASKS:
+        return {**STEP_SKILLS, **BASE_STEP_SKILLS, **GRASP_STEP_SKILLS}
     return {**STEP_SKILLS, **BASE_STEP_SKILLS} if task in BASE_TASKS else dict(STEP_SKILLS)
+
+
+def motion_skills(task=None):
+    """the motion step skills of `task` (a step of these needs a recovery): grasp only for GRASP_TASKS, base_move only for BASE_TASKS."""
+    return tuple(s_ for s_ in MOTION_SKILLS if (s_ != "base_move" or task in BASE_TASKS) and (s_ != "grasp" or task in GRASP_TASKS))
 
 
 def _route_vocab():
@@ -92,14 +107,20 @@ def _route_vocab():
                 turn=f"number, degrees counter-clockwise, in place; range [{tlo}, {thi}]")
 
 
-def vocabulary(supports=None, base=False):
-    """JSON-able description of the vocabulary (what the prompt shows).  supports = the support names of the scene (default: all enum values).  base=True adds base_move."""
+def vocabulary(supports=None, base=False, grasp=False):
+    """JSON-able description of the vocabulary (what the prompt shows).  supports = the support names of the scene (default: all enum values).  base=True adds base_move.
+    grasp=True (GRASP_TASKS) adds the grasp step and the `arms` argument of the base_move before it."""
     steps = {k: {n: (list(supports) if (k == "place" and supports is not None) else list(r)) for n, r in a.items()} for k, a in STEP_SKILLS.items()}
     tags = dict(ranges=RANGE_TAG)
     if base:
         steps.update({k: {n: dict(r) for n, r in a.items()} for k, a in BASE_STEP_SKILLS.items()})
         steps["base_move"] = {"route": _route_vocab()}
         tags["base_move"] = BASE_TAG
+    if grasp:
+        steps["grasp"] = {n: list(r) for n, r in GRASP_STEP_SKILLS["grasp"].items()}
+        steps["grasp"]["pitch_deg"] = list(GRASP_PITCH_DEG)
+        steps["base_move"] = dict(steps["base_move"], arms=list(PRE_ARMS))
+        tags["grasp"] = GRASP_TAG
     return dict(steps=steps, recoveries=list(RECOVERY_SKILLS), tags=tags)
 
 
@@ -396,13 +417,24 @@ def _plan_parts(d, task, supports, belief, with_covers, errs):
         if not (isinstance(s["why"], str) and s["why"].strip() and len(s["why"]) <= MAX_WHY):
             errs.append(f"{w}.why: must be a non-empty string of at most {MAX_WHY} characters")
         spec, args = SK[sk], s["args"]
-        if not _keys(args, tuple(spec), (), f"{w}.args", errs):
+        if not _keys(args, tuple(spec), (("arms",) if (sk == "base_move" and task in GRASP_TASKS) else ()), f"{w}.args", errs):
+            continue
+        if sk == "grasp":
+            gerr = _grasp_errors(args, f"{w}.args")
+            errs.extend(gerr)
+            if not gerr:
+                steps.append(Step(SkillCall(sk, dict(side=args["side"], roll_deg=None if args["roll_deg"] is None else int(args["roll_deg"]), pitch_deg=float(args["pitch_deg"]))), s["why"].strip()))
             continue
         if sk == "base_move":
             rerr = _route_errors(args["route"], f"{w}.args.route")
+            if "arms" in args and args["arms"] not in PRE_ARMS:
+                rerr = rerr + [f"{w}.args.arms: {args['arms']!r} not in {list(PRE_ARMS)}"]
             errs.extend(rerr)
             if not rerr:
-                steps.append(Step(SkillCall(sk, dict(route=[{k: float(v)} for seg in args["route"] for k, v in seg.items()])), s["why"].strip()))
+                a_ = dict(route=[{k: float(v)} for seg in args["route"] for k, v in seg.items()])
+                if "arms" in args:
+                    a_["arms"] = args["arms"]
+                steps.append(Step(SkillCall(sk, a_), s["why"].strip()))
             continue
         ok = True
         for a, rng in spec.items():
@@ -428,7 +460,23 @@ def _plan_parts(d, task, supports, belief, with_covers, errs):
             errs.append("steps: the step before release() must be place(support)")
         if sk.count("place") != 1:
             errs.append(f"steps: exactly one place() allowed, found {sk.count('place')}")
-        if sk.count("base_move") > 1:
+        if task in GRASP_TASKS:                  # [base_move(arms)]? grasp, <carry steps as for the other table-behind tasks>
+            ig = [i for i, k in enumerate(sk) if k == "grasp"]
+            if len(ig) != 1:
+                errs.append(f"steps: exactly one grasp() allowed, found {len(ig)}")
+            elif ig[0] > 1 or (ig[0] == 1 and sk[0] != "base_move"):
+                errs.append("steps: grasp() is the first step, or the second after one base_move(arms=...)")
+            else:
+                pre = steps[:ig[0]]
+                carry = steps[ig[0] + 1:]
+                if pre and "arms" not in pre[0].call.args:
+                    errs.append("steps[0] base_move before the grasp: needs the argument arms")
+                if any("arms" in c.call.args for c in carry):
+                    errs.append("steps: arms is an argument of the base_move before the grasp only")
+                n_bm = sum(1 for c in carry if c.call.skill == "base_move")
+                if n_bm > 1:
+                    errs.append(f"steps: at most one base_move() after the grasp, found {n_bm}")
+        elif sk.count("base_move") > 1:
             errs.append(f"steps: at most one base_move() allowed, found {sk.count('base_move')}")
     # recoveries
     rec = d["recoveries"]
@@ -437,7 +485,7 @@ def _plan_parts(d, task, supports, belief, with_covers, errs):
         rec = {}
     for k in rec:
         if not (isinstance(k, str) and k.isdigit() and int(k) < len(raw) and isinstance(raw[int(k)], dict) and raw[int(k)].get("skill") in MOTION_SKILLS):
-            errs.append(f"recoveries.{k}: key must be the index of a motion step ({' / '.join(s_ for s_ in MOTION_SKILLS if s_ != 'base_move' or task in BASE_TASKS)}), not {k!r}")
+            errs.append(f"recoveries.{k}: key must be the index of a motion step ({' / '.join(motion_skills(task))}), not {k!r}")
     for i, s in enumerate(steps):
         if s.call.skill in MOTION_SKILLS:
             lst = rec.get(str(i))
@@ -454,6 +502,22 @@ def _plan_parts(d, task, supports, belief, with_covers, errs):
         for j, r in enumerate(fb):
             fbl.append(_recovery(r, f"fallback[{j}]", belief, errs, with_covers=False))
     return steps, fbl
+
+
+def _grasp_errors(args, what):
+    """strict check of a grasp step's arguments: side same | swap, roll_deg null | 0 | 180, pitch_deg a finite number inside GRASP_PITCH_DEG."""
+    errs = []
+    if args["side"] not in GRASP_STEP_SKILLS["grasp"]["side"]:
+        errs.append(f"{what}.side: {args['side']!r} not in {list(GRASP_STEP_SKILLS['grasp']['side'])}")
+    r = args["roll_deg"]
+    if not (r is None or (_num(r) and float(r) in (0.0, 180.0))):
+        errs.append(f"{what}.roll_deg: must be null, 0 or 180, got {r!r}")
+    p = args["pitch_deg"]
+    if not _num(p):
+        errs.append(f"{what}.pitch_deg: must be a finite number, got {p!r}")
+    elif not GRASP_PITCH_DEG[0] - 1e-12 <= p <= GRASP_PITCH_DEG[1] + 1e-12:
+        errs.append(f"{what}.pitch_deg: {p} outside [{GRASP_PITCH_DEG[0]}, {GRASP_PITCH_DEG[1]}] deg")
+    return errs
 
 
 def _route_errors(route, what):

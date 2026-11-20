@@ -50,34 +50,10 @@ def _model(world, base_pose=None):
     return m, d
 
 
-def _qz(deg):
-    a = np.deg2rad(deg) / 2
-    return np.array([np.cos(a), 0.0, 0.0, np.sin(a)])
-
-
-def _qmul(a, b):
-    w1, x1, y1, z1 = a
-    w2, x2, y2, z2 = b
-    return np.array([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2])
-
-
 def _moved_model(world, base_pose):
-    from ..base import scene as BS
-    dx, dy, dyaw = (float(v) for v in base_pose)
-    m0 = PS.apply_sim_defaults(SC.build_spec(world).compile())
-    bid = m0.body("base").id
-    assert int(m0.body_parentid[bid]) == 0, "body 'base' is not a child of the world body"
-    p0, q0 = m0.body_pos[bid].copy(), m0.body_quat[bid].copy()
-    c = np.asarray(BS.base_geometry()[0], float)[:2]
-    a = np.deg2rad(dyaw)
-    R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
-    p = p0.copy()
-    p[:2] = c + R @ (p0[:2] - c) + np.array([dx, dy])
+    """the compiled model of `world` with the base moved by base_pose (dx, dy, dyaw_deg) on top of the world's own base_dpose: scenes.apply_base_pose (one implementation)."""
     spec = SC.build_spec(world)
-    b = spec.body("base")
-    b.pos = p.tolist()
-    b.alt.type = mujoco.mjtOrientation.mjORIENTATION_QUAT
-    b.quat = _qmul(_qz(dyaw), q0).tolist()
+    SC.apply_base_pose(spec, base_pose)
     return PS.apply_sim_defaults(spec.compile())
 
 
@@ -497,7 +473,7 @@ def _hold_key(world, grasp=None, base_pose=None):
     (`_g<side>-<roll>-<pitch>`, `_b<dx>_<dy>_<dyaw>`); the default key has none (so it is the key of the code before grasp / base_pose existed)."""
     import dataclasses
     import hashlib
-    d = {k: v for k, v in dataclasses.asdict(world).items() if k not in _HOLD_IRRELEVANT}
+    d = {k: v for k, v in dataclasses.asdict(world).items() if k not in _HOLD_IRRELEVANT and not (k == "base_dpose" and tuple(v) == (0.0, 0.0, 0.0))}   # base_dpose only when moved
     key = type(world).__name__ + "_" + hashlib.sha1(repr(sorted(d.items())).encode()).hexdigest()[:16] + "_" + solver_fingerprint()[:16]
     gs = _grasp_norm(grasp)
     if gs is not None:
