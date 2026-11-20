@@ -605,6 +605,14 @@ def hold_report(world, grasp=None, base_pose=None):
                 evidence=None)
 
 
+def report_at(world, obj_pose, base_pose=None, grasp=None):
+    """hold_report of `world` with its object moved to obj_pose = (x, y, yaw) [m, m, rad], world frame (MODEL: the world's obj_xy / obj_yaw fields replaced, nothing else;
+    the scene is rebuilt from them).  base_pose / grasp as hold_report (base_pose = (dx m, dy m, dyaw deg) relative to the nominal base).  Never raises for an unreachable grasp."""
+    import dataclasses
+    x, y, yaw = (float(v) for v in obj_pose)
+    return hold_report(dataclasses.replace(world, obj_xy=(x, y), obj_yaw=yaw), grasp=grasp, base_pose=base_pose)
+
+
 def capture(world=None, **kw):
     """capture_nyu.json content: capture.json['pot'] layout, q / tcp per waypoint (continuation IK, orientation held, as envelope.capture)."""
     r = solve(world, **kw)
