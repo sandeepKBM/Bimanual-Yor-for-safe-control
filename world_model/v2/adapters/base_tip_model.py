@@ -27,6 +27,13 @@ from world_model.v2.stack.checks.base_tip import Accel, MassModel, Polygon
 
 CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_G0b_2026-11-09/CARD.json"
 KINDS = ("line", "turn")
+BASE_TIP_SET_ALLOWANCE_M = 0.002    # ASSUMED (user 11-20): covers the measured max gap 1.704 mm, M4 n=200 x 8 worlds; subtracted from the SET base_tip margin (vertex minimum) only, never from the truth backend
+BASE_TIP_SET_ALLOWANCE_TAG = "ASSUMED (user 11-20): 2 mm covers the measured max gap 1.704 mm (worst vertex above the worst random member), M4 n=200 x 8 worlds; guarantee stays sampled"
+
+
+def set_tip_row(rows, labels):
+    """the base_tip row of a crate-size SET: worst_row over the vertices, minus BASE_TIP_SET_ALLOWANCE_M (the margin jumps ~1 mm along the size line, no grid bounds it)."""
+    return CS.worst_row(rows, labels, allowance=BASE_TIP_SET_ALLOWANCE_M, allowance_tag=BASE_TIP_SET_ALLOWANCE_TAG)
 
 
 def _kind(task):
@@ -76,7 +83,14 @@ def _model_cached(task: str):
 
 def mass_model(task: str, world=None) -> MassModel:
     """task: a table-behind task (tray6_behind | box_behind) or its fixed-base twin; world None = the task's default world."""
+    if CS.is_set_world(world):
+        raise ValueError("mass_model of a set world: use mass_models(task, world) (one MassModel per crate-size vertex, M4)")
     return _model_cached(task)[0] if world is None else _build(task, world)[0]
+
+
+def mass_models(task: str, world=None):
+    """[(label, MassModel)] one per crate-size vertex (contents_specs.size_vertices).  Truth backend: [("truth", mass_model(task, world))] = today's model, the same object."""
+    return [(l, mass_model(task, w)) for l, w in CS.size_vertices(world)]
 
 
 def polygons(task: str = "box_behind") -> dict:
@@ -115,8 +129,14 @@ def accels(level: str, source: str = "measured") -> dict:
 
 
 def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measured", world=None):
-    """admission's base level for a table-behind task: the highest level whose tip row passes on spec.contents (Theta_t); None = refuse."""
+    """admission's base level for a table-behind task: the highest level whose tip row passes on spec.contents (Theta_t); None = refuse.
+    Set world (GeomWorld): the row must pass at every crate-size vertex (contents_specs.size_vertices, M4); the worst vertex is the level's row."""
     from world_model.v2.stack.checks import base_tip as T
+    if CS.is_set_world(world):
+        sv = CS.size_vertices(world)
+        per = [T.pick_level(mass_model(task, w), CS.contents_at(spec.contents, w), polygons(task), {L: accels(L, source) for L in levels}) for _, w in sv]
+        rows = {L: set_tip_row([p[1][L] for p in per], [l for l, _ in sv]) for L in levels}
+        return max((L for L in levels if rows[L].ok), key=levels.index, default=None), rows
     return T.pick_level(mass_model(task, world), spec.contents, polygons(task), {L: accels(L, source) for L in levels})
 
 
