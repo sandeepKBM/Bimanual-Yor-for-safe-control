@@ -146,6 +146,27 @@ def d_min_table():
     return dict(arm_arm=CL.CLEARANCE_MIN, arm_world=CL.CLEARANCE_MIN, obj_world=carry.U_OBJ_CLEAR_M)
 
 
+def load_margin_of(inp):
+    """M3: [m] by which the carried crate of the measured set can sit from the POINT pose the scene (the grown scene of a set backend) holds it at: the geometry backend's load_margin(world).
+    0.0 for the truth backend, for a test double without the call and for a non-base task (a set backend exists for the crate tasks only)."""
+    if not CC.is_base_task(getattr(inp, "task_name", inp.task)):
+        return 0.0
+    from world_model.v2.stack.planners import base_route as BR
+    be = CC._BASE_BACKEND or BR.default_backend()
+    f = getattr(be, "load_margin", None)
+    return float(f(inp.world)) if f is not None else 0.0
+
+
+def d_min_table_for(inp):
+    """d_min_table() with the load-vs-world class widened by the crate set's load_margin (MODEL: the load group moves by at most that from its point pose, so a distance >= d_min + margin
+    at the point pose is >= d_min for every member).  Identical to d_min_table() when the margin is 0 (truth backend)."""
+    t = d_min_table()
+    lm = load_margin_of(inp)
+    if lm:
+        t["obj_world"] = t["obj_world"] + lm
+    return t
+
+
 def _radius(m, g):
     try:
         return CL._hull_pts(m, g)[1]
@@ -521,7 +542,7 @@ def collision_rows(plan, world=None, pieces=None, classes=None, tilt=None):
             sc.tilt_of(sg)
     except TiltMissing as ex:
         return missing("collision", f"load tilt measurement unusable: {ex}")
-    dmin = d_min_table()
+    dmin = d_min_table_for(plan.inp)
     names = list(pieces) if pieces else list(plan.pieces)
     rows = []
     for sg in names:
