@@ -133,7 +133,7 @@ class CachedVLM(Backend):
                 raise KeyError(f"cache record {k} was made with reasoning={rr!r}, this request asks reasoning={cur!r}")
             self.n_hit += 1
             out = dict(texts=d["response"]["texts"], seconds=d["response"].get("seconds", 0.0), wall_s=0.0, cached=True, backend=self.name,
-                       orig_wall_s=d["response"].get("wall_s"))
+                       orig_wall_s=d["response"].get("wall_s"), **({"cli": d["cli"]} if d.get("cli") else {}))
             self.trace.append(dict(key=k, cached=True, seconds=out["seconds"], wall_s=0.0,
                                    reasoning_checked=rr is not None and cur is not None))      # False: legacy record (before 11-09) or no level
             return out
@@ -145,7 +145,8 @@ class CachedVLM(Backend):
         rec = dict(key=k, model=self.inner.model, backend=self.inner.name, reasoning=getattr(self.inner, "reasoning", None), t_unix=time.time(),
                    request=dict(text=text, system=system, max_new_tokens=max_new_tokens, temperature=temperature, n=n, image_hashes=[_file_hash(p) for p in images],
                                 image_names=[Path(p).name for p in images]),
-                   response=dict(texts=o["texts"], seconds=o.get("seconds"), wall_s=o.get("wall_s", time.time() - t0)))
+                   response=dict(texts=o["texts"], seconds=o.get("seconds"), wall_s=o.get("wall_s", time.time() - t0)),
+                   **({"cli": o["cli"]} if o.get("cli") else {}))       # D3 (11-20): the Claude CLI meta (usage, cost, stop reason, durations), additive
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps(rec, indent=1))
         os.replace(tmp, f)

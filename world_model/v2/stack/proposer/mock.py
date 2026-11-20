@@ -160,3 +160,19 @@ class MockProposer(Backend):
         else:
             reply = json.dumps(fixture_plan(task))
         return dict(texts=[reply] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
+
+
+# --- run-time call-back mock (D3, 11-20): a fixed valid plan; the reported latency is a test parameter (no sleep).  Not a model.
+class MockCallback(Backend):
+    """spec "mock:callback" or "mock:callback:<latency_s>".  Reply = the fixture plan of the task; wall_s = latency_s (CachedVLM stores it, a replay returns it)."""
+    name = "mock-callback"
+
+    def __init__(self, latency_s=0.0):
+        self.model, self.latency_s = "mock-callback", float(latency_s)
+        self.calls = 0
+
+    def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
+        self.calls += 1
+        task = re.search(r"TASK_ID: (\w+)", text).group(1)
+        reply = json.dumps(fixture_plan(task))
+        return dict(texts=[reply] * n, seconds=self.latency_s, wall_s=self.latency_s, cached=False, backend=self.name)

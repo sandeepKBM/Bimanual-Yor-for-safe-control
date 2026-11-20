@@ -188,15 +188,15 @@ class OpenAIVLM(Backend):
         return dict(texts=texts, seconds=dt, wall_s=dt, cached=False, backend=f"openai:{self.model}")
 
 
-def make(spec, cache_dir=None, mock=None):
+def make(spec, cache_dir=None, mock=None, timeout_s=None):
     """spec -> backend.  mock: a callable kind -> Backend for 'mock:<kind>' (each layer has its own scripted profiles)."""
     kind, *rest = spec.split(":")
     if kind == "mock":
         return mock(rest[0])
     if kind == "codex":
-        inner = CodexVLM(rest[0], rest[1] if len(rest) > 1 else None)
+        inner = CodexVLM(rest[0], rest[1] if len(rest) > 1 else None, **({} if timeout_s is None else dict(timeout_s=float(timeout_s))))
     elif kind == "claude":
-        inner = ClaudeCodeVLM(rest[0] if rest else CLAUDE_DEFAULT_MODEL, rest[1] if len(rest) > 1 else "high")
+        inner = ClaudeCodeVLM(rest[0] if rest else CLAUDE_DEFAULT_MODEL, rest[1] if len(rest) > 1 else "high", **({} if timeout_s is None else dict(timeout_s=float(timeout_s))))
     elif kind == "openai":
         inner = OpenAIVLM(":".join(rest[:-1]), rest[-1])
     else:
