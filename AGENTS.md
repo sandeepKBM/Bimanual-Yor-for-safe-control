@@ -60,9 +60,9 @@ This file = how to *operate* here. Last updated 2026-11-20 (current branch, doc 
   `baseline_ungated.py`, `probe.py`, `tilt_measure.py`, `adapters/rule1_contents.py`). Rule 1 in `probe_select` always uses closed_chain.
 - Probe default = `claw_guard` (USER 11-13; `nero/contents/probe.py` `PROBE_METHOD`). `BIMANUAL_PROBE=poslift` = the 11-09..11-13 default
   (needed to reproduce those runs).
-- Proposer for development and baselines = Codex (`world_model/v2/nero/pan/llm.py` DEFAULT `codex:gpt-5.6-sol:high`); open-weight models
-  only for the final comparison (USER 10-29, restated 11-17). Codex is a live cloud service: live runs need the user's approval (see the
-  hardware & live-service rule); offline replay uses the request cache.
+- Proposer = Claude Sonnet (`claude:claude-sonnet-5-5:high`, `nero/pan/llm.py` `ClaudeCodeVLM`) for planning and run-time call-backs
+  (USER 11-20; pass the spec explicitly, `llm.DEFAULT` stays Codex for the pan layers). Codex only for the step-10 comparison. Per world:
+  8 planning requests + 4 call-backs. Live Sonnet/Codex calls are pre-approved for this work (11-20); offline replay uses the request cache.
 - Per-task facts live ONLY in `world_model/v2/stack/tasks.py` (TaskDef table: goals, priors, U/R bounds, rows); `stack/` core imports no
   physics (only `world_model/v2/adapters/` does); `stack/tests/test_dependency_rules.py` enforces it.
 - Base-move task = `box_bookcase` (USER 11-16; `box_behind` is no longer a demo). Swerve base `world_model/v2/nero/base/` (`swerve.py`
