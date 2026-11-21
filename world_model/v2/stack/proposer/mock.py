@@ -41,7 +41,14 @@ from world_model.v2.house.lang.backend import Backend
 from world_model.v2.stack.proposer import schema as S
 
 KINDS = ("fixture", "malformed", "unknown_skill", "omit_ph1", "wrong_skill", "new_phenomenon", "numeric", "t2_reask", "pregrasp", "geo")
-GEO_VARIANTS = ("ok", "reading_outside_prior", "contents_outside_B", "invalid_always", "queries")
+GEO_VARIANTS = ("ok", "reading_outside_prior", "contents_outside_B", "invalid_always", "queries", "oracle")
+
+# mock:geo:oracle (11-20): the geometry replies of `ok`, but the PLAN is aimed from the TRUE world (the mock only; a result carries "oracle": true so it is never read as a proposer result).
+# MEASURED /common/users/ss5772/downloads/bimanual/2026-11-20_grasp_alternatives/02_per_world_json/w<ii>.json (n = 50 worlds, sim, sampled; ASSUMED search grid 5 cm x 5 deg): per world the first
+# feasible cell of the base grid (smallest |dx|+|dy|, then |dyaw|), (dx m, dy m, dyaw deg) in the world frame = the pre-grasp base offset (base_dpose).  Worlds not listed compile with the default grasp.
+ORACLE_PREMOVE = {5: (0.0, 0.0, -5.0), 6: (0.0, -0.05, 0.0), 22: (0.0, -0.05, 0.0), 24: (0.0, 0.0, 15.0), 29: (0.0, 0.05, 0.0), 31: (0.0, 0.0, 5.0), 41: (0.0, 0.0, 5.0)}
+ORACLE_LIFT_EXTRA_M = 0.02    # ASSUMED (mock only): added to the truth planner's default lift dz so the base-move clearance row passes at the worst end of the measured set (world 2: needs > 0.037 m, default 0.030 m)
+ORACLE_PRE_ARMS = "tucked"    # only the tucked-arm end-error card is valid now (L1/L2; the pregrasp card is invalid: wheel_liftoff)
 
 
 def _motion(task):
@@ -207,6 +214,68 @@ def geo_reply_fixture(ents, variant="ok"):
     return dict(entities=es, probes=[dict(probe="measure_box", entity=e["name"]) for e in ents], why="mock geometry reply (fixture)")
 
 
+_ORACLE_MEMO = {}
+_ORACLE_STATE = {"world": None}
+
+
+def oracle_plan(task, world_i, goal_support=None):
+    """memoised per (task, world, goal support): the truth planning costs seconds."""
+    k = (task, int(world_i), goal_support)
+    if k not in _ORACLE_MEMO:
+        _ORACLE_MEMO[k] = json.dumps(_oracle_plan(task, world_i, goal_support))
+    return json.loads(_ORACLE_MEMO[k])
+
+
+def _oracle_plan(task, world_i, goal_support=None):
+    """the fixture plan of `task` re-aimed from the TRUE world `world_i` (mock only): an optional tucked-arm pre-grasp base_move (ORACLE_PREMOVE), the lift ORACLE_LIFT_M, and the carry's
+    move step set so that the object reference ends exactly at the true goal after the carry route.  Truth backend only (adapters.base_sweep via a lazy import, as the stack core must not
+    import physics).  -> the reply dict (oracle=True in its meta key is added by the caller)."""
+    import dataclasses
+    import importlib
+    import math
+    import numpy as np
+    from world_model.v2.stack.planners import base_route as BR
+    be = importlib.import_module("world_model.v2.adapters.base_sweep")
+    smoke = importlib.import_module("world_model.v2.nero.base.smoke")
+    w0 = smoke.behind_world(task, int(world_i))[1]
+    off = ORACLE_PREMOVE.get(int(world_i))
+    wp = dataclasses.replace(w0, base_dpose=tuple(float(v) for v in off)) if off else w0
+    d = fixture_plan_v2(task, "fixture", goal_support)
+    steps = d["steps"]
+    carry = next(st for st in steps if st["skill"] == "base_move")
+    from world_model.v2.stack.planners import closed_chain as CCP
+    p0 = be.start_pose(wp)
+    with BR.use_backend(be):                                                       # the loop runs under the SET backend: the oracle plans on the truth backend
+        _form, dwp = CCP.default_waypoint_form(task, wp)                               # the TRUTH planner's default plan of this world (lift dz, base route, insert delta): the oracle copies its aim
+    route = BR.normalize_route(dwp.base[0][1])
+    carry["args"] = dict(route=[dict({k: round(float(v), 4)}) for k, v in route])
+    route = BR.normalize_route(carry["args"]["route"])
+    pe = BR.route_end(p0, route)
+    ins = np.asarray(dwp.deltas[dwp.names.index(next(n for n in dwp.names if "insert" in n))], float)
+    dw = BR.rot(pe[2] - p0[2]) @ ins[:2]                                           # compile: arm delta d = rot(dyaw)^T dw (move args are world-frame)
+    for st in steps:
+        if st["skill"] == "move":
+            st["args"] = dict(dx=round(float(dw[0]), 4), dy=round(float(dw[1]), 4), dz=0.0)
+        if st["skill"] == "lift":
+            st["args"] = dict(dz=round(float(dwp.deltas[0][2]) + ORACLE_LIFT_EXTRA_M, 4))
+    if off:
+        c0 = be.start_pose(w0)
+        dx, dy, dyaw = (float(v) for v in off)
+        rt = []
+        if abs(dx) + abs(dy) > 1e-9:
+            phi = math.degrees(math.atan2(dy, dx)) - math.degrees(c0[2])           # heading change from the start yaw to the drive direction
+            phi = (phi + 180.0) % 360.0 - 180.0
+            rt = [dict(turn=round(phi, 4)), dict(line=round(math.hypot(dx, dy), 4))]
+            back = (dyaw - phi + 180.0) % 360.0 - 180.0
+        else:
+            back = dyaw
+        if abs(back) > 1e-9:
+            rt.append(dict(turn=round(back, 4)))
+        steps.insert(0, dict(skill="base_move", args=dict(route=rt, arms=ORACLE_PRE_ARMS), why="mock oracle: pre-grasp base offset from the true world's grasp table"))
+        d["recoveries"] = {"0": [dict(skill="hold", args={})], **{str(int(k) + 1): v for k, v in d["recoveries"].items()}}
+    return d
+
+
 def _goal_name(text):
     mm = re.search(r'(?:"goal_support": "|GOAL SUPPORT NAME: )([^"\n)]+)', text)
     return mm.group(1) if mm else None
@@ -221,6 +290,7 @@ class MockProposer(Backend):
             raise ValueError(f"unknown mock kind {kind!r}; have {KINDS}, geo variants {GEO_VARIANTS}")
         self.kind, self.variant, self.model = base, (variant or "ok") if base == "geo" else None, f"mock-{kind.replace(':', '-')}"
         self.calls = 0
+        self._wi = None
         self._fix = None                                   # geo: the fixture entity list of the world seen in the first geometry request
 
     def _ask_geo(self, text, images, task):
@@ -230,8 +300,12 @@ class MockProposer(Backend):
         if GEO_MARK in text or GEO_REJECT in text:
             wi = _world_of(images)
             self._fix = load_geo_fixture(HAND_WORLD if wi is None else wi)
+            self._wi = HAND_WORLD if wi is None else wi
+            _ORACLE_STATE["world"] = self._wi                   # later requests may come through a NEW backend object (re-asks): the world of the last geometry request of this process
             return json.dumps(geo_reply_fixture(self._fix, v))
         goal = _goal_name(text) or "bookcase_l1"
+        if v == "oracle" and (self._wi if self._wi is not None else _ORACLE_STATE["world"]) is not None:
+            return json.dumps(oracle_plan(task, self._wi if self._wi is not None else _ORACLE_STATE["world"], goal))
         if GEO_ROUND in text:
             if v == "queries" and "MODEL QUERY ANSWERS" not in text:
                 fix = self._fix or load_geo_fixture(HAND_WORLD)
@@ -250,7 +324,7 @@ class MockProposer(Backend):
         m = re.search(r"TASK_ID: (\w+)", text)
         task = m.group(1)
         if self.kind == "geo":
-            return dict(texts=[self._ask_geo(text, images, task)] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
+            return dict(texts=[self._ask_geo(text, images, task)] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name, **(dict(oracle=True) if self.variant == "oracle" else {}))
         if GEO_MARK in text:
             reply = json.dumps(geo_reply(task))
         elif T4_MARK in text:

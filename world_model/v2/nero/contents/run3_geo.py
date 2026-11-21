@@ -1,0 +1,291 @@
+"""nero/contents/run3_geo.py -- Run 3: the geometry-mode loop (geom_loop.run_world_geo) over worlds of box_bookcase.  SIMULATION ONLY.   (G6, 11-20)
+
+  python -m world_model.v2.nero.contents.run3_geo --worlds 0-9 --spec mock:geo:ok --noise clean --out <dir> [--resume] [--offline] [--cache DIR] [--noise-seed-base 1000] [--procs N] [--timeout-s S]
+  python -m world_model.v2.nero.contents.run3_geo --out <dir> --summarize          # regenerate SUMMARY.md / summary.json from <dir>/worlds/*.json
+
+One LLM call at a time: a live spec (claude: / codex:) runs the worlds sequentially in this process (--procs > 1 is refused).  A mock spec may use --procs N (spawn Pool, maxtasksperchild = 3).
+Output: <out>/CONFIG.json, <out>/worlds/w<ii>.json (atomic: .tmp then os.replace), <out>/photos/w<ii>/, <out>/llm_cache/, <out>/SUMMARY.md + summary.json.
+--resume skips a world whose w<ii>.json exists and parses (schema run3_geo/1); a leftover .tmp is deleted and the world rerun.
+
+Scoring (truth_in_set, truth feasibility) is computed HERE after the world, never inside the loop (geom_loop does not import it): the set interval of every bound entity field against the true box
+(geom_probe.true_box, scoring only), and the 2026-11-20 truth-backend feasibility class of the world (MEASURED, /common/users/ss5772/downloads/bimanual/2026-11-20_grasp_alternatives/01_table.md):
+default_ok (default grasp reachable) | base_move (needs a pre-grasp base move) | none (no feasible grasp under any tried alternative).
+Read every outcome against that class: a "none" world cannot deliver on any backend.  The error tables were measured on worlds 0..49: Run 3 on those worlds is IN-SAMPLE.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+os.environ.setdefault("MUJOCO_GL", "osmesa")                      # CPU rendering for the lab cameras / photos (the owner may set egl)
+for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ.setdefault(_k, "1")
+
+from world_model.v2.nero.contents import geom_loop as GL  # noqa: E402
+
+TASK = "box_bookcase"
+NOISE_SEED_BASE = 1000                      # ASSUMED: Run 3 noise seed = base + world (disjoint from the study seeds 0..3)
+# MEASURED (truth backend, 2026-11-20 grasp alternatives, worlds 0..49): the default grasp is reachable / needs a pre-grasp base move / no feasible grasp
+DEFAULT_OK = frozenset({1, 2, 3, 9, 14, 16, 19, 20, 23, 25, 33, 35, 37, 38, 49})
+BASE_MOVE = frozenset({5, 6, 10, 13, 18, 22, 24, 26, 27, 29, 31, 41, 45, 47, 48})
+
+
+def feasibility_class(i):
+    return "default_ok" if i in DEFAULT_OK else ("base_move" if i in BASE_MOVE else "none")
+
+
+def parse_worlds(s):
+    out = []
+    for part in str(s).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out += list(range(int(a), int(b) + 1))
+        else:
+            out.append(int(part))
+    return sorted(set(out))
+
+
+def is_live(spec):
+    return str(spec).split(":")[0] != "mock"
+
+
+# ------------------------------------------------------------------------------------------------------------------------------ scoring (after the world, outside the loop)
+def truth_in_set(rec, world, task=TASK):
+    """-> {"<entity>.<field>": bool} over the fields of every BOUND entity that has a set; truth = geom_probe.true_box of the bound sim entity (scoring only).  yaw compared mod pi/2 folded."""
+    import numpy as np
+    from world_model.v2.nero.contents import box_score as BSC, geom_probe as GP
+    tg = ((rec.get("geometry") or {}).get("binding") or {}).get("targets") or {}
+    st = (rec.get("geometry") or {}).get("set") or {}
+    if not tg or not st:
+        return {}
+    m, d = BSC._settled(world)
+    out = {}
+    for e in st.get("entities", []):
+        sim = tg.get(e["name"])
+        if sim is None:
+            continue
+        try:
+            tb = GP.true_box(m, d, sim)
+        except Exception:
+            continue
+        for f, fd in e["fields"].items():
+            iv = fd.get("set")
+            if not iv or f not in tb:
+                continue
+            t = float(tb[f])
+            lo, hi = float(iv[0]), float(iv[1])
+            if f == "yaw":
+                t = (t + np.pi / 4) % (np.pi / 2) - np.pi / 4
+            out[f"{e['name']}.{f}"] = bool(lo - 1e-9 <= t <= hi + 1e-9)
+    return out
+
+
+def add_scoring(rec, world):
+    tis = {}
+    try:
+        tis = truth_in_set(rec, world, rec.get("task", TASK))
+    except Exception as ex:
+        tis = {"_error": repr(ex)[:200]}
+    vals = [v for k, v in tis.items() if not k.startswith("_")]
+    rec["scoring"] = dict(truth_in_set=tis, n_fields=len(vals), n_in_set=int(sum(vals)), truth_feasibility_2026_11_20=feasibility_class(int(rec["world"])),
+                          tag="scoring only: never read by the loop; truth = geom_probe.true_box; feasibility = MEASURED 2026-11-20 grasp alternatives table")
+    return rec
+
+
+# ------------------------------------------------------------------------------------------------------------------------------ files
+def _write_atomic(path: Path, doc):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(doc, indent=1, default=str))
+    os.replace(tmp, path)
+
+
+def world_path(out, i):
+    return Path(out) / "worlds" / f"w{int(i):02d}.json"
+
+
+def load_record(path: Path):
+    """-> the record dict, or None when the file is missing / unparseable / not this schema."""
+    try:
+        d = json.loads(Path(path).read_text())
+    except Exception:
+        return None
+    return d if isinstance(d, dict) and d.get("schema") == GL.SCHEMA else None
+
+
+def done_worlds(out):
+    return {int(p.stem[1:]) for p in (Path(out) / "worlds").glob("w[0-9][0-9]*.json") if load_record(p) is not None}
+
+
+def clean_tmp(out):
+    for p in (Path(out) / "worlds").glob("*.json.tmp"):
+        p.unlink()
+
+
+# ------------------------------------------------------------------------------------------------------------------------------ one world (also the Pool worker)
+def job(args):
+    """args = (task, i, gcfg dict) -> (i, outcome, refused_by, wall_s).  Builds the truth world HERE, runs the loop, scores, writes the record atomically.  Never raises."""
+    task, i, gd = args
+    t0 = time.time()
+    try:
+        from world_model.v2.nero.base import smoke as SM
+        g = GL.GeoCfg(**gd)
+        _, world = SM.behind_world(task, i)
+        rec = GL.run_world_geo(task, i, world, g)
+        add_scoring(rec, world)
+    except Exception as e:
+        import traceback
+        rec = dict(schema=GL.SCHEMA, task=task, world=int(i), outcome="error", refused_by="error", refusal=dict(code="error", why=repr(e)[:400], phase="job", tb=traceback.format_exc()[-1500:]),
+                   requests=dict(plan=dict(max=gd.get("plan_budget"), used=0, log=[]), callback=dict(max=gd.get("callback_budget"), used=0, log=[])), scoring=None, wall_s=round(time.time() - t0, 1))
+    _write_atomic(world_path(gd["out_dir"], i), rec)
+    return i, rec["outcome"], rec.get("refused_by"), rec.get("wall_s")
+
+
+# ------------------------------------------------------------------------------------------------------------------------------ summary
+def _records(out):
+    return [r for r in (load_record(p) for p in sorted((Path(out) / "worlds").glob("w[0-9][0-9]*.json"))) if r is not None]
+
+
+def summarize(out):
+    recs = _records(out)
+    rows = []
+    for r in recs:
+        sc = r.get("scoring") or {}
+        rq = r.get("requests") or {}
+        rows.append(dict(world=r["world"], outcome=r.get("outcome"), refused_by=r.get("refused_by"), plan_used=(rq.get("plan") or {}).get("used"), plan_max=(rq.get("plan") or {}).get("max"),
+                         cb_used=(rq.get("callback") or {}).get("used"), wall_s=r.get("wall_s"), feasibility=sc.get("truth_feasibility_2026_11_20", feasibility_class(r["world"])),
+                         in_set=f"{sc.get('n_in_set')}/{sc.get('n_fields')}" if sc.get("n_fields") is not None else "-", guarantees=sorted({x.get("guarantee") for x in r.get("rows", []) if x.get("guarantee")}),
+                         n_rows=len(r.get("rows", []))))
+    by_out = Counter(x["outcome"] for x in rows)
+    by_ref = Counter(x["refused_by"] for x in rows if x["refused_by"])
+    by_cls = {c: Counter(x["outcome"] for x in rows if x["feasibility"] == c) for c in ("default_ok", "base_move", "none")}
+    cfgp = Path(out) / "CONFIG.json"
+    cfg = json.loads(cfgp.read_text()) if cfgp.exists() else {}
+    doc = dict(n=len(rows), outcomes=dict(by_out), refused_by=dict(by_ref), by_feasibility={c: dict(v) for c, v in by_cls.items()}, rows=rows, config=cfg)
+    (Path(out) / "summary.json").write_text(json.dumps(doc, indent=1, default=str))
+    L = [f"# Run 3 geometry loop: {Path(out).name}", "",
+         f"spec `{cfg.get('spec')}` ({cfg.get('model')}, reasoning {cfg.get('reasoning')}), noise `{cfg.get('noise')}`, {len(rows)} worlds.  Prompt versions {cfg.get('prompt_version')}.",
+         "Guarantee type of the admission rows is in each record (`rows[].guarantee`: proof / sampled / refuted / missing).  The error tables are MEASURED on worlds 0..49: this run is IN-SAMPLE.",
+         "Examples, not rates, unless n is large.  Read each outcome against its truth-backend feasibility class (a `none` world cannot deliver on any backend).", "",
+         "outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(by_out.items())), "refused_by: " + (", ".join(f"{k} {v}" for k, v in sorted(by_ref.items())) or "-"), "",
+         "| class | " + " | ".join(sorted(by_out)) + " |", "|---|" + "---|" * len(by_out)]
+    for c in ("default_ok", "base_move", "none"):
+        L.append(f"| {c} | " + " | ".join(str(by_cls[c].get(k, 0)) for k in sorted(by_out)) + " |")
+    L += ["", "| world | class | outcome | refused_by | plan req | cb req | truth in set | rows | guarantees | wall s |", "|---|---|---|---|---|---|---|---|---|---|"]
+    for x in rows:
+        L.append(f"| {x['world']} | {x['feasibility']} | {x['outcome']} | {x['refused_by'] or '-'} | {x['plan_used']}/{x['plan_max']} | {x['cb_used']} | {x['in_set']} | {x['n_rows']} | {','.join(x['guarantees']) or '-'} | {x['wall_s']} |")
+    (Path(out) / "SUMMARY.md").write_text("\n".join(L) + "\n")
+    return doc
+
+
+def _git_rev():
+    """HEAD commit read from the files of the checkout (no git command)."""
+    try:
+        d = Path(__file__).resolve()
+        for p in [d] + list(d.parents):
+            g = p / ".git"
+            if g.exists():
+                if g.is_file():
+                    gd = Path(g.read_text().split("gitdir:", 1)[1].strip())
+                    gd = gd if gd.is_absolute() else (p / gd).resolve()
+                else:
+                    gd = g
+                head = (gd / "HEAD").read_text().strip()
+                if head.startswith("ref:"):
+                    ref = head.split(":", 1)[1].strip()
+                    for base in (gd, gd.parent.parent):
+                        f = base / ref
+                        if f.exists():
+                            return f.read_text().strip()
+                    pk = gd.parent.parent / "packed-refs"
+                    if pk.exists():
+                        for ln in pk.read_text().splitlines():
+                            if ln.endswith(" " + ref):
+                                return ln.split()[0]
+                    return f"{head}"
+                return head
+    except Exception as e:
+        return f"unknown ({e!r})"[:80]
+    return "unknown"
+
+
+def write_config(out, a, gcfg_d, worlds):
+    from world_model.v2.nero.pan import llm as LLM
+    from world_model.v2.stack.proposer import prompt as PR
+    info = LLM.info(a.spec)
+    errp = Path(gcfg_d["err_table"]) if gcfg_d.get("err_table") else GL.err_table_path(a.noise)
+    cfg = dict(argv=sys.argv, date=datetime.datetime.now().isoformat(timespec="seconds"), git_rev=_git_rev(), task=a.task, worlds=worlds, spec=a.spec, model=info["model"], reasoning=info["reasoning"],
+               backend=info["backend"], caveats=info["caveats"], prompt_version=f"{PR.PROMPT_VERSION}+{PR.GEO_PROMPT_VERSION}", noise=a.noise, noise_seed_base=a.noise_seed_base,
+               noise_seeds={i: a.noise_seed_base + i for i in worlds}, budgets=dict(plan=a.plan_budget, callback=a.callback_budget), offline=bool(a.offline), procs=a.procs,
+               err_table=dict(path=str(errp), sha256=GL._sha(errp) if errp.exists() else None, tag="MEASURED worlds 0..49 (in-sample for Run 3)"), assumptions=GL.assumptions_list(),
+               feasibility_tag="MEASURED 2026-11-20 grasp alternatives (truth backend): default_ok %d, base_move %d worlds of 0..49" % (len(DEFAULT_OK), len(BASE_MOVE)))
+    _write_atomic(Path(out) / "CONFIG.json", cfg)
+    return cfg
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--worlds", default="0-9")
+    ap.add_argument("--spec", default="mock:geo:ok")
+    ap.add_argument("--noise", default="clean", choices=GL.NOISES)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--offline", action="store_true")
+    ap.add_argument("--cache", default=None, help="LLM request cache dir (default <out>/llm_cache)")
+    ap.add_argument("--noise-seed-base", type=int, default=NOISE_SEED_BASE)
+    ap.add_argument("--procs", type=int, default=1)
+    ap.add_argument("--timeout-s", type=float, default=None, help="per live request")
+    ap.add_argument("--plan-budget", type=int, default=8)
+    ap.add_argument("--callback-budget", type=int, default=4)
+    ap.add_argument("--err-table", default=None)
+    ap.add_argument("--task", default=TASK)
+    ap.add_argument("--summarize", action="store_true")
+    a = ap.parse_args(argv)
+    out = Path(a.out)
+    if a.summarize:
+        summarize(out)
+        print(f"summary: {out / 'SUMMARY.md'}", flush=True)
+        return 0
+    if is_live(a.spec) and a.procs > 1:
+        raise SystemExit(f"--procs {a.procs} refused: a live spec ({a.spec}) runs one LLM call at a time (sequential worlds)")
+    if a.task != TASK:
+        raise SystemExit(f"run3_geo is built for {TASK} only (got {a.task})")
+    worlds = parse_worlds(a.worlds)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "worlds").mkdir(exist_ok=True)
+    clean_tmp(out)
+    done = done_worlds(out) if a.resume else set()
+    todo = [i for i in worlds if i not in done]
+    cache = Path(a.cache) if a.cache else out / "llm_cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    gd0 = dict(spec=a.spec, cache_dir=str(cache), offline=bool(a.offline), noise=a.noise, plan_budget=a.plan_budget, callback_budget=a.callback_budget, request_timeout_s=a.timeout_s,
+               err_table=a.err_table, out_dir=str(out), task=a.task)
+    write_config(out, a, gd0, worlds)
+    jobs = [(a.task, i, dict(gd0, noise_seed=a.noise_seed_base + i)) for i in todo]
+    print(f"run3_geo: {len(worlds)} worlds, {len(done & set(worlds))} done (resume), {len(jobs)} to run; spec {a.spec}, noise {a.noise}, procs {a.procs}", flush=True)
+    if a.procs > 1 and len(jobs) > 1:
+        import multiprocessing as mp
+        with mp.get_context("spawn").Pool(a.procs, maxtasksperchild=3) as pool:
+            for i, oc, rb, w in pool.imap_unordered(job, jobs):
+                print(f"w{i:02d}: {oc} {rb or ''} ({w} s)", flush=True)
+    else:
+        for j in jobs:
+            i, oc, rb, w = job(j)
+            print(f"w{i:02d}: {oc} {rb or ''} ({w} s)", flush=True)
+    doc = summarize(out)
+    print("outcomes: " + json.dumps(doc["outcomes"]) + "  refused_by: " + json.dumps(doc["refused_by"]), flush=True)
+    print(f"summary: {out / 'SUMMARY.md'}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
