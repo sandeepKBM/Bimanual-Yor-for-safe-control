@@ -46,12 +46,12 @@ def test_tilt_measure_episodes_run_on_truth_backend(monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr(TM, "_plan_episode", lambda j: (seen.append(BR.default_backend()) or dict(i=j[5], tilt_max=1.0, tilt_seg={}, stopped_at=None)))
     try:
-        TM.measure_plan("box_behind", object(), (1.0, 1.2), 0.5, n=2, out_dir=tmp_path)
+        TM.measure_plan("box_behind", object(), (1.0, 1.2), 0.5, n=2, procs=1, out_dir=tmp_path)
     except Exception:
         pass                                                                     # the table build after the episodes is not under test
     with BR.use_backend(GW):
         try:
-            TM.measure_plan("box_behind", object(), (1.0, 1.2), 0.5, n=2, out_dir=tmp_path)
+            TM.measure_plan("box_behind", object(), (1.0, 1.2), 0.5, n=2, procs=1, out_dir=tmp_path)
         except Exception:
             pass
         assert BR.default_backend() is GW                                        # restored

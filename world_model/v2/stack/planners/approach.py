@@ -742,5 +742,11 @@ def plan_approach_list(inp, q_travel, standoffs=STANDOFF_LIST_M, backend=None, c
 def approach_for(inp):
     k = inp.key()
     if k not in _APPROACH:
-        _APPROACH[k] = plan_approach_list(inp, tucked_q())
+        try:
+            _APPROACH[k] = plan_approach_list(inp, tucked_q())
+        except CCP.PlanRefused as e:                     # a1 11-22 (performance only): the refusal is memoized in the SAME dict (cleared with it), re-raised with the same message + info
+            _APPROACH[k] = CCP.RefusedMemo(str(e), dict(e.info))
+            raise
+    if isinstance(_APPROACH[k], CCP.RefusedMemo):
+        raise CCP.PlanRefused(_APPROACH[k].msg, **_APPROACH[k].info)
     return _APPROACH[k]

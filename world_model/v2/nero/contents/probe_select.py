@@ -179,7 +179,7 @@ def _from_row(r):
 TILT_N = 20            # ASSUMED (11-17): worlds per per-plan tilt measurement (tilt_measure.N_PLAN_DEFAULT)
 
 
-def planned_path_rows(task, wp, a, theta, level=None, plan_id="", tilt_dir=None, procs=1, n=None, strict_claw=False, out=None, world=None):
+def planned_path_rows(task, wp, a, theta, level=None, plan_id="", tilt_dir=None, procs=None, n=None, strict_claw=False, out=None, world=None):
     """USER 11-17: the rows of the NOMINAL planned closed_chain path (plan_for(inputs(task, wp), a)): motion (joint_pos margin PATH_MARGIN_MIN, joint_speed, reach, closed_chain), the swept
     collision row (arm_arm, arm_world, obj_world: every class present on every piece, else MISSING), the tilt row (measured table, default plan only, else MISSING).
     The tilt row is MEASURED for this plan at admission time (tilt_measure.measure_plan; n = TILT_N 20 ASSUMED; worlds i.i.d. from the belief cell; base move included).
@@ -469,7 +469,7 @@ def _phase_admit(w: _RunState):
             try:
                 prows = (c.path_rows(c.task, wp_path, decision["a_admit"], (c_lo, c_hi)) if c.path_rows is not None else
                          planned_path_rows(c.task, wp_path, decision["a_admit"], (c_lo, c_hi), level=decision.get("base_level"), plan_id=str(cur_pd.get("plan_id") or ""),
-                                           tilt_dir=cfg.get("tilt_dir"), procs=int(cfg.get("tilt_procs") or 1), n=cfg.get("tilt_n"),
+                                           tilt_dir=cfg.get("tilt_dir"), procs=(int(cfg["tilt_procs"]) if cfg.get("tilt_procs") else None), n=cfg.get("tilt_n"),
                                            strict_claw=bool(getattr(w.ep, "strict_claw", False)), out=path_out, world=check_world(c)))       # 11-17: the tilt measurement uses the run's own strict_claw
             except Exception as ex:                                              # a crashed row is MISSING, never an admission
                 prows = [_row_dict("planned_path", False, None, "missing", f"path rows crashed: {ex!r}"[:500])]

@@ -1073,9 +1073,20 @@ _GEO = {}
 _PLANS = {}
 
 
+class RefusedMemo:
+    """a1 11-22 (performance only): a memoized PlanRefused (message + info), stored in the same memo dict as the successes so clearing the dict clears it."""
+    __slots__ = ("msg", "info")
+
+    def __init__(self, msg, info):
+        self.msg, self.info = msg, info
+
+
 def geometry_for(inp: PlanInputs):
     k = inp.key()
+    if isinstance(_GEO.get(k), RefusedMemo):
+        raise PlanRefused(_GEO[k].msg, **_GEO[k].info)
     if k not in _GEO:
+      try:
         g = plan_geometry(inp)
         if inp.wp is not None and inp.wp.base:                   # base route: swept clearance, height over counter 2, table-2 reach info (base_route.check; raises PlanRefused)
             g.info = dict(g.info, base=BR.check(inp.world, inp.task_name, inp.wp, g, CLEAR_M[inp.task], backend=_BASE_BACKEND))
@@ -1086,6 +1097,9 @@ def geometry_for(inp: PlanInputs):
             if inp.wp.pre_base:
                 g.info = dict(g.info, pre_base=BR.check_pre(inp.world, inp.wp, _BASE_BACKEND, ap.q_arm(inp.wp.pre_base[0][2]), claw_frac=ap.claw_open))
         _GEO[k] = g
+      except PlanRefused as e:
+        _GEO[k] = RefusedMemo(str(e), dict(e.info))
+        raise
     return _GEO[k]
 
 

@@ -131,6 +131,7 @@ def build_table(rows, tasks, a_levels, n, meta):
 # ---------------------------------------------------------------------------------------------------------------------------- per-plan measurement (11-17, USER "measure per plan")
 N_PLAN_DEFAULT = 20           # ASSUMED: worlds per plan measurement (= the table measurer's default n); a max over n, not a bound
 SEED_SALT = "tilt_measure_plan_v1_salt_a7f3"      # fixed salt: the measurement worlds are never the run's own worlds (probe._seed("e2e", ...) / behind_world seeds)
+TILT_PROCS = 4                # performance knob (a1 11-22): default worker processes of measure_plan (procs=None); the n carries are independent and seeded per episode, the rows are sorted by i, so the record equals the sequential one except wall times
 _PLAN_CACHE = {}              # IN-RUN cache only (USER 11-17: no cross-run disk replay; every run measures its plan fresh): (task, plan_id, cell, a, level, n, code) -> table
 
 
@@ -414,7 +415,7 @@ def _plan_episode(args):
     return out
 
 
-def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=1, out_dir=None, level=None, plan_id="", strict_claw=False, world_set=None):
+def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=None, out_dir=None, level=None, plan_id="", strict_claw=False, world_set=None):
     """MEASURE the peak object tilt of THIS compiled plan (closed_chain WaypointPlan, base move included for base tasks) at plan acceleration a (and base `level`) over n worlds drawn
     i.i.d. from the belief cell `cell` = (lo, hi) (seeds plan_seeds(...), recorded), nominal carry, default physics.  Same per-episode records / TABLE.json schema as main().
     Always measured fresh in this run (in-run memo only).  Writes OUT_DIR/{episodes.jsonl, TABLE.json}.  -> (table dict, info dict(table_path, seeds, n, wall_s, procs)).
@@ -424,6 +425,8 @@ def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=1, out
     of plan_id, so two methods measured on the same set / cell / n see the same worlds.  The record (TABLE.json meta["world_set"], episodes `member`) states n, seeds, which member each carry was, and
     whether it lies inside G.  Guarantee: MEASURED, sampled (a max over n members, not a bound over G).  Fail closed: a field without a reading raises GeometryMissing."""
     cell = (float(cell[0]), float(cell[1]))
+    if procs is None:                                   # a1 11-22 (performance knob, no effect on the record): worker processes for the n independent carries; procs=1 = in-process (tests, synthetic cards)
+        procs = min(int(n), TILT_PROCS)
     stag = set_tag(world_set) if world_set is not None else None
     ck = (task, plan_id, cell, round(float(a), 6), level, int(n), _git_head(), bool(strict_claw), stag)
     if ck in _PLAN_CACHE:

@@ -147,6 +147,35 @@ def TK_moves(task):
     return td is not None and bool(td.moves)
 
 
+_STATIC_PATH_MEMO = {}
+
+
+def _static_path_memo(task, wp, world):
+    """(offs, per_seg, cap, disp) of the planned path, memoized per process (performance, a1 11-22).  MODEL: the path samples read only (task, world, wp, the geometry backend):
+    CCP.static_path -> inputs_for_world(task, world, wp) -> geometry_for(inp); none of them reads the contents mass or interval (static_path / goal_offset have no `spec` / mass argument), so
+    the probe bisection (probe.py _c_admit_max) and repeated static_interval calls share one result.  The key is the one inputs_for_world uses (str(task), repr(world), wp, backend) plus
+    the planner's test backend override.  A PlanRefused is memoized too (closed_chain._GEO caches successes only, so every refused call re-ran the whole path search: 100-460 s per call in a0);
+    the memoized refusal re-raises a PlanRefused with the same message and info.  A hit returns deep copies (callers must not share mutable arrays)."""
+    import copy
+
+    from ...stack.planners import base_route as BR
+    from ...stack.planners import closed_chain as CCP
+    be = CCP._BASE_BACKEND or BR.default_backend()
+    k = (str(task), None if world is None else repr(world), wp, getattr(be, "__name__", repr(be)), id(CCP._BASE_BACKEND))
+    hit = _STATIC_PATH_MEMO.get(k)
+    if hit is None:
+        try:
+            offs, per_seg, cap = CCP.static_path(task, wp, world)
+            hit = ("ok", (offs, per_seg, cap, CCP.goal_offset(task, wp, world)))
+        except CCP.PlanRefused as e:
+            hit = ("refused", (str(e), dict(getattr(e, "info", {}) or {})))
+        _STATIC_PATH_MEMO[k] = hit
+    if hit[0] == "refused":
+        msg, info = hit[1]
+        raise CCP.PlanRefused(msg, **info)
+    return copy.deepcopy(hit[1])
+
+
 def static_cell(task, cell, world, spec=None, planner=None, wp=None):
     """Arm-side rows only (user 11-02 pm: no claw rows).
     spec: an ObjectSpec for an arbitrary contents set (11-03, probe.py: the interval a probe measured); default = the cell's.
@@ -159,8 +188,7 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
     if planner == "closed_chain":
         from ...stack.planners import closed_chain as CCP
         try:
-            offs, per_seg, cap = CCP.static_path(task, wp, world)
-            disp = CCP.goal_offset(task, wp, world)
+            offs, per_seg, cap, disp = _static_path_memo(task, wp, world)
         except CCP.PlanRefused as e:
             return refused_static(task, cell, spec, str(e))
         from ...adapters import static_admission as SA
