@@ -399,6 +399,8 @@ class _Check:
 
     def __init__(self, inp, be, clr, q_travel):
         self.inp, self.be, self.clr = inp, be, clr
+        self.pair_margin = getattr(be, "ARM_TRACK_PAIR_MARGIN", None)       # MEASURED per-arm-geom path deviation of the travel leg (nero/arm_track_card); None until the card is installed
+        self.clr_path = clr
         self.p0 = be.start_pose(inp.world)
         self._self = None
         self._pairs = None
@@ -415,19 +417,19 @@ class _Check:
         """-> dict(ok, min_dist_m, pair, kind ("world" | "self"), leg, n_samples) over the samples idx (default: _stride_idx) of Q."""
         idx = _stride_idx(Q) if idx is None else idx
         qs = [{s: Q[s][i] for s in SIDES} for i in idx]
-        r = self.be.sweep(self.inp.world, [(k, *self.p0) for k in range(len(qs))], q_per_pose=qs, load_rides=False, claw_frac=frac, clearance_min=self.clr)
+        r = self.be.sweep(self.inp.world, [(k, *self.p0) for k in range(len(qs))], q_per_pose=qs, load_rides=False, claw_frac=frac, clearance_min=self.clr_path, **({} if self.pair_margin is None else dict(pair_margin=self.pair_margin)))
         self.n_sweep += len(qs)
         w = r.get("worst") or {}
         pair = w.get("pair")                                           # absent when no geom pair was within the backend's search range (nothing near), or the backend returned no pair
         out = dict(leg=what, n_samples=len(idx), min_dist_m=float(r["min_dist"]), pair=list(pair) if pair else ["-", "-"], kind="world", group=w.get("group"),
                    worst_sample=int(idx[min(int(w.get("seg", 0)), len(idx) - 1)]))
-        if not pair and out["min_dist_m"] < self.clr:                  # fail closed: a too-small distance with no pair named is not accepted as clear
+        if not pair and out["min_dist_m"] < self.clr_path:                  # fail closed: a too-small distance with no pair named is not accepted as clear
             out.update(pair=["?", "?"], reason="backend sweep reported a distance below the clearance without naming a geom pair")
-        if out["min_dist_m"] >= self.clr:                          # the world is clear: the self clearance of the same samples
+        if out["min_dist_m"] >= self.clr_path:                          # the world is clear: the self clearance of the same samples
             sd, sp = self.selfc.min_dist(Q, idx, frac)
             if sd < out["min_dist_m"]:
                 out.update(min_dist_m=sd, pair=sp or ["-", "-"], kind="self")
-        out["ok"] = bool(out["min_dist_m"] >= self.clr)
+        out["ok"] = bool(out["min_dist_m"] >= self.clr_path)
         return out
 
     def final_path(self, Q, frac, what, hold_state=False):
@@ -529,12 +531,12 @@ def _rrt(chk, inp, q_travel, q_pre, frac):
         stats["edges"] += 1
         n = max(2, int(math.ceil(float(np.abs(b - a).max()) / JP_STEP_RAD - 1e-9)) + 1)
         qs = [unvec(a + (b - a) * t) for t in np.linspace(0.0, 1.0, n)[1:]]
-        return chk.configs(qs, frac)[0] >= chk.clr
+        return chk.configs(qs, frac)[0] >= chk.clr_path
 
     qa, qb = vec(q_travel), vec(q_pre)
     for nm, v in (("travel pose", qa), ("pre-grasp pose", qb)):
         dd, pr, kd = chk.configs([unvec(v)], frac)
-        if dd < chk.clr:
+        if dd < chk.clr_path:
             raise CCP.PlanRefused(f"rrt: the {nm} itself is not clear ({kd} pair {pr} at {dd * 1e3:.1f} mm)", reason="approach_rrt", dist_m=float(dd), pair=pr, kind=kd)
 
     def extend(T, P, qr):

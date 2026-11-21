@@ -9,6 +9,10 @@
                                                         shifted base: a hold pose exists, every clearance >= CLEARANCE_MIN incl. the jaws vs the crate body)
   pre_records(world, plan, base_box=None, task=None)    -> [Rule 1 shaped step records] for the steps `pre_base_move` and `grasp` (step, seg, admitted, rows, guarantee, refusal ...) over Theta_0
 
+Arm path-tracking margin (USER 11-21): grasp_approach requires every leg to clear by CLEARANCE_MIN + the MEASURED arm path deviation (nero/arm_track_card.py, CARD nero/results/arm_track_2026-11-21/CARD.json, per leg,
+max over n grasps; the final leg's last sample = the hold at CLEARANCE_MIN).  No card -> grasp_approach FAILS CLOSED with reason "missing_card".  `arm_margin` (explicit dict) is for tests and for the
+measurement sweep that produces the card (margins 0).
+
 Base end-pose error box (USER 11-20): MEASURED, per `arms` option and per speed level, for the PRE-GRASP base move.  It is read from CARD (nero/base/end_error_card.py writes it; the owner installs it):
     {"box": {"dx_m": [lo, hi], ...}, "n": int, ..., "per": {"<arms>/<level>": {"box": {...}, "valid": bool, "U_kinds": [...], "covered": {"n_segments_max", "line_m_max", "turn_deg_max"}, "n": int, ...}}}
     (dx, dy = the measured end position minus the commanded one, world frame; dyaw = measured minus commanded yaw).  With `arms` and `level` given the per-key box is used; a key that is absent, invalid
@@ -216,16 +220,18 @@ def _own_tab_pair(m, g1, g2):
     return CL._robot_side(m, g1) == n2[4:]
 
 
-def _shifted_sweep(be, wpl, Q, p_nom, ex, load_rides, claw, skip_pair=None):
+def _shifted_sweep(be, wpl, Q, p_nom, ex, load_rides, claw, skip_pair=None, clearance_min=None, pair_margin=None):
     """the arm samples Q = {side: (N, 7)} swept at the base pose p_nom + (ex, ey, eyaw deg); claws at opening fraction `claw`.  load_rides is False for every leg (11-20 plan correction 7: before the
     grasp the crate is a static obstacle; its contact with its own start support is not a pair)."""
     p = (p_nom[0] + ex[0], p_nom[1] + ex[1], p_nom[2] + math.radians(ex[2]))
     N = Q["left"].shape[0]
     qs = [{s: Q[s][i] for s in Q} for i in range(N)]
-    return be.sweep(wpl, [(i, *p) for i in range(N)], q_per_pose=qs, load_rides=load_rides, claw_frac=claw, clearance_min=float(getattr(be, "CLEARANCE_MIN", 0.005)), skip_pair=skip_pair)
+    return be.sweep(wpl, [(i, *p) for i in range(N)], q_per_pose=qs, load_rides=load_rides, claw_frac=claw,
+                    clearance_min=float(getattr(be, "CLEARANCE_MIN", 0.005)) if clearance_min is None else float(clearance_min), skip_pair=skip_pair,
+                    **({} if pair_margin is None else dict(pair_margin=pair_margin)))
 
 
-def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=None):
+def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=None, arm_track_card_path=None, arm_margin=None):
     """rows of the approach and the hold for every base pose in the end-pose error box (module doc).  base_box None = read CARD; a missing / malformed card -> rows that FAIL CLOSED with
     reason "missing_card".  [] when the plan has no grasp step."""
     wp = _wp(plan)
@@ -245,6 +251,15 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
     be = backend or CCP._BASE_BACKEND or BR.default_backend()
     from world_model.v2.nero.contents import nyu_hold as NH
     clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
+    from world_model.v2.nero import arm_track_card as ATC
+    if arm_margin is not None:                                       # explicit scalar margins per leg (tests; the measurement sweep that PRODUCES the card runs with zeros)
+        mrg, atc_src, atc_why = dict(arm_margin), "explicit arm_margin (not a card)", ""
+        fns = {leg: ATC.const_pair_margin(mrg.get(leg, mrg.get("all", 0.0))) for leg in ATC.LEGS}
+    else:
+        atc, atc_why = ATC.load(arm_track_card_path)
+        fns = {leg: ATC.pair_margin(atc, leg) for leg in ATC.LEGS} if atc is not None else None
+        mrg = {leg: fns[leg][1] for leg in ATC.LEGS} if fns is not None else None
+        atc_src = str(arm_track_card_path or ATC.ARM_TRACK_CARD)
     try:
         wpl = CCP.planning_world(world, wp)
         inp = CCP.inputs_for_world(task, world, wp)
@@ -268,10 +283,16 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
         legs["to_pre"] = (samples(ap.to_pre), None)
     worst_a, worst_h, fail_a, fail_h = math.inf, math.inf, None, None
     for ex in cs:
-        for nm, (Q, skip) in legs.items():
-            r = _shifted_sweep(be, wpl, Q, p_nom, ex, False, ap.claw_open, skip)
-            if r["min_dist"] - clr < worst_a:
-                worst_a, wa = r["min_dist"] - clr, dict(corner=list(ex), leg=nm, group=r["worst"]["group"], pair=r["worst"]["pair"], dist_m=float(r["min_dist"]))
+        for nm, (Q, skip) in (legs.items() if mrg is not None else ()):
+            fn, mx = fns["travel" if nm == "to_pre" else "final"]
+            parts = [(Q, fn)]
+            if nm == "final" and mx > 0.0 and Q["left"].shape[0] > 1:            # the last sample is the hold: no margin (grasp_hold row + the executor's servo tolerance)
+                parts = [({s_: Q[s_][:-1] for s_ in Q}, fn), ({s_: Q[s_][-1:] for s_ in Q}, None)]
+            for Qp, pm in parts:
+                r = _shifted_sweep(be, wpl, Qp, p_nom, ex, False, ap.claw_open, skip, clearance_min=clr, pair_margin=pm)
+                if r["min_dist"] - clr < worst_a:       # min_dist already has each pair's measured arm deviation subtracted (sweep pair_margin)
+                    worst_a, wa = r["min_dist"] - clr, dict(corner=list(ex), leg=nm, group=r["worst"]["group"], pair=r["worst"]["pair"], dist_m=float(r["min_dist"]), threshold_m=float(clr),
+                                                            arm_margin_m=(0.0 if pm is None else float(pm(r["worst"]["pair"][0]))))
         dp = tuple(float(v) for v in getattr(wpl, "base_dpose", (0.0, 0.0, 0.0)))
         rep = _hold_report(be, NH, world, grasp, (dp[0] + ex[0], dp[1] + ex[1], dp[2] + ex[2]))
         hm = (rep["clear_min_m"] - clr) if (rep["ok"] and rep["clear_min_m"] is not None) else -1.0
@@ -283,8 +304,16 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
     asm = dict(box=box, box_tag=box_tag, corners=cs, n_corners=len(cs),
                model="MODEL: kinematic sweep (convex-hull GJK) at each corner base pose, claws at the approach's opening (Approach.claw_open); nyu_hold.hold_report re-solved at the shifted base (hold + lift clearance incl. the jaws vs the crate body)",
                clearance_min_m=clr, clearance_tag="ASSUMED 5 mm (nero/clearance.py)", guarantee_note=(f"sampled at n = {len(cs)} base poses (nominal + corners); not proven between corners" if len(cs) > 1 else "n = 1 pose (the nominal scene pose; no drive, no drive error)"))
-    rows = [_row(Row("grasp_approach", worst_a >= 0.0, margin=float(worst_a), unit="m", guarantee="sampled", n=len(cs), worst=wa, assumptions=asm,
-                     why="" if worst_a >= 0.0 else f"approach leg {wa['leg']} at base error {wa['corner']}: {wa['pair'][0]} vs {wa['pair'][1]} at {wa['dist_m'] * 1e3:.1f} mm (need >= {clr * 1e3:.1f} mm)")),
+    asm_a = dict(asm, arm_track=dict(margins_m=mrg, tag="MEASURED " + ("world_model/v2/nero/results/arm_track_2026-11-21 (max over n grasps, see the card)" if arm_margin is None else "n/a: explicit margins"), source=atc_src,
+                                     rule="per geom, MEASURED: a pair (arm geom g, world geom) on a leg must clear by CLEARANCE_MIN + per_geom[leg][g].max_m (a geom absent from the card: the card's overall max of the leg); the final leg's last sample (the hold) at CLEARANCE_MIN",
+                                     max_margin_m_used=(None if mrg is None else max(mrg.values()))))
+    if mrg is None:                                                  # no arm path-tracking card: the approach row fails closed (the hold row does not use it)
+        ra = _fail("grasp_approach", atc_why, REASON_MISSING)
+        wa = None
+    else:
+        ra = _row(Row("grasp_approach", worst_a >= 0.0, margin=float(worst_a), unit="m", guarantee="sampled", n=len(cs), worst=wa, assumptions=asm_a,
+                      why="" if worst_a >= 0.0 else f"approach leg {wa['leg']} at base error {wa['corner']}: {wa['pair'][0]} vs {wa['pair'][1]} at {(wa['dist_m'] + wa['arm_margin_m']) * 1e3:.1f} mm (need >= {(clr + wa['arm_margin_m']) * 1e3:.1f} mm = {clr * 1e3:.1f} + that geom's arm path deviation {wa['arm_margin_m'] * 1e3:.1f})"))
+    rows = [ra,
             _row(Row("grasp_hold", worst_h >= 0.0, margin=float(worst_h), unit="m", guarantee="sampled", n=len(cs), worst=wh, assumptions=asm,
                      why="" if worst_h >= 0.0 else (f"no hold pose at base error {wh['corner']}: {wh['evidence']}" if not wh["ok"] else
                                                     f"hold clearance {wh['clear_min_m'] * 1e3:.1f} mm at base error {wh['corner']} (need >= {clr * 1e3:.1f} mm)")))]
@@ -307,7 +336,7 @@ def _rec(task, ix, seg, rows, base=None):
     return rec
 
 
-def pre_records(world, plan, base_box=None, task=None, backend=None, card_path=None, theta_0=None, unloaded_card_path=None):
+def pre_records(world, plan, base_box=None, task=None, backend=None, card_path=None, theta_0=None, unloaded_card_path=None, arm_track_card_path=None, arm_margin=None):
     """Rule 1 shaped step records of the pre-grasp phase over Theta_0 (the pre-grasp phase happens BEFORE the probe, so the object's contents are the whole prior: the rows here do not depend on them
     except through the unloaded tip row, which has no load).  Steps: index 0 `pre_base_move` (only when the plan has one), then `grasp`: the step indices are the proposer's (steps_of).  Each record: dict(step,
     seg, admitted, rows [row dicts: name, ok, margin, unit, guarantee, n, worst, assumptions, why], guarantee, refusal, refusal_tag, ...).  Never raises for a planner refusal."""
@@ -321,5 +350,5 @@ def pre_records(world, plan, base_box=None, task=None, backend=None, card_path=N
     if wp.pre_base:
         recs.append(_rec(task, ix, "pre_base_move", pre_base_rows(world, plan, task, backend, unloaded_card_path=unloaded_card_path), base))
         ix += 1
-    recs.append(_rec(task, ix, "grasp", grasp_rows(world, plan, base_box, task, backend, card_path), base))
+    recs.append(_rec(task, ix, "grasp", grasp_rows(world, plan, base_box, task, backend, card_path, arm_track_card_path, arm_margin), base))
     return recs

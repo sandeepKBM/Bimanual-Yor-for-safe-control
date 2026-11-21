@@ -14,7 +14,8 @@ tables of nero/results/geom_noise_2026-11-19, the 2026-11-20 grasp-alternatives 
 default 100-149.  `heldout` checks that and classifies each world (default grasp | pre-grasp base move | none) into <out>/heldout/classes.json, which the other subs read (--classes).
 
 What each sub measures (n = jobs; the unit is stated in each summary):
-  grasp_settle  one long TCP-error trace at the end of the approach (dt 0.01 s) of the executed grasp (CarryEpisode start free -> executor._run_grasp), post-processed for every
+  grasp_settle  only for cells whose pre-grasp records ADMIT (others: recorded skipped with the refusing row).  Per executed grasp: arm path deviation (nero/contents/arm_track.py), executed min clearance,
+                contacts -> <out>/grasp_settle/CARD.json (the arm_track card).  One long TCP-error trace at the end of the approach (dt 0.01 s) of the executed grasp (CarryEpisode start free -> executor._run_grasp), post-processed for every
                 (GRASP_SETTLE_MAX_S, GRASP_POLL_S): reached?, settle time, wall.  Also the claw TCP error at the grasp (the safety distribution of CAPTURE_MARGIN_M).
   base_samples  adapters/grasp_rows.grasp_rows with the base end-pose box sampled at N = 9 (nominal + 8 corners, as built) | 25 | 81 points (nested: the 9, then Halton points inside the
                 MEASURED tucked L1 / L2 box); rows that flip ok -> refused with more samples; wall.
@@ -355,6 +356,18 @@ def w_grasp_settle(p, ctx):
     out = dict(cls=cl["cls"], cell=cl.get("cell"), route=cl.get("route"), arms=cl.get("arms"))
     if cp is None:
         return out
+    from world_model.v2.adapters import grasp_rows as GR
+    from world_model.v2.nero.contents import arm_track as AT
+    # 11-21 USER rule: only cells whose pre-grasp records ADMIT are executed (truth backend, base box from the base end-pose card as built).  The arm path-tracking margin of grasp_approach is the
+    # installed arm_track card when p["arm_track_card"] is given, else ZERO (the run that MEASURES the margin cannot need it; its admitted set is then a superset of the final one: conservative).
+    atc = p.get("arm_track_card")
+    recs_pre = GR.pre_records(w, cp, task=TASK, arm_track_card_path=atc) if atc else GR.pre_records(w, cp, task=TASK, arm_margin=dict(travel=0.0, final=0.0, all=0.0))
+    out["admission"] = dict(admitted=bool(recs_pre) and all(r["admitted"] for r in recs_pre), arm_margin=("card " + str(atc)) if atc else "zero (measurement run)",
+                            rows=[dict(step=r["seg"], rows=_rows_brief(r["rows"])) for r in recs_pre])
+    if not out["admission"]["admitted"]:
+        out["skipped"] = True
+        out["refusal"] = "; ".join(str(r.get("refusal")) for r in recs_pre if not r["admitted"])[:600] or "no pre-grasp record"
+        return out
     goal = TK.task(TASK).goal_support
     store = {}
     orig = EX._run_grasp
@@ -366,7 +379,13 @@ def w_grasp_settle(p, ctx):
         if k is None:
             ep.run_phases(ph)
             return True
-        ep.run_phases(ph[:k])
+        mon = AT.ArmTrackMonitor(ep, n_legs=sum(1 for q_ in ph[:k] if q_[0] == "jpath"))
+        ep.step_hooks.append(mon)
+        try:
+            ep.run_phases(ph[:k])
+        finally:
+            ep.step_hooks.remove(mon)
+        store["arm_track"] = mon.result()
         e = ep.tcp_error(q_hold)
         bp = ep.sb.pose() if getattr(ep, "base", "") == "swerve" else None
         store["e0"] = dict(mm=float(e["tcp_err_mm"]), deg=float(e["tcp_err_deg"]), per_side=e["per_side"], q_residual_inf=float(e["q_residual_inf"]))
@@ -403,6 +422,7 @@ def w_grasp_settle(p, ctx):
         out["no_trace"] = True
         return out
     complete = store["first_entry_s"] is not None
+    out["arm_track"] = store.get("arm_track")
     out.update(e0=store["e0"], r_claw_m=store.get("r_claw_m"), first_entry_s=store["first_entry_s"], sim_s=store["sim_s"], complete=complete,
                table=settle_table(store["mm"], store["deg"], complete=complete), trace_mm=[round(x, 4) for x in store["mm"]], trace_deg=[round(x, 4) for x in store["deg"]],
                final=dict(mm=store["mm"][-1], deg=store["deg"][-1]), wall_per_sim_s=round(out["wall_run_s"] / max(store["sim_s"], 1e-9), 3))
@@ -717,7 +737,7 @@ def sum_heldout(recs):
 
 def sum_grasp_settle(recs):
     rs = [(i, r) for i, r in _res(recs) if r.get("table")]
-    skipped = [(i, r["cls"]) for i, r in _res(recs) if not r.get("table")]
+    skipped = [(i, r["cls"], r.get("refusal", "")[:120] if r.get("skipped") else "not executed (class none / no trace)") for i, r in _res(recs) if not r.get("table")]
     tab = {}
     for mx in SETTLE_MAX_GRID:
         for pl in POLL_GRID:
@@ -735,7 +755,15 @@ def sum_grasp_settle(recs):
            f"wall per simulated second of waiting: {st_row(stats([r['wall_per_sim_s'] for _, r in rs]))}",
            "A grid time beyond the trace end counts as reached when the trace's last 0.5 s stayed inside (assumption).  Verify entries: " + str([(i, r["verify"]) for i, r in rs if r.get("verify")]),
            f"errors: {_errors(recs)}" if _errors(recs) else "errors: none"]
-    return dict(table=tab, n=len(rs), skipped=skipped), "\n".join(md)
+    from world_model.v2.nero.contents import arm_track as AT
+    card = AT.aggregate([r.get("arm_track") for _, r in rs], settle=dict(table=tab, n=len(rs), tag="MEASURED (this run; max over n executed grasps)"))
+    ad = card["arm_dev"]
+    md += ["", f"skipped (not admitted by the pre-grasp records, or no plan): {len(skipped)} {skipped}", "",
+           f"arm path deviation (hull-point displacement FK(q actual) vs FK(q planned), every {AT.EVERY} steps of the approach jpath legs), per executed grasp: n = {ad['n']}; max / p50 / p95 [mm] = "
+           f"{fmt(None if ad['max_m'] is None else 1e3 * ad['max_m'])} / {fmt(None if ad['p50'] is None else 1e3 * ad['p50'])} / {fmt(None if ad['p95'] is None else 1e3 * ad['p95'])} (max over n, never a bound)",
+           "by leg (max mm, n): " + str({l: (round(1e3 * e["max_m"], 2), e["n"]) for l, e in ad.get("by_leg", {}).items()}),
+           f"executed min clearance to world geoms [mm] (min / p50 over grasps): {fmt(None if card['min_clear_exec_m']['min'] is None else 1e3 * card['min_clear_exec_m']['min'])} / {fmt(None if card['min_clear_exec_m']['p50'] is None else 1e3 * card['min_clear_exec_m']['p50'])}; grasps with an arm-world/object contact in the approach: {card['n_with_contact']}"]
+    return dict(table=tab, n=len(rs), skipped=skipped, card=card), "\n".join(md)
 
 
 def sum_base_samples(recs):
@@ -862,6 +890,8 @@ def summarize(sub, out):
     head = f"# assumed_sweep {sub}\n\njobs {len(recs)} (ok {sum(1 for r in recs if r['ok'])}); wall per job {st_row(stats(walls), 3)} s\n\n"
     (Path(out) / sub).mkdir(parents=True, exist_ok=True)
     write_atomic(Path(out) / sub / "summary.json", d)
+    if sub == "grasp_settle" and d.get("card") and d["card"]["arm_dev"]["n"]:
+        write_atomic(Path(out) / sub / "CARD.json", d["card"])          # the arm path-tracking card; the owner installs it as nero/results/arm_track_2026-11-21/CARD.json
     (Path(out) / sub / "SUMMARY.md").write_text(head + md + "\n")
     return d
 
@@ -1055,6 +1085,7 @@ def main(argv=None):
     ap.add_argument("--classes", default=None, help="classes.json of `heldout` (default <out>/heldout/classes.json)")
     ap.add_argument("--max-cells", type=int, default=30, help="heldout: base offsets tried per world after the default grasp")
     ap.add_argument("--verify", action="store_true", help="grasp_settle: also run the unmodified executor loop at (10 s, 0.05 s) and record its settle_s")
+    ap.add_argument("--arm-track-card", default=None, help="grasp_settle: the installed arm path-tracking card to use for the admission margin (default: none = zero margin, the measurement run)")
     ap.add_argument("--n-draws", type=int, default=None, help="redraw: members per set (default 200); bind: perturbed replies per world (default 20)")
     ap.add_argument("--box-model", default=str(BOX_MODEL), help="bind: the MEASURED box error model (built from the step-10 rows when absent)")
     ap.add_argument("--specs", default="mock:geo:oracle,mock:geo:queries,mock:geo:oracle+until_notice,mock:geo:oracle+always", help="plan_now: comma list (spec[+stand-in])")
@@ -1088,7 +1119,7 @@ def main(argv=None):
     if a.sub == "heldout":
         jobs = [(f"w{i:03d}", dict(world=i, max_cells=a.max_cells)) for i in worlds]
     elif a.sub == "grasp_settle":
-        jobs = [(f"w{i:03d}", dict(world=i, classes=classes, max_cells=a.max_cells, verify=a.verify)) for i in worlds]
+        jobs = [(f"w{i:03d}", dict(world=i, classes=classes, max_cells=a.max_cells, verify=a.verify, arm_track_card=a.arm_track_card)) for i in worlds]
     elif a.sub == "base_samples":
         jobs = [(f"w{i:03d}", dict(world=i, classes=classes, max_cells=a.max_cells, Ns=list(N_GRID), boxes=["tucked/L1", "tucked/L2"])) for i in worlds]
     elif a.sub == "redraw":
