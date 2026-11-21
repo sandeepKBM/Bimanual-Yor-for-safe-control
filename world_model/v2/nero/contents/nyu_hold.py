@@ -256,7 +256,7 @@ class _NoHold(RuntimeError):
         self.evidence = evidence
 
 
-_CATS = ("world", "object", "arm_arm", "jaw_body", "base")
+_CATS = ("world", "object", "arm_arm", "jaw_body", "base", "cup")
 
 
 def _min_cat(rep):

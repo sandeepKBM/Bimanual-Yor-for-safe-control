@@ -59,6 +59,28 @@ def classify(m, obj_body: str):
     return robot, world, obj
 
 
+def cup_geoms(m, obj_body: str = "obj"):
+    """collidable geoms of the free mug bodies `cup*` that are NOT carried with `obj_body` (tray worlds: the mugs stand on the tray as their own bodies; classify() leaves
+    them out of world / object).  The hidden fill geoms (contype = conaffinity = 0) are not collidable and so not listed.  Empty on every world without such bodies."""
+    root = m.body(obj_body).id
+    out = []
+    for g in range(m.ngeom):
+        if not (m.geom_contype[g] or m.geom_conaffinity[g]):
+            continue
+        b = int(m.geom_bodyid[g])
+        if not (m.body(b).name or "").startswith("cup"):
+            continue
+        bb, carried = b, False
+        while bb != 0:
+            if bb == root:
+                carried = True
+                break
+            bb = int(m.body_parentid[bb])
+        if not carried:
+            out.append(g)
+    return out
+
+
 _HULL = weakref.WeakKeyDictionary()      # model -> {g: (P, r)}; keyed on the model OBJECT (not id(m): MuJoCo reuses a dead model's address, which read another scene's hull)
 
 
@@ -137,8 +159,18 @@ def report(m, d, obj_body="obj", welded=("left", "right"), detail=False):
             v = _dist(m, d, g, h)
             if v < out["arm_arm"][0]:
                 out["arm_arm"] = (v, (nm(g), nm(h)))
+    cups = cup_geoms(m, obj_body)
+    if cups:       # 11-20 (user): claw vs mug, same 5 mm rule as claw vs the other bodies; the key exists only on worlds with mugs (box worlds: report unchanged)
+        out["cup"] = (_DMAX, None)
+        for s, gs in robot.items():
+            for g in gs:
+                if _is_grip(m, g):
+                    for c in cups:
+                        v = _dist(m, d, g, c)
+                        if v < out["cup"][0]:
+                            out["cup"] = (v, (nm(g), nm(c)))
     res = {k: v[0] for k, v in out.items()}
-    res["min"] = min(res["world"], res["object"], res["arm_arm"])
+    res["min"] = min(res["world"], res["object"], res["arm_arm"], res.get("cup", _DMAX))
     if detail:
         res["pairs"] = {k: v[1] for k, v in out.items()}
     return res
