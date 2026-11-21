@@ -211,10 +211,22 @@ def test_wrappers_return_the_worst():
     sv = CS.size_vertices(gw)
     contents = OB.boxed(*CELLS["light"]).contents
     per = [_eval_member((GW.point_world(gw), x.box_outer)) for _, x in sv]
+    shifts = OB.com_shifts(CS.com_offset_hw(gw))       # base_tip set rows: worst over size vertices x the 8 COM corners (G2b, user 11-20); base_torque is unchanged
+
+    def tip_worst(L):
+        from world_model.v2.stack.checks import base_tip as BTIP
+        acc, vals = BT.accels(L, "measured"), []
+        for _, w in sv:
+            mm0, c0 = BT.mass_model(TASK, w), CS.contents_at(contents, w)
+            for _, sh in shifts:
+                c = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels))
+                vals.append(BTIP.tip_row(BT.shift_mass_model(mm0, sh), c, BT.polygons(TASK), acc).margin)
+        return min(vals)
+    tipw = {L: tip_worst(L) - BT_ALLOW for L in LEVELS}
     lvl, rows = BE.pick_level(TASK, type("S", (), {"contents": contents})(), LEVELS, "measured", world=gw)
     for L in LEVELS:
         for row in ("base_tip", "base_torque"):
-            want = min(p[L][f"{row}@light"] for p in per) - (BT_ALLOW if row == "base_tip" else 0.0)      # base_tip set row = vertex min - the ASSUMED allowance
+            want = min(p[L][f"{row}@light"] for p in per) - (BT_ALLOW if row == "base_tip" else 0.0)      # base_envelope.pick_level: worst over size vertices only (no COM corners there); base_tip set row - the ASSUMED allowance
             assert rows[L][row].margin == pytest.approx(want, abs=1e-9), (L, row)
             sv_info = rows[L][row].assumptions["size_vertices"]
             assert sv_info["n_vertices"] == len(sv) and rows[L][row].guarantee in ("sampled",)
@@ -222,7 +234,7 @@ def test_wrappers_return_the_worst():
     assert tq.margin == pytest.approx(min(p["L3"]["base_torque@light"] for p in per), abs=1e-9)
     l2, trows = BT.pick_level(TASK, type("S", (), {"contents": contents})(), LEVELS, "measured", world=gw)
     for L in LEVELS:
-        assert trows[L].margin == pytest.approx(min(p[L]["base_tip@light"] for p in per) - BT_ALLOW, abs=1e-9)
+        assert trows[L].margin == pytest.approx(tipw[L], abs=1e-9)
         assert trows[L].assumptions["size_vertices"]["allowance_m"] == BT_ALLOW and "ASSUMED" in trows[L].assumptions["size_vertices"]["allowance_tag"]
     assert (lvl is None) == all(not all(x.ok for x in rows[L].values()) for L in LEVELS)
     print(f"\nwrappers on a set world: pick_level {lvl!r} (base_envelope), {l2!r} (base_tip_model); the row margin = the min over {len(sv)} size grid points")

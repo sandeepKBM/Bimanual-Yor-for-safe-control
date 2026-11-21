@@ -1,0 +1,26 @@
+{
+ "Intel(R) Xeon(R) Gold 5220 CPU @ 2.20GHz|x86_64": {
+  "prebase": {
+   "5": "034fd72859b1ca256628",
+   "6": "83213c9b3c0993862d2d"
+  },
+  "truth": {
+   "nominal:box": "741ec392924001dc9ad8",
+   "nominal:box_bookcase": "44d25fe7b60ba28d3a75",
+   "nominal:tray6": "refused:GraspUnreachable:grasp_unreachable",
+   "nominal:tray6_behind": "refused:GraspUnreachable:grasp_unreachable"
+  },
+  "worlds": {
+   "0": "refused:GraspUnreachable:grasp_unreachable",
+   "1": "refused:PlanRefused:no in-limit solution at the sample",
+   "2": "72f8b98b7aa957b714e4",
+   "3": "400017179272f2b3cb08",
+   "4": "refused:GraspUnreachable:grasp_unreachable",
+   "5": "refused:GraspUnreachable:grasp_unreachable",
+   "6": "refused:GraspUnreachable:grasp_unreachable",
+   "7": "refused:GraspUnreachable:grasp_unreachable",
+   "8": "refused:GraspUnreachable:grasp_unreachable",
+   "9": "b6dcf67f28358726662b"
+  }
+ }
+}

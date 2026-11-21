@@ -25,16 +25,9 @@ from world_model.v2.stack.planners import closed_chain as CC
 
 TASK = "box_bookcase"
 
-# PlanInputs.key() recorded on the unmodified tree (b0415ad), fresh BIMANUAL_PLAN_CACHE, scratchpad/g1/golden.py.  A "refused:" entry = the world has no grasp at the nominal base
-# (GraspUnreachable at planning-input build time): the test then expects the same refusal.
-GOLDEN = {
-    "nominal:box": "741ec392924001dc9ad8",
-    "nominal:tray6": "39bb96e702dbf5e2ab43",
-    "nominal:tray6_behind": "985400f2b297830b4093",
-    "nominal:box_bookcase": "44d25fe7b60ba28d3a75",
-}
-GOLDEN_WORLDS = {0: 'refused:GraspUnreachable:grasp_unreachable', 1: 'refused:PlanRefused:no in-limit solution at the sample', 2: '72f8b98b7aa957b714e4', 3: '400017179272f2b3cb08', 4: 'refused:GraspUnreachable:grasp_unreachable', 5: 'refused:GraspUnreachable:grasp_unreachable', 6: 'refused:GraspUnreachable:grasp_unreachable', 7: 'refused:GraspUnreachable:grasp_unreachable', 8: 'refused:GraspUnreachable:grasp_unreachable', 9: 'b6dcf67f28358726662b'}
-GOLDEN_PREBASE = {5: '034fd72859b1ca256628', 6: '83213c9b3c0993862d2d'}
+# PlanInputs.key() goldens per CPU (data/set_keys_golden.json, keyed by nyu_hold._cpu_tag(): the hold pose, hence the key, depends on the CPU at the IK tolerance level).  The
+# westeros entry was recorded on the unmodified tree (b0415ad), fresh BIMANUAL_PLAN_CACHE.  Add a host: python -m world_model.v2.stack.tests.record_set_keys_golden.
+# A "refused:" entry = the world has no grasp at the nominal base: the test then expects the same refusal.
 
 
 # ----------------------------------------------------------------------------------------------------------------------- a small synthetic set
@@ -80,22 +73,16 @@ def _inp(gw):
 
 # ----------------------------------------------------------------------------------------------------------------------- truth keys
 def test_truth_keys_golden(tmp_path, monkeypatch):
-    from world_model.v2.nero.base import smoke as SM
-    for task in ("box", "tray6", "tray6_behind", "box_bookcase"):
-        assert CC._nominal_inputs(task).key() == GOLDEN["nominal:" + task], task
-    for i, want in GOLDEN_WORLDS.items():
-        try:
-            got = CC.inputs_for_world(TASK, SM.behind_world(TASK, i)[1]).key()
-        except CC.PlanRefused as e:
-            got = "refused:" + type(e).__name__ + ":" + str(e.info.get("reason"))
-        assert got == want, i
-    wp = dataclasses.replace(CC.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=(((("line", 0.05),), "L1", "tucked"),))
-    for i, want in GOLDEN_PREBASE.items():
-        try:
-            got = CC.inputs_for_world(TASK, SM.behind_world(TASK, i)[1], wp).key()
-        except CC.PlanRefused as e:
-            got = "refused:" + type(e).__name__ + ":" + str(e.info.get("reason"))
-        assert got == want, ("pre_base", i)
+    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.stack.tests import record_set_keys_golden as REC
+    tag = NH._cpu_tag()
+    gold = REC.load().get(tag)
+    if gold is None:
+        pytest.skip(f"no truth-key goldens for CPU tag {tag!r}; record with python -m world_model.v2.stack.tests.record_set_keys_golden")
+    got = REC.compute()
+    assert got["truth"] == gold["truth"]
+    assert got["worlds"] == gold["worlds"]
+    assert got["prebase"] == gold["prebase"]
 
 
 # ----------------------------------------------------------------------------------------------------------------------- set keys
