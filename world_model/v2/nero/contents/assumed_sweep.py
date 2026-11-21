@@ -348,12 +348,90 @@ def w_heldout(p, ctx):
     return classify_world(p["world"], p.get("max_cells", 30))
 
 
+ZERO_BOX = dict(dx_m=(0.0, 0.0), dy_m=(0.0, 0.0), dyaw_deg=(0.0, 0.0))        # the nominal base pose only (no base-error corners)
+ADMIT_BOXES = ("card", "nominal")
+POPULATION_TAGS = dict(
+    nominal="measurement population admitted at the nominal base pose, zero arm margin (ASSUMED population rule)",
+    card="measurement population admitted at the base end-pose card box corners, zero arm margin (ASSUMED population rule)")
+
+
+def admit_kwargs(admit_box, arm_track_card=None):
+    """-> kwargs of grasp_rows.pre_records for the admission of a grasp_settle cell.  admit_box "card": the base end-pose box from the card as built; "nominal": the zero box.  The arm margin is the installed
+    arm_track card when given, else ZERO (the run that measures the margin)."""
+    if admit_box not in ADMIT_BOXES:
+        raise ValueError(f"admit_box must be one of {ADMIT_BOXES}, got {admit_box!r}")
+    kw = dict(arm_track_card_path=arm_track_card) if arm_track_card else dict(arm_margin=dict(travel=0.0, final=0.0, all=0.0))
+    if admit_box == "nominal":
+        kw["base_box"] = dict(ZERO_BOX)
+    return kw
+
+
+def cell_job_key(i, k=None):
+    """job id: w<idx> (one cell per world, the first compiling one) or w<idx>_c<k> (--cells all)."""
+    return f"w{int(i):03d}" if k is None else f"w{int(i):03d}_c{int(k)}"
+
+
+def cells_of(i, cl, max_cells, cap, cache_dir=None, compile_fn=None, cells_fn=None):
+    """-> [cell (dx, dy, dyaw) lists]: the compiling pre-grasp cells of base_move world i in grid order, at most `cap` (the first = the class entry's cell, then the grid scan resumes after its n_tried).  Cached in
+    <cache_dir>/cells_w<i>.json under a file lock (parallel k-jobs of one world scan once).  A world that is not base_move -> []."""
+    import fcntl
+    if cl.get("cls") != "base_move":
+        return []
+    cache = None if cache_dir is None else Path(cache_dir) / f"cells_w{int(i):03d}.json"
+    lock = None
+    if cache is not None:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        lock = open(str(cache) + ".lock", "w")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            c = json.loads(cache.read_text())
+            if c.get("cap") == cap and c.get("max_cells") == max_cells:
+                return [list(x) for x in c["cells"]]
+        except (OSError, ValueError):
+            pass
+    try:
+        from world_model.v2.nero.base import smoke as SM
+        w = SM.behind_world(TASK, i)[1]
+        grid = (cells_fn or _cells)(max_cells)
+        out = [list(cl["cell"])]
+        for cell in grid[int(cl.get("n_tried", 0)):]:
+            if len(out) >= cap:
+                break
+            try:
+                (compile_fn or compile_world)(w, cell_route(w, cell), cl.get("arms"))
+            except Exception:
+                continue
+            out.append(list(cell))
+        out = out[:cap]
+        if cache is not None:
+            write_atomic(cache, dict(cap=cap, max_cells=max_cells, cells=out))
+        return out
+    finally:
+        if lock is not None:
+            lock.close()
+
+
 def w_grasp_settle(p, ctx):
     from world_model.v2.nero.contents import carry as CR
     from world_model.v2.stack import executor as EX
     from world_model.v2.stack import tasks as TK
-    w, cl, cp = plan_of(p["world"], p.get("classes"), p.get("max_cells", 30))
-    out = dict(cls=cl["cls"], cell=cl.get("cell"), route=cl.get("route"), arms=cl.get("arms"))
+    k = p.get("cell_k")
+    if k is None:
+        w, cl, cp = plan_of(p["world"], p.get("classes"), p.get("max_cells", 30))
+    else:                                                            # --cells all: the k-th compiling cell of a base_move world
+        from world_model.v2.nero.base import smoke as SM
+        cl = (p.get("classes") or {}).get(str(p["world"])) or classify_world(p["world"], p.get("max_cells", 30))
+        w = SM.behind_world(TASK, p["world"])[1]
+        cells = cells_of(p["world"], cl, p.get("max_cells", 30), int(p.get("max_cells_per_world", 4)), p.get("cells_cache"))
+        if cl["cls"] == "none" or (cl["cls"] == "base_move" and k >= len(cells)) or (cl["cls"] == "default_ok" and k > 0):
+            return dict(cls=cl["cls"], cell=None, route=None, arms=cl.get("arms"), skipped=True, refusal=f"no cell {k} (class {cl['cls']}, {len(cells)} compiling cell(s) found)")
+        if cl["cls"] == "base_move":
+            rt = cell_route(w, cells[k])
+            cl = dict(cl, cell=list(cells[k]), route=[list(x) for x in rt])
+            cp = compile_world(w, rt, cl["arms"])
+        else:
+            cp = compile_world(w, None)
+    out = dict(cls=cl["cls"], cell=cl.get("cell"), route=cl.get("route"), arms=cl.get("arms"), cell_k=k, admit_box=p.get("admit_box", "card"))
     if cp is None:
         return out
     from world_model.v2.adapters import grasp_rows as GR
@@ -361,8 +439,8 @@ def w_grasp_settle(p, ctx):
     # 11-21 USER rule: only cells whose pre-grasp records ADMIT are executed (truth backend, base box from the base end-pose card as built).  The arm path-tracking margin of grasp_approach is the
     # installed arm_track card when p["arm_track_card"] is given, else ZERO (the run that MEASURES the margin cannot need it; its admitted set is then a superset of the final one: conservative).
     atc = p.get("arm_track_card")
-    recs_pre = GR.pre_records(w, cp, task=TASK, arm_track_card_path=atc) if atc else GR.pre_records(w, cp, task=TASK, arm_margin=dict(travel=0.0, final=0.0, all=0.0))
-    out["admission"] = dict(admitted=bool(recs_pre) and all(r["admitted"] for r in recs_pre), arm_margin=("card " + str(atc)) if atc else "zero (measurement run)",
+    recs_pre = GR.pre_records(w, cp, task=TASK, **admit_kwargs(p.get("admit_box", "card"), atc))
+    out["admission"] = dict(admitted=bool(recs_pre) and all(r["admitted"] for r in recs_pre), arm_margin=("card " + str(atc)) if atc else "zero (measurement run)", admit_box=p.get("admit_box", "card"),
                             rows=[dict(step=r["seg"], rows=_rows_brief(r["rows"])) for r in recs_pre])
     if not out["admission"]["admitted"]:
         out["skipped"] = True
@@ -757,6 +835,8 @@ def sum_grasp_settle(recs):
            f"errors: {_errors(recs)}" if _errors(recs) else "errors: none"]
     from world_model.v2.nero.contents import arm_track as AT
     card = AT.aggregate([r.get("arm_track") for _, r in rs], settle=dict(table=tab, n=len(rs), tag="MEASURED (this run; max over n executed grasps)"))
+    boxes = sorted({r.get("admit_box", "card") for _, r in rs})
+    card["population"] = dict(note="cells of one world share its geometry (not independent draws)", admit_box=boxes, tag="; ".join(POPULATION_TAGS[b] for b in boxes), n_executed=len(rs), n_skipped=len(skipped))
     ad = card["arm_dev"]
     md += ["", f"skipped (not admitted by the pre-grasp records, or no plan): {len(skipped)} {skipped}", "",
            f"arm path deviation (hull-point displacement FK(q actual) vs FK(q planned), every {AT.EVERY} steps of the approach jpath legs), per executed grasp: n = {ad['n']}; max / p50 / p95 [mm] = "
@@ -1086,6 +1166,9 @@ def main(argv=None):
     ap.add_argument("--max-cells", type=int, default=30, help="heldout: base offsets tried per world after the default grasp")
     ap.add_argument("--verify", action="store_true", help="grasp_settle: also run the unmodified executor loop at (10 s, 0.05 s) and record its settle_s")
     ap.add_argument("--arm-track-card", default=None, help="grasp_settle: the installed arm path-tracking card to use for the admission margin (default: none = zero margin, the measurement run)")
+    ap.add_argument("--admit-box", choices=list(ADMIT_BOXES), default="card", help="grasp_settle: base-error box of the admission rows: card = the base end-pose card box corners (default); nominal = the zero box (nominal base pose), zero arm margin")
+    ap.add_argument("--cells", choices=["first", "all"], default="first", help="grasp_settle: first = the first compiling cell per world (job w<idx>); all = every compiling cell of a base_move world (jobs w<idx>_c<k>)")
+    ap.add_argument("--max-cells-per-world", type=int, default=4, help="grasp_settle --cells all: at most this many cells per world")
     ap.add_argument("--n-draws", type=int, default=None, help="redraw: members per set (default 200); bind: perturbed replies per world (default 20)")
     ap.add_argument("--box-model", default=str(BOX_MODEL), help="bind: the MEASURED box error model (built from the step-10 rows when absent)")
     ap.add_argument("--specs", default="mock:geo:oracle,mock:geo:queries,mock:geo:oracle+until_notice,mock:geo:oracle+always", help="plan_now: comma list (spec[+stand-in])")
@@ -1119,7 +1202,16 @@ def main(argv=None):
     if a.sub == "heldout":
         jobs = [(f"w{i:03d}", dict(world=i, max_cells=a.max_cells)) for i in worlds]
     elif a.sub == "grasp_settle":
-        jobs = [(f"w{i:03d}", dict(world=i, classes=classes, max_cells=a.max_cells, verify=a.verify, arm_track_card=a.arm_track_card)) for i in worlds]
+        base = dict(classes=classes, max_cells=a.max_cells, verify=a.verify, arm_track_card=a.arm_track_card, admit_box=a.admit_box)
+        if a.cells == "all":
+            cc = str(out / "grasp_settle" / "cells")
+            jobs = []
+            for i in worlds:
+                cls_i = (classes.get(str(i)) or {}).get("cls")
+                for k in (range(a.max_cells_per_world) if cls_i in (None, "base_move") else range(1) if cls_i == "default_ok" else ()):
+                    jobs.append((cell_job_key(i, k), dict(base, world=i, cell_k=k, max_cells_per_world=a.max_cells_per_world, cells_cache=cc)))
+        else:
+            jobs = [(cell_job_key(i), dict(base, world=i)) for i in worlds]
     elif a.sub == "base_samples":
         jobs = [(f"w{i:03d}", dict(world=i, classes=classes, max_cells=a.max_cells, Ns=list(N_GRID), boxes=["tucked/L1", "tucked/L2"])) for i in worlds]
     elif a.sub == "redraw":
