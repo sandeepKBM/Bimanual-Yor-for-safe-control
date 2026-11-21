@@ -96,3 +96,66 @@ def test_nearest_config_is_spatial_not_temporal():
     d.qpos[addr["left"]] = 0.53                                                   # 0.03 rad off the path: the chord to the nearest sample (0.5)
     near2, _ = AT.nearest_config_per_geom(m, d, addr, cands, g, pts)
     assert abs(near2[gl] - 2 * r_far * math.sin(0.03 / 2)) < 1e-9
+
+
+def test_admit_kwargs_and_job_keys():
+    k = AS.admit_kwargs("card")
+    assert "base_box" not in k and k["arm_margin"] == dict(travel=0.0, final=0.0, all=0.0)
+    n = AS.admit_kwargs("nominal")
+    assert n["base_box"] == AS.ZERO_BOX and n["arm_margin"]["all"] == 0.0
+    assert "arm_margin" not in AS.admit_kwargs("nominal", "/some/CARD.json") and AS.admit_kwargs("card", "/x")["arm_track_card_path"] == "/x"
+    import pytest
+    with pytest.raises(ValueError):
+        AS.admit_kwargs("corners")
+    assert AS.cell_job_key(100) == "w100" and AS.cell_job_key(7, 2) == "w007_c2"
+    from world_model.v2.adapters import grasp_rows as GR
+    assert GR.corners(AS.ZERO_BOX) == [(0.0, 0.0, 0.0)]                 # the zero box = the nominal pose only
+
+
+def test_cells_of_scans_after_the_class_cell_and_caps(tmp_path):
+    cl = dict(cls="base_move", cell=[0.05, 0.0, 0], n_tried=2, arms="tucked")
+    grid = [(0.0, 0.05, 0), (0.05, 0.0, 0), (0.0, 0.0, -5), (0.0, 0.0, 5), (0.05, 0.05, 0), (0.1, 0.0, 0)]
+    seen = []
+
+    def fake_compile(w, route, arms):
+        seen.append(route)
+        if route == ("bad",):
+            raise RuntimeError("refused")
+    import world_model.v2.nero.base.smoke as SM
+    orig_route, orig_world = AS.cell_route, SM.behind_world
+    AS.cell_route = lambda w, cell: ("bad",) if cell == (0.0, 0.0, 5) else ("ok", cell)
+    SM.behind_world = lambda task, i: (None, "W")
+    try:
+        got = AS.cells_of(100, cl, 6, 3, tmp_path, compile_fn=fake_compile, cells_fn=lambda n: grid[:n])
+        assert got == [[0.05, 0.0, 0], [0.0, 0.0, -5], [0.05, 0.05, 0]]            # class cell first; grid resumes after n_tried = 2; the refused (0, 0, 5) is skipped; cap 3
+        assert len(seen) == 3
+        n0 = len(seen)
+        assert AS.cells_of(100, cl, 6, 3, tmp_path, compile_fn=fake_compile, cells_fn=lambda n: grid[:n]) == got and len(seen) == n0       # cached
+        assert AS.cells_of(1, dict(cls="default_ok"), 6, 3, tmp_path) == [] and AS.cells_of(1, dict(cls="none"), 6, 3, tmp_path) == []
+    finally:
+        AS.cell_route, SM.behind_world = orig_route, orig_world
+
+
+def test_grasp_settle_nominal_admission_and_cell_k(monkeypatch):
+    """--admit-box nominal reaches pre_records as the zero box; --cells all: cell k beyond the compiling cells of the world is a skipped record, never executed"""
+    from world_model.v2.adapters import grasp_rows as GR
+    from world_model.v2.stack import executor as EX
+    import world_model.v2.nero.base.smoke as SM
+    seen = {}
+    rec = dict(seg="grasp", admitted=False, refusal="x", rows=[])
+
+    def fake_pre(w, cp, **kw):
+        seen.update(kw)
+        return [rec]
+    monkeypatch.setattr(GR, "pre_records", fake_pre)
+    monkeypatch.setattr(EX, "_run_grasp", lambda *a, **k: (_ for _ in ()).throw(AssertionError("executed")))
+    monkeypatch.setattr(AS, "plan_of", lambda i, classes, mc: ("W", dict(cls="base_move", cell=[0.05, 0, 0], route=[], arms="tucked"), object()))
+    out = AS.w_grasp_settle(dict(world=100, admit_box="nominal"), None)
+    assert seen["base_box"] == AS.ZERO_BOX and seen["arm_margin"]["all"] == 0.0 and out["admit_box"] == "nominal" and out["admission"]["admit_box"] == "nominal" and out["skipped"]
+    monkeypatch.setattr(SM, "behind_world", lambda task, i: (None, "W"))
+    monkeypatch.setattr(AS, "cells_of", lambda *a, **k: [[0.05, 0, 0], [0, 0, -5]])
+    cls = {"100": dict(cls="base_move", cell=[0.05, 0, 0], n_tried=1, arms="tucked")}
+    o2 = AS.w_grasp_settle(dict(world=100, cell_k=3, classes=cls, max_cells_per_world=4), None)
+    assert o2["skipped"] and "no cell 3" in o2["refusal"]
+    o3 = AS.w_grasp_settle(dict(world=101, cell_k=1, classes={"101": dict(cls="default_ok", arms="tucked")}), None)
+    assert o3["skipped"]
