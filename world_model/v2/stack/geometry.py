@@ -21,7 +21,7 @@ from world_model.v2.stack.theta import Interval
 
 FIELDS = ("cx", "cy", "cz", "sx", "sy", "sz", "yaw")     # m, m, m (box centre height), m, m, m (full sizes), rad about +z
 KINDS = ("object", "support", "obstacle")
-ROLES = ("carried", "goal_support")
+ROLES = ("carried", "goal_support", "start_support")
 SOURCES = ("MEASURED", "MODEL")
 GUARANTEES = ("sampled", "proof")
 STATUSES = ("ok", "missing", "contradiction")
@@ -231,7 +231,7 @@ def schema_for_prompt() -> str:
         "cx, cy (box centre, metres, world frame), cz (box centre HEIGHT, metres), sx, sy, sz (FULL sizes along the box "
         "axes, metres), yaw (radians about +z).\n"
         f"kind is one of {list(KINDS)}. roles (optional list) from {list(ROLES)}: 'carried' = the object to carry, "
-        "'goal_support' = the surface it must end on. Choose the entity names yourself.\n"
+        "'goal_support' = the surface it must end on, 'start_support' = the surface it starts on. Choose the entity names yourself.\n"
         "Give each field a PRIOR interval [lo, hi] and a one-line reason. Priors are your guesses from the photos; they are "
         "never used by the checker (only probe readings and the robot model are). A field you cannot guess may be omitted.\n"
         'Reply JSON: {"entities":[{"name":str,"kind":str,"roles":[str],"priors":{"cx":[lo,hi],...},'

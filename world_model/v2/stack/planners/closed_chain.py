@@ -183,6 +183,9 @@ class PlanInputs:
                         raise PlanRefused("no default base route passes the whole-route check: " + " | ".join(why + [str(e2)]), reason="base_route_form") from e2
 
     def key(self):
+        sk = getattr(self.world, "set_key_data", None)
+        if callable(sk):                                                               # M6 (11-20): a set world (adapters/geom_world.GeomWorld): the key is over the SET, never a true value
+            return self._key_set(sk())
         from world_model.v2.nero.contents import scenes as SC
         w = self.world
         tops = SC.support_tops(w)
@@ -202,6 +205,25 @@ class PlanInputs:
         if self.wp is not None:                                                        # only a waypoint plan adds a key: default-plan keys (and cache files) are unchanged
             d["wp"] = self.wp.key_data()
         return hashlib.sha256(json.dumps(d, sort_keys=True, default=float).encode()).hexdigest()[:20]
+
+    def _key_set(self, set_data):
+        """PlanInputs.key of a set world: the world enters only through GeomWorld.set_key_data() (readings' intersections, roles, kinds, geom map, base_dpose, task-structure flags).  No backend
+        lookup (R5: the key is the same inside and outside BR.use_backend), no true value (R4).  v = "set1" keeps the set keys disjoint from the truth keys.  q0 / lim / params as the truth body."""
+        d = dict(v="set1", task=self.task, task_name=self.task_name, set=set_data,
+                 q0={s: [round(float(x), 9) for x in self.q0[s]] for s in SIDES}, lim=[SRSArm_limits(self.arms[s]) for s in SIDES], params=_key_params(self.task),
+                 wp=None if self.wp is None else self.wp.key_data())
+        return hashlib.sha256(json.dumps(d, sort_keys=True, default=float).encode()).hexdigest()[:20]
+
+
+def _key_params(task):
+    return dict(CLEAR_M=CLEAR_M[task], GOAL=TK.GOAL_DXY[task], LAT=LAT_CLEAR, DY=list(map(float, DY_GRID)), MW=MARGIN_WANT, MG=M_GOOD,
+                DS=DS, PSI=PSI_STEP_DEG, DQ=DQ_MAX, SS=list(SMOOTH_SIGMAS), SL=SMOOTH_MARGIN_LOSS, LAT_LEG=True, SM_LEG=False)
+
+
+def _plan_point(w):
+    """the world the planner may read coordinates from: a set world's point (midpoint) world, else w itself (R4: a planner input never reads a true value in geometry mode)."""
+    p = getattr(w, "point", None)
+    return p() if callable(p) else w
 
 
 def SRSArm_limits(arm):
@@ -366,13 +388,13 @@ def object_path(inp: PlanInputs, dy):
         nodes = inp.wp.nodes()
         if inp.wp.pure_rise_first:
             nodes[1, 1] += dy
-        gxy = (_BASE_BACKEND or BR.default_backend()).goal(w)["goal_xy"] if is_base_task(inp.task_name) else [float(w.obj_xy[0] + nodes[-1, 0]), float(w.obj_xy[1] + nodes[-1, 1])]
+        gxy = (_BASE_BACKEND or BR.default_backend()).goal(w)["goal_xy"] if is_base_task(inp.task_name) else [float(_plan_point(w).obj_xy[0] + nodes[-1, 0]), float(_plan_point(w).obj_xy[1] + nodes[-1, 1])]
         return nodes, dict(z_c=float(nodes[:, 2].max()), goal_dz=float(nodes[-1, 2]), goal_xy=[float(gxy[0]), float(gxy[1])])
     goal_top = tops["shelf"]["top"] if (task == "box" and "shelf" in tops) else t0
     z_c = max(goal_top, t0) + CLEAR_M[task] - t0
     gx, gy = TK.GOAL_DXY[task]
     nodes = np.array([[0, 0, 0], [0, dy, z_c], [gx, gy, z_c], [gx, gy, goal_top - t0]], float)
-    return nodes, dict(z_c=float(z_c), goal_dz=float(goal_top - t0), goal_xy=[float(w.obj_xy[0] + gx), float(w.obj_xy[1] + gy)])
+    return nodes, dict(z_c=float(z_c), goal_dz=float(goal_top - t0), goal_xy=[float(_plan_point(w).obj_xy[0] + gx), float(_plan_point(w).obj_xy[1] + gy)])
 
 
 def _collides(inp: PlanInputs, nodes, n=400):
@@ -382,6 +404,7 @@ def _collides(inp: PlanInputs, nodes, n=400):
     tops = _tops(inp)
     if inp.task != "box" or "shelf" not in tops:
         return None
+    w = _plan_point(w)
     hx, hy, H = w.box_outer[0] / 2, w.box_outer[1] / 2, w.box_outer[2]
     yw = float(getattr(w, "obj_yaw", 0.0))                                           # AABB of the yawed crate (identical at yaw 0)
     hx, hy = abs(np.cos(yw)) * hx + abs(np.sin(yw)) * hy, abs(np.sin(yw)) * hx + abs(np.cos(yw)) * hy
@@ -1194,8 +1217,9 @@ class ClosedChainPlanner:
 
 def _obj_static(inp):
     """x_obj of a segment before the carry: the object stands on its start support at its start pose (z relative to the support 0, yaw = the start yaw)."""
-    yw = float(getattr(inp.world, "obj_yaw", 0.0))
-    x = np.array([inp.world.obj_xy[0], inp.world.obj_xy[1], 0.0, np.cos(yw / 2), 0.0, 0.0, np.sin(yw / 2)])
+    w = _plan_point(inp.world)
+    yw = float(getattr(w, "obj_yaw", 0.0))
+    x = np.array([w.obj_xy[0], w.obj_xy[1], 0.0, np.cos(yw / 2), 0.0, 0.0, np.sin(yw / 2)])
     return lambda t, x=x: x
 
 
@@ -1281,8 +1305,9 @@ def _q_ref(pc):
 
 def _x_obj(inp, cc, sg, after_base=False):
     pc = cc.pieces[sg]
-    x0 = np.array([inp.world.obj_xy[0], inp.world.obj_xy[1], 0.0])
-    yw = float(getattr(inp.world, "obj_yaw", 0.0))             # object start yaw (geometry prior; 0 = nominal: identity quaternion as before)
+    wpt = _plan_point(inp.world)
+    x0 = np.array([wpt.obj_xy[0], wpt.obj_xy[1], 0.0])
+    yw = float(getattr(wpt, "obj_yaw", 0.0))             # object start yaw (geometry prior; 0 = nominal: identity quaternion as before)
     if not after_base:
         q_start = np.array([np.cos(yw / 2), 0.0, 0.0, np.sin(yw / 2)])
         def f(t):

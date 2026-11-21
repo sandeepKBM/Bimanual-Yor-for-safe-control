@@ -28,8 +28,11 @@ model (MODEL: nero/base/scene.base_geometry + SwerveBase._yaw0), not the set.  N
 """
 from __future__ import annotations
 
+import hashlib
+import itertools
+import json
 import math
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
 import mujoco
@@ -44,6 +47,45 @@ from world_model.v2.nero.pan import scene as PS
 
 _DEFAULT_GEOM = {"pan_table": "pan_table_top"}      # entity name -> scene geom name where they differ (the noise study's GEOM_OF)
 
+# base-world fields that are GEOMETRY the set replaces, or hidden contents: never in a key (R4).  Everything else of the base world (task-structure flags, model constants) is.
+GEOMETRY_FIELDS = ("obj_xy", "obj_yaw", "box_outer", "counter_centre", "counter_half", "c2_dxy", "bc_dxy", "bc_yaw", "bc_l1_h",
+                   "contents_xy", "contents_half", "contents_kg", "base_dpose")
+
+
+def _jsonable(o):
+    if isinstance(o, (np.floating, np.integer)):
+        return o.item()
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    if isinstance(o, (set, frozenset)):
+        return sorted(o)
+    raise TypeError(f"not JSON-able: {type(o)}")
+
+
+def _field_key(f):
+    """the SET of one field (never the prior): [lo, hi] rounded 1e-9, or its status when it has no usable interval."""
+    if f.status == "ok" and f.set is not None:
+        return [round(float(f.set.lo), 9), round(float(f.set.hi), 9)]
+    return {"status": str(f.status)}
+
+
+def _geom_key(gw, name):
+    """the scene geom the entity maps to (explicit entity_geom, role default or its own name), as a string; None for the carried crate."""
+    try:
+        g = geom_of(gw, name)
+    except GeometryMissing:
+        g = None
+    return None if g is None else str(g)
+
+
+def _base_non_geometry(bw):
+    """the base world's fields that are neither geometry (GEOMETRY_FIELDS) nor a hidden contents value: task-structure flags and model constants (bookcase, shelf, gravcomp, drop_eps ...)."""
+    try:
+        d = asdict(bw)
+    except TypeError:
+        d = dict(vars(bw))
+    return {k: d[k] for k in sorted(d) if k not in GEOMETRY_FIELDS and not k.startswith("contents")}
+
 
 @dataclass
 class GeomWorld:
@@ -51,7 +93,8 @@ class GeomWorld:
     task: str = "box_bookcase"
     base_world: object = None
     entity_geom: dict = field(default_factory=dict)
-    _cache: dict = field(default_factory=dict, repr=False, compare=False)
+    base_dpose: tuple = (0.0, 0.0, 0.0)             # MODEL: same meaning as scenes.Common.base_dpose (dx m, dy m, dyaw DEG of the base from the scene's start pose); part of the key
+    _cache: dict = field(default_factory=dict, init=False, repr=False, compare=False)     # init=False: dataclasses.replace gives the new world its OWN cache
 
     def __post_init__(self):
         if self.base_world is None:
@@ -59,6 +102,28 @@ class GeomWorld:
             self.base_world = CS.build_world(self.task)
         if not hasattr(self.base_world, "box_outer"):
             raise NotImplementedError("geom_world supports crate (BoxWorld) tasks only")
+        self.base_dpose = tuple(float(v) for v in self.base_dpose)
+
+    # ------------------------------------------------------------------------------------------------ key (M6, 11-20): the SET, never a true value
+    def set_key_data(self) -> dict:
+        """JSON-able, order-independent description of the SET (readings' intersection per field, roles, kind, entity_geom, base_dpose, the task-structure part of the base world).
+        Never a prior, never a true value (the base world's geometry / contents fields are dropped, see _base_non_geometry)."""
+        ents = []
+        for name in sorted(self.gs.entities):
+            e = self.gs.entities[name]
+            ents.append(dict(name=name, kind=e.kind, roles=sorted(e.roles), geom=_geom_key(self, name), fields={f: _field_key(e.fields[f]) for f in FIELDS}))
+        return dict(task=self.task, entities=ents, base_dpose=[round(float(v), 9) for v in self.base_dpose], base=_base_non_geometry(self.base_world))
+
+    def key(self) -> str:
+        return hashlib.sha256(json.dumps(self.set_key_data(), sort_keys=True, default=_jsonable).encode()).hexdigest()[:20]
+
+    def __repr__(self) -> str:
+        """content-based (every repr()-keyed cache: closed_chain._WORLD_INPUTS, rule1 get_ctx, base_sweep._EP): two sets -> two reprs, the same set -> the same repr, no address aliasing."""
+        return f"GeomWorld(key={self.key()})"
+
+    def point(self):
+        """the point (midpoint) sim world, base_dpose applied (cached)."""
+        return point_world(self)
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ roles
@@ -82,7 +147,13 @@ def goal_geom_name(gw):
 
 
 def start_support_entity(gw):
-    """START SUPPORT rule (no role in GeometrySet yet): the kind=='support' entity that is not the goal support and maps to the scene geom 'counter'; else the only such entity."""
+    """START SUPPORT: the entity with the role "start_support" (exactly one); with no such entity the legacy rule: the kind=='support' entity that is not the goal support and maps to the
+    scene geom 'counter'; else the only such entity."""
+    roled = gw.gs.entities_with_role("start_support")
+    if len(roled) == 1:
+        return roled[0].name
+    if len(roled) > 1:
+        raise GeometryMissing(f"role 'start_support': need exactly one entity in the set, have {[e.name for e in roled]}")
     goal = goal_entity(gw)
     cands = [e.name for e in gw.gs.entities.values() if e.kind == "support" and e.name != goal]
     named = [n for n in cands if geom_of(gw, n) == "counter"]
@@ -101,6 +172,8 @@ def geom_of(gw, name):
         return None
     if "goal_support" in e.roles:
         return goal_geom_name(gw)
+    if "start_support" in e.roles:
+        return "counter"
     return _DEFAULT_GEOM.get(name, name)
 
 
@@ -177,6 +250,27 @@ def object_box_bounds(world):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the point / grown sim worlds
+def _goal_kw(gw, obj_xy, box_outer, counter_centre, counter_half):
+    """the sim-world fields that place the GOAL support (bookcase: bc_dxy / bc_yaw / bc_l1_h; counter 2: c2_dxy) for a crate at obj_xy with outer size box_outer: the scene builders place
+    them RELATIVE to the crate / counter, so a member world with the crate elsewhere needs these recomputed to keep the goal support where the set puts it."""
+    kw = {}
+    g = _mid(gw, goal_entity(gw))
+    if BS.is_bookcase(gw.base_world):
+        mc = BS.mirror_centre(BS.BC_RETREAT_M, BS.BC_ADVANCE_M)
+        xr, yr = BS.mirror(np.asarray(obj_xy), mc)
+        x_nom = xr - box_outer[0] / 2 - BS.BC_GAP_M - BS.BC_DEPTH / 2          # bookcase centre x at bc_dxy = 0 (scene.bookcase_geometry)
+        kw["bc_dxy"] = (float(g["cx"] - x_nom), float(g["cy"] - yr))
+        kw["bc_yaw"] = float(g["yaw"])
+        mids = [n for n in gw.gs.entities if geom_of(gw, n) == "bookcase_mid"]
+        if mids:
+            mb = _mid(gw, mids[0])
+            kw["bc_l1_h"] = float(mb["cz"] - mb["sz"] / 2 - (counter_centre[2] + counter_half[2]))      # z_mid_bot - z_floor (z_floor = counter top, MODEL)
+    else:
+        cc = BS.mirror(np.asarray(counter_centre[:2]), BS.mirror_centre())
+        kw["c2_dxy"] = (float(g["cx"] - cc[0]), float(g["cy"] - cc[1]))
+    return kw
+
+
 def _sim_world(gw, grown=False):
     key = ("world", grown)
     if key in gw._cache:
@@ -185,24 +279,11 @@ def _sim_world(gw, grown=False):
     car = carried_entity(gw)
     m = _mid(gw, car)
     ob = (field_bounds(gw, car)["sx"][1], field_bounds(gw, car)["sy"][1], field_bounds(gw, car)["sz"][1]) if grown else (m["sx"], m["sy"], m["sz"])
-    kw = dict(obj_xy=(m["cx"], m["cy"]), obj_yaw=float(m["yaw"]), box_outer=tuple(float(v) for v in ob))
+    kw = dict(obj_xy=(m["cx"], m["cy"]), obj_yaw=float(m["yaw"]), box_outer=tuple(float(v) for v in ob), base_dpose=tuple(gw.base_dpose))
     c = _mid(gw, start_support_entity(gw))
     kw["counter_centre"] = (c["cx"], c["cy"], c["cz"])
     kw["counter_half"] = (c["sx"] / 2, c["sy"] / 2, c["sz"] / 2)
-    g = _mid(gw, goal_entity(gw))
-    if BS.is_bookcase(base):
-        mc = BS.mirror_centre(BS.BC_RETREAT_M, BS.BC_ADVANCE_M)
-        xr, yr = BS.mirror(np.asarray(kw["obj_xy"]), mc)
-        x_nom = xr - kw["box_outer"][0] / 2 - BS.BC_GAP_M - BS.BC_DEPTH / 2          # bookcase centre x at bc_dxy = 0 (scene.bookcase_geometry)
-        kw["bc_dxy"] = (float(g["cx"] - x_nom), float(g["cy"] - yr))
-        kw["bc_yaw"] = float(g["yaw"])
-        mids = [n for n in gw.gs.entities if geom_of(gw, n) == "bookcase_mid"]
-        if mids:
-            mb = _mid(gw, mids[0])
-            kw["bc_l1_h"] = float(mb["cz"] - mb["sz"] / 2 - (kw["counter_centre"][2] + kw["counter_half"][2]))      # z_mid_bot - z_floor (z_floor = counter top, MODEL)
-    else:
-        cc = BS.mirror(np.asarray(kw["counter_centre"][:2]), BS.mirror_centre())
-        kw["c2_dxy"] = (float(g["cx"] - cc[0]), float(g["cy"] - cc[1]))
+    kw.update(_goal_kw(gw, kw["obj_xy"], kw["box_outer"], kw["counter_centre"], kw["counter_half"]))
     w = replace(base, **kw)
     gw._cache[key] = w
     return w
@@ -288,6 +369,8 @@ def _make_ep(world, point):
     from world_model.v2.nero import config as C
     from world_model.v2.nero.contents import nyu_hold as NH, envelope as E
     try:
+        if tuple(getattr(point, "base_dpose", (0.0, 0.0, 0.0))) != (0.0, 0.0, 0.0):
+            raise NH.GraspUnreachable("planning world with a moved base: the episode is only a geometry carrier")      # as base_sweep._episode: the hold of a moved base is solved by hold_q
         hq = {s: np.asarray(q, float) for s, q in NH.hold_pose(point).items()}
     except NH.GraspUnreachable:
         cap = json.loads(E.CAP_FILE.read_text())["pot"]["q"]["W0_liftoff"]
@@ -317,19 +400,71 @@ def supports_bounds(world):
 
 
 def start_pose(world):
-    """MODEL (the robot, not the set): (x, y, yaw) of the base rotation centre at the start."""
+    """MODEL (the robot, not the set): (x, y, yaw) of the base rotation centre at the start of `world` (its base_dpose added, as base_sweep.start_pose)."""
     c, _ = BS.base_geometry()
-    ep = _episode(world)
-    return (float(c[0]), float(c[1]), float(SW.SwerveBase(ep.m, ep.d)._yaw0))
+    dx, dy, dyaw = (float(v) for v in world.base_dpose)
+    w0 = replace(world, base_dpose=(0.0, 0.0, 0.0)) if (dx, dy, dyaw) != (0.0, 0.0, 0.0) else world       # as base_sweep.start_pose: the scene's own yaw, then the base_dpose
+    ep = _episode(w0)
+    return (float(c[0]) + dx, float(c[1]) + dy, float(SW.SwerveBase(ep.m, ep.d)._yaw0) + float(np.radians(dyaw)))
 
 
 def levels():
     return BSW.levels()
 
 
-def hold_q(world):
-    """claw hold pose of the carry at the POINT world (crate at its midpoint size)."""
-    return BSW.hold_q(point_world(world))
+def hold_q(world, grasp=None):
+    """claw hold pose of the carry at the POINT world (crate at its midpoint size), grasp = None | GraspSpec | dict as base_sweep.hold_q; a world with a base_dpose is solved from that base pose
+    (base_sweep.hold_q).  Planning at the midpoint = row kind E; the hold is re-checked on members() by hold_report."""
+    return BSW.hold_q(point_world(world), grasp)
+
+
+def members(world):
+    """the sim worlds an answer / a hold check must hold for (11 when no interval is degenerate): the planning point (midpoint size), the crate at its all-lower and all-upper size (at the
+    midpoint pose), and the 8 POSE corners (cx, cy, yaw at +-half-width) at the upper size.  Counter and goal support stay where the set puts them (bc_dxy / c2_dxy recomputed for the moved
+    crate, _goal_kw).  ASSUMED member set (raised): cz has no sim-world field (the crate rests on the counter), its half-width is covered by load_margin / the grown scene, not here.
+    The check over them is `sampled` (n = len), not a proof over the set."""
+    pw = point_world(world)
+    b = object_box_bounds(world)
+    lo = tuple(float(b[f][0]) for f in ("sx", "sy", "sz"))
+    hi = tuple(float(b[f][1]) for f in ("sx", "sy", "sz"))
+    out, seen = [], set()
+
+    def add(w):
+        k = (tuple(float(v) for v in w.obj_xy), float(w.obj_yaw), tuple(float(v) for v in w.box_outer))
+        if k not in seen:
+            seen.add(k)
+            out.append(w)
+
+    def member(xy, yaw, size):
+        return replace(pw, obj_xy=xy, obj_yaw=float(yaw), box_outer=size, **_goal_kw(world, xy, size, pw.counter_centre, pw.counter_half))
+
+    add(pw)
+    for size in (lo, hi):
+        add(member(pw.obj_xy, pw.obj_yaw, size))
+    for sx, sy, sa in itertools.product((0, 1), repeat=3):
+        add(member((float(b["cx"][sx]), float(b["cy"][sy])), b["yaw"][sa], hi))
+    return out
+
+
+def hold_report(world, q=None, grasp=None, base_pose=None):
+    """nyu_hold.hold_report over members(world): ok = every member has a hold; clear_min_m = the smallest hold / lift clearance over the members; pair / evidence = the binding member's.
+    `q` is accepted for the call shape of the design and NOT used: each member re-solves its own hold (nyu_hold.hold_report has no q argument).  base_pose (dx m, dy m, dyaw deg from the nominal
+    base) overrides world.base_dpose when given; without it the world's base_dpose is the base pose.  -> nyu_hold.hold_report's dict + guarantee = "sampled", n = len(members),
+    worst_member (index), per_member [(ok, clear_min_m)]; q / margin_by_joint are the PLANNING POINT member's (index 0)."""
+    from world_model.v2.nero.contents import nyu_hold as NH
+    bp = tuple(float(v) for v in (base_pose if base_pose is not None else world.base_dpose))
+    reps = []
+    for mw in members(world):
+        w0 = replace(mw, base_dpose=(0.0, 0.0, 0.0))
+        reps.append(NH.hold_report(w0, grasp=grasp, base_pose=bp if bp != (0.0, 0.0, 0.0) else None))
+    key = lambda r: (r["ok"], math.inf if r["clear_min_m"] is None else r["clear_min_m"])        # worst = a refusal first, then the smallest clearance
+    wi = min(range(len(reps)), key=lambda i: key(reps[i]))
+    out = dict(reps[wi])
+    out["ok"] = bool(all(r["ok"] for r in reps))
+    if out["ok"]:
+        out["q"], out["margin_by_joint"] = reps[0]["q"], reps[0]["margin_by_joint"]
+    out.update(guarantee="sampled", n=len(reps), worst_member=int(wi), per_member=[(bool(r["ok"]), r["clear_min_m"]) for r in reps])
+    return out
 
 
 def goal(world):

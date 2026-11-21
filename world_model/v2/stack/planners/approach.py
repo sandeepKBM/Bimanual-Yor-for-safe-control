@@ -156,7 +156,7 @@ def hold_open_frac(inp):
     """the opening fraction of the hold's own jaw state: nyu_hold.hold_opening (the opening set_grip gives the claws at the hold: the most closed jaw angle whose pad gap is >= tab thickness +
     2 GRASP_CLEARANCE_M at every depth of the tab, for the world's tab and the grasp pitch).  Read from the code, no copied number.  (gripper.opening_for_width(tab) alone puts the jaws inside the tab, see nyu_hold.hold_finger_frac.)"""
     NH = importlib.import_module("world_model.v2.nero.contents.nyu_hold")
-    w = inp.world
+    w = CCP._plan_point(inp.world)
     kw = {}
     if inp.wp is not None and inp.wp.grasp and inp.wp.grasp[0][2] is not None and float(inp.wp.grasp[0][2]) != 0.0:
         kw["pitch"] = float(inp.wp.grasp[0][2])
@@ -339,8 +339,9 @@ class _Pairs:
     def __init__(self, inp):
         self.NH = NH = importlib.import_module("world_model.v2.nero.contents.nyu_hold")
         self.CL, self.G, self.ng, self.mj = NH.CL, NH.G, importlib.import_module("world_model.v2.nero.nyu_gripper"), NH.mujoco
-        w = inp.world
-        dp = tuple(float(v) for v in getattr(w, "base_dpose", (0.0, 0.0, 0.0)))
+        wset = inp.world
+        dp = tuple(float(v) for v in getattr(wset, "base_dpose", (0.0, 0.0, 0.0)))
+        w = CCP._plan_point(wset)                                                      # a set world: its point (midpoint) sim world (R4); base_dpose is applied below as for a truth world
         w0 = dataclasses.replace(w, base_dpose=(0.0, 0.0, 0.0))
         self.m, self.d = NH._model(w0) if dp == (0.0, 0.0, 0.0) else NH._model(w0, dp)           # as nyu_hold.hold_pose(replace(w, base_dpose=0), base_pose=dp)
         m, d = self.m, self.d
