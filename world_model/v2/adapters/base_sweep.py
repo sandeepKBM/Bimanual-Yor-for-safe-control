@@ -165,7 +165,12 @@ def object_box(world):
     bo = getattr(world, "box_outer", None)
     if bo is None:
         from world_model.v2.nero.contents import objects as OB
-        bo = (OB.TRAY["lx"], OB.TRAY["ly"], OB.TRAY.get("lz", 0.0))
+        # tray height = the highest point of the loaded tray above the counter (11-20 user: the rim and the mug tops count).  MODEL: scenes.TrayWorld: the base plate (base_t) carries the
+        # rim (rim_h above it) and the mugs (cup_H tall, standing on the plate): base_t + max(rim_h, cup_H if any mug).
+        tw = world if hasattr(world, "base_t") else None
+        bt, rh, ch = (tw.base_t, tw.rim_h, tw.cup_H) if tw is not None else (0.008, OB.TRAY["rim_h"], OB.CUP["H"])
+        nc = getattr(world, "n_cups", 1)
+        bo = (OB.TRAY["lx"], OB.TRAY["ly"], float(bt) + max(float(rh), float(ch) if nc else 0.0))
     return dict(xy=[float(world.obj_xy[0]), float(world.obj_xy[1])], yaw=float(getattr(world, "obj_yaw", 0.0)), half=tuple(float(v) / 2 for v in bo))
 
 
