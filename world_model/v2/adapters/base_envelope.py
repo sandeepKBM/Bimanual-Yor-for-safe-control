@@ -221,7 +221,13 @@ def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measur
     if CS.is_set_world(world):      # M4: every row at every crate-size vertex (single-world path below, unchanged); the worst vertex per row is the level's row
         sv = CS.size_vertices(world)
         per = [pick_level(task, type("S", (), {"contents": CS.contents_at(spec.contents, w)})(), levels, source, wp, w)[1] for _, w in sv]
-        rows = {L: {k: (BT.set_tip_row if k == "base_tip" else CS.worst_row)([p[L][k] for p in per], [l for l, _ in sv]) for k in per[0][L]} for L in levels}
+        rows = {L: {k: CS.worst_row([p[L][k] for p in per], [l for l, _ in sv]) for k in per[0][L] if k != "base_tip"} for L in levels}
+        tip = BT.pick_level(task, spec, levels, source, world=world)[1]      # base_tip: BT's own path = worst over size vertices x the 8 COM corners (G2b, user 11-20); not duplicated here
+        note = plan_lift_note(wp)
+        for L in levels:
+            if note is not None:
+                tip[L].assumptions = dict(tip[L].assumptions or {}, plan_pose=note)
+            rows[L] = {k: (tip[L] if k == "base_tip" else rows[L][k]) for k in per[0][L]}
         ok = [L for L in levels if all(x.ok for x in rows[L].values())]
         return (ok[-1] if ok else None), rows
     rows, best = {}, None

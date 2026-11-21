@@ -226,10 +226,10 @@ def test_wrappers_return_the_worst():
     lvl, rows = BE.pick_level(TASK, type("S", (), {"contents": contents})(), LEVELS, "measured", world=gw)
     for L in LEVELS:
         for row in ("base_tip", "base_torque"):
-            want = min(p[L][f"{row}@light"] for p in per) - (BT_ALLOW if row == "base_tip" else 0.0)      # base_envelope.pick_level: worst over size vertices only (no COM corners there); base_tip set row - the ASSUMED allowance
+            want = tipw[L] if row == "base_tip" else min(p[L][f"{row}@light"] for p in per)      # base_envelope.pick_level: base_tip = base_tip_model's row (size vertices x 8 COM corners, minus the ASSUMED allowance); base_torque = size vertices
             assert rows[L][row].margin == pytest.approx(want, abs=1e-9), (L, row)
             sv_info = rows[L][row].assumptions["size_vertices"]
-            assert sv_info["n_vertices"] == len(sv) and rows[L][row].guarantee in ("sampled",)
+            assert sv_info["n_vertices"] == len(sv) * (len(shifts) if row == "base_tip" else 1) and rows[L][row].guarantee in ("sampled",)
     tq = BE.torque_row(TASK, contents, "L3", "measured", world=gw)
     assert tq.margin == pytest.approx(min(p["L3"]["base_torque@light"] for p in per), abs=1e-9)
     l2, trows = BT.pick_level(TASK, type("S", (), {"contents": contents})(), LEVELS, "measured", world=gw)

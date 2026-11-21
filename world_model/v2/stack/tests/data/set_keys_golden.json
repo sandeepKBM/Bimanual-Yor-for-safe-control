@@ -1,4 +1,28 @@
 {
+ "AMD EPYC 7352 24-Core Processor|x86_64": {
+  "prebase": {
+   "5": "7a96d596841a1706ba0f",
+   "6": "83213c9b3c0993862d2d"
+  },
+  "truth": {
+   "nominal:box": "ca03fef5c3fa1fc5893f",
+   "nominal:box_bookcase": "98b7890666ec383dcb01",
+   "nominal:tray6": "refused:GraspUnreachable:grasp_unreachable",
+   "nominal:tray6_behind": "refused:GraspUnreachable:grasp_unreachable"
+  },
+  "worlds": {
+   "0": "refused:GraspUnreachable:grasp_unreachable",
+   "1": "refused:PlanRefused:no in-limit solution at the sample",
+   "2": "15a21fb5813b82db54e3",
+   "3": "a311182f81a10c6f4c88",
+   "4": "refused:GraspUnreachable:grasp_unreachable",
+   "5": "refused:GraspUnreachable:grasp_unreachable",
+   "6": "refused:GraspUnreachable:grasp_unreachable",
+   "7": "refused:GraspUnreachable:grasp_unreachable",
+   "8": "refused:GraspUnreachable:grasp_unreachable",
+   "9": "6942fceff8995671a608"
+  }
+ },
  "Intel(R) Xeon(R) Gold 5220 CPU @ 2.20GHz|x86_64": {
   "prebase": {
    "5": "034fd72859b1ca256628",

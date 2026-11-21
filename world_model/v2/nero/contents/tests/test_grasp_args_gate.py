@@ -213,19 +213,55 @@ def test_pitch_opening_clear():
     assert n_ok >= 1
 
 
+def _code_fingerprint():
+    """solver_fingerprint() of the BASE_COMMIT solver on this host with every BIMANUAL_* env var removed (solver_fingerprint also hashes env values such as the plan-cache path,
+    so a fresh-cache run never matches).  What stays: CPU tag, source of the solver files, module constants, claw / substeps / tcp defaults, compiled-model arrays."""
+    import os
+    saved = {k: os.environ.pop(k) for k in [k for k in os.environ if k.startswith("BIMANUAL")]}
+    try:
+        with _old_source():
+            return NH.solver_fingerprint()
+    finally:
+        os.environ.update(saved)
+
+
+def _default_verdicts(rows):
+    with mp.get_context("fork").Pool(_workers(), maxtasksperchild=3) as pool:
+        return {i: (ok, mg) for i, ok, mg in pool.map(_default_row, sorted(rows))}
+
+
 @pytest.mark.skipif(not DATA.exists(), reason="hold_default_1120.json missing")
 def test_default_verdicts_50_worlds():
     """default-argument ok / refused of the 50 box_bookcase worlds vs the baseline file (same CPU only: the iterative IK differs between CPUs at its tolerance)."""
     j = json.loads(DATA.read_text())
-    with _old_source():
-        fp = NH.solver_fingerprint()
-    if fp != j["fingerprint"]:
-        pytest.skip(f"fingerprint of this host {fp[:12]} != baseline {j['fingerprint'][:12]} (CPU / environment differs)")
+    if "code_fingerprint" not in j:
+        pytest.skip("baseline has no code_fingerprint: run `python -m world_model.v2.nero.contents.tests.test_grasp_args_gate --record-fingerprint` on the baseline host (rlab4)")
+    if NH._cpu_tag() != j.get("cpu_tag"):
+        pytest.skip(f"CPU of this host {NH._cpu_tag()!r} != baseline CPU {j.get('cpu_tag')!r}")
+    fp = _code_fingerprint()
+    if fp != j["code_fingerprint"]:
+        pytest.skip(f"solver code fingerprint of this host {fp[:12]} != baseline {j['code_fingerprint'][:12]} (same CPU, solver source / constants / model differ)")
     rows = {r["world"]: r for r in j["rows"]}
-    with mp.get_context("fork").Pool(_workers(), maxtasksperchild=3) as pool:
-        got = {i: (ok, mg) for i, ok, mg in pool.map(_default_row, sorted(rows))}
+    got = _default_verdicts(rows)
     bad = [i for i in rows if got[i][0] != rows[i]["ok"]]
     assert not bad, f"verdict changed for worlds {bad}"
+
+
+def record_fingerprint():
+    """writes ONLY the fields code_fingerprint and cpu_tag into DATA, after re-running the 50 default verdicts on this host and asserting they equal the stored rows."""
+    j = json.loads(DATA.read_text())
+    rows = {r["world"]: r for r in j["rows"]}
+    got = _default_verdicts(rows)
+    bad = [i for i in rows if got[i][0] != rows[i]["ok"]]
+    assert not bad, f"verdicts differ from the stored rows for worlds {bad}; nothing written"
+    j["code_fingerprint"], j["cpu_tag"] = _code_fingerprint(), NH._cpu_tag()
+    DATA.write_text(json.dumps(j, indent=1) + "\n")
+    print("recorded", j["code_fingerprint"], j["cpu_tag"])
+
+
+if __name__ == "__main__":
+    if "--record-fingerprint" in sys.argv:
+        record_fingerprint()
 
 
 def test_15_B_cells_pass():
