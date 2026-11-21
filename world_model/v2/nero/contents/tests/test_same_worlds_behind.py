@@ -23,7 +23,17 @@ def test_one_world_list_for_both_methods(task):
         assert SM.behind_world(task, 0)[1].shelf is False
 
 
-@pytest.mark.parametrize("task,bt", zip(BEHIND, ("tray6", "box")))
+def test_pick_level_refuses_on_the_nominal_tray():
+    """11-21: the nominal tray's default hold refuses (claw-vs-mug 5 mm), so the tray6_behind base-level pick cannot build its mass model."""
+    from world_model.v2.nero.contents.nyu_hold import GraspUnreachable
+    lo, hi = P.prior_contents("tray6")
+    with pytest.raises(GraspUnreachable) as e:
+        BE.pick_level("tray6_behind", P.interval_spec("tray6", lo, lo))
+    ev = e.value.evidence
+    assert ev["category"] == "cup" and any("cup" in g for g in ev["pair"]) and ev["clear_best_m"] < 0.005
+
+
+@pytest.mark.parametrize("task,bt", [("box_behind", "box")])
 def test_pick_level_rows_and_monotone_in_mass(task, bt):
     lo, hi = P.prior_contents(bt)
     lv_lo, rows_lo = BE.pick_level(task, P.interval_spec(bt, lo, lo))

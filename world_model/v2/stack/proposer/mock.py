@@ -180,9 +180,13 @@ def _norm_fixture(d):
     return out
 
 
-def load_geo_fixture(world_i):
-    """the entity list of world `world_i`: fixtures/geo_boxes/w<ii>.json when present, else (world 2 only) the hand fixture w02_hand.json.  FileNotFoundError otherwise (the mock never invents boxes)."""
-    for f in (FIXTURE_DIR / f"w{int(world_i):02d}.json",) + ((FIXTURE_DIR / "w02_hand.json",) if int(world_i) == HAND_WORLD else ()):
+def load_geo_fixture(world_i, hand_first=False):
+    """the entity list of world `world_i`: fixtures/geo_boxes/w<ii>.json when present, else (world 2 only) the hand fixture w02_hand.json; hand_first=True (G3 tests) tries the hand fixture first for world 2
+    (its priors are the TRUE box +-0.12 m: a test fixture only, it must not serve the truth-leak checks).  FileNotFoundError otherwise (the mock never invents boxes)."""
+    own = FIXTURE_DIR / f"w{int(world_i):02d}.json"
+    hand = FIXTURE_DIR / "w02_hand.json"
+    order = (hand, own) if (hand_first and int(world_i) == HAND_WORLD) else (own,) + ((hand,) if int(world_i) == HAND_WORLD else ())
+    for f in order:
         if f.exists():
             return _norm_fixture(json.loads(f.read_text()))
     raise FileNotFoundError(f"no geometry fixture for world {world_i}: {FIXTURE_DIR}/w{int(world_i):02d}.json")

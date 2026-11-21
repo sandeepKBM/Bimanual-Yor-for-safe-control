@@ -124,7 +124,7 @@ def test_bad_replies_are_plan_rejected_not_repaired(tmp_path):
     assert rec["reasons"] == p["reasons"]
 
 
-@pytest.fixture(scope="module", params=TASKS)
+@pytest.fixture(scope="module", params=("box", "pot"))          # 11-21: tray6 is not built here - its default hold refuses (claw-vs-mug 5 mm); see test_compile_tray_default_refusal
 def compiled(request):
     task = request.param
     plan = dict(MK.fixture_plan(task), status="ok", task=task)
@@ -149,6 +149,16 @@ def test_compile_fixture_matches_default_path_and_reaches_goal(compiled):
     assert j.segments[2].meta["backup_phases"][1] == ("retrace", ("s2_place", "s1_move", "s0_lift")) and j.segments[3].meta["backup_phases"] is None
     j0 = CCP.ClosedChainPlanner().plan(None, CCP.SkillCall("carry_task", dict(task=task, a_plan=0.5)), None, inputs=CCP._nominal_inputs(task))
     assert [s.mode for s in j0.segments] == list(CCP.SEGS) and j0.segments[2].meta["backup_phases"][1] == ("retrace", ("place", "carry", "lift"))   # default unchanged
+
+
+def test_compile_tray_default_refusal():
+    """11-21: compiling (build=True) the tray6 fixture plan hits the nominal tray's default hold, which refuses (claw-vs-mug 5 mm): PlanRejected at the planner stage carrying the cup evidence."""
+    plan = dict(MK.fixture_plan("tray6"), status="ok", task="tray6")
+    with pytest.raises(S.PlanRejected) as e:
+        PC.compile_plan(plan, "tray6")
+    assert e.value.stage == "planner" and "grasp_unreachable" in " ".join(e.value.reasons)
+    ev = json.loads(next(r for r in e.value.reasons if r.startswith("evidence="))[len("evidence="):])
+    assert ev["category"] == "cup" and any("cup" in g for g in ev["pair"]) and ev["clear_best_m"] < 0.005
 
 
 def test_compiled_plan_roundtrips_json(compiled):

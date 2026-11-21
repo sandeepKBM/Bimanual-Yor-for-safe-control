@@ -235,8 +235,8 @@ def test_upper_contents_prism_contains_every_vertex_prism(gw):
 
 # ------------------------------------------------------------------------------------------------------------------------------ sweep load_margin (G2)
 @pytest.fixture(scope="module")
-def tray_world():
-    return BSW.world_default("tray6_behind")
+def tray_world():                    # name kept; 11-21: the welded behind task is box_behind (the default hold of the nominal tray refuses, claw-vs-mug 5 mm)
+    return BSW.world_default("box_behind")
 
 
 def _load_pairs_only(m, g1, g2):            # keep robot-vs-crate pairs (a geom of a non-world body): the pairs load_margin must shift

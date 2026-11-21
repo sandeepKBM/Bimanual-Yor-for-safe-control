@@ -156,8 +156,8 @@ def test_fixed_base_compile_unchanged():
 
 # ---- MuJoCo: sweep + planner ----------------------------------------------------------------------------------------------------------------
 @pytest.fixture(scope="module")
-def tray_inp():
-    return CCP._nominal_inputs("tray6_behind")
+def tray_inp():                         # name kept; 11-21: box_behind (the nominal tray default hold refuses, claw-vs-mug 5 mm; pinned in test_tray_default_refuses.py)
+    return CCP._nominal_inputs("box_behind")
 
 
 def test_default_plan_is_r1_and_sweeps_clear(tray_inp):
@@ -166,9 +166,9 @@ def test_default_plan_is_r1_and_sweeps_clear(tray_inp):
     g = CCP.geometry_for(tray_inp)
     b = g.info["base"]
     assert b["sweep_min_dist_m"] >= b["clearance_min_m"] and b["n_poses"] == 191
-    assert b["z_under_counter2_m"] >= CCP.CLEAR_M["tray"] - 1e-9 and b["table2_margin_min"] > 0
+    assert b["z_under_counter2_m"] >= CCP.CLEAR_M["box"] - 1e-9 and b["table2_margin_min"] > 0
     assert min(b["sweep_by_segment"].values()) == b["sweep_min_dist_m"]
-    pl = CCP.ClosedChainPlanner().plan(None, CCP.SkillCall("plan", {"task": "tray6_behind", "a_plan": 0.5}), inputs=tray_inp)
+    pl = CCP.ClosedChainPlanner().plan(None, CCP.SkillCall("plan", {"task": "box_behind", "a_plan": 0.5}), inputs=tray_inp)
     modes = [s.mode for s in pl.segments]
     assert modes == ["s0_lift", "carry", "s2_place", "release"]
     sb = pl.segments[1]
@@ -176,13 +176,13 @@ def test_default_plan_is_r1_and_sweeps_clear(tray_inp):
     assert sb.meta["accel"] == dict(source="base_card", level="L1") and sb.t1 - sb.t0 > 5.0
     assert all(pl.segments[i].t1 <= pl.segments[i + 1].t0 + 1e-9 for i in range(3))
     xo = pl.segments[2].x_obj(0.0)                                     # after the base move: the object sits over the counter-2 goal in the WORLD frame
-    assert abs(xo[0] + 1.38) < 5e-3 and abs(xo[1] + 0.1991) < 5e-3 and abs(xo[2] - 0.05) < 1e-6
+    assert abs(xo[0] + 1.38) < 5e-3 and abs(xo[1] + 0.1991) < 5e-3 and abs(xo[2] - CCP.CLEAR_M["box"]) < 1e-6
 
 
 def test_turn_in_place_at_pick_pose_refused(tray_inp):
     w = tray_inp.wp
     wp = CCP.WaypointPlan(w.names, w.deltas, w.backups, True, ((1, (("turn", 180.0),), "L1"),))
-    inp = CCP.PlanInputs(tray_inp.m, tray_inp.world, tray_inp.q0, "tray6_behind", wp=wp)
+    inp = CCP.PlanInputs(tray_inp.m, tray_inp.world, tray_inp.q0, "box_behind", wp=wp)
     with pytest.raises(CCP.PlanRefused) as e:
         CCP.geometry_for(inp)
     assert e.value.info["reason"] == "base_sweep" and e.value.info["segment"] == 0 and e.value.info["dist_m"] < BR.default_backend().CLEARANCE_MIN
@@ -191,8 +191,9 @@ def test_turn_in_place_at_pick_pose_refused(tray_inp):
 
 def test_height_over_counter2_refused(tray_inp):
     w = tray_inp.wp
-    wp = CCP.WaypointPlan(w.names, ((0.0, 0.0, 0.03), (0.0, 0.0, -0.03)), w.backups, True, w.base)
-    inp = CCP.PlanInputs(tray_inp.m, tray_inp.world, tray_inp.q0, "tray6_behind", wp=wp)
+    lz = CCP.CLEAR_M["box"] - 0.015                                      # 11-21: lifted 15 mm less than the clearance (the tray test used 0.03 < CLEAR_M["tray"] = 0.05)
+    wp = CCP.WaypointPlan(w.names, ((0.0, 0.0, lz), (0.0, 0.0, -lz)), w.backups, True, w.base)
+    inp = CCP.PlanInputs(tray_inp.m, tray_inp.world, tray_inp.q0, "box_behind", wp=wp)
     with pytest.raises(CCP.PlanRefused) as e:
         CCP.geometry_for(inp)
     assert e.value.info["reason"] == "base_height"

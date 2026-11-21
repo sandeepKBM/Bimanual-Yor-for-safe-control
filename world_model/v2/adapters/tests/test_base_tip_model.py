@@ -8,6 +8,12 @@ from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.checks import base_tip as T
 
 
+def _assert_cup_refusal(exc):
+    """11-21 (user ruling, claw-vs-mug 5 mm kept): the nominal tray's default hold refuses; evidence = category 'cup', a cup geom in the pair, best clearance < 5 mm."""
+    ev = exc.evidence
+    assert ev["category"] == "cup" and any("cup" in g for g in ev["pair"]) and ev["clear_best_m"] < 0.005
+
+
 def test_polygon_from_pivots_and_offsets():
     """11-13 (c37b7a6): the wheel offset is measured from the tyre-mesh centre (about 1.1 mm), not the hub origin (21.3 mm); the wheel-floor contacts
     sit at |y| about 0.1556 m in the sim."""
@@ -18,7 +24,11 @@ def test_polygon_from_pivots_and_offsets():
 
 def test_mass_model_matches_sim_truth():
     from world_model.v2.nero.contents import scenes as SC
-    for task in ("tray6_behind", "box_behind"):
+    from world_model.v2.nero.contents.nyu_hold import GraspUnreachable
+    with pytest.raises(GraspUnreachable) as e:                                             # 11-21: the nominal tray's default hold refuses (claw-vs-mug 5 mm)
+        BT.mass_model("tray6_behind")
+    _assert_cup_refusal(e.value)
+    for task in ("box_behind",):
         mm = BT.mass_model(task)
         w = CS.build_world(task)
         ep = BT._episode(w)
@@ -28,12 +38,22 @@ def test_mass_model_matches_sim_truth():
         assert np.allclose(mm.obj_R.T @ (mm.p[-1] - mm.obj_p), spec.empty_com) and mm.labels["robot_mass"] > 30
 
 
-def test_measured_row_refuses_heavy_tray_at_L2_not_L1():
-    """G0b 11-09: heaviest tray6 world lifted the back axle at L2 (and tipped at L3), level at L1."""
+def test_measured_row_refuses_heavy_tray_hold_on_the_nominal_tray():
+    """11-21: was 'G0b 11-09: heaviest tray6 world lifted the back axle at L2 (and tipped at L3), level at L1' (best == L1).  The default hold of the nominal tray refuses
+    (claw-vs-mug 5 mm), so pick_level cannot build the tray model; pinned as the refusal."""
     from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.nero.contents.nyu_hold import GraspUnreachable
     w = SM.task_world("tray6", SM.heaviest_seed(task="tray6")[1])
-    best, rows = BT.pick_level("tray6_behind", type("S", (), {"contents": BT.true_contents("tray6_behind", w)})(), world=w)
-    assert best == "L1" and not rows["L2"].ok and not rows["L3"].ok
+    with pytest.raises(GraspUnreachable) as e:
+        BT.pick_level("tray6_behind", type("S", (), {"contents": BT.true_contents("tray6_behind", w)})(), world=w)
+    _assert_cup_refusal(e.value)
+
+
+def test_measured_row_levels_for_the_heaviest_box():
+    from world_model.v2.nero.base import smoke as SM
+    w = SM.task_world("box", SM.heaviest_seed(task="box")[1])
+    best, rows = BT.pick_level("box_behind", type("S", (), {"contents": BT.true_contents("box_behind", w)})(), world=w)
+    assert set(rows) == {"L1", "L2", "L3"} and (best is None or rows[best].ok)
     assert rows["L1"].assumptions["accel"]["line"]["source"] == "measured"
     assert rows["L1"].guarantee == "sampled" and rows["L1"].n == BT.card()["levels"]["L1"]["n"]        # max over n runs, not a bound (rules 6-7)
     assert "base_tip" in TK.task("box_behind").rows and "base_tip" not in TK.task("box").rows

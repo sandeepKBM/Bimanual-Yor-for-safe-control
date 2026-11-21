@@ -9,7 +9,13 @@ from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.stack.checks import base_motion as BM
 
-TASK = "tray6_behind"
+TASK = "box_behind"        # 11-21: the welded behind task (the nominal tray default hold refuses, claw-vs-mug 5 mm); tray-specific rows keep the tray below
+
+
+def _assert_cup_refusal(exc):
+    """11-21 (user ruling, claw-vs-mug 5 mm kept): the nominal tray's default hold refuses; evidence = category 'cup', a cup geom in the pair, best clearance < 5 mm."""
+    ev = exc.evidence
+    assert ev["category"] == "cup" and any("cup" in g for g in ev["pair"]) and ev["clear_best_m"] < 0.005
 
 
 def _pm(env, a_b, al, w2):
@@ -59,16 +65,23 @@ def test_constants_match_sources():
     assert g.zc_max == pytest.approx(OB.CUP["H"] / 2) and BM.ratio_limits(g)["slide"] < BM.ratio_limits(g)["tip"]
 
 
-def test_rows_on_g0b_light_tray_and_heavy_box():
-    """L1 measured: tray light admitted (model u_tau 0.098 vs G0b sim tau_ratio 0.101, static Fz 0.42 vs sim 0.55); heavy box refused on the static claw load (1.21; sim 1.18)."""
+def test_tray_rows_refuse_at_the_hold_on_the_nominal_tray():
+    """11-21: was 'L1 measured: tray light admitted (u_tau 0.098 vs sim 0.101, static Fz 0.42 vs 0.55; open row spill)'.  The default hold of the nominal tray refuses (claw-vs-mug 5 mm),
+    so neither the tray torque row nor the open (spill) row can be built; the box rows below are unchanged."""
     from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.nero.contents.nyu_hold import GraspUnreachable
     w = SM.task_world("tray6", None)
-    c = BT.true_contents(TASK, w)
-    r = BE.torque_row(TASK, c, "L1", "measured", world=w)
-    assert r.ok and r.guarantee == "sampled" and r.worst["u_tau"] == pytest.approx(0.101, abs=0.02) and r.worst["u_Fz"] == pytest.approx(0.42, abs=0.05)
-    o = BE.open_row(TASK, "L1", "measured")
-    assert o.ok and o.guarantee == "sampled" and o.worst["term"] == "spill"
-    assert not BE.open_row(TASK, "L3", "measured").ok               # card alpha at L3 (achieved peak, unfinished route) exceeds the spill limit
+    with pytest.raises(GraspUnreachable) as e:
+        BT.true_contents("tray6_behind", w)
+    _assert_cup_refusal(e.value)
+    with pytest.raises(GraspUnreachable) as e:
+        BE.open_row("tray6_behind", "L1", "measured")
+    _assert_cup_refusal(e.value)
+
+
+def test_rows_on_g0b_heavy_box():
+    """L1 measured: heavy box refused on the static claw load (1.21; sim 1.18)."""
+    from world_model.v2.nero.base import smoke as SM
     wb = SM.task_world("box", SM.heaviest_seed(task="box")[1])
     rb = BE.torque_row("box_behind", BT.true_contents("box_behind", wb), "L1", "measured", world=wb)
     assert not rb.ok and rb.worst["binding"] == "claw_Fz" and 1.0 - rb.margin == pytest.approx(1.18, abs=0.06)

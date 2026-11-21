@@ -151,15 +151,21 @@ def _closed_chain_path(task):
 
 
 # closed_chain planner (the planned path, not the scripted one): u_nom is finite here, so a payload refusal is actually exercised
-#   box (4.5, 5.0): refused (payload u 1.7 and support); tray6 (0.10, 0.15): total ~3.0 kg, u_nom 0.91: slowed at U_ADMIT 0.9, full speed at U_ADMIT 1.0 (USER 11-09); pot (1.25, 1.5): admitted,
+#   box (4.5, 5.0): refused (payload u 1.7 and support); tray6 (0.10, 0.15): refused (unreachable) by BOTH sides since 11-20 (claw-vs-mug 5 mm hold clearance; was: total ~3.0 kg, u_nom 0.91); pot (1.25, 1.5): admitted,
 #   its COM 1.9 cm inside the bottom disc (the disc binds)
-@pytest.mark.parametrize("task,cell,action", [("box", (4.5, 5.0), "refuse"), ("tray6", (0.10, 0.15), "two arms"), ("pot", (1.25, 1.5), "two arms")])
+@pytest.mark.parametrize("task,cell,action", [("box", (4.5, 5.0), "refuse"), ("tray6", (0.10, 0.15), "refuse (unreachable)"), ("pot", (1.25, 1.5), "two arms")])
 def test_admit_equals_static_cell_closed_chain(task, cell, action):
     from world_model.v2.nero.contents import carry_cert as CC
     t = TK.task(task)
     w = CS.build_world(task)
     old = CC.static_cell(task, cell, w, planner="closed_chain")
-    assert old["action"].startswith(action) and old["u_nom"] != float("inf")
+    assert old["action"].startswith(action)
+    if action == "refuse (unreachable)":          # 11-20: claw-vs-mug pairs enter the 5 mm hold clearance, so tray6's default hold is refused; the planner-path side refuses identically (GraspUnreachable at path build)
+        from world_model.v2.nero.contents import nyu_hold as NH
+        with pytest.raises(NH.GraspUnreachable):
+            _closed_chain_path(task)
+        return
+    assert old["u_nom"] != float("inf")
     be = PE.EnvelopeBackend()
     new = AD.admit(t, CS.spec_from_cell(task, *cell), _closed_chain_path(task), be, be.support_extent(w, t.goal_support))
     assert new.action == old["action"]

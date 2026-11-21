@@ -108,7 +108,8 @@ class Ctx:
 
 def check_world(c):
     """the world every check / admission / row call reads: the geometry set when the run is in geometry mode (Ctx.check_world), else the truth world (c.world)."""
-    return c.check_world if c.check_world is not None else c.world
+    cw = getattr(c, "check_world", None)
+    return cw if cw is not None else c.world
 
 
 def geo_mode(c) -> bool:

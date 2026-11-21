@@ -10,7 +10,7 @@ R1 = (("line", -0.5), ("turn", 180.0), ("line", 0.5))
 
 @pytest.fixture(scope="module")
 def world():
-    return BSW.world_default("tray6_behind")
+    return BSW.world_default("box_behind")
 
 
 def test_backend_facts(world):

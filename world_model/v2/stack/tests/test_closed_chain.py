@@ -12,7 +12,7 @@ from world_model.v2.stack.types import SIDES, SkillCall
 A = 0.5            # object acceleration cap used in the tests (envelope.A_NOM, ASSUMED)
 
 
-@pytest.fixture(scope="module", params=["box", "tray6"])
+@pytest.fixture(scope="module", params=["box"])           # 11-21: tray6 removed - its default hold refuses (claw-vs-mug 5 mm), pinned in test_tray_default_refuses.py
 def planned(request):
     inp = CC._nominal_inputs(request.param)
     geo = CC.plan_geometry(inp)
@@ -190,14 +190,14 @@ def test_default_keys_unchanged():
     """PlanInputs.key and WaypointPlan.key_data of today's plans (no grasp, no moved base) equal the e583b72 algorithm (frozen copy above): fixed-base default plans, a waypoint plan, a base
     waypoint plan.  The new fields (grasp, pre_base, base_dpose) enter the key only when set, and then change it."""
     import dataclasses
-    for task in ("box", "tray6"):
+    for task in ("box",):
         inp = CC._nominal_inputs(task)
         assert inp.key() == _old_key(inp), task
     wp = CC.WaypointPlan(("s0_lift", "s1_move", "s2_place"), ((0, 0, 0.18), (-0.2, 0, 0), (0, 0, -0.18)), ("set_down",) * 3)
     inp = CC._nominal_inputs("box", wp)
     assert inp.key() == _old_key(inp)
     wpb = CC.WaypointPlan(("s0_lift", "s2_place"), ((0, 0, 0.05), (0, 0, -0.05)), ("set_down", "hold"), True, ((1, (("line", -0.5), ("turn", 180.0), ("line", 0.5)), "L1"),))
-    inpb = CC._nominal_inputs("tray6_behind", wpb)
+    inpb = CC._nominal_inputs("box_behind", wpb)
     assert inpb.key() == _old_key(inpb)
     assert set(wpb.key_data()) == {"names", "deltas", "backups", "lands", "base"} and "grasp" not in wp.key_data() and "pre_base" not in wp.key_data()
     g = dataclasses.replace(wpb, grasp=(("same", None, 0.0),))

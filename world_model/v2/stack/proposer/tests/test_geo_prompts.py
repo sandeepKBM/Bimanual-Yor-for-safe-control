@@ -36,6 +36,13 @@ def _no_network(monkeypatch):
     monkeypatch.setenv("BIMANUAL_NO_NETWORK", "1")
 
 
+@pytest.fixture(autouse=True)
+def _hand_world2(monkeypatch):
+    # these tests were written against the G3 hand fixture of world 2 (crate + narrow priors); G4's w02.json (segmentation boxes, no priors) is the default elsewhere
+    orig = MK.load_geo_fixture
+    monkeypatch.setattr(MK, "load_geo_fixture", lambda wi, hand_first=True: orig(wi, hand_first=hand_first))
+
+
 def _mock(variant="ok"):
     return MK.MockProposer(f"geo:{variant}")
 

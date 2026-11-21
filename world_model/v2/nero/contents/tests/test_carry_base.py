@@ -1,9 +1,11 @@
 """CarryEpisode(base="swerve", goal_support="counter2"): constructor rules, snapshot/restore of the base, base_move + world-frame arm moves after a turn
-(tray6 light, route R1 at L1; ~1 min).  The fixed-base default stays bit-identical (tests/test_carry.py + the A/B run in the build report)."""
+(box_behind, route R1 at L1; ~1 min; 11-21: was tray6 light - the nominal tray default hold refuses, claw-vs-mug 5 mm, see stack/tests/test_tray_default_refuses.py).  The fixed-base default stays bit-identical (tests/test_carry.py + the A/B run in the build report)."""
 import numpy as np
 import pytest
 
+from world_model.v2.adapters import contents_specs as CS
 from world_model.v2.nero.contents import carry as CR, scenes as SC
+from world_model.v2.stack import tasks as TK
 
 
 def test_default_has_no_base():
@@ -22,7 +24,7 @@ def test_constructor_rules():
 
 @pytest.fixture(scope="module")
 def ep():
-    w = SC.TrayWorld(n_cups=6)
+    w = CS.build_world("box_behind")
     e = CR.CarryEpisode(w, base="swerve", goal_support="counter2")
     e.set_belief(float(e.truth0["contents_mass"]))
     e.run_phases([("hold", 0.4), ("move", (0, 0, 0.05), 1.0), ("hold", 0.5)])
@@ -45,16 +47,17 @@ def test_snapshot_restore_covers_the_base(ep):
 
 
 def test_base_move_then_world_frame_place(ep):
-    """lift 0.05 (done) -> R1 at L1 -> down 0.05 -> release (retreat outward in the ROBOT frame): the tray lands on counter2 at the goal, no U."""
+    """lift 0.05 (done) -> R1 at L1 -> down 0.05 -> release (retreat outward in the ROBOT frame): the object lands on counter2 at the goal, no U."""
     ep.driver.active = False
     w = ep.world
     r = ep.base_move(dict(route=[["line", -0.4], ["turn", 180.0], ["line", 0.5]], level="L1"))      # the previous test already moved 0.1 m back: total back 0.5, advance 0.5 = R1
     assert r["err_mm"] < 20.0 and abs(r["err_deg"]) < 2.0
     assert r["err_m"] == r["err_mm"] and r["seg_acc_peak"] and all(a["a_peak_mps2"] > 0 for a in r["seg_acc_peak"])      # 11-13 recording keys (err_mm holds metres)
-    assert ep.mark_contents("x") is None                      # tray world: no contents body
+    ep.mark_contents("x")
+    assert "x" in ep.contents_poses                           # box world: the loose contents block is recorded
     assert ep.track["viol"] is None
     ep.run_phases([("move", (0, 0, -0.05), 1.0), ("hold", 0.7), ("weld", False), ("retreat", CR.RETREAT, 0.8), ("hold", 1.0)])
-    goal = np.array(w.obj_xy) + np.array([-1.76, 0.0209])
+    goal = np.array(w.obj_xy) + np.array(TK.task("box_behind").goal_dxy)     # recomputed from the TaskDef (was the tray number [-1.76, 0.0209])
     assert ep.track["viol"] is None, ep.track["viol"]
     assert np.linalg.norm(ep.d.xpos[ep.obj][:2] - goal) < 0.02
     assert abs(ep.d.xpos[ep.obj][2] - ep.z0) < 0.005

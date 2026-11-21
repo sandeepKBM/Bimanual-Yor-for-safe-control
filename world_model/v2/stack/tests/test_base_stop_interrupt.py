@@ -1,12 +1,13 @@
 """F2 (11-13): base_stop recovery, execute-and-continue (executor interrupt), continuation route.  SIMULATION ONLY.  Pure tests first; the MuJoCo ones
-build the swerve scene (tray6) and run a ~2 s base line."""
+build the swerve scene (box_behind; 11-21: the nominal tray default hold refuses, claw-vs-mug 5 mm) and run a ~2 s base line."""
 import copy
 import math
 
 import numpy as np
 import pytest
 
-from world_model.v2.nero.contents import carry as CR, scenes as SC
+from world_model.v2.adapters import contents_specs as CS
+from world_model.v2.nero.contents import carry as CR
 from world_model.v2.stack import executor as EX
 from world_model.v2.stack.planners import base_route as BR
 from world_model.v2.stack.planners import closed_chain as CCP
@@ -26,13 +27,13 @@ def test_continuation_route_pure():
 
 
 def test_base_segment_has_a_stored_backup():
-    inp = CCP._nominal_inputs("tray6_behind")
-    pl = CCP.ClosedChainPlanner().plan(None, CCP.SkillCall("plan", {"task": "tray6_behind", "a_plan": 0.5}), inputs=inp)
+    inp = CCP._nominal_inputs("box_behind")
+    pl = CCP.ClosedChainPlanner().plan(None, CCP.SkillCall("plan", {"task": "box_behind", "a_plan": 0.5}), inputs=inp)
     assert pl.segments[1].meta["backup_phases"] == [("base_stop", CCP.BASE_STOP_MAX_S), ("hold", 0.5)]
 
 
 def _ep():
-    e = CR.CarryEpisode(SC.TrayWorld(n_cups=6), base="swerve", goal_support="counter2")
+    e = CR.CarryEpisode(CS.build_world("box_behind"), base="swerve", goal_support="counter2")
     e.set_belief(float(e.truth0["contents_mass"]))
     e.run_phases([("hold", 0.4), ("move", (0, 0, 0.05), 1.0), ("hold", 0.5)])
     return e

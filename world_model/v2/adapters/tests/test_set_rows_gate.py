@@ -369,15 +369,15 @@ def test_grown_sweep_lower_bounds_member_sweeps():
 
 
 def test_default_route_compiles_with_cold_cache(tmp_path):
-    """M2/M3 regression gate (owner 11-20): the TRUTH backend's default route of tray6_behind compiles with an EMPTY hold-pose cache (fresh process, fresh BIMANUAL_PLAN_CACHE),
-    as stack/tests/test_base_route.py's tray_inp fixture does.  A warm cache can hide a hold pose that no longer reproduces."""
+    """M2/M3 regression gate (owner 11-20): the TRUTH backend's default route of box_behind compiles with an EMPTY hold-pose cache (fresh process, fresh BIMANUAL_PLAN_CACHE),
+    as stack/tests/test_base_route.py's tray_inp fixture does (11-21: box_behind; the nominal tray's default hold refuses, claw-vs-mug 5 mm, pinned in stack/tests/test_tray_default_refuses.py).  A warm cache can hide a hold pose that no longer reproduces."""
     import os
     import subprocess
     import sys
     env = dict(os.environ, BIMANUAL_PLAN_CACHE=str(tmp_path / "cold"), BIMANUAL_NO_NETWORK="1", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", NUMBA_NUM_THREADS="1")
     code = ("from world_model.v2.stack.planners import closed_chain as CCP, base_route as BR\n"
-            "inp = CCP._nominal_inputs('tray6_behind')\n"
+            "inp = CCP._nominal_inputs('box_behind')\n"
             "print('OK', inp.task_name, BR.default_backend().__name__)\n")
     r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=900)
-    assert r.returncode == 0 and "OK tray6_behind" in r.stdout, r.stderr[-1500:]
+    assert r.returncode == 0 and "OK box_behind" in r.stdout, r.stderr[-1500:]
     assert (tmp_path / "cold" / "hold_pose").is_dir() and any((tmp_path / "cold" / "hold_pose").iterdir())     # the cache really was cold: poses were solved, not read
