@@ -26,7 +26,7 @@ def _patch(monkeypatch, seen):
     monkeypatch.setattr(CCP, "inputs_for_world", lambda t, w, wp: None)
     monkeypatch.setattr(AP, "approach_for", lambda inp: SimpleNamespace(final=pc, to_pre=None, claw_open=1.0))
     monkeypatch.setattr(AP, "_stride_idx", lambda q: slice(None))
-    monkeypatch.setattr(GR, "_shifted_sweep", lambda be, wpl, Q, p, ex, lr, claw, skip=None: (seen.append(tuple(ex)) or dict(min_dist=0.1, worst=dict(group="g", pair=("a", "b")))))
+    monkeypatch.setattr(GR, "_shifted_sweep", lambda be, wpl, Q, p, ex, lr, claw, skip=None, **kw: (seen.append(tuple(ex)) or dict(min_dist=0.1, worst=dict(group="g", pair=("a", "b")))))
     monkeypatch.setattr(GR, "_hold_report", lambda *a: dict(ok=True, clear_min_m=0.1, pair=None, evidence=None))
     monkeypatch.setattr(GR, "grasp_capture", lambda *a, **k: None)
 

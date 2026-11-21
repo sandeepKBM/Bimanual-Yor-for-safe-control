@@ -243,3 +243,14 @@ def test_hold_q_signature_and_dpose(base_world, monkeypatch):
     assert gw.point().base_dpose == (0.05, -0.05, 10.0)               # the point world carries the base_dpose
     assert _gw(base_world).point().base_dpose == (0.0, 0.0, 0.0)
     assert repr(gw).startswith("GeomWorld(key=") and gw.key() in repr(gw)
+
+
+# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is valid yet (production refuses missing_card).  SYNTHETIC TEST FIXTURE card
+# (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
+import pytest  # noqa: E402
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    return synthetic_loaded_card_module

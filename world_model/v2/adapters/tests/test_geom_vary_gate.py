@@ -212,3 +212,14 @@ def test_refused_world_geometry_queries_are_undisturbed():
     c, _, s = _rect(m, d, "bookcase_l1_floor")
     ob = __import__("world_model.v2.adapters.base_sweep", fromlist=["obstacles"]).obstacles(w)["bookcase_l1_floor"]
     assert abs(np.mean(ob["x"]) - c[0]) < 1e-4 and abs(np.mean(ob["y"]) - c[1]) < 1e-4, (ob, c)        # obstacles() rounds to 0.1 mm
+
+
+# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is valid yet (production refuses missing_card).  SYNTHETIC TEST FIXTURE card
+# (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
+import pytest  # noqa: E402
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    return synthetic_loaded_card_module

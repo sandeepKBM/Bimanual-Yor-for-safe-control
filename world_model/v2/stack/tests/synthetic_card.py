@@ -40,3 +40,43 @@ def synthetic_loaded_card_module(tmp_path_factory):
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(BR, "END_CARD", str(p))
         yield str(p)
+
+
+# ---- arm path-tracking card (nero/arm_track_card): SYNTHETIC TEST FIXTURE (11-21) -------------------------------------------------------------------------------------------------------
+# The measured card (nero/results/arm_track_2026-11-21/CARD.json, n = 53, final leg max 36.4 mm) makes world 2's grasp approach refuse (pinned in adapters/tests/test_arm_track_margin.py).  Plumbing tests
+# that need world 2 to compile use this card instead: margin ARM_DEV_M per leg (0 = the pre-card behaviour).  Not a measurement: tag "SYNTHETIC TEST FIXTURE"; no production fallback.
+ARM_DEV_M = 0.0
+
+
+def synthetic_arm_track_card_dict(dev_m=ARM_DEV_M) -> dict:
+    leg = dict(max_m=dev_m, p50=dev_m, p95=dev_m, n=1, statistic="none: not measured")
+    return dict(schema="arm_track/1", tag="SYNTHETIC TEST FIXTURE", arm_dev=dict(max_m=dev_m, p50=dev_m, p95=dev_m, n=1, statistic="none: not measured", by_leg=dict(travel=dict(leg), final=dict(leg))))
+
+
+@pytest.fixture(scope="module")
+def synthetic_arm_track_card_module(tmp_path_factory):
+    """module-scoped: ATC.ARM_TRACK_CARD, and the import-time copies base_sweep / geom_world.ARM_TRACK_PAIR_MARGIN (read by the approach planner), point at the synthetic card."""
+    from world_model.v2.adapters import base_sweep as BSW, geom_world as GW
+    from world_model.v2.nero import arm_track_card as ATC
+    p = tmp_path_factory.mktemp("synthetic_arm_track") / "SYNTHETIC_ARM_TRACK_CARD.json"
+    p.write_text(json.dumps(synthetic_arm_track_card_dict()))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ATC, "ARM_TRACK_CARD", p)
+        fn = ATC.travel_pair_margin(p)
+        mp.setattr(BSW, "ARM_TRACK_PAIR_MARGIN", fn)
+        mp.setattr(GW, "ARM_TRACK_PAIR_MARGIN", fn)
+        yield str(p)
+
+
+@pytest.fixture
+def synthetic_arm_track_card(monkeypatch, tmp_path):
+    """function-scoped twin of `synthetic_arm_track_card_module` (for a single test in a file that also pins the production card)."""
+    from world_model.v2.adapters import base_sweep as BSW, geom_world as GW
+    from world_model.v2.nero import arm_track_card as ATC
+    p = tmp_path / "SYNTHETIC_ARM_TRACK_CARD.json"
+    p.write_text(json.dumps(synthetic_arm_track_card_dict()))
+    monkeypatch.setattr(ATC, "ARM_TRACK_CARD", p)
+    fn = ATC.travel_pair_margin(p)
+    monkeypatch.setattr(BSW, "ARM_TRACK_PAIR_MARGIN", fn)
+    monkeypatch.setattr(GW, "ARM_TRACK_PAIR_MARGIN", fn)
+    return str(p)

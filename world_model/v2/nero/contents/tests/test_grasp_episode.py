@@ -182,3 +182,12 @@ from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_modu
 @pytest.fixture(scope="module", autouse=True)
 def _synthetic_loaded_card(synthetic_loaded_card_module):
     return synthetic_loaded_card_module
+
+
+# 11-21: the MEASURED arm-track card makes world 2's approach refuse (pinned in test_arm_track_margin.py); this file is plumbing, so it runs on a SYNTHETIC TEST FIXTURE arm-track card (margin 0), asserting no production card value.
+from world_model.v2.stack.tests.synthetic_card import synthetic_arm_track_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_arm_track_card(synthetic_arm_track_card_module):
+    return synthetic_arm_track_card_module

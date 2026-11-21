@@ -234,7 +234,8 @@ def inputs_from_episode(ep):
     wp = getattr(ep, "wp", None)
     if wp is not None and getattr(wp, "grasp", ()) and hasattr(ep, "plan_inputs"):      # 11-20 B4: a plan with a grasp step is keyed on the PLANNING world + the nominal hold (before and after the grasp), as compile / Rule 1 key it
         return ep.plan_inputs()
-    return PlanInputs(ep.m, ep.world, ep.q0, ep.task, wp=getattr(ep, "wp", None))
+    tn = ep.task_name() if callable(getattr(ep, "task_name", None)) else ep.task       # 11-21: the FULL task name (box_bookcase), as inputs_for_world / compile key it: base_route.check reads the loaded card key `loaded:<task>/<level>` from it (ep.task is the object kind)
+    return PlanInputs(ep.m, ep.world, ep.q0, tn, wp=getattr(ep, "wp", None))
 
 
 BASE_LEVEL_DEFAULT = "L1"      # ASSUMED: base speed level written into a default plan (= today's swerve Limits); the admission / caller passes the level it picked (plan(level=...))

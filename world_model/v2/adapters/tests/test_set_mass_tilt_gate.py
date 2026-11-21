@@ -323,7 +323,7 @@ def test_measure_plan_small_run(tmp_path):
     cell = (1.0, 1.5)
     recs = []
     for name in ("method_a", "method_b"):
-        tab, info = TM.measure_plan(TASK, wp, cell, 0.5, n=N_TILT, procs=2, out_dir=tmp_path / name, plan_id=name, world_set=gw)
+        tab, info = TM.measure_plan(TASK, wp, cell, 0.5, n=N_TILT, procs=1, out_dir=tmp_path / name, plan_id=name, world_set=gw)   # procs=1: spawn workers would read the production END card (loaded key missing_card), not the synthetic fixture
         rows = [json.loads(l) for l in (tmp_path / name / "episodes.jsonl").read_text().splitlines()]
         recs.append((tab, info, rows))
     (ta, ia, ra), (tb, ib, rb) = recs
@@ -382,3 +382,14 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is valid yet (production refuses missing_card).  SYNTHETIC TEST FIXTURE card
+# (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
+import pytest  # noqa: E402
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    return synthetic_loaded_card_module

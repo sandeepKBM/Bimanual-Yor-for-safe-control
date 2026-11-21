@@ -371,11 +371,16 @@ def test_grown_sweep_lower_bounds_member_sweeps():
 def test_default_route_compiles_with_cold_cache(tmp_path):
     """M2/M3 regression gate (owner 11-20): the TRUTH backend's default route of box_behind compiles with an EMPTY hold-pose cache (fresh process, fresh BIMANUAL_PLAN_CACHE),
     as stack/tests/test_base_route.py's tray_inp fixture does (11-21: box_behind; the nominal tray's default hold refuses, claw-vs-mug 5 mm, pinned in stack/tests/test_tray_default_refuses.py).  A warm cache can hide a hold pose that no longer reproduces."""
+    import json
     import os
     import subprocess
     import sys
     env = dict(os.environ, BIMANUAL_PLAN_CACHE=str(tmp_path / "cold"), BIMANUAL_NO_NETWORK="1", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", NUMBA_NUM_THREADS="1")
+    from world_model.v2.stack.tests.synthetic_card import synthetic_card      # SYNTHETIC TEST FIXTURE: the loaded key of box_behind is not valid in the production card (missing_card)
+    card = tmp_path / "SYNTHETIC_CARD.json"
+    card.write_text(json.dumps(synthetic_card()))
     code = ("from world_model.v2.stack.planners import closed_chain as CCP, base_route as BR\n"
+            f"BR.END_CARD = {str(card)!r}\n"
             "inp = CCP._nominal_inputs('box_behind')\n"
             "print('OK', inp.task_name, BR.default_backend().__name__)\n")
     r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=900)

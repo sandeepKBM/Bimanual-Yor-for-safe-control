@@ -226,3 +226,23 @@ def test_approach_row_is_robot_pair_and_catches_robot_counter(tmp_path):
     rb = [r for r in GR.grasp_rows(w2, wp, base_box=big, task=TASK) if r["name"] == "grasp_approach"][0]
     assert not rb["ok"] and rb["worst"]["dist_m"] < 0.005, rb["worst"]
     assert rb["worst"]["pair"] != ra["worst"]["pair"] or rb["worst"]["dist_m"] < ra["worst"]["dist_m"]
+
+
+# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is valid yet (production refuses missing_card).  SYNTHETIC TEST FIXTURE card
+# (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
+import pytest  # noqa: E402
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    return synthetic_loaded_card_module
+
+
+# 11-21: the MEASURED arm-track card makes world 2's approach refuse (pinned in test_arm_track_margin.py); these tests are plumbing on world 2, so they run on a SYNTHETIC TEST FIXTURE arm-track card (margin 0).
+from world_model.v2.stack.tests.synthetic_card import synthetic_arm_track_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_arm_track_card(synthetic_arm_track_card_module):
+    return synthetic_arm_track_card_module
