@@ -43,6 +43,8 @@ from world_model.v2.nero.base import scene as BS
 from world_model.v2.nero.base import smoke as SM
 from world_model.v2.nero.base import swerve as SW
 from world_model.v2.nero.clearance import CLEARANCE_MIN
+from world_model.v2.nero.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin
+ARM_TRACK_PAIR_MARGIN = _arm_track_travel_pair_margin()   # as base_sweep (read by stack/planners/approach.py)
 from world_model.v2.nero.pan import scene as PS
 
 _DEFAULT_GEOM = {"pan_table": "pan_table_top"}      # entity name -> scene geom name where they differ (the noise study's GEOM_OF)

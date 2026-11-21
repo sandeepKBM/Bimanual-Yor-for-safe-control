@@ -37,6 +37,8 @@ from world_model.v2.nero.base import smoke as SM
 from world_model.v2.nero.base import swerve as SW
 from world_model.v2.nero import clearance as CL
 from world_model.v2.nero.clearance import CLEARANCE_MIN          # 5 mm, ASSUMED (clearance.py)
+from world_model.v2.nero.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin
+ARM_TRACK_PAIR_MARGIN = _arm_track_travel_pair_margin()   # MEASURED nero/results/arm_track_2026-11-21/CARD.json (per arm geom, travel leg, max over n); None until installed; read by stack/planners/approach.py
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.stack import tasks as TK
@@ -248,12 +250,13 @@ def _dist(m, d, a, b):
         return float(mujoco.mj_geomDistance(m, d, a, b, DMAX, np.zeros(6)))
 
 
-def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN, load_rides=True, q_per_pose=None, claw_frac=None, load_margin=0.0, skip_pair=None):
+def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN, load_rides=True, q_per_pose=None, claw_frac=None, load_margin=0.0, skip_pair=None, pair_margin=None):
     """poses: [(seg_index, x, y, yaw), ...] of the base rotation centre (world frame); the first pose is the start pose.
     skip_pair(m, g1, g2) -> bool (11-20, grasp rows): geom pairs left out of the minimum (the caller names them; e.g. a claw vs the tab it is about to grasp, which touches by design).  The
     object's contact with its own start support is never a pair here with load_rides=False (the load is a world geom, only robot-vs-world pairs are formed).
     load_rides=False (before the grasp): the carried bodies (crate, contents, ...) stay where they stand and are OBSTACLES like the world geoms (robot geoms vs them are checked);
     obj_off is then unused.  claw_frac: opening fraction of both claws (1 = fully open, gripper.set_opening) in place of the episode's hold opening; None = unchanged.  q_per_pose: optional list (one per pose) of {side: q (7,)} arm configurations, in place of the single q_hold (arm-path clearance at a fixed base).
+    pair_margin(geom_name) -> [m] (11-21, MEASURED arm path deviation): subtracted from the distance of every pair whose first geom is the named arm geom (so a pair must clear by clearance_min + its geom's deviation).
     load_margin: [m] subtracted from every distance of the group "load" (the carried crate can sit up to this far from its point pose: set backend, M3; 0 = unchanged).
     -> dict(min_dist, worst=dict(seg, pose, group, pair, dist), by_segment {seg: min}, n_poses, n_pairs, clearance_min, ok)."""
     ep = _episode(world)
@@ -331,6 +334,8 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
                     dist = _dist(m, d, g1, g2)
                     if load_margin and (grp == "load" or g2 in load_set):      # MODEL: the crate may sit up to load_margin from its point pose, whether it rides or stands (load_rides=False)
                         dist -= load_margin
+                    if pair_margin is not None:
+                        dist -= float(pair_margin(m.geom(g1).name or ""))
                     if dist < by_seg.get(seg, DMAX):
                         by_seg[seg] = float(dist)
                     if dist < best["dist"]:
