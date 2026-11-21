@@ -101,6 +101,25 @@ class Ctx:
     grasp_card: str | None = None     # path of the base end-pose error card (adapters/grasp_rows.CARD when None); a missing card makes the pre-grasp rows FAIL CLOSED (missing_card)
     unloaded_card: str | None = None  # path of the UNLOADED base card (adapters/base_tip_model.UNLOADED_CARD when None); a missing card makes the unloaded tip row MISSING (fail closed)
     pre_rows: Callable | None = None  # tests: (world, wp, task) -> [Rule 1 shaped step records] in place of adapters/grasp_rows.pre_records
+    # --- 11-20 G5: geometry mode.  None (default) = every check reads `world` (the truth world), the run is byte-identical to before.  A GeomWorld = the measured geometry SET: every check / admission /
+    #     row call reads it (see check_world(c)), under BR.use_backend(adapters.geom_world) for the whole run (run_world); physics, the record and the episode keep the truth `world`.
+    check_world: object = None
+
+
+def check_world(c):
+    """the world every check / admission / row call reads: the geometry set when the run is in geometry mode (Ctx.check_world), else the truth world (c.world)."""
+    return c.check_world if c.check_world is not None else c.world
+
+
+def geo_mode(c) -> bool:
+    return c.check_world is not None
+
+
+def _geo_facts(c, answers=None):
+    """geometry mode: the scene facts the proposer may see (no number of the true world): plan['proposer']['scene_facts'] when the caller set it, else prompt.geo_facts of the set."""
+    from world_model.v2.stack.proposer import prompt as PR
+    f = (c.plan.get("proposer") or {}).get("scene_facts")
+    return f if f is not None else PR.geo_facts(c.task, c.check_world.gs, answers)
 
 
 def clean(x):
@@ -185,7 +204,8 @@ def planned_path_rows(task, wp, a, theta, level=None, plan_id="", tilt_dir=None,
         lo, hi = round_out(theta[0], theta[1])
         tdir = pathlib.Path(tilt_dir) if tilt_dir else pathlib.Path(tempfile.mkdtemp(prefix="tilt_plan_"))
         tab, tinfo = TM.measure_plan(task, wp, (lo, hi), float(a), n=int(n or TILT_N), procs=procs, out_dir=tdir / f"{plan_id or 'plan'}_a{a}_{level or 'L-'}_{lo}-{hi}",
-                                     level=level, plan_id=plan_id, strict_claw=strict_claw)       # MEASURED for THIS plan, fresh in this run (USER 11-17); refuses on n_over / n_stopped / n_errors via tilt_row
+                                     level=level, plan_id=plan_id, strict_claw=strict_claw,
+                                     **({"world_set": world} if callable(getattr(world, "set_key_data", None)) else {}))       # geometry mode (G5): the n carries run on members of the set.  MEASURED for THIS plan, fresh in this run (USER 11-17); refuses on n_over / n_stopped / n_errors via tilt_row
         tr = TL.tilt_row(tab, TM.cell_key(task, (lo, hi)), float(a), CR.U_TILT_OBJ)
         tx = dict(table_path=tinfo["table_path"], seeds=tinfo["seeds"], n=tinfo["n"], tilt_wall_s=tinfo["wall_s"], procs=tinfo["procs"], n_tag="ASSUMED")
         trow = dict(_from_row(tr), **tx)
@@ -236,7 +256,7 @@ def run_rule1(c, lo, hi, wp, a, level=None, tilt=None):
     from world_model.v2.adapters import rule1_contents as R1
     kw = {} if level is None else dict(level=level)
     with tempfile.TemporaryDirectory(prefix="t4_rule1_") as td:
-        return R1.run_cell(c.task, (lo, hi), pathlib.Path(td), n_sampled=0, planner="closed_chain", fallback=True, wp=wp, a=a, tilt=tilt, world=c.world, **kw)
+        return R1.run_cell(c.task, (lo, hi), pathlib.Path(td), n_sampled=0, planner="closed_chain", fallback=True, wp=wp, a=a, tilt=tilt, world=check_world(c), **kw)
 
 
 def rule1_failures(recs):
@@ -449,7 +469,7 @@ def _phase_admit(w: _RunState):
                 prows = (c.path_rows(c.task, wp_path, decision["a_admit"], (c_lo, c_hi)) if c.path_rows is not None else
                          planned_path_rows(c.task, wp_path, decision["a_admit"], (c_lo, c_hi), level=decision.get("base_level"), plan_id=str(cur_pd.get("plan_id") or ""),
                                            tilt_dir=cfg.get("tilt_dir"), procs=int(cfg.get("tilt_procs") or 1), n=cfg.get("tilt_n"),
-                                           strict_claw=bool(getattr(w.ep, "strict_claw", False)), out=path_out, world=c.world))       # 11-17: the tilt measurement uses the run's own strict_claw
+                                           strict_claw=bool(getattr(w.ep, "strict_claw", False)), out=path_out, world=check_world(c)))       # 11-17: the tilt measurement uses the run's own strict_claw
             except Exception as ex:                                              # a crashed row is MISSING, never an admission
                 prows = [_row_dict("planned_path", False, None, "missing", f"path rows crashed: {ex!r}"[:500])]
             att["path_rows"] = clean(prows)
@@ -532,9 +552,17 @@ def _phase_reask(w: _RunState):
     if decision.get("refused_by") == "path_rows":                      # 11-17: the planned-path rows that refused (T2-like re-ask)
         ev["failing_rows"] = ev.get("failing_rows", []) + [dict(row=r["row"], why=f"{r.get('guarantee')}: {r.get('why')}"[:400]) for r in decision.get("path_rows_failing", [])]
     bkw = {} if cfg.get("budget") is None else dict(budget=cfg["budget"])      # ONE RequestBudget per run (same_worlds._proposer_plans / run_bookcase): Phase A asks + every re-ask
+    gkw = {}
+    if geo_mode(c):                                                    # G5 leak fix: without scene_facts / world the re-ask prompt would carry the NOMINAL scene's numbers
+        try:
+            gkw = dict(scene_facts=_geo_facts(c), world=c.check_world)
+        except Exception as ex:                                          # fail closed: no facts of the set = no re-ask (never the truth scene)
+            w.end_reason = "reask_error"
+            w.reasks.append(dict(attempt=k, trigger=trigger, from_plan=cur_pd.get("plan_id"), to_plan=None, n_asks=0, rejected_attempts=[], proposer_error=f"geo_facts: {ex!r}"[:300], record={}, wall_s=0.0))
+            return False
     try:
         new_pd, new_cp, rec_q, info = PP.reask_rule2_until_accepted(w.task, cur_pd, ev, c.check, backend_spec=cfg["spec"], cache_dir=cfg.get("cache"), offline=bool(cfg.get("offline")),
-                                                                     images=cfg.get("images"), image_note=cfg.get("image_note"), **bkw)
+                                                                     images=cfg.get("images"), image_note=cfg.get("image_note"), **bkw, **gkw)
     except _cap_exc():                                                  # the backstop (the loop itself returns "request_cap" in info)
         w.end_reason = "request_cap"
         w.reasks.append(dict(attempt=k, trigger=trigger, from_plan=cur_pd.get("plan_id"), to_plan=None, n_asks=0, rejected_attempts=[], proposer_error=None, record={}, wall_s=0.0))
@@ -618,13 +646,15 @@ def _phase_carry(w: _RunState):
         else:
             from . import runtime_rules as RR
             certs = RR.certs_from_rule1(r1_final["recs"])
-            handles = dict(rule4=RR.rule4_hook(task, wp_now, float(r1_final["a"]), tilt=r1_final.get("tilt"), world=c.world))       # 11-17: the plan's own tilt measurement (None -> Rule 4 refuses, MISSING)
+            handles = dict(rule4=RR.rule4_hook(task, wp_now, float(r1_final["a"]), tilt=r1_final.get("tilt"), world=check_world(c)))       # 11-17: the plan's own tilt measurement (None -> Rule 4 refuses, MISSING)
             ep.read_seed = int(np.random.SeedSequence([44, int(P.CC.TASK_ID.get(task, 0)), int(c.i)]).generate_state(1)[0])               # deterministic per world (the noise stream of the in-carry claw-load reads)
             cb = w.cfg.get("callback")                        # D4 (11-20): plan["proposer"]["callback"] = a stack.proposer.escalate.Channel, or dict(spec, cache, offline, replay, budget, timeout_s); absent = no hook, the record is unchanged
             if cb is not None:
                 from world_model.v2.stack.proposer import escalate as ES
                 ch = cb if isinstance(cb, ES.Channel) else ES.Channel(task, cb["spec"], cb.get("cache"), bool(cb.get("offline")), cb.get("budget"), replay=cb.get("replay"),
-                                                                       timeout_s=float(cb.get("timeout_s", ES.CALLBACK_TIMEOUT_S)), plan=w.cur_pd)
+                                                                       timeout_s=float(cb.get("timeout_s", ES.CALLBACK_TIMEOUT_S)), plan=w.cur_pd, facts=cb.get("facts"))
+                if geo_mode(c) and ch.facts is None:               # G5 leak fix: the call-back prompt must carry the facts of the set (propose.callback's default = the nominal scene's numbers)
+                    ch.facts = _geo_facts(c)
                 handles["escalate"] = RR.escalation_hook(c, ch, run_state=w)
     if cert_refusal is None:
         carry = CR.run_segments(ep, dict(segments=[]), branch_backups=True, certs=certs, handles=handles, **({} if w.pre is None else dict(part="carry")))
@@ -706,10 +736,10 @@ def _phase_pregrasp(c: Ctx):
     A grasp step the servo did not reach (executor: 1 mm / 1 deg, ASSUMED) stops safe, never welds."""
     wp = c.plan["wp"]
     if c.pre_rows is not None:
-        recs = c.pre_rows(c.world, wp, c.task)
+        recs = c.pre_rows(check_world(c), wp, c.task)
     else:
         from world_model.v2.adapters import grasp_rows as GR
-        recs = GR.pre_records(c.world, wp, task=c.task, card_path=c.grasp_card, unloaded_card_path=getattr(c, "unloaded_card", None))
+        recs = GR.pre_records(check_world(c), wp, task=c.task, card_path=c.grasp_card, unloaded_card_path=getattr(c, "unloaded_card", None))
     bad = [r for r in recs if not r.get("admitted")]
     pre = dict(records=clean(recs), rows_ok=not bad, ran=False, refused=None, refused_by=None, run=None)
     if bad:
@@ -740,6 +770,18 @@ def _pregrasp_refusal(c: Ctx, pre):
 
 
 def run_world(c: Ctx):
+    """geometry mode (Ctx.check_world set): the whole run inside ONE BR.use_backend(adapters.geom_world) (G1 design 2.4; restored on return AND on an exception); else _run_world unchanged."""
+    if c.check_world is None:
+        return _run_world(c)
+    import importlib
+    from world_model.v2.stack.planners import base_route as BR
+    if hasattr(c.ep, "check_world"):
+        c.ep.check_world = c.check_world                                 # CarryEpisode.plan_inputs() reads the set too
+    with BR.use_backend(importlib.import_module("world_model.v2.adapters.geom_world")):
+        return _run_world(c)
+
+
+def _run_world(c: Ctx):
     """-> rec (the record of the fixed-base job, plus rec["v2"] and the table-behind fields the caller adds).
     Phases: [pre-grasp: rows -> base drive -> grasp, plans with a grasp step only] -> per attempt (_phase_probe -> _phase_admit -> _phase_reask) -> _settle_t4 -> _phase_record -> _phase_carry | _phase_refuse -> _phase_finish."""
     pre = None
@@ -777,7 +819,7 @@ def is_v2(plan):
     return bool(pd) and "phenomena" in pd and "probes" in pd
 
 
-def fixed_job(args, method=None, adaptive=True, make_skills=None, rule1=None, path_rows=None):
+def fixed_job(args, method=None, adaptive=True, make_skills=None, rule1=None, path_rows=None, check_world=None):
     """args = (task, i, eps_lo, eps_free, plan): the schema-v2 counterpart of probe._e2e_job (fixed base).  Never raises."""
     task, i, eps_lo, eps_free, plan = args
     seed = P._seed("e2e", task, i)
@@ -788,7 +830,7 @@ def fixed_job(args, method=None, adaptive=True, make_skills=None, rule1=None, pa
         ctx = Ctx(task=task, pt=task, i=i, seed=seed, ep=ep, world=w, plan=plan, eps_lo=eps_lo, eps_free=eps_free,
                   static=lambda lo, hi, wp, w_=w: P.static_interval(task, lo, hi, w_, wp=wp), cmax=lambda wp: P.c_admit_max(task, wp=wp),
                   check=lambda pl: PC.compile_plan(pl, task), method=method, adaptive=adaptive, make_skills=make_skills, rule1=rule1,
-                  path_rows=path_rows)                                   # path_rows: test hook (None = planned_path_rows, the real rows)
+                  path_rows=path_rows, check_world=check_world)               # path_rows: test hook (None = planned_path_rows, the real rows)
         return run_world(ctx)
     except Exception as e:
         import traceback
