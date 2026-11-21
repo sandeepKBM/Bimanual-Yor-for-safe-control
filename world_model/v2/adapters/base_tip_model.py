@@ -102,6 +102,17 @@ def mass_models(task: str, world=None):
     return [(l, mass_model(task, w)) for l, w in CS.size_vertices(world)]
 
 
+def shift_mass_model(mm: MassModel, shift) -> MassModel:
+    """G2b: the model with the EMPTY object's COM (the last row of `mm`, with_object=True) moved by `shift` (object frame): the object sits `shift` from where the claws expect it.  The robot rows
+    are unchanged.  A zero shift returns `mm` itself (truth runs unchanged).  The ZMP of a fixed acceleration box is affine in the point positions, so the worst over the corners of a COM box is exact."""
+    shift = np.asarray(shift, float).reshape(3)
+    if not np.any(shift):
+        return mm
+    p = np.array(mm.p, float)
+    p[-1] = p[-1] + np.asarray(mm.obj_R, float) @ shift
+    return MassModel(np.array(mm.m), p, mm.obj_R, mm.obj_p, dict(mm.labels, com_shift=[round(float(v), 6) for v in shift]))
+
+
 def polygons(task: str = "box_behind") -> dict:
     sb = _model_cached(task)[1]
     out = {}
@@ -143,8 +154,15 @@ def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measur
     from world_model.v2.stack.checks import base_tip as T
     if CS.is_set_world(world):
         sv = CS.size_vertices(world)
-        per = [T.pick_level(mass_model(task, w), CS.contents_at(spec.contents, w), polygons(task), {L: accels(L, source) for L in levels}) for _, w in sv]
-        rows = {L: set_tip_row([p[1][L] for p in per], [l for l, _ in sv]) for L in levels}
+        shifts = OB.com_shifts(CS.com_offset_hw(world))                  # G2b: x the corners of the crate-pose COM box (one corner, zero shift, when the set has no pose half-width)
+        per, labs = [], []
+        for l, w in sv:
+            mm0, c0 = mass_model(task, w), CS.contents_at(spec.contents, w)      # the robot is built once per size vertex; only the object's COM moves with the corner
+            for cl, sh in shifts:
+                cont = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels))
+                per.append(T.pick_level(shift_mass_model(mm0, sh), cont, polygons(task), {L: accels(L, source) for L in levels}))
+                labs.append(l if len(shifts) == 1 else f"{l}|{cl}")
+        rows = {L: set_tip_row([p[1][L] for p in per], labs) for L in levels}
         return max((L for L in levels if rows[L].ok), key=levels.index, default=None), rows
     return T.pick_level(mass_model(task, world), spec.contents, polygons(task), {L: accels(L, source) for L in levels})
 

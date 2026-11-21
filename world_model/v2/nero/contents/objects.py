@@ -11,7 +11,8 @@ Labels per AGENTS.md: MEASURED (file, n, statistic), MODEL (physics/geometry; fo
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import itertools
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -74,6 +75,40 @@ class ObjectSpec:
     sim_box: dict                      # the Theta box the sim currently uses (for "does the object reach the range")
     plausible: dict                    # physically plausible contents range (MODEL, e.g. water-full volume)
     labels: dict = field(default_factory=dict)
+    com_offset_hw: tuple = (0.0, 0.0, 0.0)   # G2b (11-20): half-widths [m] (x, y, z, object frame) of the object's pose relative to the claws (crate-pose uncertainty): the TOTAL COM (empty + contents)
+                                             # may sit anywhere in this box around the nominal one.  (0, 0, 0) = unchanged (truth runs).  MODEL, see com_corner_specs.
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# G2b: crate-pose uncertainty -> COM offset box (USER 11-20 Q1: worst over the 8 corners of the crate-pose interval)
+def com_shifts(hw):
+    """[(label, shift (3,))]: the corners of the box +-hw (object frame), one per sign choice of every axis with hw > 0 (an axis with hw = 0 has one value, so zero hw -> [("com0", 0)]).
+    MODEL: at fixed arm configuration, mass and accelerations the wrench the arms must carry is AFFINE in the total COM, so its worst over the box is at a corner (proof under MODEL)."""
+    hw = np.asarray(hw, float).reshape(3)
+    if np.any(hw < 0.0) or not np.all(np.isfinite(hw)):
+        raise ValueError(f"com_offset_hw must be finite and >= 0, got {hw.tolist()}")
+    axes = [(-h, h) if h > 0.0 else (0.0,) for h in hw]
+    out = []
+    for c in itertools.product(*axes):
+        lab = "com0" if not np.any(hw > 0.0) else "com" + "".join("0" if h == 0.0 else ("+" if v > 0 else "-") for h, v in zip(hw, c))
+        out.append((lab, np.array(c, float)))
+    return out
+
+
+def shifted(spec, shift):
+    """a copy of `spec` whose empty COM and contents COM polytope are shifted by `shift` (the object sits `shift` from where the claws expect it); com_offset_hw of the copy is zero (applied)."""
+    shift = np.asarray(shift, float).reshape(3)
+    c = spec.contents
+    cont = Contents(c.m_lo, c.m_hi, np.asarray(c.P, float) + shift, dict(c.labels))
+    return replace(spec, empty_com=np.asarray(spec.empty_com, float) + shift, contents=cont, com_offset_hw=(0.0, 0.0, 0.0))
+
+
+def com_corner_specs(spec):
+    """[(label, spec)] one per corner of spec.com_offset_hw.  Zero half-widths -> [("com0", spec)], the SAME object (truth runs are unchanged)."""
+    hw = np.asarray(spec.com_offset_hw, float)
+    if not np.any(hw > 0.0):
+        return [("com0", spec)]
+    return [(lab, shifted(spec, sh)) for lab, sh in com_shifts(hw)]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------

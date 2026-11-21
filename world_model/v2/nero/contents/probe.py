@@ -114,7 +114,12 @@ def prior_contents(task):
 
 def interval_spec(task, c_lo, c_hi, com=None, world=None):
     """ObjectSpec for contents mass in [c_lo, c_hi].  Tray: the total fill is known only as a total, so one mug may hold all of
-    it: per-mug fill <= min(fill_max, total fill hi) sets the spill limit (MODEL, conservative)."""
+    it: per-mug fill <= min(fill_max, total fill hi) sets the spill limit (MODEL, conservative).
+    A set world (GeomWorld) has no single crate: RAISES (G2; it used to build the NOMINAL crate silently) -- use contents_specs.vertex_specs / vertex_corner_specs."""
+    if world is not None:
+        from world_model.v2.adapters import contents_specs as _CS
+        if _CS.is_set_world(world):
+            raise ValueError("interval_spec: set world; use contents_specs.vertex_specs")
     if com is not None and task != "box":
         raise NotImplementedError(f"a point COM (oracle_theta) is built for the box only, not {task!r}")
     if task == "pot":

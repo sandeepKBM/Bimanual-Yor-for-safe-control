@@ -10,6 +10,7 @@ import os
 
 import numpy as np
 
+from world_model.v2.adapters import contents_specs as CS
 from world_model.v2.adapters import payload_envelope as PE
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.nero.contents import scenes as SC
@@ -43,13 +44,32 @@ def plan_end_xy(task: str, world, wp):
     after, route, _lv = wp.base[0]
     pe = BR.route_end(p0, BR.normalize_route(route))
     dl = float(pe[2]) - float(p0[2])
-    x_end = np.asarray(world.obj_xy, float)[:2] + np.asarray(wp.nodes()[-1], float)[:2]
+    obj_xy = be.object_box(world)["xy"] if CS.is_set_world(world) else world.obj_xy          # set world (G2): the planning point's crate xy (interval midpoints), the backend's reader
+    x_end = np.asarray(obj_xy, float)[:2] + np.asarray(wp.nodes()[-1], float)[:2]
     return np.asarray(pe[:2], float) + BR.rot(dl) @ (x_end - np.asarray(p0[:2], float))
 
 
+def support_geo_for(world, goal):
+    """the support geometry of the goal landing + `bounds` when the backend has them (a set backend: the support row is then the minimum over every member, checks/support.py); the truth backend
+    adds nothing (same pattern as rule1_contents.Ctx.support_geo)."""
+    from world_model.v2.stack.planners import base_route as BR
+    be = BR.default_backend()
+    geo = be.support_geo(world, goal)
+    fb = getattr(be, "support_geo_bounds", None)
+    return dict(geo, bounds=fb(world, goal)) if callable(fb) else geo
+
+
 def admit_static(task: str, cell, world, spec, path: AD.PathSamples, planner: str, wp=None) -> dict:
+    """A set world (GeomWorld) goes to static_cell_set (the per-member rows, G2); a sim world runs the single admission (truth runs unchanged)."""
+    if CS.is_set_world(world):
+        return static_cell_set(task, cell, world, spec, path, planner, wp)
+    return _admit_one(task, cell, world, spec, path, planner, wp)
+
+
+def _admit_one(task: str, cell, world, spec, path: AD.PathSamples, planner: str, wp=None, pw=None) -> dict:
+    """one admission.  world = what the support / plan readers take (a sim world, or the GeomWorld of a set); pw = the sim world the envelope's o_ref reads (None -> world)."""
     t = TK.task(task)
-    be = PE.EnvelopeBackend(world)
+    be = PE.EnvelopeBackend(world if pw is None else pw)
     sup = support_top(task, world)
     if t.base:
         d = np.asarray(path.disp, float).copy()
@@ -61,8 +81,7 @@ def admit_static(task: str, cell, world, spec, path: AD.PathSamples, planner: st
         path = AD.PathSamples(path.offs, path.per_seg, path.cap, d)
     geo = None
     if t.base:
-        from world_model.v2.stack.planners import base_route as BR
-        geo = BR.default_backend().support_geo(world, t.goal_support)
+        geo = support_geo_for(world, t.goal_support)
     adm = AD.admit(t, spec, path, be, (sup["x"], sup["y"], geo) if geo else (sup["x"], sup["y"]))
     rows = {}
     by_name = {r.name[len("torque_payload["):-1]: r for r in adm.rows if r.name.startswith("torque_payload[")}
@@ -93,4 +112,53 @@ def admit_static(task: str, cell, world, spec, path: AD.PathSamples, planner: st
         out["planner"] = planner
     if wp is not None:
         out["wp"] = wp.key_data()
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------------------------------ G2: the set path
+SET_GUAR = ("sampled over the crate-size grid x the COM-offset corners of the measured set (each member row is a proof under MODEL for ITS crate; the grid does not bound the interior); "
+            "support rows carry the crate pose / size / yaw bounds (proof under MODEL)")
+
+
+def _row_dicts(rows):
+    for seg in rows.values():
+        for r in seg.values():
+            yield r
+
+
+def _severity(d: dict) -> tuple:
+    """larger = worse: a failing row, then refuse, then the slow action, then the lower admitted acceleration, then the smaller support margin."""
+    bad = any(r.get("ok") is False for r in _row_dicts(d["rows"]))
+    rank = 3 if bad else (2 if str(d["action"]).startswith("refuse") else (1 if d["action"] == "two arms, slow" else 0))
+    a = d["a_admit"]
+    sm = d["rows"].get("release", {}).get("support_dest", {}).get("margin_m")
+    return (rank, -(0.0 if a is None else float(a)), -(np.inf if sm is None else float(sm)))
+
+
+def static_cell_set(task: str, cell, gw, spec, path: AD.PathSamples, planner: str, wp=None) -> dict:
+    """static_cell's dict for a SET world (GeomWorld), G2.  One admission per MEMBER = crate-size vertex (contents_specs.size_vertices: the midpoint + the 3x3x3 grid) x corner of the COM-offset
+    box (G2b, USER 11-20 Q1: worst over the 8 corners of the crate-pose interval), every member on its own crate (contents prism, empty COM), the support row with the set's bounds.  The result is the
+    WORST member's dict (it refuses when any member refuses; a_admit = the minimum), plus `set`: members, their verdicts, the guarantee (SET_GUAR) and the COM box (COM_OFFSET_TAG).  `spec` supplies the
+    contents mass interval only (its crate is NOT used: a set has no single crate).  Runs the readers on the set backend (geom_world) whichever backend is active."""
+    import contextlib
+
+    from world_model.v2.adapters import geom_world as GW
+    from world_model.v2.stack.planners import base_route as BR
+    cont = spec.contents
+    mem = CS.vertex_corner_members(task, float(cont.m_lo), float(cont.m_hi), gw)
+    ctx = contextlib.nullcontext() if BR.default_backend() is GW else BR.use_backend(GW)
+    outs = []
+    with ctx:
+        for lab, w, sp, _sh in mem:
+            outs.append((lab, _admit_one(task, cell, gw, sp, path, planner, wp, pw=w)))
+    worst_lab, worst = max(outs, key=lambda x: _severity(x[1]))
+    out = dict(worst)
+    hw = CS.com_offset_hw(gw)
+    n = len(outs)
+    for r in _row_dicts(out["rows"]):
+        if "guarantee" in r:
+            r["guarantee"] = f"{SET_GUAR}; n = {n} members; worst member {worst_lab}: " + str(r["guarantee"])
+    out["set"] = dict(guarantee="sampled", n_members=n, n_size_vertices=len(CS.size_vertices(gw)), worst_member=worst_lab, size_vertices_tag=CS.SIZE_VERTICES_TAG,
+                      com_offset_hw=[round(float(v), 6) for v in hw], com_offset_tag=CS.COM_OFFSET_TAG, tag=SET_GUAR,
+                      members=[dict(label=l, action=d["action"], a_admit=d["a_admit"], u_nom=d["u_nom"]) for l, d in outs])
     return out
