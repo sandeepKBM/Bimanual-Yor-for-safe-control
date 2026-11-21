@@ -217,3 +217,17 @@ def test_rel_dir_and_tags_are_repo_relative(tmp_path):
     card.write_text(json.dumps(old))
     E.install_path_dev(out, card)
     assert json.loads(card.read_text())["per"]["tucked/L1"]["path_dev"]["tag"] == "MEASURED world_model/v2/nero/results/new"
+
+
+def test_base_tilt_deg_ignores_yaw_with_horizontal_body_z():
+    """regression (11-21): the base body frame's z axis is horizontal, so R0^T R read a yaw as a tilt (tilt_max_deg = the turn angle, 71.6 / 90.6 deg in the loaded run)."""
+    E._lazy()
+    R0 = np.array([[0.0, 0.2588, 0.9659], [0.0, 0.9659, -0.2588], [-1.0, 0.0, 0.0]])      # the measured base R0 shape: third row = -x
+    R0, _ = np.linalg.qr(R0)
+    c, s = np.cos(np.radians(75.0)), np.sin(np.radians(75.0))
+    Rz = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    assert E.base_tilt_deg(R0, Rz @ R0) < 1e-6                                        # pure yaw: no tilt
+    assert abs(E.CR._tilt_deg(R0.T @ (Rz @ R0)) - 75.0) < 1.0                          # the old formula (documents the bug)
+    c, s = np.cos(np.radians(3.0)), np.sin(np.radians(3.0))
+    Rx = np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]])
+    assert abs(E.base_tilt_deg(R0, Rx @ Rz @ R0) - 3.0) < 1e-6                         # a real 3 deg roll about a world axis is read as 3 deg

@@ -284,6 +284,12 @@ def _subsample(J, n, salt) -> list:
     return [x for i, x in enumerate(J) if i in keep]
 
 
+def base_tilt_deg(R0, R) -> float:
+    """tilt [deg] of the base since its start: the angle between the WORLD-frame rotation R R0^T and the identity about the vertical, i.e. arccos((R R0^T)[2,2]) (as monitors.BaseMonitors.step and
+    smoke.py).  The base body frame has a HORIZONTAL z axis (R0[2,2] ~ 0), so the body-frame form R0^T R gave tilt = the yaw turned (11-21 bug: tilt_max_deg = the first turn angle)."""
+    return CR._tilt_deg(np.asarray(R, float) @ np.asarray(R0, float).T)
+
+
 def pose_key(world, cell) -> str:
     return f"w{world:02d}_{cell[0]:g}_{cell[1]:g}_{cell[2]:g}"
 
@@ -665,7 +671,7 @@ def run_one(job, level, poses, setup=None) -> dict:
     start_sim = [float(a) for a in ep.sb.pose()]
     state = dict(series=[], stop_poses=[], stops=[], in_stop=False, tilt=0.0, R=None)
     body = ep.m.body("base").id
-    R0 = ep.d.xmat[body].reshape(3, 3).copy()               # the base body frame is not the world frame: tilt = angle of its z axis from its start z axis
+    R0 = ep.d.xmat[body].reshape(3, 3).copy()               # the base body frame is not the world frame (its z axis is horizontal): see base_tilt_deg
 
     def hook(e):
         if not e.driver.active:
@@ -677,7 +683,7 @@ def run_one(job, level, poses, setup=None) -> dict:
         if state["R"] is None:                                              # first step of the route (jpath is over): R at the run's arm pose, once
             state["R"] = robot_radius(e.m, e.d, p[:2], with_load=loaded)
         state["series"].append(p)
-        state["tilt"] = max(state["tilt"], CR._tilt_deg(R0.T @ e.d.xmat[body].reshape(3, 3)))
+        state["tilt"] = max(state["tilt"], base_tilt_deg(R0, e.d.xmat[body].reshape(3, 3)))
     ep.step_hooks.append(hook)
     pre = [("move", [0.0, 0.0, S["zc"]], CR.move_time(S["zc"], CR.E.A_NOM)), ("hold", 0.5)] if loaded else ([("jpath", S["jpath"][0], S["jpath"][1])] if S["jpath"] is not None else [])
     phases = pre + [("base_move", dict(route=[[k, v] for k, v in route], level=level))]
