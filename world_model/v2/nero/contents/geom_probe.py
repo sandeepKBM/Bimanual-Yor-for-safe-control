@@ -274,6 +274,31 @@ def lab_clouds(m, d, world, noise="clean", rng=None, size=None):
     return out
 
 
+def segmentation_views(m, d, world, size=None):
+    """-> [dict(label, gimg (h, w) int)], one per room4 camera (same cameras, order, fovy and size as lab_clouds): gimg = the MuJoCo geom id seen at each pixel, -1 where no geom
+    (sky) -- the photo's own pixels, no noise, no robot filter, no depth.  Sibling of lab_clouds; the binder (adapters/geom_bind.py) reads which pixels each entity covers.
+    SEGMENTATION = privileged sim segmentation (ASSUMED stand-in).  size default = plan_images.room_size()."""
+    mj = _mj()
+    from world_model.v2.nero.contents import plan_images as PI
+    w, h = PI.room_size() if size is None else size
+    m.vis.global_.offwidth, m.vis.global_.offheight = max(w, m.vis.global_.offwidth), max(h, m.vis.global_.offheight)
+    m.vis.global_.fovy = PI.ROOM_FOVY_DEG
+    m.vis.quality.offsamples = 0
+    out = []
+    r = mj.Renderer(m, h, w)
+    try:
+        for c in PI.room4_cameras(m, d, world):
+            cam = PI._look_free_camera(c["pos"], c["look_at"])
+            r.enable_segmentation_rendering()
+            r.update_scene(d, camera=cam)
+            seg = r.render().copy()
+            r.disable_segmentation_rendering()
+            out.append(dict(label=c["label"], gimg=np.where(seg[..., 1] == int(mj.mjtObj.mjOBJ_GEOM), seg[..., 0], -1).astype(np.int32)))
+    finally:
+        r.close()
+    return out
+
+
 # ---------------------------------------------------------------- box fit from faces
 MIN_FACE_PTS = 60         # MODEL (our choice): a face needs this many inlier points (per camera)
 TOL_BASE_M, TOL_SIGMA_K = 0.004, 1.5   # MODEL (our choice): plane inlier tolerance = TOL_BASE_M + TOL_SIGMA_K * sigma_m
