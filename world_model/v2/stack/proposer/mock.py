@@ -19,16 +19,29 @@ A T4 re-ask ("RULE 2 RE-ASK (T4)", Rule 1 refusal, 11-16) is answered DETERMINIS
 recovery of every refused step (step_index of "RULE 1 REFUSALS") moved to the next skill of hold -> retrace -> set_down -> hold, and (b) when a refused row's knobs name the
 placement, the "move" step's dx shifted by +0.01 m.  Not a model: it exercises the loop offline; the same request gives the same reply, a new request (a changed plan) a changed one.
 A Rule 2 re-ask ("RULE 2 RE-ASK") is answered with the fixture plan.
+  Geometry mode over a measured set (G3, 11-20), spec "mock:geo" or "mock:geo:<variant>" (GEO_VARIANTS), world index from the images' "w<ii>" directory (default 2):
+  ok                     geometry reply = the fixture of the world (stack/proposer/fixtures/geo_boxes/w<ii>.json; w02_hand.json for world 2): entity names, kinds, roles, priors that cover the
+                         true boxes, one 2D box per photo, a measure_box request per entity; the round prompt (GEO_ROUND_MARK) is answered with the fixture plan placed on the model's own goal
+                         support name (read from the prompt; canonical_plan maps it)
+  reading_outside_prior  as ok, but the crate sx prior is [0.10, 0.12] m (the true size is above it): the reading lands outside the prior
+  contents_outside_B     as ok, but a plain plan request (no RULE 2 RE-ASK, no REJECTED PLAN) is answered with the omit_ph1 plan (PH1 on its fallback: the checker refuses it on the whole prior
+                         -> Rule 2 T2); the re-ask and every rejection re-ask get the fixture plan.  (v2 plans carry no contents belief; this is the v2 form of "belief excludes the weighed contents".)
+  invalid_always         every reply is {"entities": "none"}: it parses, fails geo_schema.validate_geo_reply and schema.validate
+  queries                as ok, but the first round prompt (no MODEL QUERY ANSWERS yet) is answered with two model queries (arm_room, reach_room at the crate prior midpoint); the next with the plan
+Fixture file format: {"world": ii, "entities": [{"name", "kind", "roles", "priors" {cx..yaw: [lo, hi]}, "boxes" {room_front: [u0, v0, u1, v1], ...}}]}; "priors" optional (WIDE, ASSUMED, mock),
+"kind"/"roles" optional (defaults by name, _DEFAULT_KIND_ROLES); "entities" may also be {name: boxes}.  Mock replies are NOT a model: the boxes are not tied to what a model would see.
 """
 from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 from world_model.v2.house.lang.backend import Backend
 from world_model.v2.stack.proposer import schema as S
 
-KINDS = ("fixture", "malformed", "unknown_skill", "omit_ph1", "wrong_skill", "new_phenomenon", "numeric", "t2_reask", "pregrasp")
+KINDS = ("fixture", "malformed", "unknown_skill", "omit_ph1", "wrong_skill", "new_phenomenon", "numeric", "t2_reask", "pregrasp", "geo")
+GEO_VARIANTS = ("ok", "reading_outside_prior", "contents_outside_B", "invalid_always", "queries")
 
 
 def _motion(task):
@@ -61,7 +74,7 @@ def _motion(task):
     return steps, {str(i): [dict(skill="set_down", args={})] for i in range(3)}
 
 
-def fixture_plan_v2(task, variant="fixture"):
+def fixture_plan_v2(task, variant="fixture", goal_support=None):
     """schema v2 reply: one phenomenon entry per catalog phenomenon of the object kind (PH1 -> weigh, the others unmeasurable), probes [weigh], the fixture motion."""
     from world_model.v2.stack.skills import catalog as CAT
     k = CAT.kind_of(task)
@@ -83,6 +96,10 @@ def fixture_plan_v2(task, variant="fixture"):
     if variant == "new_phenomenon":
         ph.append(dict(id="NEW", name="contents shift", why="the contents may move during the carry", handle=dict(unmeasurable="no skill watches the contents move")))
     steps, rec = _motion(task)
+    if goal_support:                           # geometry mode: the place step names the support the MODEL called its goal support (canonical_plan maps it back)
+        for st in steps:
+            if st["skill"] == "place":
+                st["args"] = dict(st["args"], support=goal_support)
     if variant == "pregrasp":
         if task not in S.GRASP_TASKS:
             raise ValueError(f"mock variant pregrasp: {task!r} is not a grasp task {S.GRASP_TASKS}")
@@ -127,6 +144,8 @@ def fixture_plan(task):
 
 # --- geometry mode (BIMANUAL_GEOM_PROBE=1, 11-19): deterministic reply to the geometry first prompt: wide priors (ASSUMED, mock) + a measure_box request per entity.
 GEO_MARK = "GEOMETRY SCHEMA:"
+GEO_ROUND = "GEOMETRY ROUND:"             # = prompt.GEO_ROUND_MARK (mock.py does not import prompt.py: kept equal by test_geo_prompts)
+GEO_REJECT = "GEOMETRY REPLY REJECTED"    # = prompt.GEO_REJECT_MARK
 
 
 def geo_reply(task):
@@ -139,19 +158,99 @@ def geo_reply(task):
                 probes=[dict(probe="measure_box", entity=n) for n, _, _ in ents], why="mock geometry reply")
 
 
+# --- geometry mode over a measured set (G3, 11-20): fixtures + variants (see the module doc)
+FIXTURE_DIR = Path(__file__).parent / "fixtures" / "geo_boxes"
+_WIDE = {"cx": [-3.0, 3.0], "cy": [-3.0, 3.0], "cz": [0.0, 2.0], "sx": [0.05, 2.0], "sy": [0.05, 2.0], "sz": [0.01, 2.0], "yaw": [-1.6, 1.6]}      # ASSUMED (mock): a prior that covers any scene
+_DEFAULT_KIND_ROLES = {"crate": ("object", ["carried"]), "counter": ("support", []), "bookcase_l1_floor": ("support", ["goal_support"]),
+                       "lower_compartment_floor": ("support", ["goal_support"])}            # name -> (kind, roles); every other name: ("obstacle", [])
+HAND_WORLD = 2
+
+
+def _norm_fixture(d):
+    ents = d.get("entities", d.get("boxes"))
+    if isinstance(ents, dict):
+        ents = [dict(name=k, boxes=v) for k, v in ents.items()]
+    out = []
+    for e in ents or []:
+        kind, roles = _DEFAULT_KIND_ROLES.get(e["name"], ("obstacle", []))
+        out.append(dict(name=e["name"], kind=e.get("kind", kind), roles=list(e.get("roles", roles)), priors={k: list(v) for k, v in (e.get("priors") or _WIDE).items()},
+                        boxes={c: [int(x) for x in b] for c, b in (e.get("boxes") or {}).items()}))
+    if not out:
+        raise ValueError("geometry fixture has no entities")
+    return out
+
+
+def load_geo_fixture(world_i):
+    """the entity list of world `world_i`: fixtures/geo_boxes/w<ii>.json when present, else (world 2 only) the hand fixture w02_hand.json.  FileNotFoundError otherwise (the mock never invents boxes)."""
+    for f in (FIXTURE_DIR / f"w{int(world_i):02d}.json",) + ((FIXTURE_DIR / "w02_hand.json",) if int(world_i) == HAND_WORLD else ()):
+        if f.exists():
+            return _norm_fixture(json.loads(f.read_text()))
+    raise FileNotFoundError(f"no geometry fixture for world {world_i}: {FIXTURE_DIR}/w{int(world_i):02d}.json")
+
+
+def _world_of(images):
+    for p in images or []:
+        mm = re.search(r"(?:^|/)w(\d{2})(?:/|_|\.|$)", str(p))
+        if mm:
+            return int(mm.group(1))
+    return None
+
+
+def geo_reply_fixture(ents, variant="ok"):
+    """the geometry reply of a fixture entity list (+ variant reading_outside_prior)."""
+    es = []
+    for e in ents:
+        pri = {k: list(v) for k, v in e["priors"].items()}
+        if variant == "reading_outside_prior" and e["name"] == "crate":
+            pri["sx"] = [0.10, 0.12]                       # ASSUMED (mock): below the true crate size (world 2: 0.204 m)
+        es.append(dict(name=e["name"], kind=e["kind"], roles=list(e["roles"]), priors=pri, why={k: "mock: fixture guess" for k in pri}, boxes=dict(e["boxes"])))
+    return dict(entities=es, probes=[dict(probe="measure_box", entity=e["name"]) for e in ents], why="mock geometry reply (fixture)")
+
+
+def _goal_name(text):
+    mm = re.search(r'(?:"goal_support": "|GOAL SUPPORT NAME: )([^"\n)]+)', text)
+    return mm.group(1) if mm else None
+
+
 class MockProposer(Backend):
     name = "mock-proposer"
 
     def __init__(self, kind="fixture"):
-        if kind not in KINDS:
-            raise ValueError(f"unknown mock kind {kind!r}; have {KINDS}")
-        self.kind, self.model = kind, f"mock-{kind}"
+        base, _, variant = kind.partition(":")
+        if base not in KINDS or (variant and base != "geo") or (base == "geo" and (variant or "ok") not in GEO_VARIANTS):
+            raise ValueError(f"unknown mock kind {kind!r}; have {KINDS}, geo variants {GEO_VARIANTS}")
+        self.kind, self.variant, self.model = base, (variant or "ok") if base == "geo" else None, f"mock-{kind.replace(':', '-')}"
         self.calls = 0
+        self._fix = None                                   # geo: the fixture entity list of the world seen in the first geometry request
+
+    def _ask_geo(self, text, images, task):
+        v = self.variant
+        if v == "invalid_always":
+            return json.dumps({"entities": "none"})
+        if GEO_MARK in text or GEO_REJECT in text:
+            wi = _world_of(images)
+            self._fix = load_geo_fixture(HAND_WORLD if wi is None else wi)
+            return json.dumps(geo_reply_fixture(self._fix, v))
+        goal = _goal_name(text) or "bookcase_l1"
+        if GEO_ROUND in text:
+            if v == "queries" and "MODEL QUERY ANSWERS" not in text:
+                fix = self._fix or load_geo_fixture(HAND_WORLD)
+                cr = next(e for e in fix if e["name"] == "crate")
+                pose = [round(0.5 * sum(cr["priors"][k]), 4) for k in ("cx", "cy")] + [0.0]
+                return json.dumps(dict(probes=[], queries=[dict(skill="arm_room", args=dict(object_pose=pose)), dict(skill="reach_room", args=dict(object_pose=pose))], why="mock: two model queries"))
+            return json.dumps(fixture_plan_v2(task, "omit_ph1" if v == "contents_outside_B" else "fixture", goal))
+        if T4_MARK in text:
+            return json.dumps(t4_reply(task, text))
+        if "NEW MEASUREMENT" in text or "RULE 2 RE-ASK" in text or "REJECTED PLAN" in text:
+            return json.dumps(fixture_plan_v2(task, "fixture", goal))
+        return json.dumps(fixture_plan_v2(task, "omit_ph1" if v == "contents_outside_B" else "fixture", goal))
 
     def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
         self.calls += 1
         m = re.search(r"TASK_ID: (\w+)", text)
         task = m.group(1)
+        if self.kind == "geo":
+            return dict(texts=[self._ask_geo(text, images, task)] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
         if GEO_MARK in text:
             reply = json.dumps(geo_reply(task))
         elif T4_MARK in text:

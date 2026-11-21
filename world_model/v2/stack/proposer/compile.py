@@ -128,6 +128,8 @@ def _compile_plan(plan, task, world=None, build=True, level=None, level_pre=None
     level_pre: the base speed level of the base_move BEFORE the grasp (grasp tasks; None = `level`).
     level: the base speed level of a base_move step ("L1" ...), chosen by the caller (adapters.base_tip_model.pick_level(task, spec)); None with a base_move -> PlanRejected
     ("planner": no base level passes the tip row).  Ignored for fixed-base plans."""
+    if PR.is_set_world(world) and task not in S.BASE_TASKS:       # G3 11-20: set mode is built for the base tasks only; no point fallback for the others
+        _reject([f"set world: compile on a measured set is built for {S.BASE_TASKS} only (task {task!r})"])
     if isinstance(plan, dict):
         if plan.get("status") != "ok":
             raise S.PlanRejected(plan.get("stage", "schema"), plan.get("reasons", ["not an ok plan"]))
@@ -197,11 +199,16 @@ def _compile_plan(plan, task, world=None, build=True, level=None, level_pre=None
 def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
     be = CCP._BASE_BACKEND or BR.default_backend()
     w = world if world is not None else be.world_default(task)
+    setm = PR.is_set_world(w)                                   # G3 11-20: set mode FAILS CLOSED: no point fallback for a support or a crate without set bounds
+    if setm and getattr(be, "__name__", "").rsplit(".", 1)[-1] != "geom_world":
+        _reject(["set world: the plan must be compiled with the set backend (BR.use_backend(adapters.geom_world)), the active backend is not it"])
     sup = spec["supports"]
     t0 = sup["counter"]["top"]
     sx, sy = spec["start_xy"]
     gb = BR.geo_bounds(be, w)                                   # M2: bounds of the scene facts (degenerate for the truth backend: every check below is then today's)
     sb = gb["supports"]
+    if setm and (not gb.get("crate") or "counter" not in sb):
+        _reject(["set world: the set has no crate or no start-support bounds (a degenerate point check is not accepted in set mode)"])
     crate_hw = tuple(float(v) for v in (gb["crate"]["pos_hw"] if gb.get("crate") else (0.0, 0.0)))     # crate start-position half-widths (world axes at the start)
     t0_lo = float(sb["counter"]["top"][0]) if "counter" in sb else None
     steps_all = tp.steps[:len(tp.steps) - 1]
@@ -267,6 +274,8 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
             s_ = sup[a["support"]]
             e_pos = _abs_rot(crate_hw, cur[2] - yaw0)             # the crate's start-position error, turned with the base
             sbk = sb.get(a["support"])
+            if setm and sbk is None:
+                errs.append(f"step {i} place({a['support']}): support {a['support']!r} has no set geometry (set mode does not fall back to a point check)")
             if not _over_all(s_, sbk, cx, cy, e_pos):
                 widths = _widths(sbk) or any(e_pos)
                 errs.append(f"step {i} place({a['support']}): the object centre ({cx:.3f}, {cy:.3f}) is not over the support (x {s_['x']}, y {s_['y']})"

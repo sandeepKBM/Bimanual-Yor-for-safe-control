@@ -104,7 +104,7 @@ def make_backend(spec, cache_dir, offline=False, timeout_s=None):
     if kind == "mock" and rest and rest[0] == "callback":
         inner = MK.MockCallback(float(rest[1]) if len(rest) > 1 else 0.0)
     elif kind == "mock":
-        inner = MK.MockProposer(rest[0] if rest else "fixture")
+        inner = MK.MockProposer(":".join(rest) if rest else "fixture")          # "mock:geo:<variant>" -> kind "geo:<variant>"
     elif off:
         if not cache_dir:
             raise ValueError("offline replay needs a cache_dir")
@@ -378,6 +378,41 @@ def callback(task, plan, state, evidence, *, vlm, budget, timeout_s=None, adopt_
         rec["status"] = "refused"
         return None, rec
     return d, rec
+
+
+def geo_request(prompt, images, backend, budget, system=None):
+    """one geometry-mode request (first geometry prompt, round prompt, rejection re-ask): charge `budget` (a RequestBudget; None = no cap) BEFORE sending, send prompt + images through
+    `backend` (a make_backend() object), parse the LAST top-level JSON object of the reply.  Never raises (a ProposerCacheMiss under offline replay included: it is the result, the loop
+    stops on it).  -> dict(ok=True, reply=<dict>, text, request_hash, cached, wall_s, latency_s) or dict(ok=False, why, cap=<True when the budget refused>, text=<raw reply or None>, request_hash).
+    A reply that parses is NOT validated here (geo_schema.validate_geo_reply for a geometry reply, schema.validate for a plan): the caller decides which it is.
+    system = the system prompt; None -> prompt.geo_system() when that exists (the geometry request has its own system prompt), else none."""
+    try:
+        if budget is not None:
+            try:
+                budget.charge()
+            except RequestCapReached as e:
+                return dict(ok=False, why=str(e), cap=True, text=None, request_hash=None)
+        if system is None:
+            f = getattr(PR, "geo_system", None)
+            system = f() if callable(f) else None
+        imgs = [str(p) for p in (images or [])]
+        t0 = time.time()
+        key = backend.key(prompt, imgs, system, MAX_NEW_TOKENS, 0.0, 1) if isinstance(backend, CachedVLM) else None
+        try:
+            out = backend.ask(prompt, images=imgs, system=system, max_new_tokens=MAX_NEW_TOKENS, temperature=0.0, n=1)
+        except KeyError as e:
+            if isinstance(backend, CachedVLM):
+                return dict(ok=False, why=f"ProposerCacheMiss: offline: request {key} is not in the cache {backend.dir} ({e})", cap=False, text=None, request_hash=key)
+            raise
+        wall = time.time() - t0
+        text = out["texts"][0]
+        try:
+            reply = S.parse_reply(text)
+        except S.PlanRejected as e:
+            return dict(ok=False, why="parse: " + "; ".join(e.reasons), cap=False, text=text, request_hash=key)
+        return dict(ok=True, reply=reply, text=text, request_hash=key, cached=bool(out.get("cached")), wall_s=round(float(wall), 3), latency_s=_latency(out, wall))
+    except Exception as e:                                       # never raises: any backend / prompt error is the result
+        return dict(ok=False, why=f"{type(e).__name__}: {e}", cap=False, text=None, request_hash=None)
 
 
 def main(argv=None):

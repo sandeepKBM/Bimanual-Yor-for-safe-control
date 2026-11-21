@@ -30,6 +30,8 @@ def _world(task, world=None):
 
 def task_spec(task, world=None):
     """the task input: -> dict(instruction, start_xy, goal_xy, goal_support, goal_top, goal_tol_m, supports {name: dict(top, x, y)}, object {...}).  Frames: world."""
+    if is_set_world(world):                                   # G3 11-20: a measured set (adapters/geom_world.GeomWorld): the spec is read from the set backend, never from a sim world
+        return geo_set_spec(task, world)
     from world_model.v2.nero.contents import objects as OB, scenes as SC
     from world_model.v2.stack.planners import closed_chain as CCP
     from world_model.v2.stack import tasks as TK
@@ -143,6 +145,8 @@ def robot_limits():
 def scene_facts(task, world=None):
     """everything the model may know about the scene (JSON-able, deterministic).  No hidden truth.  Schema v2 (default): no hidden-parameter table, no sanity ranges, no
     contents prior -- the phenomenon cards and the built-skill cards instead (skills/catalog.cards). """
+    if is_set_world(world):                                   # G3 11-20: geometry mode (a set world): the facts of the set, no scene number (a None world would give the NOMINAL scene's numbers)
+        return geo_facts(task, world.gs, None)
     sp = task_spec(task, world)
     behind = task in S.BASE_TASKS
     if behind:
@@ -421,3 +425,202 @@ def callback_prompt(task, plan_dict, state, evidence, facts=None, adopt_step=Non
             "EVIDENCE (JSON):\n" + json.dumps(ev, sort_keys=True, default=str) + "\n\n"
             f"ADOPT STEP: {adopt}\n\n"
             "Return a COMPLETE plan, to be started from rest, in the same JSON format (phenomena, probes, steps, recoveries, fallback). Return the JSON object now.")
+
+
+# ----------------------------------------------------------------------------------------------------------------------- geometry mode over a MEASURED SET (G3, 11-20)
+# Nothing below reads a sim world or a true scene number.  The model sees: the goal in words, its OWN entity names, the sets the probes and the robot model established
+# (stack/geometry.py codex_view), the model-query answers, the robot / skill cards.  The checker works on the canonical support names ("counter", "bookcase_l1"); canonical_plan
+# translates the model's names to them before compile.
+from world_model.v2.stack import geometry as _GM                  # noqa: E402,F401  (pure)
+from world_model.v2.stack.proposer import geo_schema as _GS        # noqa: E402  (pure)
+
+GEO_ROUND_MARK = "GEOMETRY ROUND:"                 # a round prompt carries this line (the mock keys on it)
+GEO_REJECT_MARK = "GEOMETRY REPLY REJECTED"        # a geometry rejection prompt carries this line (the mock keys on it)
+GEO_REJECT_KINDS = ("invalid_reply", "binding", "geometry_missing")
+GEO_SUPPORT_ALIASES = {"counter": "start_support", "bookcase_l1": "goal_support"}      # canonical support name (scene.support_tops_behind keys) -> the role of the model's entity
+
+
+def is_set_world(world):
+    """duck type of adapters/geom_world.GeomWorld (stack/ imports no adapters)."""
+    return callable(getattr(world, "set_key_data", None))
+
+
+def _support_names(gs):
+    """-> dict(goal, start, all): the model's names of the goal support (role goal_support, exactly one), of the start support (role start_support exactly one; else the only support-kind entity that
+    is not the goal; else the support-kind entity named 'counter') and of every kind=='support' entity.  None when it is not determined."""
+    goal = [e.name for e in gs.entities_with_role("goal_support")]
+    goal = goal[0] if len(goal) == 1 else None
+    allsup = [e.name for e in gs.entities.values() if e.kind == "support"]
+    roled = [e.name for e in gs.entities_with_role("start_support")]
+    if len(roled) == 1:
+        start = roled[0]
+    else:
+        c = [n for n in allsup if n != goal]
+        start = c[0] if len(c) == 1 else ("counter" if "counter" in c else None)
+    return dict(goal=goal, start=start, all=allsup)
+
+
+def canonical_plan(plan, gs):
+    """the plan with every place step's `support` argument translated from the MODEL's entity name to the canonical name the checker uses (GEO_SUPPORT_ALIASES: the entity with role
+    goal_support -> "bookcase_l1", the start support -> "counter"), one simultaneous substitution.  A name with no alias is left as it is (compile then refuses it: not a support of the scene).
+    plan_id is recomputed (the model's id is kept as plan_id_model).  The input is not changed."""
+    import copy
+    sup = _support_names(gs)
+    role_name = {"goal_support": sup["goal"], "start_support": sup["start"]}
+    mp = {role_name[r]: c for c, r in GEO_SUPPORT_ALIASES.items() if role_name.get(r) is not None}
+    new = copy.deepcopy(plan)
+    changed = False
+    for st in new.get("steps", []) or []:
+        a = st.get("args") if isinstance(st, dict) else None
+        if isinstance(a, dict) and st.get("skill") == "place" and a.get("support") in mp and mp[a["support"]] != a["support"]:
+            a["support"] = mp[a["support"]]
+            changed = True
+    if changed and "plan_id" in new:
+        new["plan_id_model"] = new["plan_id"]
+        body = {k: new[k] for k in ("status", "task", "phenomena", "probes", "steps", "recoveries", "fallback") if k in new}
+        new["plan_id"] = S.plan_id(body)
+    return new
+
+
+# same text as scene_facts() for a base + grasp task (test_geo_prompts pins it): the frame and the grasp sentence
+_GEO_FRAME = ("world frame, metres, z up.  The left arm holds the +y handle/tab, the right arm the -y one (at the start; they turn with the base).  Arm-step numbers "
+              "(lift, move, place) are world-frame translations of the object; the robot's +x axis is the world +x axis at the start and turns with the base (after a 180 degree turn the robot faces -x).")
+_GEO_GRASP = ("At the start both claws are open and the object stands on its start support; the grasp step closes both claws on its tabs, and from then on each claw is rigidly welded "
+              "to its tab (ASSUMED: the closed claw is a rigid grasp).  The object stays level while it is carried.")
+
+
+def geo_facts(task, gs, answers=None):
+    """the scene facts of a geometry-mode plan request (the dict propose_until_accepted / reask / callback take as scene_facts; `_finish` validates with facts["task"]["supports"]).
+    JSON-able, deterministic, NO number of the true world: the task in words, the model's own support names, the robot and skill cards, `geometry` = gs.codex_view() (priors the model gave,
+    readings the robot made, sets, statuses, contradictions) and `query_answers` = geo_schema.query_answers_block(answers)."""
+    _geo_check_task(task)
+    from world_model.v2.stack.skills import catalog as CAT
+    sup = _support_names(gs)
+    c = CAT.cards(task)
+    td = dict(task=task, instruction=geo_task_spec(task), supports=list(sup["all"]), goal_support=sup["goal"], start_support=sup["start"], goal_tol_m=GOAL_TOL_M)
+    return dict(task=td, robot=robot_limits(), frame=_GEO_FRAME, grasp=_GEO_GRASP, vocabulary=S.vocabulary(tuple(sup["all"]), base=True, grasp=True),
+                phenomena=c["phenomena"], measuring_skills=c["skills"], skill_cards=CAT.skill_cards(task, ("step", "recovery")),
+                geometry=gs.codex_view(), query_answers=_GS.query_answers_block(answers))
+
+
+def geo_set_spec(task, world):
+    """task_spec of a set world (what compile reads): supports (point), goal xy, start xy, goal support, tolerance, from the SET BACKEND (BR.default_backend() must be adapters/geom_world,
+    i.e. inside BR.use_backend).  PlanRejected("compile") otherwise (fail closed: the truth backend would answer for the wrong world).  GeometryMissing propagates (a field without a reading)."""
+    from world_model.v2.stack import tasks as TK
+    from world_model.v2.stack.planners import base_route as BR
+    _geo_check_task(task)
+    be = BR.default_backend()
+    if getattr(be, "__name__", "").rsplit(".", 1)[-1] != "geom_world":
+        raise S.PlanRejected("compile", ["set world: the plan must be compiled with the set backend (BR.use_backend(adapters.geom_world)), the active backend is not it"])
+    td = TK.task(str(task))
+    sup = {k: dict(top=round(float(v["top"]), 4), x=[round(float(a), 4) for a in v["x"]], y=[round(float(a), 4) for a in v["y"]],
+                   **({"yaw_deg": round(float(np.degrees(v["yaw"])), 2)} if abs(v.get("yaw", 0.0)) > 0.0 else {})) for k, v in be.supports(world).items()}
+    goal = [round(float(v), 4) for v in be.goal(world)["goal_xy"]]
+    ob = be.object_box(world)
+    obj = dict(name="closed crate", footprint_xy_m=[round(2 * float(ob["half"][0]), 4), round(2 * float(ob["half"][1]), 4)], height_m=round(2 * float(ob["half"][2]), 4),
+               start_xy=[round(float(ob["xy"][0]), 4), round(float(ob["xy"][1]), 4)], start_support="counter")
+    return dict(task=task, instruction=GEO_GOAL, start_xy=obj["start_xy"], goal_xy=goal, goal_support=td.goal_support, goal_top=sup[td.goal_support]["top"],
+                goal_tol_m=GOAL_TOL_M, supports=sup, object=obj,
+                note="measured set, POINT values = interval midpoints (ASSUMED planning point); the rows run over the set")
+
+
+def _json(x):
+    return json.dumps(x, sort_keys=True, default=str)
+
+
+def geo_round_prompt(task, gs, readings, answers):
+    """a plan-or-more request after the geometry phase: geo_plan_prompt (cards + the structure of the set) + the readings of the last probes + the model-query answers + the reply rule.
+    The reply is a plan (plan format of the system prompt) OR a request {"probes": [...], "queries": [...], "why": str} (each such round costs a request).  Deterministic, no true scene number."""
+    base = geo_plan_prompt(task, gs)
+    cut = base.rfind("\n\nGive the plan in the plan format")
+    if cut < 0:
+        raise ValueError("geo_plan_prompt no longer has its plan-request tail")
+    sup = _support_names(gs)
+    parts = [base[:cut], f"{GEO_ROUND_MARK} the probes you requested have run (readings below) and the robot model has answered your queries (if any).",
+             f"SUPPORT NAMES (the names you gave; a place step takes one of these; GOAL SUPPORT NAME: {sup['goal']}):\n" + _json(sup["all"]),
+             "NEW READINGS (JSON; entity, field, value, err = half-width, guarantee):\n" + _json(list(readings or []))]
+    ab = _GS.query_answers_block(answers)
+    if ab:
+        parts.append(ab)
+    parts.append("Reply with ONE JSON object, either (a) the plan, in the plan format of the system prompt (phenomena, probes, steps, recoveries, fallback), or (b) a request for more "
+                 'geometry: {"probes": [{"probe": <probe id>, "entity": <entity name>}, ...], "queries": [{"skill": <query id>, "args": {...}}, ...], "why": str} with at most '
+                 f"{_GS.MAX_QUERIES_PER_ROUND} queries; at most {_GS.MAX_GEO_ROUNDS} such rounds are allowed and each costs one request. " + RETURN_MARK)
+    return "\n\n".join(parts)
+
+
+def _box4(v):
+    try:
+        b = [int(round(float(x))) for x in v]
+    except (TypeError, ValueError):
+        return None
+    return b if len(b) == 4 else None
+
+
+def _first(d, keys, default=None):
+    for k in keys:
+        if d.get(k) is not None:
+            return d[k]
+    return default
+
+
+def _binding_lines(evidence):
+    """one line per refusal of the binder.  WHITELIST: the entity name (the model's own), the refusal kind, the photo id and the pixel box [u0, v0, u1, v1] (integers).  Nothing else of the item
+    reaches the prompt (USER 11-20: an uncovered segment is shown as camera id + pixel box only; no 3-D number)."""
+    items = evidence if isinstance(evidence, (list, tuple)) else (_first(evidence, ("refusals", "items"), None) if isinstance(evidence, dict) else None)
+    if items is None:
+        items = [evidence] if isinstance(evidence, dict) else []
+    out = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        kind = str(_first(it, ("refusal", "kind", "reason"), "unbound"))
+        ent, cam, bx = _first(it, ("entity", "name")), _first(it, ("camera", "photo", "label")), _box4(_first(it, ("pixel_box", "box", "bbox"), ()))
+        where = (f" in photo {cam}" if cam else "") + (f" at pixel box {bx}" if bx else "")
+        if kind == "uncovered":
+            out.append(f"- an object that blocks motion is visible{where or ' in a photo'} and no entity of your reply has a box on it")
+        elif kind == "split":
+            out.append(f"- entity {ent!r}: its box covers more than one separate object, so the entity is refused (it is not split for you); give each object its own entity")
+        elif kind == "ambiguous":
+            out.append(f"- entity {ent!r}: its boxes match different objects in different photos{where}")
+        else:                                              # unbound / role_unbound / anything else: the kind word is the binder's, the rest is whitelisted
+            out.append(f"- entity {ent!r}: no object of the scene matches its boxes ({re.sub(r'[^A-Za-z0-9_ ]', '', kind)}){where}")
+    return out or ["- (the binder gave no detail)"]
+
+
+def _missing_lines(evidence):
+    items = evidence if isinstance(evidence, (list, tuple)) else (_first(evidence, ("missing", "fields"), []) if isinstance(evidence, dict) else [])
+    out = []
+    for it in items:
+        if isinstance(it, dict):
+            out.append(f"- entity {it.get('entity')!r}, field {it.get('field')!r}")
+        elif isinstance(it, (list, tuple)) and len(it) == 2:
+            out.append(f"- entity {it[0]!r}, field {it[1]!r}")
+        else:
+            out.append(f"- {it}")
+    return out or ["- (no detail)"]
+
+
+def geo_rejection_prompt(kind, evidence, prompt="", reply=None):
+    """the re-ask after a geometry reply the robot could not use: prompt (the request that was answered) + the rejected reply + this block.  kind:
+      invalid_reply     evidence = the validator's message (str) or dict(message | reasons)
+      binding           evidence = the binder's refusals (list of dict(refusal, entity, camera, pixel_box); only those four keys are shown): role entity unbound, ambiguous, split, uncovered
+      geometry_missing  evidence = the (entity, field) pairs the checker needs and has no reading for (list of pairs / dicts, or dict(missing=[...]))
+    A "split" entity is refused and re-asked, never split by the robot.  No 3-D number of the true scene in any kind.  Deterministic."""
+    if kind not in GEO_REJECT_KINDS:
+        raise ValueError(f"unknown rejection kind {kind!r}; have {GEO_REJECT_KINDS}")
+    if kind == "invalid_reply":
+        ev = evidence if isinstance(evidence, dict) else {"message": evidence}
+        msg = ev.get("message") or "; ".join(str(r) for r in ev.get("reasons", [])) or "(no message)"
+        body = [f"{GEO_REJECT_MARK} (invalid_reply): your reply could not be used.", f"REASON: {msg}"]
+    elif kind == "binding":
+        body = [f"{GEO_REJECT_MARK} (binding): the robot could not tie your entities to the objects in the photos.", "PROBLEMS (photo ids and pixel boxes are those of the photos):"] + _binding_lines(evidence)
+    else:
+        body = [f"{GEO_REJECT_MARK} (geometry_missing): the checker needs a reading for each field below and has none (a prior is never used; a reading exists only for a probe you request).",
+                "FIELDS WITHOUT A READING:"] + _missing_lines(evidence)
+    parts = []
+    if prompt:
+        parts += [prompt.rstrip("\n"), ""]
+    if reply is not None:
+        parts += ["YOUR PREVIOUS REPLY:", str(reply), ""]
+    parts += body + ["", "Reply again with the complete geometry reply (ONE JSON object)." + ("" if prompt else "\n" + GEO_REPLY_FORMAT)]
+    return "\n".join(parts) + "\n"
