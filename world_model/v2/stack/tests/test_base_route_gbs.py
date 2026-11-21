@@ -6,6 +6,7 @@ import pytest
 
 from world_model.v2.stack.planners import base_route as BR
 from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card  # noqa: F401  (SYNTHETIC TEST FIXTURE card: loaded keys of box_behind)
 
 
 class _WideSet:
@@ -26,7 +27,7 @@ class _WideSet:
         return gb
 
 
-def test_base_height_refusal_over_set_is_planrefused_not_nameerror():
+def test_base_height_refusal_over_set_is_planrefused_not_nameerror(synthetic_loaded_card):
     inp = CCP._nominal_inputs("box_behind")
     g = CCP.geometry_for(inp)                                          # truth backend: passes
     with pytest.raises(CCP.PlanRefused) as e:

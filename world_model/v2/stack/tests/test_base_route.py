@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.stack.planners import base_route as BR
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: F401  (SYNTHETIC TEST FIXTURE card: loaded keys of box_behind)
 from world_model.v2.stack.planners import closed_chain as CCP
 from world_model.v2.stack.proposer import compile as CP
 from world_model.v2.stack.proposer import mock as MK
@@ -156,7 +157,7 @@ def test_fixed_base_compile_unchanged():
 
 # ---- MuJoCo: sweep + planner ----------------------------------------------------------------------------------------------------------------
 @pytest.fixture(scope="module")
-def tray_inp():                         # name kept; 11-21: box_behind (the nominal tray default hold refuses, claw-vs-mug 5 mm; pinned in test_tray_default_refuses.py)
+def tray_inp(synthetic_loaded_card_module):                         # name kept; 11-21: box_behind (the nominal tray default hold refuses, claw-vs-mug 5 mm; pinned in test_tray_default_refuses.py)
     return CCP._nominal_inputs("box_behind")
 
 

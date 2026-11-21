@@ -1347,8 +1347,8 @@ def assumptions():
         ramp_t_s=A(RAMP_T_S, "box-filter width of the TOPP-RA path acceleration = jerk-limited ramp at piece ends and the accel->decel flip [s] (USER 11-17)"),
         kinematics=dict(tag="MODEL", src="SRS constants read from the compiled MJCF; every chosen q FK-validated (MuJoCo)"),
         base_route=A(dict(MAX_SEGMENTS=BR.MAX_SEGMENTS, MAX_LINE_M=BR.MAX_LINE_M, MAX_TURN_DEG=BR.MAX_TURN_DEG, STEP_M=BR.STEP_M, STEP_DEG=BR.STEP_DEG, GAP_S=BR.GAP_S,
-                         TRACK_MARGIN_M=BR.TRACK_MARGIN_M, level_default=BASE_LEVEL_DEFAULT),
-                     "table-behind base_move ranges, sweep sampling (A7), rest gap, tracking margin 0 (no MEASURED base error wired), default level (ASSUMED; design section 8)"))
+                         level_default=BASE_LEVEL_DEFAULT),
+                     "table-behind base_move ranges, sweep sampling (A7), rest gap, default level (ASSUMED; design section 8); the tracking margin is MEASURED per key and reported in info (tracking_margin_m / _tag / _src of geo.info['base'] and ['pre_base'])"))
 
 
 # ----------------------------------------------------------------------------------------------------------------------- static-admission hooks
