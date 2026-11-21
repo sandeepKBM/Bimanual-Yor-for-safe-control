@@ -426,6 +426,7 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=TRACK_MARGIN_M):
     off = np.asarray(geo.offs[i_hold], float)
     q_hold = {s: np.asarray(geo.q[s][i_hold], float) for s in geo.q}
     z_under2 = top1 + float(off[2]) - top2                            # object underside above counter 2 (flat object: underside = start support top + offset)
+    gbs = geo_bounds(be, world)["supports"]
     z_under2_w = z_under_worst(be, world, float(off[2]), gs)          # M2: worst end over the measured set (degenerate for the truth backend: the same number)
     if z_under2_w < clear_m - 1e-9:
         _refuse(f"{task}: during the base move the object underside is {z_under2:.3f} m above counter 2 (top {top2:.3f} m)"
