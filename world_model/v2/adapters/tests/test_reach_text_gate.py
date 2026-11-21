@@ -15,7 +15,12 @@ from world_model.v2.stack.planners import closed_chain as CCP
 from world_model.v2.stack.proposer import compile as PC, schema as S
 
 TASK = "box_bookcase"
-REPLY3 = json.loads((pathlib.Path(__file__).parent / "data" / "codex_bookcase_reply3.json").read_text())["reply_text"]
+_R3 = json.loads(json.loads((pathlib.Path(__file__).parent / "data" / "codex_bookcase_reply3.json").read_text())["reply_text"])
+# 11-20 (B2): a box_bookcase plan starts with the grasp step.  The recorded reply gets one in front (recovery: hold, as the mock fixture), indices shifted; every later step is the recorded one, so the
+# planner still refuses it with the recorded reach text (the purpose of this test)
+_R3["steps"] = [dict(skill="grasp", args=dict(side="same", roll_deg=None, pitch_deg=0.0), why="close both claws on the crate tabs")] + _R3["steps"]
+_R3["recoveries"] = {"0": [dict(skill="hold", args={})], **{str(int(k) + 1): v for k, v in _R3["recoveries"].items()}}
+REPLY3 = json.dumps(_R3)
 OLD_FIRST = "left: no SRS solution inside the joint limits at path sample 11/25 (object offset [0.0469, 0.0344, 0.02])"
 
 

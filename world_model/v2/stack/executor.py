@@ -30,6 +30,15 @@ from world_model.v2.stack import theta as TH
 from world_model.v2.stack.types import SIDES, BimanualPlan
 
 
+# ---- 11-20 series B4: the grasp as an executed step
+PRE_GRASP_MODES = ("approach", "grasp")   # plan segments of the pre-grasp base move and the grasp (planners/closed_chain._pre_base_segment / _grasp_segment)
+GRASP_TOL_MM = 1.0        # ASSUMED (user-accepted 11-20; replaces GRASP_Q_TOL_RAD): the grasp counts as reached when each claw TCP is within this distance of its hold pose ...
+GRASP_TOL_DEG = 1.0       # ASSUMED (user-accepted 11-20): ... and this angle
+CLAW_CLOSE_T_S = 1.0      # ASSUMED (user-accepted 11-20) [s]: claw close time (default of a ("claw", frac, None) phase; the planner writes the same value, approach.CLOSE_T_S)
+GRASP_SETTLE_MAX_S = 10.0  # ASSUMED [s] (was 2.0; 11-20 world 2: the joint servo creeps in at about 0.7 mm/s after the 0.7 s final leg, friction stall + slow integral action, so 2 s ended at 5 mm): longest wait at the end of the approach for the servo to enter the tolerance (polled every GRASP_POLL_S); a miss refuses, never welds
+GRASP_POLL_S = 0.05       # ASSUMED [s]: polling period of that wait
+
+
 def _tup(ph):
     """one JSON phase (lists) -> the tuple form run_phases dispatches on (nested lists -> tuples)."""
     return tuple(tuple(x) if isinstance(x, list) else x for x in ph)
@@ -76,11 +85,11 @@ def _path_stop(ep, t, dur):
 def run_phases(ep, phases, branch=None):
     """phases: ("move", delta, T) both claws | ("to", key, T) both claws back to stored pose `key` | ("hold", T) | ("stop", T)
     | ("weld", on) | ("retreat", r, T) | ("track", seg) | ("retrace", segs[, a]) | ("advance", segs[, a]) | ("jretreat", where) | ("base_move", ref) | ("base_stop", max_s)
-    | ("program", spec) | ("transfer", rec).  branch(ep, t_rel) -> called every 0.25 s inside a move (snapshot hooks)."""
+    | ("program", spec) | ("transfer", rec) | ("jpath", {side: (n+1, 7) joint waypoints at the control period}, T) | ("claw", frac, T).  branch(ep, t_rel) -> called every 0.25 s inside a move (snapshot hooks)."""
     DT = CR.DT
     for ph in phases:
         t = ep.k * DT
-        if ph[0] in ("move", "to", "retreat", "jretreat", "base_move", "base_stop"):
+        if ph[0] in ("move", "to", "retreat", "jretreat", "base_move", "base_stop", "jpath"):
             ep._active_piece = None                                # a stop during these is the Hermite stop
         if ph[0] == "weld":
             for s in SIDES:
@@ -93,7 +102,14 @@ def run_phases(ep, phases, branch=None):
         if ph[0] == "transfer":
             _run_transfer(ep, ph[1], branch)
             continue
-        if ph[0] == "move":
+        if ph[0] == "claw":                                     # 11-20 B4: the claw command ramps to opening fraction ph[1] over ph[2] s (None = CLAW_CLOSE_T_S); the arms keep their references
+            ep.set_claws(float(ph[1]), CLAW_CLOSE_T_S if (len(ph) < 3 or ph[2] is None) else float(ph[2]))
+            continue
+        if ph[0] == "jpath":                                    # 11-20 B4: a planned joint path of both arms (approach.JPiece q, rest to rest), no IK
+            dur = float(ph[2])
+            for s in SIDES:
+                ep._add_joint_path(s, t, t + dur, [np.asarray(q, float) for q in ph[1][s]])
+        elif ph[0] == "move":
             dur = ph[2]
             for s in SIDES:
                 ep._add_path(s, t, t + dur, np.asarray(ph[1], float))
@@ -473,10 +489,13 @@ def _plan_key_of(cc):
     return None if cc is None else dict(geo_key=cc.inp.key(), a_plan=round(float(cc.a_plan), 6))
 
 
-def _check_certs(plan, certs):
-    """-> [problems].  Every plan step with a stored recovery needs a certificate of its step index that is admitted, executable and bound (plan_key) to the plan being run."""
+def _check_certs(plan, certs, lo=0, hi=None):
+    """-> [problems].  Every plan step with a stored recovery needs a certificate of its step index that is admitted, executable and bound (plan_key) to the plan being run.
+    lo / hi (11-20 B4): only the plan segments lo <= index < hi are checked (a run of the carry part after the grasp)."""
     bad = []
     for pix, sg in enumerate(plan.segments):
+        if pix < lo or (hi is not None and pix >= hi):
+            continue
         if sg.mode == "release" or sg.meta.get("backup_phases") is None:
             continue
         rc = certs.get(pix)
@@ -625,7 +644,7 @@ def _escalate_rest(ep, rt, rec, esc, trigger, ctx=None):
     return None
 
 
-def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, interrupt=None, certs=None, handles=None):
+def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, interrupt=None, certs=None, handles=None, step0=0, step1=None):
     """the segment loop of world_trial on an existing episode (11-02: probe.py runs it after the probe, same episode).
     interrupt (11-13 F2, default None): dict(seg=<index into plan.segments | mode name>, t=<s from that segment's start>, resume=False, level=None, [theta_new, admission, stop]).
     After that segment's nominal run + counterfactual family, the stored backup of the latest branch point <= t (11-17; was the nearest) is run FOR REAL from the branch snapshot;
@@ -648,15 +667,15 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
     events = []
     ep._rt = None
     ep._bread = None
-    queue = list(plan.segments)
+    queue = list(plan.segments[step0:step1])
     if certs_on:
-        bad = _check_certs(plan, certs)
+        bad = _check_certs(plan, certs) if (step0 == 0 and step1 is None) else _check_certs(plan, certs, step0, step1)
         rec["rule3"] = dict(certs=True, n_uncertified=0, n_uncertified_family=0, events=[])
         if bad:
             rec["refused"] = "refuse (cert mismatch): " + "; ".join(bad)
             rec["cert_problems"] = bad
             queue = []
-    ix, pix = -1, -1
+    ix, pix = step0 - 1, step0 - 1
     boundary = None                                                  # the previous segment's boundary read (11-17, USER Q7)
     while queue:
         sg = queue.pop(0)
@@ -734,11 +753,22 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
             ep.cc = sg.meta["cc"]                              # 11-05: closed_chain plan (planned joint references), opt-in
         if seg != "release":
             ep.last_accel = sg.meta["accel"]                   # 11-03 item 10 (was set inside CarryEpisode.segment_phases)
-        if has_cert and seg != "release" and "cc" in sg.meta and pix + 1 < len(plan.segments):
+        if has_cert and seg != "release" and seg not in PRE_GRASP_MODES and "cc" in sg.meta and pix + 1 < len(plan.segments):
             nxt = certs.get(pix + 1)
             if nxt is not None and nxt.get("admitted") and nxt.get("read_spec") is not None:
                 ep._bread = dict(n_read=40, reads=[])           # the hold at the end of this move is read (n_read = rule1_contents.N_READ_RT, ASSUMED)
-        ep.run_phases(sg.meta["phases"], branch=bfun)
+        co = sg.meta.get("claw_open")
+        if co is None and seg == "approach" and sg.gripper:                # 11-20 B4: the pre-grasp drive runs with the claws at the planned opening (fully open)
+            co = float(np.mean(list(sg.gripper.values())))
+        if co is not None and abs(ep.claw_frac() - float(co)) > 1e-6:
+            ep.set_claws(float(co), CLAW_CLOSE_T_S)
+        if seg == "approach":
+            ep._pre_end_pose = sg.meta.get("end_pose")
+        grasp_ok = True
+        if seg == "grasp":
+            grasp_ok = _run_grasp(ep, sg, rec)
+        else:
+            ep.run_phases(sg.meta["phases"], branch=bfun)
         boundary, ep._bread = ep._bread, None
         nominal = dict(viol=ep.track["viol"], **{k: round(float(v), 4) for k, v in ep.track.items() if k not in ("viol", "viol_all")})
         nominal["viol_all"] = copy.deepcopy(ep.track["viol_all"])      # 11-12 B1 (additive)
@@ -758,6 +788,8 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
         rec["segments"].append(dict(seg=seg, nominal=nominal, family={0.0: fam}, fl=fl_nom,
                                     accel=(dict(ep.last_accel) if seg != "release" and getattr(ep, "last_accel", None) else None),
                                     **(dict(resumed=True) if resumed else {}), **(dict(epoch=epoch) if epoch else {})))
+        if not grasp_ok:                                                  # the grasp tolerance was missed: stopped safe, nothing welded, the run ends (rec["grasp"]["refused"])
+            break
         if interrupt is not None and not resumed and "interrupt" not in rec and (interrupt["seg"] == pix or interrupt["seg"] == seg):
             cont = _interrupt(ep, plan, sg, pix, branches, bk, interrupt, rec, rt, end_sn, dict(handles=handles, events=events))
             if cont is None:
@@ -783,6 +815,47 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
         rec["end_landed_safe"] = ep.landed_safe()
     rec["wall_s"] = round(time.time() - t0, 1)
     return rec
+
+
+def _run_grasp(ep, sg, rec):
+    """11-20 B4 / USER 11-20: run a grasp segment.  Phases up to the claw close (the approach legs), then the SERVO CHECK: each claw TCP must be within GRASP_TOL_MM / GRASP_TOL_DEG of the TCP pose of
+    the nominal hold q at the same base pose (polled up to GRASP_SETTLE_MAX_S).  Reached -> claws close, ep.set_hold(nominal hold) welds at the current pose, sets ep.q0 to the NOMINAL hold (the
+    certified plan key binds), then the rest of the phases (the hold).  Missed -> stop safe (the arms keep their command, the claws stay open), NO weld, rec["grasp"]["refused"], returns False.
+    rec["grasp"] = dict(spec, tcp_err_mm, tcp_err_deg, q_residual_inf, tol, base_pose_nominal, base_pose_measured, obj_shift_mm, settle_s)."""
+    ph = list(sg.meta["phases"])
+    k = next((i for i, p in enumerate(ph) if p[0] == "claw"), None)
+    q_hold = sg.meta["q_hold"]
+    spec = None
+    if getattr(ep, "wp", None) is not None and getattr(ep.wp, "grasp", ()):
+        g = ep.wp.grasp[0]
+        spec = dict(side=g[0], roll_deg=g[1], pitch_deg=g[2])
+    if k is None:
+        ep.run_phases(ph)
+        return True
+    ep.run_phases(ph[:k])
+    waited, e = 0.0, ep.tcp_error(q_hold)
+    reached = lambda e_: e_["tcp_err_mm"] <= GRASP_TOL_MM and e_["tcp_err_deg"] <= GRASP_TOL_DEG
+    while not reached(e) and waited < GRASP_SETTLE_MAX_S - 1e-9:
+        ep.run_phases([("hold", GRASP_POLL_S)])
+        waited += GRASP_POLL_S
+        e = ep.tcp_error(q_hold)
+    p0 = getattr(ep, "_obj_p0", None)
+    info = dict(spec=spec, tcp_err_mm=float(e["tcp_err_mm"]), tcp_err_deg=float(e["tcp_err_deg"]), q_residual_inf=float(e["q_residual_inf"]), per_side=e["per_side"],
+                tol=dict(mm=GRASP_TOL_MM, deg=GRASP_TOL_DEG, tag="ASSUMED (user-accepted 11-20)"), settle_s=round(waited, 4), settle_max_s=GRASP_SETTLE_MAX_S,
+                base_pose_nominal=(None if getattr(ep, "_pre_end_pose", None) is None else [float(v) for v in ep._pre_end_pose]),
+                base_pose_measured=(ep.sb.pose().tolist() if getattr(ep, "base", "") == "swerve" else None),
+                obj_shift_mm=(None if p0 is None else 1e3 * float(np.linalg.norm(ep.d.xpos[ep.obj] - p0))), claw_close_s=None)
+    rec["grasp"] = info
+    if not reached(e):
+        info["refused"] = (f"grasp not reached: TCP error {e['tcp_err_mm']:.2f} mm / {e['tcp_err_deg']:.2f} deg after {waited:.2f} s "
+                           f"(tolerance {GRASP_TOL_MM} mm / {GRASP_TOL_DEG} deg, ASSUMED); stopped safe, nothing welded")
+        rec["refused"] = "refuse (grasp): " + info["refused"]
+        return False
+    info["claw_close_s"] = float(ph[k][2]) if len(ph[k]) > 2 and ph[k][2] is not None else CLAW_CLOSE_T_S
+    ep.run_phases([ph[k]])
+    ep.set_hold(q_hold)
+    ep.run_phases([p for p in ph[k + 1:] if p[0] != "weld"])
+    return True
 
 
 def _landing(ep, k0):
@@ -873,6 +946,9 @@ def _interrupt(ep, plan, sg, ix, branches, bk, spec, rec, rt=None, end_sn=None, 
 def _after_landing(ep, plan, sg, ix, tr, spec, out):
     """the resume part of an interrupt (unchanged 11-13 F2 logic): a base segment landed at rest drives the PLANNED remaining route and runs the later plan segments."""
     if not out["resume_req"]:
+        return None
+    if sg.mode in PRE_GRASP_MODES:                                    # 11-20 B4: not built -> fails closed (the robot stays at the landing, nothing is driven)
+        out["resume"] = dict(done=False, why="resume of the pre-grasp base segment is not built (fails closed: the robot stays at the landing)")
         return None
     if "base_ref" not in sg.meta or sg.meta.get("end_pose") is None:
         out["resume"] = dict(done=False, why="resume is built for a base segment only (this segment has no base_ref / nominal end pose)")

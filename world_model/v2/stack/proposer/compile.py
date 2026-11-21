@@ -114,6 +114,16 @@ def _reject(reasons):
 
 
 def compile_plan(plan, task, world=None, build=True, level=None, level_pre=None):
+    """see _compile_plan.  11-20: a planner refusal that escapes the compile (closed_chain.PlanRefused, e.g. nyu_hold.GraspUnreachable: the default grasp of this world is unreachable) is a
+    PlanRejected("planner") with the planner's reason and its evidence (JSON) in the reasons, never a raw exception."""
+    try:
+        return _compile_plan(plan, task, world, build, level, level_pre)
+    except CCP.PlanRefused as e:
+        ev = e.info.get("evidence")
+        raise S.PlanRejected("planner", [str(e), f"reason={e.info.get('reason')}"] + ([] if ev is None else ["evidence=" + json.dumps(ev, default=str)[:1500]])) from e
+
+
+def _compile_plan(plan, task, world=None, build=True, level=None, level_pre=None):
     """plan: a status-ok plan dict (propose()) or a schema.TaskPlan.  -> CompiledPlan.
     level_pre: the base speed level of the base_move BEFORE the grasp (grasp tasks; None = `level`).
     level: the base speed level of a base_move step ("L1" ...), chosen by the caller (adapters.base_tip_model.pick_level(task, spec)); None with a base_move -> PlanRejected

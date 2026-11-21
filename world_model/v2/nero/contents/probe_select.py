@@ -97,6 +97,9 @@ class Ctx:
                                       # oracle_theta also needs `static` / `level` closed over the true COM point) | "estimate" (probe, then admit on the point [mid, mid] of its interval)
     on_phase: Callable | None = None  # (name) -> None, called at the phase boundaries: "probe" | "ramp_hold" | "nominal" | "refused_fallback"
     dry: bool = False                 # return right after the admission (no ramp / carry / fallback): smoke and unit tests
+    # --- 11-20 B5: the pre-grasp phase (plans with a grasp step only; every other plan never reads these)
+    grasp_card: str | None = None     # path of the base end-pose error card (adapters/grasp_rows.CARD when None); a missing card makes the pre-grasp rows FAIL CLOSED (missing_card)
+    pre_rows: Callable | None = None  # tests: (world, wp, task) -> [Rule 1 shaped step records] in place of adapters/grasp_rows.pre_records
 
 
 def clean(x):
@@ -345,6 +348,7 @@ class _RunState:
     probe_viol: object = None
     rec: dict = dataclasses.field(default_factory=dict)
     admitted: bool = False
+    pre: object = None                                                       # 11-20 B5: the pre-grasp phase record (rows + the executed approach / grasp), None for a plan without a grasp step
 
 
 def _start(c: Ctx):
@@ -468,6 +472,9 @@ def _phase_admit(w: _RunState):
         try:
             r1 = run_rule1(c, *round_out(c_lo, c_hi), wp_r1, decision["a_admit"], level=decision.get("base_level") if c.behind else None,
                            tilt=path_out.get("tilt_spec"))                # 11-17: the planned-path tilt measurement covers the recovery collision rows (None -> MISSING)
+            if w.pre is not None:                                             # 11-20 B5: the pre_base_move / grasp steps are admitted by the pre-grasp rows already evaluated (and executed), not by Rule 1's fail-closed placeholder
+                prem = {rc["seg"]: rc for rc in w.pre["records"]}
+                r1 = [prem[x["seg"]] if x.get("seg") in prem else x for x in r1]
             att["rule1"] = dict(a=decision["a_admit"], level=decision.get("base_level") if c.behind else None,
                                 steps=clean([dict(step=x.get("step"), seg=x.get("seg"), admitted=bool(x.get("admitted")), program=x.get("program"), refusal=x.get("refusal"),
                                                   programs=x.get("programs")) for x in r1]))
@@ -619,7 +626,7 @@ def _phase_carry(w: _RunState):
                                                                        timeout_s=float(cb.get("timeout_s", ES.CALLBACK_TIMEOUT_S)), plan=w.cur_pd)
                 handles["escalate"] = RR.escalation_hook(c, ch, run_state=w)
     if cert_refusal is None:
-        carry = CR.run_segments(ep, dict(segments=[]), branch_backups=True, certs=certs, handles=handles)
+        carry = CR.run_segments(ep, dict(segments=[]), branch_backups=True, certs=certs, handles=handles, **({} if w.pre is None else dict(part="carry")))
         cert_refusal = carry.get("refused")
     if cert_refusal is not None:
         w.admitted = False
@@ -685,11 +692,62 @@ def _phase_finish(w: _RunState):
     return rec
 
 
+def has_pregrasp(c: Ctx):
+    """True when the run starts with a grasp step: the plan has one and the episode starts free (arms at the travel pose, nothing welded)."""
+    wp = c.plan.get("wp")
+    return bool(wp is not None and getattr(wp, "grasp", ()) and not getattr(c.ep, "grasped", True))
+
+
+def _phase_pregrasp(c: Ctx):
+    """11-20 B5, before the first probe: pre-grasp base drive -> grasp (plans with a grasp step only).  The rows first (adapters/grasp_rows: the drive swept with the plan's arms pose and the crate a
+    static obstacle, the unloaded tip row, the approach + hold clearance at every base pose of the MEASURED end-pose error box); a failing row refuses with its evidence and NOTHING moves.  Then the
+    executed approach and grasp (carry.run_segments part="pre": base move, servo to the hold, claw close, weld).  -> dict(records, rows_ok, ran, refused (None | str), refused_by, run (the run record)).
+    A grasp step the servo did not reach (executor: 1 mm / 1 deg, ASSUMED) stops safe, never welds."""
+    wp = c.plan["wp"]
+    if c.pre_rows is not None:
+        recs = c.pre_rows(c.world, wp, c.task)
+    else:
+        from world_model.v2.adapters import grasp_rows as GR
+        recs = GR.pre_records(c.world, wp, task=c.task, card_path=c.grasp_card)
+    bad = [r for r in recs if not r.get("admitted")]
+    pre = dict(records=clean(recs), rows_ok=not bad, ran=False, refused=None, refused_by=None, run=None)
+    if bad:
+        pre.update(refused="pre-grasp rows: " + "; ".join(str(r.get("refusal"))[:300] for r in bad), refused_by="pre_grasp_rows")
+        return pre
+    rp = dict(segments=[])
+    run = CR.run_segments(c.ep, rp, branch_backups=False, part="pre")
+    pre.update(ran=True, run=clean(dict(segments=run["segments"], grasp=run.get("grasp"), refused=run.get("refused"), end_in_R=run.get("end_in_R"))))
+    if run.get("refused"):
+        pre.update(refused=run["refused"], refused_by="grasp")
+    elif any(sg["nominal"]["viol"] for sg in run["segments"]):
+        v = next(sg["nominal"]["viol"] for sg in run["segments"] if sg["nominal"]["viol"])
+        pre.update(refused=f"U during the pre-grasp phase: {v}", refused_by="pre_grasp_U")
+    elif not getattr(c.ep, "grasped", False):
+        pre.update(refused="the grasp step did not run", refused_by="grasp")
+    return pre
+
+
+def _pregrasp_refusal(c: Ctx, pre):
+    """the record of a run that refused in the pre-grasp phase (no probe, no carry; a failed row moved nothing, a failed grasp stopped safe with nothing welded)."""
+    ep = c.ep
+    okR, whyR = ep.in_R()
+    rec = dict(task=c.task, i=c.i, seed=c.seed, outcome="refused_pre_grasp", refused_by=pre["refused_by"], decision=dict(action="refuse (" + str(pre["refused_by"]) + ")", a_admit=None,
+               refused_by=pre["refused_by"], why=pre["refused"]), pre=pre, grasp=(pre.get("run") or {}).get("grasp"), base_level=None, base_rows=None, probe_viol=None, theta_sound=None,
+               refuse_end_in_R=[okR, whyR], any_U=bool(ep.track["viol"]), uncertified=False, recovery=None, recovery_bad=False, v2=None, wall_s=0.0,
+               robot="pre-grasp refusal: no weld was made" + ("; no motion executed (a row failed)" if not pre["ran"] else "; the arms were stopped where the servo ended (claws open)"))
+    return rec
+
+
 def run_world(c: Ctx):
     """-> rec (the record of the fixed-base job, plus rec["v2"] and the table-behind fields the caller adds).
-    Phases: [pre-grasp seam] -> per attempt (_phase_probe -> _phase_admit -> _phase_reask) -> _settle_t4 -> _phase_record -> _phase_carry | _phase_refuse -> _phase_finish."""
+    Phases: [pre-grasp: rows -> base drive -> grasp, plans with a grasp step only] -> per attempt (_phase_probe -> _phase_admit -> _phase_reask) -> _settle_t4 -> _phase_record -> _phase_carry | _phase_refuse -> _phase_finish."""
+    pre = None
+    if has_pregrasp(c):
+        pre = _phase_pregrasp(c)
+        if pre["refused"] is not None:
+            return _pregrasp_refusal(c, pre)
     w = _start(c)
-    # (seam: a pre-grasp phase, base move + grasp, goes here, before the first probe)
+    w.pre = pre
     while True:
         if _phase_probe(w):                                              # T3: contradictory readings stop the run
             break
@@ -700,8 +758,11 @@ def run_world(c: Ctx):
     _settle_t4(w)
     w.pr = w.weigh.probe
     if c.dry:
-        return _dry_record(w)
+        return _dry_record(w) if w.pre is None else dict(_dry_record(w), pre=w.pre)
     _phase_record(w)
+    if w.pre is not None:
+        w.rec["pre"] = w.pre
+        w.rec["grasp"] = (w.pre.get("run") or {}).get("grasp")
     if w.admitted:
         _phase_carry(w)                                                  # (seam: the escalation hook goes in/after this phase)
     if not w.admitted:

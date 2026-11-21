@@ -62,7 +62,11 @@ def _episode(world):
         except NH.GraspUnreachable:      # geometry queries (start_pose, object_box, goal) never read the arms; sweep() takes hold_q(world) itself and raises
             cap = json.loads(E.CAP_FILE.read_text())["pot"]["q"]["W0_liftoff"]
             hq = {s: cap[s] for s in C.SIDES}
-        _EP[k] = SM.make_ep(world, hold_q=hq)
+        try:
+            _EP[k] = SM.make_ep(world, hold_q=hq)
+        except NH.GraspUnreachable:                  # 11-20 (world 34): the episode's own hold solve refused although the probe above did not (a cached / different path): geometry queries never read the arms either
+            cap = json.loads(E.CAP_FILE.read_text())["pot"]["q"]["W0_liftoff"]
+            _EP[k] = SM.make_ep(world, hold_q={s: cap[s] for s in C.SIDES})
         mujoco.mj_forward(_EP[k].m, _EP[k].d)
     return _EP[k]
 
@@ -239,8 +243,10 @@ def _dist(m, d, a, b):
         return float(mujoco.mj_geomDistance(m, d, a, b, DMAX, np.zeros(6)))
 
 
-def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN, load_rides=True, q_per_pose=None, claw_frac=None, load_margin=0.0):
+def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN, load_rides=True, q_per_pose=None, claw_frac=None, load_margin=0.0, skip_pair=None):
     """poses: [(seg_index, x, y, yaw), ...] of the base rotation centre (world frame); the first pose is the start pose.
+    skip_pair(m, g1, g2) -> bool (11-20, grasp rows): geom pairs left out of the minimum (the caller names them; e.g. a claw vs the tab it is about to grasp, which touches by design).  The
+    object's contact with its own start support is never a pair here with load_rides=False (the load is a world geom, only robot-vs-world pairs are formed).
     load_rides=False (before the grasp): the carried bodies (crate, contents, ...) stay where they stand and are OBSTACLES like the world geoms (robot geoms vs them are checked);
     obj_off is then unused.  claw_frac: opening fraction of both claws (1 = fully open, gripper.set_opening) in place of the episode's hold opening; None = unchanged.  q_per_pose: optional list (one per pose) of {side: q (7,)} arm configurations, in place of the single q_hold (arm-path clearance at a fixed base).
     load_margin: [m] subtracted from every distance of the group "load" (the carried crate can sit up to this far from its point pose: set backend, M3; 0 = unchanged).
@@ -310,6 +316,8 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
         for grp, gl in groups:
             for g1 in gl:
                 for g2 in world_g:
+                    if skip_pair is not None and skip_pair(m, g1, g2):
+                        continue
                     if g1 in rad and g2 in rad and np.linalg.norm(d.geom_xpos[g1] - d.geom_xpos[g2]) - rad[g1] - rad[g2] > DMAX:
                         continue                                  # all hull points lie within rad of the geom origin: no pair closer than DMAX
                     n_pairs += 1

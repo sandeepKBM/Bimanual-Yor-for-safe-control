@@ -241,8 +241,12 @@ def _tilt_deg(R):
 
 class CarryEpisode:
     def __init__(self, world, a_plan=E.A_NOM, m_hat=None, share=0.5, ctl="lever", strict_claw=False,
-                 fric_comp=PHYS_DEFAULT, coop=None, weld_solref=PHYS_DEFAULT, planner=None, wp=None, base="", goal_support="", hold_q=None):
-        """hold_q (11-19): {side: q7} the arms' start pose; None (default) = nyu_hold.hold_pose(world) (claws on the world's tabs; GraspUnreachable if there is none).  Geometry-only callers (adapters/base_sweep._episode: base pose, object box, goal) pass a pose because they never read the arms.
+                 fric_comp=PHYS_DEFAULT, coop=None, weld_solref=PHYS_DEFAULT, planner=None, wp=None, base="", goal_support="", hold_q=None, start=None, claw_open=1.0):
+        """start (11-20 B4): "held" = today's episode (the claws on the world's tabs, both welds on, the payload model on).  "free" = the grasp is part of the plan: the arms at their pre-grasp travel pose
+        (`hold_q` when given, else approach.TUCKED_Q), the claws at opening fraction `claw_open` (default 1 = fully open), both welds OFF, the payload model off, the object resting on its start support (latched), the load-state U rows
+        (object tilt / drop, cups, lid, object-world clearance) not armed until `set_hold` (the arm / base / torque rows are).  None (default) = "free" iff `wp` has a grasp step, else "held" (byte-identical
+        to before for every plan without a grasp step).  `grasped` = the weld state; set_hold(hq) closes the grasp; `set_claws(frac, T)` ramps the claw command.
+        hold_q (11-19): {side: q7} the arms' start pose; None (default) = nyu_hold.hold_pose(world) (claws on the world's tabs; GraspUnreachable if there is none).  Geometry-only callers (adapters/base_sweep._episode: base pose, object box, goal) pass a pose because they never read the arms.
         base="" (default): the fixed-base scene, every path bit-identical to before.  base="swerve" (table-behind tasks, 11-09): the swerve-base scene with
         the second table (nero/base/scene.build_spec), `self.sb` = SwerveBase, `self.driver` = base/drive.BaseDriver (step hook), base U flags in _check
         (base/monitors.py), `base_move(ref)` runs a route.  goal_support="counter2" (needs base="swerve"): in_R / the drop check read that support."""
@@ -250,6 +254,12 @@ class CarryEpisode:
             raise ValueError(f"base must be '' or 'swerve', got {base!r}")
         if goal_support not in ("", "counter2", "bookcase_l1") or (goal_support and base != "swerve"):
             raise ValueError(f"goal_support {goal_support!r} needs base='swerve' (and is '', 'counter2' or 'bookcase_l1')")
+        if start is None:
+            start = "free" if (wp is not None and getattr(wp, "grasp", ())) else "held"
+        if start not in ("held", "free"):
+            raise ValueError(f"start must be 'held' or 'free', got {start!r}")
+        self.start, self.grasped = start, start == "held"
+        self.world_run, self.world_plan = world, None           # the run world; the planning world after set_hold (base at the pre-grasp end pose; None before the grasp)
         self.base, self.goal_support = base, goal_support
         self.sb = self.driver = self.bmon = None
         self.step_hooks = []                                    # per-step callbacks hook(ep), run at the end of _step (see _step)
@@ -282,25 +292,32 @@ class CarryEpisode:
         d = self.d = mujoco.MjData(m)
         SC.settle(m, d, 0.5)                                   # objects at rest, arms at their initial pose
         from . import nyu_hold as NH
-        hq = NH.hold_pose(world) if hold_q is None else {s: np.asarray(hold_q[s], float) for s in SIDES}                               # 11-19: claws on THIS world's tabs (was the nominal capture's W0_liftoff); GraspUnreachable -> the caller refuses
+        if start == "free":                                    # 11-20 B4: no hold solve (the grasp may be unreachable at the scene base pose); arms at the travel pose, claws open
+            if hold_q is None:
+                from world_model.v2.stack.planners import approach as AP
+                hold_q = AP.tucked_q()
+            hq = {s: np.asarray(hold_q[s], float) for s in SIDES}
+        else:
+            hq = NH.hold_pose(world) if hold_q is None else {s: np.asarray(hold_q[s], float) for s in SIDES}                           # 11-19: claws on THIS world's tabs (was the nominal capture's W0_liftoff); GraspUnreachable -> the caller refuses
         self.addr = {s: A.arm_addrs(m, s)[0] for s in SIDES}
         self.dofs = {s: A.arm_addrs(m, s)[1] for s in SIDES}
         for s in SIDES:
             d.qpos[self.addr[s]] = hq[s]
-            _set_fingers(m, d, s, HOLD_FINGER)
+            _set_fingers(m, d, s, float(claw_open) if start == "free" else HOLD_FINGER)
         d.qvel[:] = 0.0
         mujoco.mj_forward(m, d)
         A.disable_arm_servos(m)
         for s in SIDES:                                        # fingers stay open (the weld carries the load)
             a = m.actuator(f"{s}_arm_gripper_pos").id
-            d.ctrl[a] = G.open_frac_to_ctrl(HOLD_FINGER)
+            d.ctrl[a] = G.open_frac_to_ctrl(float(claw_open) if start == "free" else HOLD_FINGER)
         self.obj = m.body("obj").id
         self.gb = {s: m.body(f"{s}_arm_gripper_base").id for s in SIDES}
         self.site = {s: m.site(f"{s}_arm_ee_grasp").id for s in SIDES}
         self.weld_id = {s: m.equality(f"weld_{s}").id for s in SIDES}
         self.wc = WC.WeldContacts(m, "obj", self.weld_id, SIDES)      # 11-03: gripper<->object contacts off while that gripper is welded (nyu only)
-        for s in SIDES:
-            self.weld(s, True)
+        if start == "held":
+            for s in SIDES:
+                self.weld(s, True)
         self.truth0 = SC.object_truth(m, d)
         self.z0 = float(d.xpos[self.obj][2])                   # resting height on the counter
         self.spec_obj = OB.coffee_tray(world.n_cups) if self.task == "tray" else (SC.pot_spec(world=world) if self.task == "pot" else OB.boxed(outer=getattr(world, "box_outer", None)))
@@ -322,7 +339,7 @@ class CarryEpisode:
                 self.ctl = LeverCtl(m, hold, self.tau_lim, self.obj, self.gb, self.m_nom, c_nom, self.site)
         else:                                                      # "share": pan/handle_grasp.TwoCtl, half the load at the COM
             self.ctl = TwoCtl(m, hold, self.tau_lim, self.obj, self.gb, self.m_nom, share=share)
-        self.ctl.on = True
+        self.ctl.on = start == "held"                          # free start: no payload model until the grasp
         self.NP, self.FDT = self.ctl.fl.NP, self.ctl.fl.DT
         self.q0 = q0
         self.F_cap = (E.PAYLOAD_KG - float(m.body_subtreemass[self.gb["left"]])) * OB.G
@@ -356,6 +373,9 @@ class CarryEpisode:
         self.z_drop_ref = self.z0
         if base == "swerve":
             self._init_base()
+        if start == "free":
+            self._latch_support()                              # the object rests on its start support (no weld is on): the landing support is the world geoms it touches now
+            self._obj_p0 = d.xpos[self.obj].copy()             # for the object shift recorded at the grasp
 
     def _init_base(self):
         """swerve base: controller, driver (step hook), U-flag monitors; goal support top (MODEL: scene.support_tops_behind)."""
@@ -482,6 +502,80 @@ class CarryEpisode:
         self.wc.set(s, bool(on), d)
         self._latch_support()
 
+    def claw_frac(self):
+        """the claw COMMAND as an opening fraction (1 = open): mean over the two claws of 1 - ctrl / nut travel."""
+        a = [self.m.actuator(f"{s}_arm_gripper_pos").id for s in SIDES]
+        return float(np.mean([1.0 - float(self.d.ctrl[i]) / G.closed_ctrl() for i in a]))
+
+    def set_claws(self, frac, T):
+        """11-20 B4: ramp the claw command of both claws linearly from its present value to opening fraction `frac` (1 = open, 0 = closed) over T seconds, stepping the simulation (the arms keep
+        their references).  T <= 0: set at once (no step)."""
+        a = {s: self.m.actuator(f"{s}_arm_gripper_pos").id for s in SIDES}
+        f0 = {s: 1.0 - float(self.d.ctrl[a[s]]) / G.closed_ctrl() for s in SIDES}
+        n = int(round(float(T) / DT))
+        if n <= 0:
+            for s in SIDES:
+                self.d.ctrl[a[s]] = G.open_frac_to_ctrl(float(frac))
+            return
+        for i in range(1, n + 1):
+            u = i / n
+            for s in SIDES:
+                self.d.ctrl[a[s]] = G.open_frac_to_ctrl(f0[s] + (float(frac) - f0[s]) * u)
+            self._step()
+
+    def set_hold(self, hq, world_plan=None):
+        """11-20 B4: close the grasp at the CURRENT pose: both welds on (the relative pose at this instant), the payload model on, the load-state rows armed, the claw command frozen where the jaws stopped;
+        `hq` = the NOMINAL hold pose {side: q (7,)} of the plan (stored as `q0`, so the certified plan key binds: plan_inputs() / closed_chain() use it); `world_plan` = the planning world (base at the pre-grasp
+        end pose; default: closed_chain.planning_world(world_run, wp)).  The measured residual q - hq is the caller's record."""
+        for s in SIDES:
+            a = self.m.actuator(f"{s}_arm_gripper_pos").id
+            self.d.ctrl[a] = G.open_frac_to_ctrl(G.opening_frac(self.m, self.d, s))       # the jaws stay where they stopped
+        for s in SIDES:
+            self.weld(s, True)
+        self.ctl.on = True
+        self.grasped = True
+        self._acc = {b: np.zeros(3) for b in self.cups}
+        self._vprev = {b: np.zeros(3) for b in self.cups}
+        self.q0 = {s: np.asarray(hq[s], float).copy() for s in SIDES}
+        if world_plan is None and self.wp is not None and getattr(self.wp, "grasp", ()):
+            from world_model.v2.stack.planners import closed_chain as CCP
+            world_plan = CCP.planning_world(self.world_run, self.wp)
+        self.world_plan = world_plan if world_plan is not None else self.world_run
+
+    def task_name(self):
+        """the full task name (tasks.py) of this episode: the TaskDef of the same kind and goal support (the episode's own `task` is the object kind)."""
+        from world_model.v2.stack import tasks as TK
+        for n, td in TK.TASKS.items():
+            if getattr(td, "base", "") and td.kind == self.task and td.goal_support == self.goal_support:
+                return n
+        return self.task
+
+    def plan_inputs(self):
+        """closed_chain.PlanInputs of a plan with a grasp step: the PLANNING world (base at the pre-grasp end pose) and the hold pose of the planned grasp, exactly what compile / Rule 1 key on
+        (inputs_for_world).  Independent of the arms' present pose (before the grasp they are at the travel pose)."""
+        from world_model.v2.stack.planners import closed_chain as CCP
+        return CCP.inputs_for_world(self.task_name(), self.world_run, self.wp)
+
+    def tcp_error(self, q_hold):
+        """11-20 B4: the claws' present TCP pose against the TCP pose of `q_hold` at the SAME base pose (forward kinematics of the model; encoders + FK only).
+        -> dict(tcp_err_mm, tcp_err_deg (max over the two claws), q_residual_inf [rad], per_side)."""
+        m = self.m
+        d2 = mujoco.MjData(m)
+        d2.qpos[:] = self.d.qpos
+        mujoco.mj_kinematics(m, d2)
+        act = {s: (d2.site_xpos[self.site[s]].copy(), d2.site_xmat[self.site[s]].reshape(3, 3).copy()) for s in SIDES}
+        qres = max(float(np.max(np.abs(self.d.qpos[self.addr[s]] - np.asarray(q_hold[s], float)))) for s in SIDES)
+        for s in SIDES:
+            d2.qpos[self.addr[s]] = np.asarray(q_hold[s], float)
+        mujoco.mj_kinematics(m, d2)
+        per = {}
+        for s in SIDES:
+            p, R = act[s]
+            Rt = d2.site_xmat[self.site[s]].reshape(3, 3)
+            ang = float(np.degrees(np.arccos(np.clip((np.trace(Rt.T @ R) - 1.0) / 2.0, -1.0, 1.0))))
+            per[s] = dict(mm=1e3 * float(np.linalg.norm(p - d2.site_xpos[self.site[s]])), deg=ang)
+        return dict(tcp_err_mm=max(v["mm"] for v in per.values()), tcp_err_deg=max(v["deg"] for v in per.values()), q_residual_inf=qres, per_side=per)
+
     def _latch_support(self):
         """USER 11-17: latch the landing support when the LAST weld goes off = the world geoms in contact with the load now; cleared on re-grasp."""
         if any(self.d.eq_active[self.weld_id[s]] for s in SIDES) or not getattr(self, "_ow_pairs", None):
@@ -510,7 +604,7 @@ class CarryEpisode:
                     ctl=copy.deepcopy(self.ctl, {id(self.m): self.m}), k=self.k, paths={s: list(v) for s, v in self.paths.items()},
                     track=copy.deepcopy(self.track), acc=copy.deepcopy(self._acc), vprev=copy.deepcopy(self._vprev),
                     e_int=copy.deepcopy(self.e_int), wc=self.wc.state(), active_piece=getattr(self, "_active_piece", None), ow_support=getattr(self, "_ow_support", frozenset()),     # 11-17: the closed_chain piece being tracked (path stop)
-                    logs=self._logs_state(),
+                    logs=self._logs_state(), grasped=self.grasped, world_plan=self.world_plan, world=self.world, q0=self.q0,          # 11-20 B4
                     **({} if self.base != "swerve" else dict(base=self.driver.state(), bmon=self.bmon.state())))
 
     _LOGS = ("stop_log", "path_log", "base_stop_log", "base_log")
@@ -531,6 +625,8 @@ class CarryEpisode:
         self.e_int = copy.deepcopy(sn["e_int"])
         self._active_piece = sn.get("active_piece")
         self._ow_support = sn.get("ow_support", frozenset())                     # USER 11-17: the latched landing support belongs to the snapshot
+        if "grasped" in sn:                                                      # 11-20 B4: the grasp state (a snapshot taken before the grasp restores the free episode)
+            self.grasped, self.world_plan, self.world, self.q0 = sn["grasped"], sn["world_plan"], sn["world"], sn["q0"]
         for k, v in (sn.get("logs") or {}).items():       # 11-17
             if v is None:
                 if k in self.__dict__:
@@ -754,46 +850,47 @@ class CarryEpisode:
             tr["F_int_max"] = max(tr.get("F_int_max", 0.0), abs(float(F[1])))          # along the grasp line (internal)
             if self.strict_claw and abs(F[2]) > self.F_cap:
                 self._viol("claw_payload", t, side=s, Fz=float(F[2]))
-        tilt = _tilt_deg(d.xmat[self.obj].reshape(3, 3))
-        tr["obj_tilt_max"] = max(tr["obj_tilt_max"], tilt)
-        if tilt > U_TILT_OBJ:
-            self._viol("obj_tilt", t, deg=tilt)
-        if d.xpos[self.obj][2] < self.z_drop_ref - 0.01:
-            self._viol("obj_drop", t)
-        al = DT / (SPILL_TAU + DT)
-        for j, b in enumerate(self.cups):
-            v = np.zeros(6)
-            mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, b, v, 0)
-            acc = (v[3:] - self._vprev[b]) / DT
-            self._vprev[b] = v[3:].copy()
-            self._acc[b] = (1 - al) * self._acc[b] + al * acc
-            Rc = d.xmat[b].reshape(3, 3)
-            ct = _tilt_deg(Rc)
-            tr["cup_tilt_max"] = max(tr["cup_tilt_max"], ct)
-            if ct > U_TILT_CUP:
-                self._viol("cup_tipped", t, cup=j, deg=ct)
-            geff = self._acc[b] - np.array([0, 0, -OB.G])                      # specific force the liquid feels (world)
-            gl = Rc.T @ geff                                                   # in the mug frame
-            tanphi = float(np.hypot(gl[0], gl[1]) / max(gl[2], 1e-6))
-            ratio = 0.5 * self.world.cup_D * tanphi / max(self.freeboard[j], 1e-6)
-            if self.k > 10:                                                    # skip the filter warm-up
-                tr["spill_ratio"] = max(tr["spill_ratio"], ratio)
-                if ratio > 1.0:
-                    self._viol("spill", t, cup=j, ratio=ratio)
-            rel = d.xmat[self.obj].reshape(3, 3).T @ (d.xpos[b] - d.site_xpos[m.site("obj_ref").id])
-            if abs(rel[0]) > self.world.tray_lx / 2 or abs(rel[1]) > self.world.tray_ly / 2 or rel[2] < -0.005:
-                self._viol("cup_off_tray", t, cup=j)
-        if self.lid is not None:                                                # pot: the loose lid must stay put on the pot
-            rel, ltilt = self._lid_rel()
-            r0, t0_ = self.lid_rest
-            slide, dz = float(np.linalg.norm(rel[:2] - r0[:2])), float(rel[2] - r0[2])
-            tr["lid_slide_mm"] = max(tr["lid_slide_mm"], 1e3 * slide)
-            tr["lid_dz_mm"] = max(tr["lid_dz_mm"], 1e3 * dz)
-            tr["lid_tilt_deg"] = max(tr["lid_tilt_deg"], ltilt)
-            if dz > LID_OFF_Z or ltilt > LID_TILT_DEG:
-                self._viol("lid_off", t, dz=dz, tilt=ltilt)
-            elif slide > LID_SLIDE_M:
-                self._viol("lid_slide", t, slide=slide)
+        if self.grasped:                                                        # 11-20 B4: the load-state rows are armed once the object is held (a held start: always)
+            tilt = _tilt_deg(d.xmat[self.obj].reshape(3, 3))
+            tr["obj_tilt_max"] = max(tr["obj_tilt_max"], tilt)
+            if tilt > U_TILT_OBJ:
+                self._viol("obj_tilt", t, deg=tilt)
+            if d.xpos[self.obj][2] < self.z_drop_ref - 0.01:
+                self._viol("obj_drop", t)
+            al = DT / (SPILL_TAU + DT)
+            for j, b in enumerate(self.cups):
+                v = np.zeros(6)
+                mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, b, v, 0)
+                acc = (v[3:] - self._vprev[b]) / DT
+                self._vprev[b] = v[3:].copy()
+                self._acc[b] = (1 - al) * self._acc[b] + al * acc
+                Rc = d.xmat[b].reshape(3, 3)
+                ct = _tilt_deg(Rc)
+                tr["cup_tilt_max"] = max(tr["cup_tilt_max"], ct)
+                if ct > U_TILT_CUP:
+                    self._viol("cup_tipped", t, cup=j, deg=ct)
+                geff = self._acc[b] - np.array([0, 0, -OB.G])                      # specific force the liquid feels (world)
+                gl = Rc.T @ geff                                                   # in the mug frame
+                tanphi = float(np.hypot(gl[0], gl[1]) / max(gl[2], 1e-6))
+                ratio = 0.5 * self.world.cup_D * tanphi / max(self.freeboard[j], 1e-6)
+                if self.k > 10:                                                    # skip the filter warm-up
+                    tr["spill_ratio"] = max(tr["spill_ratio"], ratio)
+                    if ratio > 1.0:
+                        self._viol("spill", t, cup=j, ratio=ratio)
+                rel = d.xmat[self.obj].reshape(3, 3).T @ (d.xpos[b] - d.site_xpos[m.site("obj_ref").id])
+                if abs(rel[0]) > self.world.tray_lx / 2 or abs(rel[1]) > self.world.tray_ly / 2 or rel[2] < -0.005:
+                    self._viol("cup_off_tray", t, cup=j)
+            if self.lid is not None:                                                # pot: the loose lid must stay put on the pot
+                rel, ltilt = self._lid_rel()
+                r0, t0_ = self.lid_rest
+                slide, dz = float(np.linalg.norm(rel[:2] - r0[:2])), float(rel[2] - r0[2])
+                tr["lid_slide_mm"] = max(tr["lid_slide_mm"], 1e3 * slide)
+                tr["lid_dz_mm"] = max(tr["lid_dz_mm"], 1e3 * dz)
+                tr["lid_tilt_deg"] = max(tr["lid_tilt_deg"], ltilt)
+                if dz > LID_OFF_Z or ltilt > LID_TILT_DEG:
+                    self._viol("lid_off", t, dz=dz, tilt=ltilt)
+                elif slide > LID_SLIDE_M:
+                    self._viol("lid_slide", t, slide=slide)
         for c in d.contact[:d.ncon]:
             if c.dist > -1e-3:
                 continue
@@ -809,9 +906,10 @@ class CarryEpisode:
             if ga in self.grip_g and m.geom_bodyid[go] == self.obj:
                 continue                                                       # claw on the object's tab (the grasp)
             self._viol("collision", t, arm=m.geom(ga).name, other=m.geom(go).name or m.body(m.geom_bodyid[go]).name)
-        self._obj_world_check(t)
+        if self.grasped:
+            self._obj_world_check(t)
         if self.base == "swerve":                                               # task-gated base U flags (fixed-base U unchanged)
-            ok = frozenset() if self.driver.moving() else frozenset(self.support_geoms.values())      # the load may rest on a counter while the base stands
+            ok = frozenset() if (self.driver.moving() and self.grasped) else frozenset(self.support_geoms.values())      # the load may rest on a counter while the base stands (and, before the grasp, always: it is not carried yet)
             self.bmon.step(d, t, self.base_flag, load_ok=ok)
 
     def in_R(self):
@@ -1010,7 +1108,7 @@ class CarryEpisode:
     def closed_chain(self):
         """the closed_chain plan for this episode's world / hold pose / a_plan (cached per process and on disk); raises PlanRefused if unreachable."""
         from world_model.v2.stack.planners import closed_chain as CCP
-        self.cc = CCP.plan_for_episode(self)
+        self.cc = CCP.plan_for_episode(self)               # a grasp plan: inputs_from_episode -> self.plan_inputs()
         return self.cc
 
     def segment_phases(self, seg):
@@ -1063,12 +1161,16 @@ def world_trial(world, tag, a_plan=E.A_NOM, branch_backups=True, ctl="lever", st
     return run_segments(ep, rec, branch_backups, t0)
 
 
-def run_segments(ep, rec, branch_backups=True, t0=None, interrupt=None, certs=None, handles=None):
+def run_segments(ep, rec, branch_backups=True, t0=None, interrupt=None, certs=None, handles=None, part="all"):
     """the segment loop of world_trial on an existing episode (11-02: probe.py runs it after the probe, same episode).
-    certs / handles (11-17, default None = the stored backups, no Rule 3 / 4): see stack/executor.run_segments (certs {step index: Rule 1 record}, handles {rule4, theta_0 ...})."""
+    certs / handles (11-17, default None = the stored backups, no Rule 3 / 4): see stack/executor.run_segments (certs {step index: Rule 1 record}, handles {rule4, theta_0 ...}).
+    part (11-20 B4): "all" (default, today's behaviour) | "pre" (only the pre-grasp base move + the grasp: segments of mode approach / grasp) | "carry" (every segment after them; the step indices of
+    certs stay the plan's, executor step0).  A plan without a grasp step has no pre segments: "pre" runs nothing, "carry" = "all"."""
     from world_model.v2.stack import executor as EX
     from world_model.v2.stack.planners.scripted import ScriptedPlanner
     from world_model.v2.stack.types import SkillCall
+    if part not in ("all", "pre", "carry"):
+        raise ValueError(f"part must be all | pre | carry, got {part!r}")
     if getattr(ep, "planner", "scripted") == "closed_chain":
         from types import SimpleNamespace
         from world_model.v2.stack.planners.closed_chain import ClosedChainPlanner
@@ -1077,7 +1179,13 @@ def run_segments(ep, rec, branch_backups=True, t0=None, interrupt=None, certs=No
                                        **({"wp": ep.wp.key_data()} if getattr(ep, "wp", None) is not None else {})))
     else:
         plan = ScriptedPlanner().plan(None, SkillCall("carry_task", dict(task=ep.task, a_plan=ep.a_plan)), None)
-    return EX.run_segments(ep, plan, rec, branch_backups, t0, interrupt=interrupt, certs=certs, handles=handles)
+    n_pre = sum(1 for sg in plan.segments if sg.mode in EX.PRE_GRASP_MODES)
+    kw = {}
+    if part == "pre":
+        kw = dict(step0=0, step1=n_pre)
+    elif part == "carry":
+        kw = dict(step0=n_pre)
+    return EX.run_segments(ep, plan, rec, branch_backups, t0, interrupt=interrupt, certs=certs, handles=handles, **kw)
 
 
 def _theta(world):

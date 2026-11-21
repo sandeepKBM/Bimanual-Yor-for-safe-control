@@ -40,9 +40,10 @@ def _kind(task):
     return TK.task(task).kind
 
 
-def _episode(world):
+def _episode(world, q=None):
+    """q (11-20 B5): {side: q (7,)} arm pose to build the episode at (no hold solve: the grasp need not be reachable at the scene pose); None = the hold pose of the world."""
     with BS.use_swerve_scene(second_table=True, base="swerve"):
-        return CA.CarryEpisode(world)
+        return CA.CarryEpisode(world) if q is None else CA.CarryEpisode(world, hold_q=q, start="free")
 
 
 def _frame(m, d):
@@ -54,9 +55,9 @@ def _frame(m, d):
     return R0, np.array([c[0], c[1], fz]), sb
 
 
-def _build(task: str, world):
+def _build(task: str, world, q=None, with_object=True):
     w = CS.build_world(task) if world is None else world
-    ep = _episode(w)
+    ep = _episode(w, q)
     m, d = ep.m, ep.d
     mujoco.mj_forward(m, d)
     R0, o, sb = _frame(m, d)
@@ -69,10 +70,14 @@ def _build(task: str, world):
     Ro = R0.T @ d.xmat[ob].reshape(3, 3)
     po = toB(d.site_xpos[m.site("obj_ref").id])
     spec = CS.spec_from_cell(task, *TK.prior_box(task), world=w)      # contents from the PRIOR box; the empty object / crate size from the world
-    ms.append(float(spec.empty_mass))
-    ps.append(Ro @ np.asarray(spec.empty_com, float) + po)
-    labels = dict(mass_model=f"MODEL: {len(bodies)} robot bodies of the base tree at the hold pose (scene of task {task}) + the empty object from the "
-                             f"ObjectSpec ({spec.empty_mass} kg); contents per vertex", robot_mass=round(sum(ms[:-1]), 3))
+    if with_object:
+        ms.append(float(spec.empty_mass))
+        ps.append(Ro @ np.asarray(spec.empty_com, float) + po)
+        labels = dict(mass_model=f"MODEL: {len(bodies)} robot bodies of the base tree at the hold pose (scene of task {task}) + the empty object from the "
+                                 f"ObjectSpec ({spec.empty_mass} kg); contents per vertex", robot_mass=round(sum(ms[:-1]), 3))
+    else:                                                          # 11-20 B5: the unloaded travel before the grasp: the object stands on counter 1, it is not on the robot
+        labels = dict(mass_model=f"MODEL: {len(bodies)} robot bodies of the base tree at the arm pose {'given' if q is not None else 'of the hold'} (scene of task {task}); no object (it stays on counter 1)",
+                      robot_mass=round(sum(ms), 3), unloaded=True)
     return MassModel(np.array(ms), np.array(ps), Ro, po, labels), sb
 
 
@@ -81,11 +86,15 @@ def _model_cached(task: str):
     return _build(task, None)
 
 
-def mass_model(task: str, world=None) -> MassModel:
-    """task: a table-behind task (tray6_behind | box_behind) or its fixed-base twin; world None = the task's default world."""
+def mass_model(task: str, world=None, q=None, with_object=True) -> MassModel:
+    """task: a table-behind task (tray6_behind | box_behind) or its fixed-base twin; world None = the task's default world.
+    q (11-20 B5, default None): {side: q (7,)} the arm pose of the model (None = the hold pose of the world).  with_object=False: the UNLOADED travel (the pre-grasp drive: the object stays on its
+    support) = the robot bodies only; the model has no object mass, `MassModel.obj_*` is still the object frame (unused by a zero contents)."""
     if CS.is_set_world(world):
         raise ValueError("mass_model of a set world: use mass_models(task, world) (one MassModel per crate-size vertex, M4)")
-    return _model_cached(task)[0] if world is None else _build(task, world)[0]
+    if q is None and with_object:
+        return _model_cached(task)[0] if world is None else _build(task, world)[0]
+    return _build(task, world, q, with_object)[0]
 
 
 def mass_models(task: str, world=None):

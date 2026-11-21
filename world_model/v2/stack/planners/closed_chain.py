@@ -209,6 +209,9 @@ def SRSArm_limits(arm):
 
 
 def inputs_from_episode(ep):
+    wp = getattr(ep, "wp", None)
+    if wp is not None and getattr(wp, "grasp", ()) and hasattr(ep, "plan_inputs"):      # 11-20 B4: a plan with a grasp step is keyed on the PLANNING world + the nominal hold (before and after the grasp), as compile / Rule 1 key it
+        return ep.plan_inputs()
     return PlanInputs(ep.m, ep.world, ep.q0, ep.task, wp=getattr(ep, "wp", None))
 
 
