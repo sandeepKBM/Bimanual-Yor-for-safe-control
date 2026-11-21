@@ -35,7 +35,7 @@ PRE_GRASP_MODES = ("approach", "grasp")   # plan segments of the pre-grasp base 
 GRASP_TOL_MM = 1.0        # ASSUMED (user-accepted 11-20; replaces GRASP_Q_TOL_RAD): the grasp counts as reached when each claw TCP is within this distance of its hold pose ...
 GRASP_TOL_DEG = 1.0       # ASSUMED (user-accepted 11-20): ... and this angle
 CLAW_CLOSE_T_S = 1.0      # ASSUMED (user-accepted 11-20) [s]: claw close time (default of a ("claw", frac, None) phase; the planner writes the same value, approach.CLOSE_T_S)
-GRASP_SETTLE_MAX_S = 10.0  # ASSUMED [s] (was 2.0; 11-20 world 2: the joint servo creeps in at about 0.7 mm/s after the 0.7 s final leg, friction stall + slow integral action, so 2 s ended at 5 mm): longest wait at the end of the approach for the servo to enter the tolerance (polled every GRASP_POLL_S); a miss refuses, never welds
+GRASP_SETTLE_MAX_S = 15.0  # ASSUMED [s] (11-21 sweep: held-out 100-199, n = 55 executed grasps, first entry into 1 mm / 1 deg p50 9.9 p95 12.3 max 12.9 s; 10 s reached 25/55, 15 s 48/55; scratchpad arm_track_run2) (was 2.0; 11-20 world 2: the joint servo creeps in at about 0.7 mm/s after the 0.7 s final leg, friction stall + slow integral action, so 2 s ended at 5 mm): longest wait at the end of the approach for the servo to enter the tolerance (polled every GRASP_POLL_S); a miss refuses, never welds
 GRASP_POLL_S = 0.05       # ASSUMED [s]: polling period of that wait
 
 
