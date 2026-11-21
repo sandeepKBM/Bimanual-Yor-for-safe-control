@@ -593,16 +593,30 @@ def _binding_lines(evidence):
         if not isinstance(it, dict):
             continue
         kind = str(_first(it, ("refusal", "kind", "reason"), "unbound"))
+        kword = re.sub(r"[^A-Za-z0-9_ ]", "", kind)
         ent, cam, bx = _first(it, ("entity", "name")), _first(it, ("camera", "photo", "label")), _box4(_first(it, ("pixel_box", "box", "bbox"), ()))
-        where = (f" in photo {cam}" if cam else "") + (f" at pixel box {bx}" if bx else "")
+        ents = it.get("entities")                          # the binder's "ambiguous" item: entities (model names) + photos (ids)
+        ents = [str(x) for x in ents] if isinstance(ents, (list, tuple)) else ([] if ents is None else [str(ents)])
+        if ent is not None and str(ent) not in ents:
+            ents = [str(ent)] + ents
+        phs = it.get("photos")
+        phs = [str(x) for x in phs] if isinstance(phs, (list, tuple)) else ([] if phs is None else [str(phs)])
+        if cam is not None and str(cam) not in phs:
+            phs = [str(cam)] + phs
+        role = it.get("role")
+        who = ("entities " + ", ".join(repr(x) for x in ents) if len(ents) > 1 else f"entity {ents[0]!r}" if ents else "")
+        where = (f" in photo{'s' if len(phs) > 1 else ''} {', '.join(phs)}" if phs else "") + (f" at pixel box {bx}" if bx else "")
         if kind == "uncovered":
             out.append(f"- an object that blocks motion is visible{where or ' in a photo'} and no entity of your reply has a box on it")
         elif kind == "split":
-            out.append(f"- entity {ent!r}: its box covers more than one separate object, so the entity is refused (it is not split for you); give each object its own entity")
+            out.append(f"- {who or 'an entity'}: its box covers more than one separate object, so the entity is refused (it is not split for you); give each object its own entity")
         elif kind == "ambiguous":
-            out.append(f"- entity {ent!r}: its boxes match different objects in different photos{where}")
+            # binder: one sim object was won by more than one entity (across photos, or tied inside one photo)
+            out.append(f"- {who or 'entities'}: {'their' if len(ents) > 1 else 'its'} boxes match the same object{where}, and more than one entity claims it")
+        elif kind == "role_entity":
+            out.append(f"- {who or 'an entity'} (role {re.sub(r'[^A-Za-z0-9_]', '', str(role))}) is refused ({kword}){where}" if role else f"- {who or 'an entity'} is refused ({kword}){where}")
         else:                                              # unbound / role_unbound / anything else: the kind word is the binder's, the rest is whitelisted
-            out.append(f"- entity {ent!r}: no object of the scene matches its boxes ({re.sub(r'[^A-Za-z0-9_ ]', '', kind)}){where}")
+            out.append(f"- {who or 'an entity'}: no object of the scene matches its boxes ({kword}){where}")
     return out or ["- (the binder gave no detail)"]
 
 
