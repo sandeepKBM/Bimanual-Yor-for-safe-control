@@ -80,3 +80,13 @@ def test_collision_rows_admit_nominal_plans(plans):
         r = CR.collision_rows(plan, tilt=measured_tilt(task, (lo, min(hi, lo + 0.5))))      # the lightest 0.5 kg cell of the prior
         assert r.ok and r.guarantee == "sampled", (task, r.guarantee, r.why)
         assert set(r.worst["by_class"]) == set(K.CLASSES), (task, r.worst["by_class"].keys())
+
+
+# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
+# (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    return synthetic_loaded_card_module

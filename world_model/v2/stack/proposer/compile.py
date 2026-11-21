@@ -321,8 +321,8 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
     wp = CCP.WaypointPlan(tuple(names), tuple(deltas), tuple(backups), True, tuple(bases), grasp_wp, pre_wp)
     cp = CompiledPlan(task, wp, steps, tuple(r.skill for r in tp.fallback), tp.belief, goal, pid)
     cp.assumptions = dict(cp.assumptions, base_route=dict(tag="ASSUMED", value=dict(MAX_SEGMENTS=BR.MAX_SEGMENTS, MAX_LINE_M=BR.MAX_LINE_M, MAX_TURN_DEG=BR.MAX_TURN_DEG,
-                                                                                    STEP_M=BR.STEP_M, STEP_DEG=BR.STEP_DEG, GAP_S=BR.GAP_S, TRACK_MARGIN_M=BR.TRACK_MARGIN_M),
-                                                          src="stack/planners/base_route.py (design 2026-11-09 A3, A7; tracking margin 0: no MEASURED base error wired)"))
+                                                                                    STEP_M=BR.STEP_M, STEP_DEG=BR.STEP_DEG, GAP_S=BR.GAP_S),
+                                                          src="stack/planners/base_route.py (design 2026-11-09 A3, A7); the tracking margin is MEASURED per key and reported in the geometry info (tracking_margin_m / _tag / _src)"))
     if build:
         build_geometry(cp, world)
     return cp

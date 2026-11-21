@@ -62,3 +62,13 @@ def test_base_move_record_has_every_row(tmp_path):
             if lf["name"].startswith("landing[hold:"):
                 assert not lf["ok"], lf
     print({r["seg"]: (r.get("admitted"), r.get("program"), r.get("guarantee"), [x["name"] for x in (r.get("rows") or []) if not x.get("ok")]) for r in res})
+
+
+# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
+# (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    return synthetic_loaded_card_module

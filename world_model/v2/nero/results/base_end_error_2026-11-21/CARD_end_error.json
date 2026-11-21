@@ -1,0 +1,307 @@
+{
+ "tag": "MEASURED",
+ "n": 1404,
+ "n_valid_keys": 2,
+ "n_keys": 2,
+ "stat": "symmetric max |error| over n driven runs per axis, per key arms/level (sampled; not a bound); top-level box = the max over the VALID keys, n = their sum",
+ "frame": "world",
+ "error_def": "end pose after drive.run (last rest gap + END_SETTLE_S) minus BR.route_end(base_sweep.start_pose(run world), route); dyaw wrapped to [-180, 180) deg; pre-grasp move only",
+ "noise_model": "none: deterministic sim; n = distinct (world, route, arms, level) runs, no repeated trials",
+ "leaves_out": "hardware; sensing; routes outside `covered`; routes the sweep refuses; starts other than at rest after settle; a finish correction after the drive (none exists); the carry route",
+ "per": {
+  "tucked/L1": {
+   "n": 702,
+   "valid": true,
+   "U_kinds": [
+    "route_unfinished"
+   ],
+   "n_sweep_refused": {},
+   "n_range_refused": {},
+   "n_error": {},
+   "n_approach_refused": {},
+   "box": {
+    "dx_m": [
+     -0.007905717244535607,
+     0.007905717244535607
+    ],
+    "dy_m": [
+     -0.0065714281273985264,
+     0.0065714281273985264
+    ],
+    "dyaw_deg": [
+     -3.0833387404200607,
+     3.0833387404200607
+    ]
+   },
+   "signed": {
+    "dx_m": [
+     -0.007354164815698061,
+     0.007905717244535607
+    ],
+    "dy_m": [
+     -0.0065714281273985264,
+     0.006545584936303417
+    ],
+    "dyaw_deg": [
+     -3.014604318648537,
+     3.0833387404200607
+    ]
+   },
+   "covered": {
+    "n_segments_max": 4,
+    "line_m_max": 0.999415,
+    "turn_deg_max": 175.379215
+   },
+   "max_along_lat_m": {
+    "along": 0.007948719878176368,
+    "lat": 0.0065387565064469015
+   },
+   "by_family": {
+    "C": {
+     "n": 18,
+     "box": {
+      "dx_m": [
+       -0.0008060341531166137,
+       0.0008060341531166137
+      ],
+      "dy_m": [
+       -0.00019167928176974658,
+       0.00019167928176974658
+      ],
+      "dyaw_deg": [
+       -0.491600754984745,
+       0.491600754984745
+      ]
+     }
+    },
+    "C_open": {
+     "n": 18,
+     "box": {
+      "dx_m": [
+       -0.0008060341531170995,
+       0.0008060341531170995
+      ],
+      "dy_m": [
+       -0.0001916792817735491,
+       0.0001916792817735491
+      ],
+      "dyaw_deg": [
+       -0.49160075498613764,
+       0.49160075498613764
+      ]
+     }
+    },
+    "G": {
+     "n": 566,
+     "box": {
+      "dx_m": [
+       -0.004952706293238934,
+       0.004952706293238934
+      ],
+      "dy_m": [
+       -0.006536825790091072,
+       0.006536825790091072
+      ],
+      "dyaw_deg": [
+       -1.8302311486420137,
+       1.8302311486420137
+      ]
+     }
+    },
+    "R": {
+     "n": 100,
+     "box": {
+      "dx_m": [
+       -0.007905717244535607,
+       0.007905717244535607
+      ],
+      "dy_m": [
+       -0.0065714281273985264,
+       0.0065714281273985264
+      ],
+      "dyaw_deg": [
+       -3.0833387404200607,
+       3.0833387404200607
+      ]
+     }
+    }
+   },
+   "path_dev": {
+    "lat_max_m": 0.01476431319832203,
+    "yaw_max_deg": 3.574291193151271,
+    "R_m": 0.23841058684126568,
+    "dev_max_m": 0.016886374762345644,
+    "n": 702,
+    "p50_dev_m": 0.008438822411849328,
+    "p95_dev_m": 0.010952569316570213,
+    "off_max_m": 0.01917600717417656,
+    "statistic": "max over n",
+    "tag": "MEASURED /common/users/ss5772/bimanual/.claude/worktrees/g9/world_model/v2/nero/results/base_end_error_2026-11-21",
+    "def_": "dev = max over steps of lat + |dyaw| * R: lat = distance from the nearest planned pose of the dense sweep sequence, perpendicular to the route direction (turn: full xy); R (MODEL) = max horizontal distance of the swept robot geoms from the base rotation centre at the run's arm pose; route phase only; sim base pose; no sensing / hardware"
+   }
+  },
+  "tucked/L2": {
+   "n": 702,
+   "valid": true,
+   "U_kinds": [
+    "route_unfinished"
+   ],
+   "n_sweep_refused": {},
+   "n_range_refused": {},
+   "n_error": {},
+   "n_approach_refused": {},
+   "box": {
+    "dx_m": [
+     -0.02030452703107055,
+     0.02030452703107055
+    ],
+    "dy_m": [
+     -0.013657728738074582,
+     0.013657728738074582
+    ],
+    "dyaw_deg": [
+     -3.7074326649245393,
+     3.7074326649245393
+    ]
+   },
+   "signed": {
+    "dx_m": [
+     -0.011719711162852267,
+     0.02030452703107055
+    ],
+    "dy_m": [
+     -0.01108172868741475,
+     0.013657728738074582
+    ],
+    "dyaw_deg": [
+     -3.7074326649245393,
+     2.2742521176537593
+    ]
+   },
+   "covered": {
+    "n_segments_max": 4,
+    "line_m_max": 0.999415,
+    "turn_deg_max": 175.379215
+   },
+   "max_along_lat_m": {
+    "along": 0.02030452687944948,
+    "lat": 0.013531007736335216
+   },
+   "by_family": {
+    "C": {
+     "n": 18,
+     "box": {
+      "dx_m": [
+       -0.0007000033233828945,
+       0.0007000033233828945
+      ],
+      "dy_m": [
+       -0.00017734021521198517,
+       0.00017734021521198517
+      ],
+      "dyaw_deg": [
+       -0.915994628754845,
+       0.915994628754845
+      ]
+     }
+    },
+    "C_open": {
+     "n": 18,
+     "box": {
+      "dx_m": [
+       -0.000700003323382728,
+       0.000700003323382728
+      ],
+      "dy_m": [
+       -0.00017734021521720322,
+       0.00017734021521720322
+      ],
+      "dyaw_deg": [
+       -0.9159946287543335,
+       0.9159946287543335
+      ]
+     }
+    },
+    "G": {
+     "n": 566,
+     "box": {
+      "dx_m": [
+       -0.011719711162852267,
+       0.011719711162852267
+      ],
+      "dy_m": [
+       -0.013657728738074582,
+       0.013657728738074582
+      ],
+      "dyaw_deg": [
+       -1.744035768323613,
+       1.744035768323613
+      ]
+     }
+    },
+    "R": {
+     "n": 100,
+     "box": {
+      "dx_m": [
+       -0.02030452703107055,
+       0.02030452703107055
+      ],
+      "dy_m": [
+       -0.010313990530295136,
+       0.010313990530295136
+      ],
+      "dyaw_deg": [
+       -3.7074326649245393,
+       3.7074326649245393
+      ]
+     }
+    }
+   },
+   "path_dev": {
+    "lat_max_m": 0.015932131789788254,
+    "yaw_max_deg": 3.7226434014138783,
+    "R_m": 0.23841058684126568,
+    "dev_max_m": 0.018758390225236787,
+    "n": 702,
+    "p50_dev_m": 0.013749619210600628,
+    "p95_dev_m": 0.017784581618571778,
+    "off_max_m": 0.019353041883370187,
+    "statistic": "max over n",
+    "tag": "MEASURED /common/users/ss5772/bimanual/.claude/worktrees/g9/world_model/v2/nero/results/base_end_error_2026-11-21",
+    "def_": "dev = max over steps of lat + |dyaw| * R: lat = distance from the nearest planned pose of the dense sweep sequence, perpendicular to the route direction (turn: full xy); R (MODEL) = max horizontal distance of the swept robot geoms from the base rotation centre at the run's arm pose; route phase only; sim base pose; no sensing / hardware"
+   }
+  }
+ },
+ "box": {
+  "dx_m": [
+   -0.02030452703107055,
+   0.02030452703107055
+  ],
+  "dy_m": [
+   -0.013657728738074582,
+   0.013657728738074582
+  ],
+  "dyaw_deg": [
+   -3.7074326649245393,
+   3.7074326649245393
+  ]
+ },
+ "src": "nero/base/end_error_card.py (sha256 d6b3c712968228b9), out dir /common/users/ss5772/bimanual/.claude/worktrees/g9/world_model/v2/nero/results/base_end_error_2026-11-21",
+ "position_check": {
+  "n_pairs": 36,
+  "max_abs_diff": {
+   "dx_m": 1.6930901125533637e-15,
+   "dy_m": 1.1296519275560968e-14,
+   "dyaw_deg": 1.8189894035458565e-12
+  },
+  "gate": "1e-6 m / 1e-4 deg"
+ },
+ "n_records": 1404,
+ "assumptions": {
+  "OPEN_DPOSE": "ASSUMED A1: (0.0, 3.0, 0.0) m (position independence = MODEL, checked by position_check)",
+  "families": "ASSUMED A2: C, C_open, G (lattice), R (N_RANDOM=100, seed 20261120) over the pre-grasp ranges of base_route.check_ranges; sampled, not proven between routes",
+  "coverage": "ASSUMED A3: a route is covered iff segments, |line|, |turn| <= the key's measured maxima",
+  "pregrasp_poses": "ASSUMED A4: the planned q_pre of the C (world, cell) pairs, cycled over G / R; tucked runs off-scene use claw opening 1.0",
+  "existing": "drive.GAP_S, END_SETTLE_S, monitors.ROUTE_TOL_*, smoke.LEVELS, base_route MAX_* / STEP_*, clearance 5 mm (ASSUMED, not new)"
+ }
+}

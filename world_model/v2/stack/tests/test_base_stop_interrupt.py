@@ -77,3 +77,13 @@ def test_interrupt_without_backup_is_recorded_not_run():
 def test_resume_refused_without_nominal_end_pose():
     rec = EX.run_segments(_ep(), _plan(), dict(segments=[]), interrupt=dict(seg=0, t=0.75, resume=True))
     assert rec["interrupt"]["resume"]["done"] is False and len(rec["segments"]) == 1
+
+
+# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
+# (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    return synthetic_loaded_card_module

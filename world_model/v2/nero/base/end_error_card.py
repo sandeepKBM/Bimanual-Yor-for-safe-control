@@ -28,7 +28,12 @@ carry BASE_STOP_MAX_S, smoke.LEVELS, base_route MAX_* / STEP_*, clearance 5 mm. 
 CLI (python -m world_model.v2.nero.base.end_error_card ...):
   prep       --out DIR --procs N                    the 16 approach plans -> DIR/poses.json
   run        --out DIR --procs N [--families C,C_open,G,R] [--arms tucked,pregrasp] [--levels L1,L2,L3] [--limit K]     one DIR/runs/<job_id>.json per job (resume: existing files are skipped)
-  aggregate  --out DIR [--install]                  DIR/CARD_end_error.json, DIR/CARD_unloaded.json, DIR/runs.jsonl; --install also writes END_CARD / UNLOADED_CARD (owner decides)
+  aggregate  --out DIR [--install | --install-path-dev]                  DIR/CARD_end_error.json, DIR/CARD_unloaded.json, DIR/runs.jsonl; --install also writes END_CARD / UNLOADED_CARD (owner decides; a PARTIAL out dir would replace the whole card: use --install-path-dev then: merges only per-key path_dev)
+  PATH deviation (11-21): every driven run also records path_lat_max_m / path_yaw_max_deg / path_dev_max_m (= max over route steps of lat + |dyaw| R, R MODEL) / path_R_m vs the dense planned pose sequence
+  (BR.route_poses, the poses the sweep checks); per key the card gets `path_dev` (max over n, p50, p95).  base_route.check_pre reads path_dev.dev_max_m as the tracking margin.
+  LOADED (11-21): `run --arms loaded --families T,R,G` drives the CARRY (CarryEpisode start="held", crate welded, lifted by the plan's zc, then the route at the level) on the open floor (robot + load
+  translated by OPEN_DPOSE); one job = (E1 world, route, contents variant of LOADED_VARIANTS); keys "loaded:box_bookcase/<level>" with box, valid, covered, path_dev (R includes the load geoms).
+  The payload feed-forward = the true contents mass (probe not modelled).  `aggregate --install-keys` ADDS keys absent from the installed card (never alters one).
   recheck    --out DIR [--k 3]                      re-run k stored records, print max |diff| (must be 0: deterministic sim)
   all        --out DIR --procs N [--limit K ...]    prep + run + aggregate (no install)
 """
@@ -45,6 +50,7 @@ import sys
 import time
 from pathlib import Path
 
+import mujoco
 import numpy as np
 
 from world_model.v2.stack.planners import base_route as BR
@@ -67,6 +73,10 @@ ACC_SMOOTH = 10                                      # = smoke.G0Monitor.SMOOTH:
 WIN = 10                                             # control steps per achieved-acceleration estimate of a stop (measure_base_stop.py WIN; MEASUREMENT window, not a bound)
 LEVELS, ARMS = ("L1", "L2", "L3"), ("tucked", "pregrasp")
 FAMILIES = ("C", "C_open", "G", "R")
+ALL_ARMS, ALL_FAMILIES = ARMS + ("loaded",), FAMILIES + ("T",)    # "loaded" (11-21): the carry drive, the crate welded to the claws and riding; family T = the task's nominal carry route (loaded only)
+G_SAMPLE_LOADED, R_SAMPLE_LOADED, G_SAMPLE_SEED = 200, 200, 20261121   # ASSUMED (owner 11-21): the loaded G and R families are seeded subsamples of this many of their jobs ("sampled subset")
+LOADED_GRID_KG = (0.5, 2.5, 4.5)                        # ASSUMED grid inside the prior mass range 0.5..5.0 kg (TaskDef.prior); the heaviest end 5.0 is not driven (claw payload cap ~5.1 kg total)
+LOADED_VARIANTS = ("m0.5", "m2.5", "m4.5", "m4.5++", "m4.5--")   # kg at the COM centre; 4.5 kg also at the two diagonal horizontal corners (+hx, +hy), (-hx, -hy) of the prior COM box (ASSUMED sampled variants)
 OK_KINDS = frozenset({"route_unfinished"})
 RESULTS = Path(__file__).resolve().parents[1] / "results"
 END_CARD = RESULTS / "base_end_error_2026-11-20/CARD.json"           # = adapters/grasp_rows.CARD
@@ -76,6 +86,13 @@ AXES3 = ("dx_m", "dy_m", "dyaw_deg")
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ pure functions (no physics)
+def rel_dir(p) -> str:
+    """repo-relative form of a card directory: the part of the path from "world_model/v2/" on (an absolute worktree path never goes into a card); a path without it is returned as given."""
+    s = str(Path(p))
+    i = s.find("world_model/v2/")
+    return s[i:] if i >= 0 else s
+
+
 def _wrap_deg(a):
     return (float(a) + 180.0) % 360.0 - 180.0
 
@@ -109,6 +126,45 @@ def accel_peaks(poses, dt=DT, k=ACC_SMOOTH, first=0, trim_end=0) -> tuple:
     if len(a) == 0:
         return float("nan"), float("nan")
     return float(np.max(a)), float(np.max(al))
+
+
+def path_deviation(plan, route, series, R) -> dict:
+    """PATH deviation of the simulated base-centre series `series` (N, 3) from the planned dense pose sequence `plan` = BR.route_poses(start_plan, route) ([(seg, x, y, yaw)], the poses the sweep checks).
+    Per step: the nearest planned pose (metric sqrt(d_xy^2 + (R dyaw)^2), the swept-geometry distance), then lat = distance perpendicular to the route direction at that pose (line: the heading; shift: heading + 90 deg;
+    turn = in place, no direction: the full xy distance) and |dyaw| (wrapped).  R (MODEL) = max horizontal distance from the base rotation centre of the robot geoms the sweep checks, at the run's arm pose.
+    -> dict(path_lat_max_m, path_yaw_max_deg, path_dev_max_m = max over steps of lat + |dyaw| R (the largest displacement of any robot point vs the planned pose; chord <= r dyaw), path_off_max_m = max of
+    |d_xy| + |dyaw| R (information: also counts the along-route offset, e.g. an overshoot past the route end), path_R_m, n_path_steps)."""
+    P = np.asarray([[x, y, yaw] for _, x, y, yaw in plan], float)
+    kinds = [route[min(int(seg), len(route) - 1)][0] for seg, *_ in plan]
+    hd = P[:, 2] + np.array([math.pi / 2 if k == "shift" else 0.0 for k in kinds])
+    line = np.array([k != "turn" for k in kinds])
+    S = np.asarray(series, float).reshape(-1, 3)
+    lat_m = yaw_m = dev_m = off_m = 0.0
+    for a in range(0, len(S), 256):
+        s = S[a:a + 256]
+        dxy = s[:, None, :2] - P[None, :, :2]
+        dyw = (s[:, None, 2] - P[None, :, 2] + math.pi) % (2 * math.pi) - math.pi
+        d = np.hypot(np.hypot(dxy[..., 0], dxy[..., 1]), R * dyw)
+        j = np.argmin(d, axis=1)
+        i = np.arange(len(s))
+        dx, dy, dw = dxy[i, j, 0], dxy[i, j, 1], np.abs(dyw[i, j])
+        lat = np.where(line[j], np.abs(-dx * np.sin(hd[j]) + dy * np.cos(hd[j])), np.hypot(dx, dy))
+        lat_m, yaw_m = max(lat_m, float(lat.max())), max(yaw_m, float(dw.max()))
+        dev_m, off_m = max(dev_m, float((lat + dw * R).max())), max(off_m, float((np.hypot(dx, dy) + dw * R).max()))
+    return dict(path_lat_max_m=lat_m, path_yaw_max_deg=math.degrees(yaw_m), path_dev_max_m=dev_m, path_off_max_m=off_m, path_R_m=float(R), n_path_steps=int(len(S)))
+
+
+def path_dev_entry(runs, tag) -> dict | None:
+    """per-key `path_dev` of a card from the driven runs that carry the path_* fields (None when none does: an old card stays readable)."""
+    Q = [r for r in runs if r.get("path_dev_max_m") is not None]
+    if not Q:
+        return None
+    dv = np.array([r["path_dev_max_m"] for r in Q], float)
+    Fin = [r for r in Q if "route_unfinished" not in r.get("U_kinds", [])]
+    return dict(lat_max_m=max(r["path_lat_max_m"] for r in Q), yaw_max_deg=max(r["path_yaw_max_deg"] for r in Q), R_m=max(r["path_R_m"] for r in Q), dev_max_m=float(dv.max()), dev_max_finished_m=(max(r["path_dev_max_m"] for r in Fin) if Fin else None), n_finished=len(Fin), n=len(Q),
+                p50_dev_m=float(np.percentile(dv, 50)), p95_dev_m=float(np.percentile(dv, 95)), off_max_m=max(r["path_off_max_m"] for r in Q), statistic="max over n", tag=tag,
+                def_="dev = max over steps of lat + |dyaw| * R: lat = distance from the nearest planned pose of the dense sweep sequence, perpendicular to the route direction (turn: full xy); R (MODEL) = max horizontal "
+                     "distance of the swept robot geoms from the base rotation centre at the run's arm pose; route phase only; sim base pose; no sensing / hardware")
 
 
 def stop_record(p0, v_cmd, caps, poses, log, hist=(), U=(), in_R=None) -> dict:
@@ -177,6 +233,57 @@ def covers(covered, route) -> str:
     return ""
 
 
+def key_of(arms, lv) -> str:
+    """card key: "arms/level" (pre-grasp), "loaded:<task>/<level>" (the loaded carry drive)."""
+    return f"loaded:{TASK}/{lv}" if arms == "loaded" else f"{arms}/{lv}"
+
+
+def loaded_contents(world, label):
+    """(contents_kg, contents_xy) of a loaded variant: kg = LOADED_GRID_KG (ASSUMED grid inside the prior), xy = the centre or a horizontal corner (+-hx, +-hy) of the prior COM box the
+    carry_cert.sample_world draws from (hx = box_outer_x / 2 - wall_t - 0.04, hy = box_outer_y / 2 - wall_t - 0.06 for the world's own crate; 0.04 / 0.06 = the sim block half sizes: MODEL)."""
+    hx = world.box_outer[0] / 2 - world.wall_t - 0.04
+    hy = world.box_outer[1] / 2 - world.wall_t - 0.06
+    kg = float(label[1:].rstrip("+-"))
+    return kg, ((hx, hy) if label.endswith("++") else (-hx, -hy) if label.endswith("--") else (0.0, 0.0))
+
+
+def loaded_worlds() -> list:
+    """the E1 worlds of the loaded jobs: the distinct (world, compiled base offset (dx m, dy m, dyaw deg)) of COMPILED, sorted.  The nominal base pose has NO hold pose for these worlds (the pre-grasp base move
+    exists for that: 11-20 approach scan, 0/15 IK solutions); the carry starts from the base pose the pre-grasp move reached = base_dpose of the compiled cell."""
+    return sorted({(w, tuple(c)) for w, c, _ in COMPILED})
+
+
+def loaded_jobs(families, levels, g_sample=None, r_sample=None) -> list:
+    """loaded-carry jobs (arms "loaded"), slow first (T, R, G); one job = (world, route, contents variant), all `levels`.  R: the seeded random routes of random_routes() (= the carry route ranges:
+    base_route.check_ranges is the one range set of pre-grasp and carry base_move); G: the grid offsets as continuation routes (small carry corrections, ASSUMED A2); T: the task's nominal carry route (stops ON,
+    as C).  World = loaded_worlds()[j % n] (the E1 worlds with their compiled base offset), contents variant drawn from LOADED_VARIANTS, driven on the open floor (rigid translation OPEN_DPOSE of robot + load)."""
+    from world_model.v2.stack import tasks as TK
+    out = []
+    LW = loaded_worlds()
+    mk = lambda fam, tag, wc, route, cell, ix, v, stops: dict(job_id=f"L{fam}-{tag}-{v}", family=fam, world=wc[0], wcell=list(wc[1]), cell=cell, route=route, arms="loaded", pose_ix=ix, open=True, stops=stops, variant=v,
+                                                              levels=list(levels))
+    if "T" in families:
+        rt = [list(x) for x in TK.task(TASK).routes[0][1]]
+        for wc in LW:
+            for v in LOADED_VARIANTS:
+                out.append(mk("T", f"w{wc[0]:02d}_{wc[1][0]:g}_{wc[1][1]:g}_{wc[1][2]:g}", wc, rt, None, None, v, True))
+    if "R" in families:
+        R_ = [mk("R", f"{j:03d}", LW[j % len(LW)], [list(x) for x in r], None, j, v, False) for j, r in enumerate(random_routes()) for v in LOADED_VARIANTS]
+        out += _subsample(R_, R_SAMPLE_LOADED if r_sample is None else int(r_sample), 1)
+    if "G" in families:
+        G = [mk("G", f"{j:04d}", LW[j % len(LW)], None, list(cell), j, v, False) for j, cell in enumerate(grid_offsets()) for v in LOADED_VARIANTS]
+        out += _subsample(G, G_SAMPLE_LOADED if g_sample is None else int(g_sample), 2)
+    return out
+
+
+def _subsample(J, n, salt) -> list:
+    """ASSUMED sampled subset: n of the jobs J (seed G_SAMPLE_SEED), kept in job order; n <= 0 or >= len(J): all."""
+    if not 0 < n < len(J):
+        return J
+    keep = set(random.Random(G_SAMPLE_SEED).sample(range(len(J)), n))
+    return [x for i, x in enumerate(J) if i in keep]
+
+
 def pose_key(world, cell) -> str:
     return f"w{world:02d}_{cell[0]:g}_{cell[1]:g}_{cell[2]:g}"
 
@@ -185,7 +292,7 @@ def grid_offsets() -> list:
     return [(dx, dy, dyaw) for dx in GRID_DXY_M for dy in GRID_DXY_M for dyaw in GRID_DYAW_DEG if not (dx == 0 and dy == 0 and dyaw == 0)]
 
 
-def jobs(families=FAMILIES, arms=ARMS, levels=LEVELS) -> list:
+def jobs(families=FAMILIES, arms=ARMS, levels=LEVELS, g_sample=None, r_sample=None) -> list:
     """deterministic job list, slow first (C, R, C_open, G).  dict(job_id, family, world, cell | None, route | None, arms, pose_ix | None (pregrasp pose of G / R: index into the sorted
     pose keys), open, stops, levels).  C / C_open: world, cell and arms from COMPILED; G: world = BASE_MOVE_WORLDS[j % 7], cell = the lattice offset; R: the seeded route."""
     out = []
@@ -199,12 +306,14 @@ def jobs(families=FAMILIES, arms=ARMS, levels=LEVELS) -> list:
                                     open=fam == "C_open", stops=fam == "C", levels=list(levels)))
         elif fam == "G":
             for j, cell in enumerate(grid_offsets()):
-                for a in arms:
+                for a in (x for x in arms if x in ARMS):
                     out.append(dict(job_id=f"G-{j:04d}-{a}", family="G", world=BASE_MOVE_WORLDS[j % 7], cell=list(cell), route=None, arms=a, pose_ix=j, open=True, stops=False, levels=list(levels)))
         else:
             for j, r in enumerate(random_routes()):
-                for a in arms:
+                for a in (x for x in arms if x in ARMS):
                     out.append(dict(job_id=f"R-{j:03d}-{a}", family="R", world=BASE_MOVE_WORLDS[j % 7], cell=None, route=[list(s) for s in r], arms=a, pose_ix=j, open=True, stops=False, levels=list(levels)))
+    if "loaded" in arms:
+        out = loaded_jobs(families, levels, g_sample, r_sample) + out
     return out
 
 
@@ -227,28 +336,38 @@ def _route_stats(routes) -> dict:
                 turn_deg_max=max((abs(float(v)) for r in routes for k, v in r if k == "turn"), default=0.0))
 
 
-def aggregate(records) -> tuple:
+def aggregate(records, card_dir=None) -> tuple:
     """(end_card, unloaded_card) from run records (one per job x level; schemas in the module doc / the cards).  Driven runs (status "ok") enter n; sweep_refused / range_refused / error / approach_refused
     are only counted."""
     drv = [r for r in records if r.get("status") == "ok"]
     per, unl = {}, {}
-    for arms in ARMS:
+    for arms in ALL_ARMS:
         for lv in LEVELS:
             R = [r for r in drv if r["arms"] == arms and r["level"] == lv]
             allr = [r for r in records if r["arms"] == arms and r["level"] == lv]
-            cnt = lambda st: {f: n for f in FAMILIES for n in [sum(1 for r in allr if r["family"] == f and r.get("status") == st)] if n}
+            cnt = lambda st: {f: n for f in ALL_FAMILIES for n in [sum(1 for r in allr if r["family"] == f and r.get("status") == st)] if n}
             if not allr:
                 continue
             U = sorted({u for r in R for u in r["U_kinds"]})
             e = dict(n=len(R), valid=bool(R) and set(U) <= OK_KINDS, U_kinds=U, n_sweep_refused=cnt("sweep_refused"), n_range_refused=cnt("range_refused"), n_error=cnt("error"),
                      n_approach_refused=cnt("approach_refused"))
+            if arms == "loaded":                                                  # population = the drives the checker admits (owner 11-21): not_admitted jobs were not driven
+                NA = [r for r in allr if r.get("status") == "not_admitted"]
+                vcount = lambda rr: {v: n for v in LOADED_VARIANTS for n in [sum(1 for r in rr if r.get("variant") == v)] if n}
+                e.update(n_not_admitted=vcount(NA), n_admitted=vcount(R), n_not_admitted_by_row={x: sum(1 for r in NA if r.get("row") == x) for x in sorted({r.get("row") for r in NA})})
+                T_ = [r["tip"] for r in R if r.get("tip")]
+                e["tip_recorded"] = dict(n_driven=len(T_), n_tip_refusing=sum(1 for t in T_ if not t["ok"]), min_margin=min((t["margin"] for t in T_ if t.get("margin") is not None), default=None),
+                                         refusing_rows=sorted({n for t in T_ for n in t["refusing"]}), note="base rows at the key's level, RECORDED for the driven runs; NOT a filter (owner 11-21)")
             if R:
                 errs = [r["err"] for r in R]
                 e.update(box=_box(errs), signed=_signed(errs), covered=_route_stats([r["route"] for r in R]), max_along_lat_m=dict(along=max(abs(x["along_m"]) for x in errs), lat=max(abs(x["lat_m"]) for x in errs)),
-                         by_family={f: dict(n=len(Rf), box=_box([r["err"] for r in Rf])) for f in FAMILIES for Rf in [[r for r in R if r["family"] == f]] if Rf})
-            per[f"{arms}/{lv}"] = e
+                         by_family={f: dict(n=len(Rf), box=_box([r["err"] for r in Rf])) for f in ALL_FAMILIES for Rf in [[r for r in R if r["family"] == f]] if Rf})
+            pdv = path_dev_entry(R, f"MEASURED {card_dir if card_dir is not None else '(out dir not given)'}") if R else None
+            if pdv is not None:
+                e["path_dev"] = pdv
+            per[key_of(arms, lv)] = e
             # ---- unloaded card entry: ALL driven runs kept (as G0b); stop fields from the stops of the runs that had them
-            if R:
+            if R and arms != "loaded":                                            # the loaded drive has its own keys; the UNLOADED card stays unloaded
                 S = [s for r in R for s in r.get("stops", [])]
                 u = dict(n=len(R), n_stops=len(S), a_lin_route=_smax([r.get("a_lin_route") for r in R]), alpha_route=_smax([r.get("alpha_route") for r in R]),
                          a_lin_stop=_smax([s.get("a_g0") for s in S]), alpha_stop=_smax([s.get("alpha_g0") for s in S]), U_kinds_runs=U,
@@ -261,7 +380,7 @@ def aggregate(records) -> tuple:
                              T_s_max=max(s["T_s"] for s in S), n_not_at_rest=sum(1 for s in S if not s["at_rest"]), acc_peak_max=max(s["acc_peak"] for s in S), alpha_peak_max=max(s["alpha_peak"] for s in S),
                              extra_lateral_m=max(0.0, max(s["lat_drift_m"] for s in S)), extra_yaw_rad=max(0.0, max(s["yaw_drift_rad"] for s in S)), U_kinds=sorted({x for s in S for x in s["U"]}))
                 unl.setdefault(arms, {})[lv] = u
-    valid = {k: v for k, v in per.items() if v["valid"]}
+    valid = {k: v for k, v in per.items() if v["valid"] and not k.startswith("loaded:")}      # the top-level box is the PRE-GRASP box
     end = dict(tag="MEASURED", n=sum(v["n"] for v in valid.values()), n_valid_keys=len(valid), n_keys=len(per),
                stat="symmetric max |error| over n driven runs per axis, per key arms/level (sampled; not a bound); top-level box = the max over the VALID keys, n = their sum", frame="world",
                error_def="end pose after drive.run (last rest gap + END_SETTLE_S) minus BR.route_end(base_sweep.start_pose(run world), route); dyaw wrapped to [-180, 180) deg; pre-grasp move only",
@@ -281,12 +400,38 @@ def aggregate(records) -> tuple:
 # ------------------------------------------------------------------------------------------------------------------------------ physics
 def _lazy():
     """heavy imports (mujoco, the scene)."""
-    global SM, DR, CR, EX, AP, CCP, BSW, TK
+    global SM, DR, CR, EX, AP, CCP, BSW, TK, CL, CC, MJ
+    import mujoco as MJ
+    from world_model.v2.nero import clearance as CL
+    from world_model.v2.nero.contents import carry_cert as CC
     from world_model.v2.nero.base import smoke as SM, drive as DR
     from world_model.v2.nero.contents import carry as CR
     from world_model.v2.stack import executor as EX, tasks as TK
     from world_model.v2.stack.planners import approach as AP, closed_chain as CCP
     from world_model.v2.adapters import base_sweep as BSW
+
+
+def robot_radius(m, d, centre_xy, with_load=False) -> float:
+    """R (MODEL): max horizontal distance [m] from `centre_xy` (the base rotation centre) of the collision-hull points of the robot geoms base_sweep.sweep checks (every collidable geom of the base tree: base, torso,
+    arms, grippers, wheels), at the current arm / claw pose of `d`.  with_load: also the collidable geoms of every other free body (the carried crate + contents, group "load" of the loaded sweep,
+    load_rides=True).  A geom type without a hull -> its origin distance + geom_rbound (an upper bound)."""
+    base_b = m.body("base").id
+    root = m.body_rootid[base_b]
+    roots = {int(root)}
+    if with_load:
+        roots |= {int(m.jnt_bodyid[j]) for j in range(m.njnt) if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE and int(m.jnt_bodyid[j]) != int(base_b)}
+    c = np.asarray(centre_xy, float)[:2]
+    R = 0.0
+    for g in range(m.ngeom):
+        if int(m.body_rootid[m.geom_bodyid[g]]) not in roots or not (m.geom_contype[g] | m.geom_conaffinity[g]):
+            continue
+        xp, xm = d.geom_xpos[g], d.geom_xmat[g].reshape(3, 3)
+        try:
+            pts = xp[None, :] + CL._hull_pts(m, g)[0] @ xm.T
+            R = max(R, float(np.hypot(pts[:, 0] - c[0], pts[:, 1] - c[1]).max()))
+        except NotImplementedError:
+            R = max(R, float(math.hypot(xp[0] - c[0], xp[1] - c[1]) + m.geom_rbound[g]))
+    return R
 
 
 def cell_route(world, cell) -> tuple:
@@ -341,6 +486,8 @@ def _setup(job, poses) -> dict:
     """world, route, arm pose, claw opening, phases prefix and the sweep filter of a job (level independent)."""
     _lazy()
     w_scene = SM.behind_world(TASK, job["world"])[1]
+    if job["arms"] == "loaded":
+        return _setup_loaded(job, w_scene)
     world = dataclasses.replace(w_scene, base_dpose=OPEN_DPOSE) if job["open"] else w_scene
     cell = job["cell"]
     route = tuple((str(k), float(v)) for k, v in job["route"]) if job["route"] is not None else cell_route(w_scene, cell)
@@ -376,6 +523,88 @@ def _setup(job, poses) -> dict:
     if r["min_dist"] < float(be.CLEARANCE_MIN):
         return dict(S, status="sweep_refused", why=f"sweep min {r['min_dist'] * 1e3:.1f} mm < {be.CLEARANCE_MIN * 1e3:.1f} mm", pair=list(r["worst"]["pair"]))
     return S
+
+
+def _lift_zc(world) -> float:
+    """lift height of the carry plan, MODEL = closed_chain.default_waypoint_form's zc for a point world: max(goal support top, start top) + CLEAR_M[box] - start top (truth backend).  Computed here,
+    not by calling the planner (that plans the whole route, which fails from the compiled start pose; the lift does not depend on it)."""
+    sup = BSW.supports(world)
+    gs = float(sup[TK.task(TASK).goal_support]["top"])
+    t0 = float(sup["counter"]["top"])
+    return max(gs, t0) + float(CCP.CLEAR_M["box"]) - t0
+
+
+def _setup_loaded(job, w_scene) -> dict:
+    """loaded job: world = the E1 world with the contents variant (kg, COM xy); route = job route or the grid continuation route; lift zc; the ranges and the loaded sweep (load_rides=True, the crate at
+    the lift height, arms at the world's hold pose: MODEL) on the OPEN floor (poses translated by OPEN_DPOSE) decide range_refused / sweep_refused."""
+    kg, xy = loaded_contents(w_scene, job["variant"])
+    world = dataclasses.replace(w_scene, contents_kg=kg, contents_xy=xy, base_dpose=tuple(float(v) for v in job["wcell"]))
+    route = tuple((str(k), float(v)) for k, v in job["route"]) if job["route"] is not None else cell_route(w_scene, job["cell"])
+    S = dict(world=world, route=route, jpath=None, claw=1.0, status="ok", loaded=True, contents_kg=kg, contents_xy=list(xy))
+    errs = BR.check_ranges(route)
+    if errs:
+        return dict(S, status="range_refused", why="; ".join(errs))
+    S["zc"] = _lift_zc(world)
+    be = BR.default_backend()
+    p0 = be.start_pose(world)
+    p0 = (p0[0] + OPEN_DPOSE[0], p0[1] + OPEN_DPOSE[1], p0[2])
+    r = be.sweep(world, BR.route_poses(p0, route), q_hold=be.hold_q(world), obj_off=(0.0, 0.0, S["zc"]), clearance_min=float(be.CLEARANCE_MIN), load_rides=True)
+    S["sweep_min_dist_m"] = float(r["min_dist"])
+    if r["min_dist"] < float(be.CLEARANCE_MIN):
+        return dict(S, status="sweep_refused", why=f"loaded sweep min {r['min_dist'] * 1e3:.1f} mm < {be.CLEARANCE_MIN * 1e3:.1f} mm", pair=list(r["worst"]["pair"]))
+    return S
+
+
+_ADM = {}
+
+
+def _contents_spec(world):
+    """ObjectSpec of the variant as a POINT (c, c) with the sim block's COM (contents_xy, wall + half height) = the one the checker's rows evaluate."""
+    from world_model.v2.nero.contents import probe as PR_
+    com = (float(world.contents_xy[0]), float(world.contents_xy[1]), float(world.wall_t) + float(world.contents_half[2]))
+    return PR_.interval_spec("box", float(world.contents_kg), float(world.contents_kg), com=com, world=world)
+
+
+def admission(world, zc=None, level=None) -> dict | None:
+    """the admission FILTER of a loaded variant (owner 11-21: the claw payload row only).  Claw payload: MODEL static two-claw lever split of the held crate (claws at +-world.grasp_y on the y axis): per-claw
+    Fz = M g (gy +- yc) / (2 gy), M = box_mass + contents_kg, yc = contents_kg * contents_y / M; refused iff max Fz > F_cap = (E.PAYLOAD_KG - gripper subtree mass) g (the cap carry.py's strict_claw U uses).
+    This is NOT the planner's static_cell torque_payload row: that row needs a planned carry path, and the planner refuses every compiled start pose for the carry (arm vs counter at the start pose,
+    the nominal route from the offset start sweeps the bookcase), so it cannot be evaluated here; the arm-torque part of it is not checked.  The base tip rows are NOT part of this filter (tip_info records them).  zc / level are unused
+    (kept for the call signature).  -> None when admitted, else dict(row="claw_payload", margin [N], why)."""
+    kg, xy = float(world.contents_kg), tuple(float(v) for v in world.contents_xy)
+    kp = ("static", kg, xy, tuple(world.base_dpose), tuple(world.box_outer))
+    if kp not in _ADM:
+        g = float(CR.OB.G)
+        M = float(world.box_mass) + kg
+        yc, gy = kg * xy[1] / M, float(world.grasp_y)
+        Fmax = M * g * (gy + abs(yc)) / (2 * gy)
+        Fcap = float(BSW._episode(world).F_cap)
+        _ADM[kp] = None if Fmax <= Fcap else dict(row="claw_payload", margin=float(Fcap - Fmax), why=f"per-claw static load {Fmax:.1f} N > cap {Fcap:.1f} N (M {M:.2f} kg, COM y {yc * 1e3:.1f} mm, MODEL lever split)")
+    return _ADM[kp]
+
+
+def tip_info(world, level) -> dict:
+    """the base rows at `level` (adapters/base_envelope.pick_level: base_tip, base_torque on the MEASURED base card; the carry rows' own function) on the variant as a point (c, c) with its COM.  RECORDED
+    per run, NOT a filter (owner 11-21: a wider population can only enlarge the measured deviation).  -> dict(ok, margin = min Row margin, rows = {name: margin}, refusing = [names])."""
+    from world_model.v2.adapters import base_envelope as BE
+    kg, xy = float(world.contents_kg), tuple(float(v) for v in world.contents_xy)
+    kb = ("base", level, kg, xy, tuple(world.base_dpose), tuple(world.box_outer))
+    if kb not in _ADM:
+        lv, rows = BE.pick_level(TASK, _contents_spec(world), (level,), "measured", world=world)
+        r = rows[level]
+        ms = {n: (None if x.margin is None else float(x.margin)) for n, x in r.items()}
+        _ADM[kb] = dict(ok=all(x.ok for x in r.values()), margin=min((m for m in ms.values() if m is not None), default=None), rows=ms, refusing=[n for n, x in r.items() if not x.ok])
+    return _ADM[kb]
+
+
+def _shift_world(ep, dxy):
+    """rigid translation of every free body (base tree, crate, contents) by dxy [m]: the loaded run on the open floor (the welds keep their relative poses)."""
+    m, d = ep.m, ep.d
+    for j in range(m.njnt):
+        if m.jnt_type[j] == MJ.mjtJoint.mjJNT_FREE:
+            a = m.jnt_qposadr[j]
+            d.qpos[a:a + 2] += np.asarray(dxy, float)[:2]
+    MJ.mj_forward(m, d)
 
 
 def _stop_branch(state, level, stride=STOP_STRIDE_S):
@@ -418,10 +647,23 @@ def run_one(job, level, poses, setup=None) -> dict:
         return dict(base, status=S["status"], why=S.get("why", ""))
     t0 = time.time()
     world, route = S["world"], S["route"]
-    ep = CR.CarryEpisode(world, base="swerve", goal_support=TK.task(TASK).goal_support, start="free", m_hat=0.0, fric_comp=True, hold_q=S["q_start"], claw_open=S["claw"])
-    start_plan = tuple(float(a) for a in BSW.start_pose(world))
+    loaded = job["arms"] == "loaded"
+    if loaded:
+        tip = tip_info(world, level)                          # recorded, not a filter
+        base = dict(base, tip=tip)
+        adm = admission(world)
+        if adm is not None:                                   # the claw payload row refuses: not driven, not in the key's box / path_dev / validity
+            return dict(base, status="not_admitted", variant=job["variant"], contents_kg=S["contents_kg"], contents_xy=S["contents_xy"], **adm)
+    if loaded:        # claws on the tabs, both welds on, payload feed-forward = the TRUE contents mass (the probe's reading is not modelled), strict per-claw payload row as same_worlds
+        ep = CR.CarryEpisode(world, base="swerve", goal_support=TK.task(TASK).goal_support, start="held", m_hat=float(world.contents_kg), fric_comp=True, weld_solref=CC.WELD_STIFF, strict_claw=True)
+        _shift_world(ep, OPEN_DPOSE)
+        start_plan = tuple(float(a) for a in BSW.start_pose(world))
+        start_plan = (start_plan[0] + OPEN_DPOSE[0], start_plan[1] + OPEN_DPOSE[1], start_plan[2])
+    else:
+        ep = CR.CarryEpisode(world, base="swerve", goal_support=TK.task(TASK).goal_support, start="free", m_hat=0.0, fric_comp=True, hold_q=S["q_start"], claw_open=S["claw"])
+        start_plan = tuple(float(a) for a in BSW.start_pose(world))
     start_sim = [float(a) for a in ep.sb.pose()]
-    state = dict(series=[], stop_poses=[], stops=[], in_stop=False, tilt=0.0)
+    state = dict(series=[], stop_poses=[], stops=[], in_stop=False, tilt=0.0, R=None)
     body = ep.m.body("base").id
     R0 = ep.d.xmat[body].reshape(3, 3).copy()               # the base body frame is not the world frame: tilt = angle of its z axis from its start z axis
 
@@ -432,17 +674,23 @@ def run_one(job, level, poses, setup=None) -> dict:
         if state["in_stop"]:
             state["stop_poses"].append(p)
             return
+        if state["R"] is None:                                              # first step of the route (jpath is over): R at the run's arm pose, once
+            state["R"] = robot_radius(e.m, e.d, p[:2], with_load=loaded)
         state["series"].append(p)
         state["tilt"] = max(state["tilt"], CR._tilt_deg(R0.T @ e.d.xmat[body].reshape(3, 3)))
     ep.step_hooks.append(hook)
-    phases = ([("jpath", S["jpath"][0], S["jpath"][1])] if S["jpath"] is not None else []) + [("base_move", dict(route=[[k, v] for k, v in route], level=level))]
+    pre = [("move", [0.0, 0.0, S["zc"]], CR.move_time(S["zc"], CR.E.A_NOM)), ("hold", 0.5)] if loaded else ([("jpath", S["jpath"][0], S["jpath"][1])] if S["jpath"] is not None else [])
+    phases = pre + [("base_move", dict(route=[[k, v] for k, v in route], level=level))]
     branch = _stop_branch(state, level) if job["stops"] else None
     EX.run_phases(ep, phases, branch)
     r = ep.base_log[-1]
     end = [float(a) for a in r["end"]]
     a_lin, alpha = accel_peaks(np.array(state["series"]))
     nan = lambda x: None if not math.isfinite(x) else x
-    return dict(base, status="ok", start_plan=list(start_plan), start_sim=start_sim, end=end, end_plan=[float(a) for a in BR.route_end(start_plan, route)], err=end_error(start_plan, route, end),
+    pdev = path_deviation(BR.route_poses(start_plan, tuple((k, v) for k, v in route)), tuple((k, v) for k, v in route), state["series"], state["R"]) if state["series"] else {}
+    if loaded:
+        base = dict(base, variant=job["variant"], contents_kg=S["contents_kg"], contents_xy=S["contents_xy"], zc=S["zc"])
+    return dict(base, status="ok", **pdev, start_plan=list(start_plan), start_sim=start_sim, end=end, end_plan=[float(a) for a in BR.route_end(start_plan, route)], err=end_error(start_plan, route, end),
                 err_drv=end_error(start_sim, route, end), T_s=float(r["T_s"]), U_kinds=sorted(ep.track["viol_all"] or {}), a_lin_route=nan(a_lin), alpha_route=nan(alpha),
                 tilt_max_deg=state["tilt"], wheels_off_max=int(ep.bmon.max_off), slip_peak_mps=float(r.get("slip_peak_mps", 0.0)), sweep_min_dist_m=S.get("sweep_min_dist_m"),
                 stops=state["stops"], n_steps=len(state["series"]), wall_s=round(time.time() - t0, 1))
@@ -483,13 +731,13 @@ def _worker(a):
     return job["job_id"]
 
 
-def measure(out, procs, families=FAMILIES, arms=ARMS, levels=LEVELS, limit=None):
+def measure(out, procs, families=FAMILIES, arms=ARMS, levels=LEVELS, limit=None, g_sample=None, r_sample=None):
     import multiprocessing as mp
     out = Path(out)
     if not (out / "poses.json").exists():
         prep_poses(out, procs)
     poses = json.loads((out / "poses.json").read_text())
-    J = jobs(tuple(families), tuple(arms), tuple(levels))
+    J = jobs(tuple(families), tuple(arms), tuple(levels), g_sample, r_sample)
     if limit:
         J = J[:int(limit)]
     todo = [j for j in J if not (out / "runs" / f"{j['job_id']}.json").exists()]
@@ -524,8 +772,8 @@ def write_cards(out, end_path=None, unloaded_path=None):
     """aggregate every out/runs/*.json -> out/CARD_end_error.json, out/CARD_unloaded.json, out/runs.jsonl; with paths also the installed cards."""
     out = Path(out)
     recs = load_records(out)
-    end, unl = aggregate(recs)
-    src = f"nero/base/end_error_card.py (sha256 {hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]}), out dir {out}"
+    end, unl = aggregate(recs, card_dir=rel_dir(out))
+    src = f"nero/base/end_error_card.py (sha256 {hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]}), out dir {rel_dir(out)}"
     end.update(src=src, position_check=position_check(recs), n_records=len(recs),
                assumptions=dict(OPEN_DPOSE=f"ASSUMED A1: {OPEN_DPOSE} m (position independence = MODEL, checked by position_check)",
                                 families="ASSUMED A2: C, C_open, G (lattice), R (N_RANDOM=%d, seed %d) over the pre-grasp ranges of base_route.check_ranges; sampled, not proven between routes" % (N_RANDOM, RANDOM_SEED),
@@ -542,6 +790,42 @@ def write_cards(out, end_path=None, unloaded_path=None):
     if unloaded_path is not None:
         _atomic(Path(unloaded_path), json.dumps(unl, indent=1))
     return end, unl
+
+
+def install_path_dev(out, end_path=END_CARD) -> list:
+    """add per-key `path_dev` of out/CARD_end_error.json to the INSTALLED end card `end_path`, keeping every other field.  A key is only taken when the installed key exists and its error box equals the
+    new one (the sim is deterministic: same routes -> same end errors; a mismatch means different runs, nothing is written).  -> the keys written."""
+    new = json.loads((Path(out) / "CARD_end_error.json").read_text())
+    old = json.loads(Path(end_path).read_text())
+    keys = []
+    for k, e in new["per"].items():
+        if "path_dev" not in e:
+            continue
+        o = old["per"].get(k)
+        if o is None or "box" not in o or any(abs(o["box"][a][1] - e["box"][a][1]) > 1e-9 for a in AXES3):
+            raise ValueError(f"install_path_dev: key {k}: installed error box differs from {out} (or key missing): different runs, not merged")
+        o["path_dev"] = dict(e["path_dev"], tag=f"MEASURED {rel_dir(out)}")
+        keys.append(k)
+    if keys:
+        old["path_dev_src"] = f"path_dev of keys {keys} merged from {rel_dir(out)} (src {new.get('src')}); every other field is the 11-20 card"
+        _atomic(Path(end_path), json.dumps(old, indent=1))
+    return keys
+
+
+def install_keys(out, end_path=END_CARD) -> list:
+    """add the per-keys of out/CARD_end_error.json that are ABSENT from the installed card `end_path` (the loaded keys "loaded:<task>/<level>"); an existing key is never altered (a key present in both is
+    skipped and reported, not merged).  Every other field of the installed card stays.  -> the keys added."""
+    new = json.loads((Path(out) / "CARD_end_error.json").read_text())
+    old = json.loads(Path(end_path).read_text())
+    add = [k for k in new["per"] if k not in old["per"]]
+    for k in add:
+        old["per"][k] = new["per"][k]
+        if "path_dev" in old["per"][k]:
+            old["per"][k]["path_dev"]["tag"] = f"MEASURED {rel_dir(out)}"
+    if add:
+        old["keys_added_src"] = f"keys {add} added from {rel_dir(out)} (src {new.get('src')}); every existing key is untouched"
+        _atomic(Path(end_path), json.dumps(old, indent=1))
+    return add
 
 
 def print_table(end, unl):
@@ -582,11 +866,15 @@ def main(argv=None):
     ap.add_argument("cmd", choices=("prep", "run", "aggregate", "recheck", "all"))
     ap.add_argument("--out", required=True)
     ap.add_argument("--procs", type=int, default=1)
-    ap.add_argument("--families", default=",".join(FAMILIES))
-    ap.add_argument("--arms", default=",".join(ARMS))
+    ap.add_argument("--families", default=",".join(FAMILIES), help="pre-grasp: C,C_open,G,R; loaded: T,R,G")
+    ap.add_argument("--arms", default=",".join(ARMS), help="tucked,pregrasp (default) | loaded (the carry drive, key loaded:box_bookcase/<level>)")
     ap.add_argument("--levels", default=",".join(LEVELS))
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--r-sample", type=int, default=None, help="loaded R family: seeded subsample of this many of its jobs (default 200; 0 = all)")
+    ap.add_argument("--g-sample", type=int, default=None, help="loaded G family: seeded subsample of this many of its jobs (default 600; 0 = all); the E1 pre-grasp lattice is unchanged")
     ap.add_argument("--install", action="store_true")
+    ap.add_argument("--install-keys", action="store_true", help="aggregate, then ADD the per-keys absent from the installed END_CARD (the loaded keys); existing keys are never altered")
+    ap.add_argument("--install-path-dev", action="store_true", help="aggregate, then merge only the per-key path_dev into the installed END_CARD (other fields untouched; error boxes must match)")
     ap.add_argument("--k", type=int, default=3)
     a = ap.parse_args(argv)
     out = Path(a.out)
@@ -594,10 +882,14 @@ def main(argv=None):
     if a.cmd == "prep":
         prep_poses(out, a.procs)
     elif a.cmd in ("run", "all"):
-        measure(out, a.procs, fam, arms, lv, a.limit)
+        measure(out, a.procs, fam, arms, lv, a.limit, None if a.g_sample is None else (a.g_sample or 10 ** 9), None if a.r_sample is None else (a.r_sample or 10 ** 9))
     if a.cmd in ("aggregate", "all"):
         end, unl = write_cards(out, END_CARD if a.install else None, UNLOADED_CARD if a.install else None)
         print_table(end, unl)
+        if a.install_path_dev:
+            print("install_path_dev:", install_path_dev(out))
+        if a.install_keys:
+            print("install_keys:", install_keys(out))
     if a.cmd == "recheck":
         recheck(out, a.k)
 

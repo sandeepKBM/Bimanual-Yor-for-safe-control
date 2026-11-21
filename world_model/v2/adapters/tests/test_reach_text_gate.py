@@ -56,3 +56,13 @@ def test_admitted_plan_unchanged(monkeypatch):
     monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")
     cp = PC.compile_plan(_plan(json.dumps(MK.fixture_plan_v2(TASK))), TASK, level="L1")
     assert cp.planner and cp.planner["margin_min"]
+
+
+# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
+# (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    return synthetic_loaded_card_module
