@@ -181,6 +181,9 @@ def summarize(out):
     for c in ("default_ok", "base_move", "none"):
         L.append(f"| {c} | " + " | ".join(str(by_cls[c].get(k, 0)) for k in sorted(by_out)) + " |")
     L += ["", "| world | class | outcome | refused_by | plan req | cb req | truth in set | rows | guarantees | wall s |", "|---|---|---|---|---|---|---|---|---|---|"]
+    ex = [r["world"] for r in recs if r.get("exact_readings")]
+    if ex:
+        L[2:2] = ["**TEST-ONLY exact_readings: worlds " + ", ".join(map(str, ex)) + " used the TRUE value of every field as the reading (half-width 0). Not a measurement, not a Run 3 result.**", ""]
     for x in rows:
         L.append(f"| {x['world']} | {x['feasibility']} | {x['outcome']} | {x['refused_by'] or '-'} | {x['plan_used']}/{x['plan_max']} | {x['cb_used']} | {x['in_set']} | {x['n_rows']} | {','.join(x['guarantees']) or '-'} | {x['wall_s']} |")
     (Path(out) / "SUMMARY.md").write_text("\n".join(L) + "\n")

@@ -43,6 +43,7 @@ ERR_DIR = Path(__file__).resolve().parents[1] / "results" / "geom_noise_2026-11-
 NOISES = ("clean", "zed2i_lab")
 LEVELS = ("L1", "L2", "L3")
 SOURCE = "measured"
+EXACT_TRUTH = None        # TEST-ONLY hook for GeoCfg.exact_readings: (m, d, sim entity name) -> {cx,cy,cz,sx,sy,sz,yaw} of the true scene; None in every real run (the loop source never reads the truth)
 
 
 def err_table_path(noise):
@@ -63,6 +64,7 @@ class GeoCfg:
     request_timeout_s: float | None = None    # per live request (None = the backend's default)
     out_dir: Path | str = "."
     task: str = "box_bookcase"
+    exact_readings: bool = False              # TEST-ONLY (never an env var, not a run3_geo flag): every Reading = the TRUE value, half-width 0, so the measured set is a point at the truth
 
 
 class _Refuse(Exception):
@@ -233,7 +235,10 @@ class _Run:
                 t0 = time.time()
                 self.clouds = GP.lab_clouds(self.m, self.d, self.world, noise=self.g.noise, rng=self.rng)       # camera aim reads the TRUE counter top (a few mm of framing; no number reaches the model)
                 self.rec["geometry"]["capture_wall_s"] = round(time.time() - t0, 2)
-            out = GPR.run_scene(self.m, self.d, self.world, self.gs, self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent)
+            if self.g.exact_readings:
+                out = self._exact_scene(mapping, ent)
+            else:
+                out = GPR.run_scene(self.m, self.d, self.world, self.gs, self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent)
             self.probed.add(ent)
             for e, f, r in out:
                 row = dict(entity=e, field=f, value=_num(r.value), err=_num(r.err), guarantee=r.guarantee, probe=p.get("probe"))
@@ -241,6 +246,26 @@ class _Run:
                 self.readings.append(dict(row, value_full=float(r.value), err_full=float(r.err), n=r.n))
         self.rec["geometry"]["readings"] = list(self.readings)
         return new
+
+    def _exact_scene(self, mapping, ent):
+        """TEST-ONLY (GeoCfg.exact_readings): run_scene on a scratch copy of the set (which fields / entities a probe would give), then write the TRUE value of each (entity, field) with half-width 0 into the real set."""
+        import copy
+        from world_model.v2.adapters import geom_probe_run as GPR
+        from world_model.v2.stack import geometry as G
+        if EXACT_TRUTH is None:
+            raise RuntimeError("exact_readings needs geom_loop.EXACT_TRUTH (a TEST-ONLY hook (m, d, sim_name) -> dict of the 7 true fields) set by the caller; the loop source never reads the truth")
+        scratch = GPR.run_scene(self.m, self.d, self.world, copy.deepcopy(self.gs), self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent)
+        out = []
+        for e, f, r0 in scratch:
+            tb = EXACT_TRUTH(self.m, self.d, mapping[e])
+            t = float(tb[f])
+            if f == "yaw":
+                t = (t + np.pi / 4) % (np.pi / 2) - np.pi / 4
+            r = G.Reading(probe="exact_truth", value=t, err=0.0, guarantee="proof", noise_model="none (TEST-ONLY exact readings: the true value)", n=None, source="MODEL",
+                          note="TEST-ONLY exact_readings: true value, half-width 0 (plumbing test, not a measurement)")
+            self.gs.add_reading(e, f, r)
+            out.append((e, f, r))
+        return out
 
     def answer_queries(self, queries):
         from world_model.v2.adapters import model_query as MQ
@@ -511,13 +536,13 @@ def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
     from world_model.v2.nero.pan import llm as LLM
     from world_model.v2.stack.proposer import propose as PP
     info = LLM.info(gcfg.spec)
-    rec = dict(schema=SCHEMA, task=task, world=int(i), outcome="error", refused_by=None, refusal=None,
+    rec = dict(schema=SCHEMA, task=task, world=int(i), outcome="error", refused_by=None, refusal=None, exact_readings=bool(gcfg.exact_readings),
                proposer=dict(spec=gcfg.spec, model=info["model"], reasoning=info["reasoning"], backend=info["backend"], caveats=[c for c in str(info["caveats"]).split("; ") if c],
                              oracle=str(gcfg.spec).endswith(":oracle"),       # mock:geo:oracle aims its plan from the TRUE world: never a proposer result
                              prompt_version=PR.PROMPT_VERSION, geo_prompt_version=PR.GEO_PROMPT_VERSION),
                requests=dict(plan=dict(max=int(gcfg.plan_budget), used=0, log=[]), callback=dict(max=int(gcfg.callback_budget), used=0, log=[])),
                geometry=dict(noise=gcfg.noise, noise_seed=int(gcfg.noise_seed), prior_contradictions=[], contradictions=[]), queries=[], callbacks=[], rows=[], plan=dict(final=None, plan_key=None, reasks=0),
-               run=None, assumptions=assumptions_list(), phases={}, scoring=None, wall_s=None)
+               run=None, assumptions=assumptions_list() + (["TEST-ONLY exact_readings: every reading is the TRUE value with half-width 0 (MODEL); not a measurement"] if gcfg.exact_readings else []), phases={}, scoring=None, wall_s=None)
     r = None
     try:
         if BR._BACKEND_OVERRIDE is not None:
