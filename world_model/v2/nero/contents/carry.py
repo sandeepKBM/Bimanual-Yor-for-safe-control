@@ -259,6 +259,7 @@ class CarryEpisode:
         if start not in ("held", "free"):
             raise ValueError(f"start must be 'held' or 'free', got {start!r}")
         self.start, self.grasped = start, start == "held"
+        self.check_world = None                                 # 11-20 G5: None = plan_inputs() reads the run world (truth); a GeomWorld (geometry mode) = the planning inputs / plan key come from the measured set; physics keeps `world`
         self.world_run, self.world_plan = world, None           # the run world; the planning world after set_hold (base at the pre-grasp end pose; None before the grasp)
         self.base, self.goal_support = base, goal_support
         self.sb = self.driver = self.bmon = None
@@ -554,7 +555,7 @@ class CarryEpisode:
         """closed_chain.PlanInputs of a plan with a grasp step: the PLANNING world (base at the pre-grasp end pose) and the hold pose of the planned grasp, exactly what compile / Rule 1 key on
         (inputs_for_world).  Independent of the arms' present pose (before the grasp they are at the travel pose)."""
         from world_model.v2.stack.planners import closed_chain as CCP
-        return CCP.inputs_for_world(self.task_name(), self.world_run, self.wp)
+        return CCP.inputs_for_world(self.task_name(), self.world_run if self.check_world is None else self.check_world, self.wp)
 
     def tcp_error(self, q_hold):
         """11-20 B4: the claws' present TCP pose against the TCP pose of `q_hold` at the SAME base pose (forward kinematics of the model; encoders + FK only).

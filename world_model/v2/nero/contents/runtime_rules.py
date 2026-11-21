@@ -85,6 +85,7 @@ import numpy as np  # noqa: E402
 START_TOL_M = 0.005      # ASSUMED [m]: the landed object centre counts as "back at its start" within this xy distance (replan_from_rest plans from the start world only, see below)
 START_TOL_RAD = 0.02     # ASSUMED [rad]: the same for the base yaw of a table-behind task
 REGRASP_T_S = 2.0        # ASSUMED [s]: duration of the claws' return to the stored grasp pose before the weld is re-engaged (the minimal regrasp of a landing at the start; the general pre-grasp is another agent's seam)
+GEO_REMEASURE_NOT_BUILT = "geo_remeasure_not_built"      # refused_by code of D5a in geometry mode (G1 design 3.7 v1)
 STATUSES = ("adopted", "refused", "late", "unused", "cap", "error", "timeout")
 
 
@@ -109,8 +110,13 @@ def landed_state(ep) -> dict:
 
 def _is_start(c, ld) -> "str | None":
     """None when the landing equals the start the planning world (the pipeline's closures, compile's task_spec) is built for; else the reason it does not."""
-    w = c.world
-    ox, oy = (float(w.obj_xy[0]), float(w.obj_xy[1]))
+    from world_model.v2.nero.contents import probe_select as PS
+    from world_model.v2.stack.planners import base_route as BR
+    w = PS.check_world(c)
+    if PS.geo_mode(c):                                     # G5 leak fix: the start point of the SET (GeomWorld.point(): interval midpoints), never the truth world's obj_xy
+        ox, oy = (float(v) for v in BR.default_backend().object_box(w)["xy"][:2])
+    else:
+        ox, oy = (float(w.obj_xy[0]), float(w.obj_xy[1]))
     dxy = float(np.hypot(ld["obj_xy"][0] - ox, ld["obj_xy"][1] - oy))
     if dxy > START_TOL_M:
         return f"the object landed {dxy * 1e3:.1f} mm from its start xy (> START_TOL_M {START_TOL_M * 1e3:.0f} mm, ASSUMED): planning from a moved start needs the per-world closures (Ctx.static / level / path_rows / compile start) rebuilt for the landed world; not built"
@@ -130,6 +136,9 @@ def replan_from_rest(c, ep, pend=None, run_state=None, cum=None) -> dict:
     from world_model.v2.stack.proposer import schema as S
     from world_model.v2.stack.skills import catalog as CAT
     out = dict(ok=False, done=False, why=None)
+    if PS.geo_mode(c):                                     # G5 / design 3.7 v1: the re-measure after a slip / regrasp is not built in geometry mode; refuse, recorded (the run stays at rest)
+        out.update(refused_by=GEO_REMEASURE_NOT_BUILT, why="geometry mode: re-measuring the geometry after a slip / regrasp (D5a) is not built (refused_by geo_remeasure_not_built)")
+        return out
     try:
         ld = out["landed"] = landed_state(ep)
     except Exception as e:
@@ -141,7 +150,7 @@ def replan_from_rest(c, ep, pend=None, run_state=None, cum=None) -> dict:
     why = _is_start(c, ld)
     if why is None and ld["base_pose"] is not None:
         from world_model.v2.stack.planners import base_route as BR
-        p0 = np.asarray(BR.default_backend().start_pose(c.world), float)
+        p0 = np.asarray(BR.default_backend().start_pose(PS.check_world(c)), float)
         p1 = np.asarray(ld["base_pose"], float)
         if float(np.hypot(*(p1[:2] - p0[:2]))) > START_TOL_M or abs(float(p1[2] - p0[2])) > START_TOL_RAD:
             why = f"the base is not at its start pose (moved {np.hypot(*(p1[:2] - p0[:2])) * 1e3:.1f} mm, {abs(p1[2] - p0[2]):.3f} rad): planning from a moved base needs the base start pose of the world rebuilt; not built"
@@ -195,7 +204,7 @@ def replan_from_rest(c, ep, pend=None, run_state=None, cum=None) -> dict:
         out["why"] = "no stored grasp pose to regrasp from"
         return out
     out.update(ok=True, segments=list(plan.segments), certs=certs_from_rule1(r1["recs"]), plan_id=pd.get("plan_id"),
-               handles=dict(rule4=rule4_hook(c.task, wp_now, float(r1["a"]), tilt=r1.get("tilt"), world=c.world)),
+               handles=dict(rule4=rule4_hook(c.task, wp_now, float(r1["a"]), tilt=r1.get("tilt"), world=PS.check_world(c))),
                pre_phases=[("to", key0, REGRASP_T_S), ("hold", 0.3), ("weld", True), ("hold", 0.3)], why="admitted")
     return out
 
@@ -311,7 +320,7 @@ class EscalationHook:
             return None
         if not res.get("ok"):
             self.why[p.id] = res.get("why")
-            self._end(t_sim, "refused", "rule1", res.get("why"))
+            self._end(t_sim, "refused", res.get("refused_by") or "rule1", res.get("why"))
             self._drop("refused")
             return None
         self.final[p.id] = "adopted"
