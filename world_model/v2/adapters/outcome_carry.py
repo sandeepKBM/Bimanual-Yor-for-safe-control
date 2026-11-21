@@ -6,6 +6,7 @@ from dataclasses import asdict
 
 import numpy as np
 
+from world_model.v2.adapters import base_sweep as BSW
 from world_model.v2.adapters.state_carry import from_carry
 from world_model.v2.stack import goal as GL, outcome as OC
 from world_model.v2.stack.checks.row import Row, missing
@@ -26,7 +27,7 @@ def measure(ep, task, finished, unsafe, pre_hold_viol=None, refused=False, reaso
     finished: True | False | None.  unsafe: True | False | None = any U entry of the whole episode (the caller knows its track(s)); pre_hold_viol: the viol dict or None.
     end_in_R: (ok, why) as CarryEpisode.in_R() returns it; None -> read it from ep now.  The goal is the TASK's (stack.tasks) on ep.world."""
     es = from_carry(ep, finished=finished, pre_hold_viol=pre_hold_viol)
-    goal = GL.goal_for(task, ep.world)
+    goal = GL.goal_for(task, ep.world, backend=BSW)      # records read of the TRUE world: the truth backend, never the set override (11-21)
     grow = GL.check_goal(goal, es)
     okR, whyR = end_in_R if end_in_R is not None else ep.in_R()
     oc = OC.classify(finished, grow, unsafe, pre_hold_viol is not None, _R_row(okR, whyR), refused=refused, reason=reason)

@@ -201,7 +201,7 @@ def load_geo_fixture(world_i, hand_first=False):
 
 def _world_of(images):
     for p in images or []:
-        mm = re.search(r"(?:^|/)w(\d{2})(?:/|_|\.|$)", str(p))
+        mm = re.search(r"(?:^|/)w(\d+)(?:/|_|\.|$)", str(p))
         if mm:
             return int(mm.group(1))
     return None

@@ -13,6 +13,7 @@ Wiring (probe_select / behind_job):
 """
 from __future__ import annotations
 
+import importlib
 import time
 
 from world_model.v2.adapters import rule1_contents as RC
@@ -103,7 +104,7 @@ def landed_state(ep) -> dict:
             if m.geom_bodyid[b] == ep.obj and m.geom(a).name in names:
                 touching.add(m.geom(a).name)
     es = SCY.from_carry(ep, finished=True, pre_hold_viol=None)
-    row = GL.check_goal(GL.goal_for(ep.task, ep.world), es)
+    row = GL.check_goal(GL.goal_for(ep.task, ep.world, backend=importlib.import_module("world_model.v2.adapters.base_sweep")), es)      # records: truth backend
     return dict(obj_xy=[float(es.now["obj_x"]), float(es.now["obj_y"])], obj_z=float(es.now["obj_z"]), supports=sorted(touching), at_goal=bool(row.ok), goal_row=dict(ok=bool(row.ok), why=row.why),
                 base_pose=(ep.sb.pose().tolist() if getattr(ep, "base", "") == "swerve" else None))
 

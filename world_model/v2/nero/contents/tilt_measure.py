@@ -445,7 +445,9 @@ def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=1, out
         with mp.get_context("spawn").Pool(int(procs), maxtasksperchild=3) as pool:
             rows = list(pool.imap_unordered(_plan_episode, jobs))
     else:
-        rows = [_plan_episode(j) for j in jobs]
+        from ...stack.planners import base_route as BR
+        with BR.use_backend(None):          # records/physics (11-21): the n carries are TRUE-world episodes (compile + sim); a set override from run_world (geom mode) must not reach them
+            rows = [_plan_episode(j) for j in jobs]
     rows.sort(key=lambda r: r["i"])
     meta = dict(planner="closed_chain", git_head=_git_head(), file=str(out / "TABLE.json") if out else None, date=time.strftime("%Y-%m-%d"),
                 env={k: v for k, v in os.environ.items() if k.startswith("BIMANUAL_")}, carry_physics="carry_cert default (config.carry_physics())",

@@ -31,14 +31,17 @@ class Goal:
     ref: dict = field(default_factory=dict)       # gx, gy, dz (those the task needs)
 
 
-def goal_for(task: str, world=None, plan=None) -> Goal:
+def goal_for(task: str, world=None, plan=None, backend=None) -> Goal:
     """the goal of `task` in `world` (carry tasks: the world object, for its start xy and support tops; other backends: None).
-    `plan` is accepted for the planner interface and not used: the goal is the TASK's, a plan does not change it."""
+    `plan` is accepted for the planner interface and not used: the goal is the TASK's, a plan does not change it.
+    `backend` (table-behind tasks): the backend that answers .goal(world); None = base_route.default_backend() (the SET backend inside run_world's override: a CHECK-path call).  A records / physics
+    caller holding the TRUE world passes the truth backend explicitly (adapters/base_sweep)."""
     t = TK.task(task)
     ref: dict = {}
     if t.base:                                  # table-behind: the goal xy is the world's (geometry backend), not start + a fixed offset
         import importlib
-        gx, gy = importlib.import_module("world_model.v2.stack.planners.base_route").default_backend().goal(world)["goal_xy"]      # lazy string import (the stack core imports no planner / adapter)
+        be = backend if backend is not None else importlib.import_module("world_model.v2.stack.planners.base_route").default_backend()
+        gx, gy = be.goal(world)["goal_xy"]      # lazy string import (the stack core imports no planner / adapter)
         ref.update(gx=float(gx), gy=float(gy))
     elif t.goal_dxy is not None:
         gx, gy = t.goal_dxy
@@ -50,9 +53,9 @@ def goal_for(task: str, world=None, plan=None) -> Goal:
     return Goal(task, tuple(GoalTerm(q, b) for q, b in t.goal_terms), ref)
 
 
-def goal_xy(task: str, world) -> tuple:
+def goal_xy(task: str, world, backend=None) -> tuple:
     """the world xy of the task's goal (object reference), e.g. where a plan must place the object."""
-    g = goal_for(task, world)
+    g = goal_for(task, world, backend=backend)
     return (g.ref["gx"], g.ref["gy"])
 
 

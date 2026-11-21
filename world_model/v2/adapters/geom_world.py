@@ -134,6 +134,18 @@ def _role(gw, role):
     return es[0].name
 
 
+def _guard(f):
+    """fail loud (11-21): every public backend call takes the GeomWorld (check path); a point world / BoxWorld here is a records/physics call that must use the truth backend (adapters/base_sweep)."""
+    import functools
+
+    @functools.wraps(f)
+    def g(world, *a, **kw):
+        if not isinstance(world, GeomWorld):
+            raise TypeError(f"set backend called with a point world {type(world).__name__}: pass the GeomWorld (check path) or the truth backend (records/physics)")
+        return f(world, *a, **kw)
+    return g
+
+
 def carried_entity(gw):
     return _role(gw, "carried")
 
@@ -227,6 +239,7 @@ def inner_box(gw, entity):
     return dict(centre=(cx, cy, cz), half=(max(0.0, b["sx"][0] / 2 - ux), max(0.0, b["sy"][0] / 2 - uy), hz), yaw=psi, yaw_halfwidth=0.5 * (b["yaw"][1] - b["yaw"][0]))
 
 
+@_guard
 def grown_boxes(world):
     """{entity: hull_box} of every non-carried entity of the set (the boxes compose() writes into the scene)."""
     gw = world
@@ -234,16 +247,19 @@ def grown_boxes(world):
     return {n: hull_box(gw, n) for n in gw.gs.entities if n != car}
 
 
+@_guard
 def inner_boxes(world):
     car = carried_entity(world)
     return {n: inner_box(world, n) for n in world.gs.entities if n != car}
 
 
+@_guard
 def crate_upper(world):
     """the carried crate at its upper size: dict(centre xy, half (hx, hy, hz), yaw swept hull) = hull_box of the carried entity."""
     return hull_box(world, carried_entity(world))
 
 
+@_guard
 def object_box_bounds(world):
     """bounds of the carried crate: {field: (lo, hi)} (xy, yaw, sizes)."""
     return field_bounds(world, carried_entity(world))
@@ -289,11 +305,13 @@ def _sim_world(gw, grown=False):
     return w
 
 
+@_guard
 def point_world(world):
     """the sim-world dataclass at the planning point (midpoints, crate at its midpoint size)."""
     return _sim_world(world, False)
 
 
+@_guard
 def grown_world(world):
     """the sim-world dataclass the grown scene is built from (midpoints, crate at its UPPER size)."""
     return _sim_world(world, True)
@@ -326,11 +344,13 @@ def _grown_spec(gw, strict=True, **kw):
     return _apply_grown(BS.build_spec(grown_world(gw), **kw), gw, strict)
 
 
+@_guard
 def compose(world, strict=True, **kw):
     """the GROWN compiled scene (see module doc).  strict: refuse when a collidable static box has no entity in the set."""
     return PS.apply_sim_defaults(_grown_spec(world, strict, **kw).compile())
 
 
+@_guard
 def uncovered_geoms(world):
     """scene geoms (collidable static boxes) that no entity of the set covers; compose(strict=True) raises when this is not empty."""
     spec = BS.build_spec(grown_world(world))
@@ -385,11 +405,13 @@ def world_default(task):
     raise NotImplementedError("the set backend has no default world: build a GeomWorld from a GeometrySet")
 
 
+@_guard
 def supports(world):
     """POINT (midpoints): {"counter": dict(top, x, y), <goal>: dict(top, x, y, yaw, centre, half, ...)}, base_sweep.supports' format (scene.support_tops_behind of the point world)."""
     return BS.support_tops_behind(point_world(world))
 
 
+@_guard
 def supports_bounds(world):
     """BOUNDS: {"counter": dict(top=(lo, hi), outer=hull_box, inner=inner_box, yaw=(lo, hi)), goal key: same}.  top = [cz_lo + sz_lo/2, cz_hi + sz_hi/2]."""
     out = {}
@@ -399,6 +421,7 @@ def supports_bounds(world):
     return out
 
 
+@_guard
 def start_pose(world):
     """MODEL (the robot, not the set): (x, y, yaw) of the base rotation centre at the start of `world` (its base_dpose added, as base_sweep.start_pose)."""
     c, _ = BS.base_geometry()
@@ -412,12 +435,14 @@ def levels():
     return BSW.levels()
 
 
+@_guard
 def hold_q(world, grasp=None):
     """claw hold pose of the carry at the POINT world (crate at its midpoint size), grasp = None | GraspSpec | dict as base_sweep.hold_q; a world with a base_dpose is solved from that base pose
     (base_sweep.hold_q).  Planning at the midpoint = row kind E; the hold is re-checked on members() by hold_report."""
     return BSW.hold_q(point_world(world), grasp)
 
 
+@_guard
 def members(world):
     """the sim worlds an answer / a hold check must hold for (11 when no interval is degenerate): the planning point (midpoint size), the crate at its all-lower and all-upper size (at the
     midpoint pose), and the 8 POSE corners (cx, cy, yaw at +-half-width) at the upper size.  Counter and goal support stay where the set puts them (bc_dxy / c2_dxy recomputed for the moved
@@ -446,6 +471,7 @@ def members(world):
     return out
 
 
+@_guard
 def hold_report(world, q=None, grasp=None, base_pose=None):
     """nyu_hold.hold_report over members(world): ok = every member has a hold; clear_min_m = the smallest hold / lift clearance over the members; pair / evidence = the binding member's.
     `q` is accepted for the call shape of the design and NOT used: each member re-solves its own hold (nyu_hold.hold_report has no q argument).  base_pose (dx m, dy m, dyaw deg from the nominal
@@ -467,36 +493,43 @@ def hold_report(world, q=None, grasp=None, base_pose=None):
     return out
 
 
+@_guard
 def goal(world):
     _episode(world)
     return BSW.goal(point_world(world))
 
 
+@_guard
 def object_box(world):
     """POINT: the carried crate at the start: dict(xy, yaw, half) (midpoint size)."""
     return BSW.object_box(point_world(world))
 
 
+@_guard
 def required_end_pose(world, off_xy=(0.0, 0.0)):
     _episode(world)
     return BSW.required_end_pose(point_world(world), off_xy)
 
 
+@_guard
 def place_pose_xy(world):
     return BSW.place_pose_xy(point_world(world))
 
 
+@_guard
 def support_geo(world, goal_support):
     _episode(world)
     return BSW.support_geo(point_world(world), goal_support)
 
 
+@_guard
 def obstacles(world, prefix="bookcase"):
     """the GROWN boards: world-frame AABB of the grown boxes (+ yaw_deg), base_sweep.obstacles' format."""
     _episode(world)
     return BSW.obstacles(grown_world(world), prefix)
 
 
+@_guard
 def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN, **kw):
     """base_sweep.sweep on the GROWN scene (crate at its upper size; arms at hold_q(world) of the point world unless q_hold is given).  M3: the load group's distances are reduced by
     load_margin(world) (the crate's position half-widths and its yaw swept at the half diagonal), so a pass means every member of the set clears by the same margin (MODEL).
@@ -508,11 +541,13 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the bounds calls (M2 / M3, 11-20)
+@_guard
 def start_support(world):
     """POINT: the start support (counter 1): dict(top, x, y), as base_sweep.start_support (read here so Rule 1's start landing has no second reader of the counter)."""
     return supports(world)["counter"]
 
 
+@_guard
 def start_dest(world):
     """POINT: the carried crate's xy (MODEL: the crate's reference point is its centre)."""
     return np.asarray(object_box(world)["xy"], float)
@@ -537,6 +572,7 @@ def _sup_bounds(world, ent):
                 half_lo=(b["sx"][0] / 2, b["sy"][0] / 2), yaw=mid("yaw"), yaw_hw=hw("yaw"), z_roof=None)
 
 
+@_guard
 def geo_bounds(world):
     """BOUNDS (the measured intervals) of what the closed-form rows read; same keys as base_sweep.geo_bounds.  Fails closed (GeometryMissing) on any missing field, and on a bookcase
     goal with no `bookcase_mid` board (the roof height has no other source)."""
@@ -555,6 +591,7 @@ def geo_bounds(world):
     return dict(supports=sup, crate=crate, tag="MEASURED set (max over n of the noise study, no safety factor); box is sampled, rows over it are proofs under MODEL")
 
 
+@_guard
 def load_margin(world):
     """MODEL [m]: every member of the crate set lies within this distance of the GROWN crate (the upper-size crate at the midpoint pose): |(cx, cy, cz) half-widths| (translation) + the half
     diagonal of the upper size x the yaw half-width (a rotation by d about the centre moves a point by <= 2 sin(d/2) r <= d r).  The load group's distances shrink by at most this."""
@@ -568,6 +605,7 @@ def _bounds_dict(b_sup, crate, e_pos, footprint_lo=None):
                 obj_yaw_hw=float(crate["yaw_hw"]), footprint_lo=tuple(footprint_lo if footprint_lo is not None else crate["size_lo"][:2]))
 
 
+@_guard
 def support_geo_bounds(world, goal_support):
     """the `bounds` of stack/checks/support.support_row for the GOAL landing: the support's centre / yaw / lower size, the crate's lower footprint and yaw half-width, and the crate's
     position half-widths carried through the base turn (|R(turn)| hw: the route is exact, only where the crate starts is uncertain)."""
@@ -575,6 +613,7 @@ def support_geo_bounds(world, goal_support):
     return _bounds_dict(gb["supports"][goal_support], gb["crate"], _abs_rot_hw(gb["crate"]["pos_hw"], _turn(world)))
 
 
+@_guard
 def start_geo(world):
     """the oriented START landing geo (counter 1 under the crate at its start pose) + bounds, for support_row (Rule 1's set_down:start).  Point values = the midpoints."""
     gb = geo_bounds(world)

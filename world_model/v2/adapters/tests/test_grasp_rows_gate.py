@@ -56,8 +56,10 @@ def _ctx(world, wp, grasp_card=None):
 
 
 def test_missing_card_refuses(tmp_path):
+    """USER 11-21: the end-pose card applies only after a drive, so a missing card refuses a plan WITH a pre-grasp base move; a no-move plan never reads it
+    (test_grasp_rows_nomove.py)."""
     w2 = SM.behind_world(TASK, 2)[1]
-    wp = _wp_grasp_only()
+    wp = dataclasses.replace(_wp_grasp_only(), pre_base=(((("line", 0.05),), "L1", "tucked"),))
     missing = str(tmp_path / "no_such_CARD.json")
     box, card, why = GR.load_card(missing)
     assert box is None and why.startswith("missing_card")
@@ -68,7 +70,8 @@ def test_missing_card_refuses(tmp_path):
     bad.write_text(json.dumps(dict(box=dict(dx_m=[0.0, 1.0]))))                                 # malformed: dy_m / dyaw_deg missing
     assert GR.load_card(str(bad))[0] is None and GR.load_card(str(bad))[2].startswith("missing_card")
     recs = GR.pre_records(w2, wp, task=TASK, card_path=missing)
-    assert [(r["seg"], r["admitted"], r["guarantee"]) for r in recs] == [("grasp", False, "missing")] and recs[0]["refusal_tag"].startswith("MISSING")
+    g = [r for r in recs if r["seg"] == "grasp"]
+    assert [r["seg"] for r in recs] == ["pre_base_move", "grasp"] and (g[0]["admitted"], g[0]["guarantee"]) == (False, "missing") and g[0]["refusal_tag"].startswith("MISSING")
     # probe_select: the pre phase refuses BEFORE any motion
     c = _ctx(w2, wp, grasp_card=missing)
     k0 = c.ep.k
@@ -76,7 +79,7 @@ def test_missing_card_refuses(tmp_path):
     assert pre["refused_by"] == "pre_grasp_rows" and pre["ran"] is False and c.ep.k == k0 and c.ep.grasped is False
     assert "missing_card" in pre["refused"]
     rec = PS._pregrasp_refusal(c, pre)
-    assert rec["outcome"] == "refused_pre_grasp" and rec["decision"]["a_admit"] is None and rec["pre"]["records"][0]["rows"][0]["worst"]["reason"] == "missing_card"
+    assert rec["outcome"] == "refused_pre_grasp" and rec["decision"]["a_admit"] is None and [r for r in rec["pre"]["records"] if r["seg"] == "grasp"][0]["rows"][0]["worst"]["reason"] == "missing_card"
 
 
 def _per_card(tmp_path, **over):

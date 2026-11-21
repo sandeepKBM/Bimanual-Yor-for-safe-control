@@ -4,7 +4,7 @@
                                                         base_route.check_pre, the same call the compile makes) + the tip row of the UNLOADED travel (base_tip_model.mass_model(with_object=False)
                                                         at the arm pose, the level's measured acceleration box)
   grasp_rows(world, plan, base_box=None, task=None)     the approach and the hold for EVERY base end pose in the base end-pose error box: the 8 corners of (dx, dy, dyaw) and the nominal pose
-                                                        (guarantee "sampled", n = 9, stated in each row).  Rows: grasp_approach (arms along q_travel -> q_pre -> q_hold at the shifted base,
+                                                        (guarantee "sampled", n = 9, stated in each row; a plan with NO pre-grasp base_move (USER 11-21) does not read the card: nominal pose only, n = 1).  Rows: grasp_approach (arms along q_travel -> q_pre -> q_hold at the shifted base,
                                                         claws open, world geoms; the crate an obstacle on the first leg, the grasp on the last) and grasp_hold (nyu_hold.hold_report at the
                                                         shifted base: a hold pose exists, every clearance >= CLEARANCE_MIN incl. the jaws vs the crate body)
   pre_records(world, plan, base_box=None, task=None)    -> [Rule 1 shaped step records] for the steps `pre_base_move` and `grasp` (step, seg, admitted, rows, guarantee, refusal ...) over Theta_0
@@ -36,7 +36,7 @@ from world_model.v2.stack.planners import closed_chain as CCP
 
 CARD = Path(__file__).resolve().parents[1] / "nero/results/base_end_error_2026-11-20/CARD.json"      # written by the owner when the end-pose error is measured
 REASON_MISSING = "missing_card"
-N_CORNERS = 9             # sampled enumeration: the nominal pose + the 8 corners of the (dx, dy, dyaw) box
+N_CORNERS = 9             # documentation only (corners() reports len of its list); sampled enumeration: the nominal pose + the 8 corners of the (dx, dy, dyaw) box
 UNLOADED_TAG = "MEASURED: nero/results/base_card_unloaded_2026-11-20/CARD.json (per arms, per level; max over n runs and stops, sampled)"
 
 
@@ -232,8 +232,13 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
     if wp is None or not wp.grasp:
         return []
     task = _task(task, world)
-    if base_box is None:
-        key = (wp.pre_base[0][2], wp.pre_base[0][1], tuple(wp.pre_base[0][0])) if wp.pre_base else (None, None, None)     # no pre-grasp move: the top-level box (conservative)
+    box_tag = "MEASURED (USER 11-20): nero/results/base_end_error_<date>/CARD.json (base end-pose error box); the format is ASSUMED"
+    if base_box is None and not wp.pre_base:
+        # MODEL (USER 11-21): the card is the end-pose error of a DRIVE; no pre-grasp drive -> no drive error, the base pose is the scene pose (sim truth)
+        base_box = dict(dx_m=(0.0, 0.0), dy_m=(0.0, 0.0), dyaw_deg=(0.0, 0.0))
+        box_tag = "MODEL (USER 11-21): no pre-grasp base move -> nominal base pose only; the route end-pose error card applies only after a drive"
+    elif base_box is None:
+        key = (wp.pre_base[0][2], wp.pre_base[0][1], tuple(wp.pre_base[0][0]))
         base_box, _card, why = load_card(card_path, *key)
         if base_box is None:
             return [_fail("grasp_approach", why, REASON_MISSING), _fail("grasp_hold", why, REASON_MISSING)]
@@ -275,9 +280,9 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
         if hm < worst_h:
             worst_h, wh = hm, dict(corner=list(ex), ok=bool(rep["ok"]), clear_min_m=rep["clear_min_m"], pair=rep["pair"], evidence=rep["evidence"])
     box = {k: list(v) for k, v in base_box.items()}
-    asm = dict(box=box, box_tag="MEASURED (USER 11-20): nero/results/base_end_error_<date>/CARD.json (base end-pose error box); the format is ASSUMED", corners=cs, n_corners=len(cs),
+    asm = dict(box=box, box_tag=box_tag, corners=cs, n_corners=len(cs),
                model="MODEL: kinematic sweep (convex-hull GJK) at each corner base pose, claws at the approach's opening (Approach.claw_open); nyu_hold.hold_report re-solved at the shifted base (hold + lift clearance incl. the jaws vs the crate body)",
-               clearance_min_m=clr, clearance_tag="ASSUMED 5 mm (nero/clearance.py)", guarantee_note=f"sampled at n = {len(cs)} base poses (nominal + corners); not proven between corners")
+               clearance_min_m=clr, clearance_tag="ASSUMED 5 mm (nero/clearance.py)", guarantee_note=(f"sampled at n = {len(cs)} base poses (nominal + corners); not proven between corners" if len(cs) > 1 else "n = 1 pose (the nominal scene pose; no drive, no drive error)"))
     rows = [_row(Row("grasp_approach", worst_a >= 0.0, margin=float(worst_a), unit="m", guarantee="sampled", n=len(cs), worst=wa, assumptions=asm,
                      why="" if worst_a >= 0.0 else f"approach leg {wa['leg']} at base error {wa['corner']}: {wa['pair'][0]} vs {wa['pair'][1]} at {wa['dist_m'] * 1e3:.1f} mm (need >= {clr * 1e3:.1f} mm)")),
             _row(Row("grasp_hold", worst_h >= 0.0, margin=float(worst_h), unit="m", guarantee="sampled", n=len(cs), worst=wh, assumptions=asm,
