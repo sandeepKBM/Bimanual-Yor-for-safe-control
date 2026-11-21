@@ -277,12 +277,29 @@ def measure_scene(clouds, m, entities=SCENE_ENTITIES, rng=None):
     return der, info
 
 
-def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None, n_table=None, clouds=None):
+def probe_group(target):
+    """the sim entities one probe on `target` measures together: the scene probe derives numbers from contacts INSIDE an assembly (C1-C6, C9-C11: the bookcase boards; C8: the crate on the
+    counter), never across assemblies.  bookcase board -> all boards; crate / counter -> both; pan_table -> itself.  Unknown target -> itself."""
+    if target in BOOK_ALL:
+        return BOOK_ALL
+    if target in ("crate", "counter"):
+        return ("crate", "counter")
+    return (target,)
+
+
+def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None, n_table=None, clouds=None, probe_entity=None):
     """fill `gs` from the four room cameras: one Reading per derived field of every entity of `gs` that has a sim target (name or mapping[name]) AND an error-table entry.  Fail closed: no table entry,
-    no reading, no field.  -> list of (entity, field, Reading).  Never reads the true box (m / d only render and segment)."""
+    no reading, no field.  -> list of (entity, field, Reading).  Never reads the true box (m / d only render and segment).
+    probe_entity (a model entity name, e.g. the entity of a requested probe): restrict the measurement to the assembly of that entity's sim target (probe_group): only the model entities whose
+    target is in the group are measured and written; the others get no reading from this probe.  None = every entity of gs (the whole scene)."""
     from world_model.v2.nero.contents import geom_probe as GP
     mapping = mapping or {}
     tgt = {e: mapping.get(e, e) for e in gs.entities}
+    if probe_entity is not None:
+        if probe_entity not in tgt:
+            raise ValueError(f"probe entity {probe_entity!r} is not in the geometry set (have {sorted(gs.entities)})")
+        grp = probe_group(tgt[probe_entity])
+        tgt = {e: t for e, t in tgt.items() if t in grp}
     inv = {v: k for k, v in tgt.items()}
     if clouds is None:
         clouds = GP.lab_clouds(m, d, world, noise=noise, rng=rng)
