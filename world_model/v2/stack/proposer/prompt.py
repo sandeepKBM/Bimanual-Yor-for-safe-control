@@ -343,7 +343,26 @@ GEO_TASKS = ("box_bookcase",)
 GEO_GOAL = ("Put the closed crate (it holds hidden contents) from the counter in front of the robot into the lower compartment of the two-level bookcase behind the robot, "
             "and let go.")
 GEO_PHOTOS = ("IMAGES: four photos from fixed lab cameras, one on each wall of the room (room_front, room_left, room_back, room_right, in this order), taken before anything moves. "
+              "Each photo is 2208 x 1242 pixels. "      # camera fact (USER 11-20; = nero/contents/plan_images.room_size(), pinned by nero/contents/tests/test_box_score.py), not a scene number
               "Pixel coordinates (u right, v down) are those of the photo.")
+
+# The geometry requests' own system prompt (USER 11-20): the role and checker sentences of SYSTEM_V3's first paragraph + the geometry reply contract.  One text for every model
+# (Sonnet and Codex); no advice.  Without a system text the Claude Code CLI keeps its own default system prompt (llm.ClaudeCodeVLM.command).  ASSUMED prompt text (D10-2).
+GEO_PROMPT_VERSION = "geo1"      # recorded with every geometry call (nero/contents/box_score.py rows); the plan prompts keep PROMPT_VERSION
+GEO_SYSTEM = (
+    "You are the scene-geometry front end of a two-arm robot in a simulation. You do not write the plan and you never control joints; a separate low-level planner turns "
+    "the plan into joint motions and a checker verifies it before anything moves. The request states the task, the robot card, the geometry schema, the probe and query "
+    "cards and the photos.\n\n"
+    "Reply contract. Return ONE JSON object and nothing else (no prose outside it, no code fence needed), in the format the request gives under 'Reply with ONE JSON object'. "
+    "Lengths are metres in the world frame, angles are radians about +z, a photo box is [u0, v0, u1, v1] in pixels of that photo. Every prior is [lo, hi] with lo <= hi. "
+    "A probe's 'probe' is one of: {probes}; its 'entity' is an entity name of the reply. A query's 'skill' is one of: {queries}. "
+    "Each geometry round, including a round that only asks queries, costs one request of a fixed budget. A reply that breaks the format is rejected, not repaired.")
+
+
+def geo_system():
+    """the system prompt of every geometry request (deterministic; the allowed probe and query ids are read from the cards and the schema)."""
+    from world_model.v2.stack.proposer import geo_schema as GSC
+    return GEO_SYSTEM.format(probes=", ".join(GSC._probe_ids()), queries=", ".join(GSC.QUERY_SKILLS))
 
 
 def geom_probe_on():
