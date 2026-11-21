@@ -278,10 +278,12 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
     load_roots = {int(m.jnt_bodyid[j]) for j in load_j}
     robot_g = [g for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] == root and valid(g)]
     load_g = [g for g in range(m.ngeom) if int(m.body_rootid[m.geom_bodyid[g]]) in load_roots and valid(g)]
+    load_set = set()
     if load_rides:
         groups = (("robot", robot_g), ("load", load_g))
     else:                                                          # the load stays put: an obstacle for the robot; it is not moved by the displacement below
         world_g = world_g + load_g
+        load_set = set(load_g)                                     # robot-vs-load pairs below carry the load margin as well (G2: the load sits anywhere in the set)
         groups = (("robot", robot_g),)
         load_j = []
         q_ref = d.qpos.copy()
@@ -322,7 +324,7 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
                         continue                                  # all hull points lie within rad of the geom origin: no pair closer than DMAX
                     n_pairs += 1
                     dist = _dist(m, d, g1, g2)
-                    if grp == "load" and load_margin:
+                    if load_margin and (grp == "load" or g2 in load_set):      # MODEL: the crate may sit up to load_margin from its point pose, whether it rides or stands (load_rides=False)
                         dist -= load_margin
                     if dist < by_seg.get(seg, DMAX):
                         by_seg[seg] = float(dist)

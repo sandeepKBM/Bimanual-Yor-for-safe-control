@@ -132,6 +132,46 @@ def pre_base_rows(world, plan, task=None, backend=None, tip=True):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ grasp
+def _hold_report(be, NH, world, grasp, base_pose):
+    """nyu_hold.hold_report of a sim world; a SET backend (it has `hold_report`, G2) answers the worst over its members instead (same keyword signature, guarantee sampled).  Truth: NH, unchanged."""
+    f = getattr(be, "hold_report", None)
+    if callable(f):
+        return f(world, grasp=grasp, base_pose=base_pose)
+    return NH.hold_report(world, grasp=grasp, base_pose=base_pose)
+
+
+CAPTURE_MARGIN_M = 0.005     # ASSUMED (raised 11-20, G2): the open claws must clear the crate's tab at every member of the set by this much, so the tab is inside the jaw opening
+CAPTURE_TAG = ("ASSUMED 5 mm (G2, raised 11-20): clearance of every claw geom vs the crate (the tab it is to grasp) at full opening, arms at the PLANNED hold, for every member of the set; "
+               "MODEL geometry (convex-hull GJK on the member's own compiled scene); sampled over the members (the pose / size corners), not proven between them")
+
+
+def grasp_capture(be, wpl, grasp, claw_frac=1.0):
+    """the `grasp_capture` row (G2).  The claws close at the PLANNED hold, but the crate may sit anywhere in the measured set: for every member of the set (be.members(wpl): the planning point, the
+    size corners and the pose corners) the arms are placed at the planned hold q (be.hold_q(wpl, grasp), the point world's), both claws are OPENED fully (claw_frac), the member's crate stands as an
+    obstacle and the minimum claw-geom-vs-crate distance is read (base_sweep.sweep, load_rides=False, pairs restricted to claw vs a non-world body).  margin = that minimum - CAPTURE_MARGIN_M (>= 0:
+    the tab lies inside the opening with the margin on each side).  Returns None when the backend has no `members` (the truth backend: the crate is where the planner put it)."""
+    mf = getattr(be, "members", None)
+    if not callable(mf):
+        return None
+    from world_model.v2.adapters import base_sweep as BSW
+    from world_model.v2.nero import clearance as CL
+    q = be.hold_q(wpl, grasp)
+    worst, wm, n = math.inf, None, 0
+
+    def claw_vs_body(m, g1, g2):                       # keep a claw geom vs a geom of a non-world body (the crate / tabs); everything else is another row's
+        return not (CL._is_grip(m, g1) and int(m.geom_bodyid[g2]) != 0)
+
+    for i, mw in enumerate(mf(wpl)):
+        r = BSW.sweep(mw, [(0, *BSW.start_pose(mw))], q_hold=q, load_rides=False, claw_frac=claw_frac, clearance_min=CAPTURE_MARGIN_M, skip_pair=claw_vs_body)
+        if r["min_dist"] < worst:
+            worst, wm = float(r["min_dist"]), dict(member=i, pair=r["worst"].get("pair"), dist_m=float(r["min_dist"]))
+        n += 1
+    mg = worst - CAPTURE_MARGIN_M
+    return _row(Row("grasp_capture", mg >= 0.0, margin=float(mg), unit="m", guarantee="sampled", n=n, worst=wm,
+                    assumptions=dict(model=CAPTURE_TAG, capture_margin_m=CAPTURE_MARGIN_M, claw_frac=claw_frac, n_members=n),
+                    why="" if mg >= 0.0 else f"member {wm['member']}: {wm['pair']} at {wm['dist_m'] * 1e3:.1f} mm with the claws open (need >= {CAPTURE_MARGIN_M * 1e3:.1f} mm)"))
+
+
 def _own_tab_pair(m, g1, g2):
     """skip_pair of the final leg: a claw geom of side s vs the tab "tab_<s>" it is about to grasp (touches by design; the planner certifies that gap on the final leg at the commanded
     pose and the grasp_hold row re-solves it at every base pose).  Every other pair, robot vs anything incl. the crate walls, the other tab, the counter, keeps the clearance rule."""
@@ -193,7 +233,7 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
             if r["min_dist"] - clr < worst_a:
                 worst_a, wa = r["min_dist"] - clr, dict(corner=list(ex), leg=nm, group=r["worst"]["group"], pair=r["worst"]["pair"], dist_m=float(r["min_dist"]))
         dp = tuple(float(v) for v in getattr(wpl, "base_dpose", (0.0, 0.0, 0.0)))
-        rep = NH.hold_report(world, grasp=grasp, base_pose=(dp[0] + ex[0], dp[1] + ex[1], dp[2] + ex[2]))
+        rep = _hold_report(be, NH, world, grasp, (dp[0] + ex[0], dp[1] + ex[1], dp[2] + ex[2]))
         hm = (rep["clear_min_m"] - clr) if (rep["ok"] and rep["clear_min_m"] is not None) else -1.0
         if not rep["ok"]:
             hm = -1.0
@@ -208,6 +248,9 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
             _row(Row("grasp_hold", worst_h >= 0.0, margin=float(worst_h), unit="m", guarantee="sampled", n=len(cs), worst=wh, assumptions=asm,
                      why="" if worst_h >= 0.0 else (f"no hold pose at base error {wh['corner']}: {wh['evidence']}" if not wh["ok"] else
                                                     f"hold clearance {wh['clear_min_m'] * 1e3:.1f} mm at base error {wh['corner']} (need >= {clr * 1e3:.1f} mm)")))]
+    cap = grasp_capture(be, wpl, grasp)                                              # set backends only (G2); None for the truth backend
+    if cap is not None:
+        rows.append(cap)
     return rows
 
 

@@ -137,9 +137,9 @@ def contents_at(contents, world):
     return c
 
 
-def worst_row(rows, labels, name=None, allowance=0.0, allowance_tag=""):
+def worst_row(rows, labels, name=None, allowance=0.0, allowance_tag="", cap="sampled"):
     """combine the rows of one check over the size vertices -> ONE Row: ok = every row ok, margin = the smallest margin, worst = that row's worst + the vertex label, guarantee = no
-    stronger than "sampled", n = the smallest n.  A row with no margin (missing) makes the result missing.  One row (truth) -> returned unchanged (bit-identical)."""
+    stronger than `cap` ("sampled": a grid), n = the smallest n.  A row with no margin (missing) makes the result missing.  One row (truth) -> returned unchanged (bit-identical)."""
     import dataclasses
     if len(rows) == 1:
         return rows[0]
@@ -151,7 +151,7 @@ def worst_row(rows, labels, name=None, allowance=0.0, allowance_tag=""):
     allowance = float(allowance)
     i = min(range(len(rows)), key=lambda j: rows[j].margin)
     r = rows[i]
-    g = r.guarantee if ORDER.index(r.guarantee) <= ORDER.index("sampled") else "sampled"
+    g = r.guarantee if ORDER.index(r.guarantee) <= ORDER.index(cap) else cap      # cap="proof": a combination over an exact enumeration (the COM-box corners, G2b) keeps the rows' guarantee
     ns = [x.n for x in rows if x.n is not None]
     ass = dict(r.assumptions or {}, size_vertices=dict(tag=SIZE_VERTICES_TAG, labels=list(labels), worst_vertex=labels[i],
                                                         margins={l: x.margin for l, x in zip(labels, rows)}, n_vertices=len(rows)))
@@ -164,3 +164,99 @@ def worst_row(rows, labels, name=None, allowance=0.0, allowance_tag=""):
     return dataclasses.replace(r, ok=ok, margin=margin, guarantee=g, n=min(ns) if ns else None, assumptions=ass,
                                worst=dict(r.worst, size_vertex=labels[i]) if isinstance(r.worst, dict) else r.worst,
                                why=next((x.why for x in rows if not x.ok), "") or ("" if ok else f"vertex minimum {r.margin * 1e3:.2f} mm is inside the {allowance * 1e3:.1f} mm allowance ({allowance_tag})"))
+
+
+# ------------------------------------------------------------------------------------------------------------------------------ G2 / G2b: set specs, COM-offset box, the vertex envelope
+COM_OFFSET_TAG = ("MODEL (G2b, USER 11-20 Q1): the crate's pose relative to the claws is uncertain by the measured half-widths (cx, cy, cz, yaw); the total COM may sit anywhere in the box "
+                  "hw = (cx_hw + r yaw_hw, cy_hw + r yaw_hw, cz_hw), r = the xy half diagonal of the UPPER crate size (a rotation by d moves a point at radius r by <= r d).  At fixed q, mass and "
+                  "accelerations the wrench is affine in the COM, so the worst over the 8 corners of the box is a proof under MODEL.  ASSUMED: the weld keeps the offset rigid; the box is in the "
+                  "object frame (the yaw half-width is below 0.03 rad in the measured tables)")
+
+
+def com_offset_hw(world):
+    """(hx, hy, hz) [m]: the COM-offset box half-widths of a set world (COM_OFFSET_TAG).  A sim world / None (truth) -> (0, 0, 0)."""
+    if not is_set_world(world):
+        return (0.0, 0.0, 0.0)
+    from world_model.v2.adapters import geom_world as GW
+    c = GW.geo_bounds(world)["crate"]
+    r = 0.5 * float(np.hypot(c["size_hi"][0], c["size_hi"][1]))             # MODEL: xy half diagonal of the upper size
+    ry = r * float(c["yaw_hw"])
+    return (float(c["pos_hw"][0]) + ry, float(c["pos_hw"][1]) + ry, float(c["z_hw"]))
+
+
+def vertex_specs(task, c_lo, c_hi, gw, com=None):
+    """[(label, sim world, ObjectSpec)] one per crate-size vertex of the set world `gw` (size_vertices: midpoint + the 3x3x3 grid), each spec built on ITS crate (the contents prism and the empty
+    COM follow the size) for the contents mass interval [c_lo, c_hi] (box: kg of contents; tray / pot: spec_from_total).  spec.com_offset_hw = com_offset_hw(gw) (zero without crate-pose
+    half-widths).  Raises ValueError on a non-set world (use spec_from_total there) and stack.geometry.GeometryMissing when a field has no reading."""
+    import dataclasses
+    if not is_set_world(gw):
+        raise ValueError("vertex_specs: not a set world; use spec_from_total / spec_from_cell")
+    hw = com_offset_hw(gw)
+    out = []
+    for lab, w in size_vertices(gw):
+        sp = OB.boxed(c_lo, c_hi, com=com, outer=w.box_outer) if (TK.task(task).kind == "box") else spec_from_total(task, c_lo, c_hi, w)
+        out.append((lab, w, dataclasses.replace(sp, com_offset_hw=hw)))
+    return out
+
+
+def vertex_corner_members(task, c_lo, c_hi, gw, com=None):
+    """[(label, sim world, spec, shift)]: vertex_specs x the corners of the COM-offset box (G2b).  label = "<size vertex>|<corner>" (just the vertex label when the box has no extent);
+    spec = the vertex spec with the corner applied (empty COM and contents prism shifted); shift = the corner (3,), object frame."""
+    out = []
+    for lab, w, sp in vertex_specs(task, c_lo, c_hi, gw, com):
+        hw = np.asarray(sp.com_offset_hw, float)
+        cs = OB.com_corner_specs(sp)
+        sh = [x for _, x in OB.com_shifts(hw)]
+        out += [(lab if len(cs) == 1 else f"{lab}|{cl}", w, spc, s_) for (cl, spc), s_ in zip(cs, sh)]
+    return out
+
+
+def vertex_corner_specs(task, c_lo, c_hi, gw, com=None):
+    """vertex_corner_members without the shifts: [(label, sim world, spec)]."""
+    return [(l, w, sp) for l, w, sp, _ in vertex_corner_members(task, c_lo, c_hi, gw, com)]
+
+
+class VertexEnvelope:
+    """an Envelope over a SET of crate worlds (rule1_contents, set mode): `worst` = the maximum utilisation over the members, `a_max` = the minimum over the members.  Members =
+    crate-size vertex x COM-offset corner.  `contents` handed to worst / a_max is the caller's (the UPPER-size crate's); each member re-reads it on its own crate (contents_at: the COM
+    prism follows the size; a one-point oracle COM is kept) and shifts it by its COM corner.  Guarantee: sampled over the size grid; proof over the COM box.  Any other attribute is NOT
+    defined over a set (fail closed)."""
+
+    def __init__(self, envelopes, labels, worlds, shifts=None):
+        if not (len(envelopes) == len(labels) == len(worlds)) or not envelopes:
+            raise ValueError("VertexEnvelope: envelopes, labels and worlds must be equal-length and non-empty")
+        self.envelopes, self.labels, self.worlds = list(envelopes), list(labels), list(worlds)
+        self.shifts = [np.zeros(3) for _ in envelopes] if shifts is None else [np.asarray(x, float) for x in shifts]
+        self.arms = self.envelopes[0].arms          # one Arms per capture is shared by the members (rule1 reads arms.terms)
+
+    def _cont(self, i, contents):
+        c = contents_at(contents, self.worlds[i])
+        sh = self.shifts[i]
+        return c if not np.any(sh) else OB.Contents(c.m_lo, c.m_hi, np.asarray(c.P, float) + sh, dict(c.labels))
+
+    def worst(self, contents, keys, a, mode):
+        best = None
+        for i, e in enumerate(self.envelopes):
+            u, det = e.worst(self._cont(i, contents), keys, a, mode)
+            if best is None or u > best[0]:
+                best = (u, dict(det, size_vertex=self.labels[i]))
+        return best
+
+    def a_max(self, contents, keys, mode, **kw):
+        vals = [e.a_max(self._cont(i, contents), keys, mode, **kw) for i, e in enumerate(self.envelopes)]
+        return None if any(v is None for v in vals) else min(vals)
+
+    def __getattr__(self, n):
+        raise AttributeError(f"VertexEnvelope: {n} is not defined over a set (fail closed)")
+
+
+def upper_spec(task, c_lo, c_hi, gw, com=None):
+    """ONE ObjectSpec of a set world for the callers that need a contents set and the open limits (not the per-vertex torque): the crate at its UPPER size (grown_world), the contents prism of
+    the largest crate contains every smaller one (support rows over it: proof under MODEL).  com_offset_hw = com_offset_hw(gw).  Raises ValueError on a non-set world."""
+    import dataclasses
+    from world_model.v2.adapters import geom_world as GW
+    if not is_set_world(gw):
+        raise ValueError("upper_spec: not a set world")
+    w = GW.grown_world(gw)
+    sp = OB.boxed(c_lo, c_hi, com=com, outer=w.box_outer) if TK.task(task).kind == "box" else spec_from_total(task, c_lo, c_hi, w)
+    return dataclasses.replace(sp, com_offset_hw=com_offset_hw(gw))

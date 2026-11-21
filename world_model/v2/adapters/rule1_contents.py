@@ -228,22 +228,36 @@ class PathModel:
         return self._span(br.key, br.ahead)
 
 
+def _point(world):
+    """the sim world the point readers (PE.o_ref, SC.support_tops, ...) take: a GeomWorld -> its planning point (interval midpoints); a sim world / None unchanged."""
+    if CS.is_set_world(world):
+        from world_model.v2.adapters import geom_world as GW
+        return GW.point_world(world)
+    return world
+
+
 class _SharedBackend:
     """payload_envelope.EnvelopeBackend with ONE Arms per capture (Arms builds the MJCF terms of every key; the rows below reuse it)."""
 
-    def __init__(self, world=None):
+    def __init__(self, world=None, task=None):
         self._arms = {}
-        self.world = world                       # the run world (set by the context once it is known); None = nominal
+        self.world = world                       # the run world (set by the context once it is known); None = nominal.  A GeomWorld = the measured set (G2)
+        self.task = task                         # needed only to build the member specs of a set world
 
     def o_ref(self):
-        return PE.o_ref(self.world)
+        return PE.o_ref(_point(self.world))
 
     def make_envelope(self, spec, cap, offs):
         hit = self._arms.get(id(cap))
         if hit is None or hit[0] is not cap:
             hit = (cap, E.Arms(cap))
             self._arms[id(cap)] = hit
-        return E.Envelope(spec, hit[1], PE.o_ref(self.world), np.eye(3), ["left", "right"], grip_mass=PE.caps()["pot"]["gripper_mass"], offsets=offs)
+        mk = lambda sp: E.Envelope(sp, hit[1], PE.o_ref(_point(self.world)), np.eye(3), ["left", "right"], grip_mass=PE.caps()["pot"]["gripper_mass"], offsets=offs)
+        if not CS.is_set_world(self.world):
+            return mk(spec)
+        # set world (G2): the torque rows hold at every crate-size vertex x COM-offset corner (sampled over the size grid; proof over the COM box)
+        mem = CS.vertex_corner_members(self.task, spec.contents.m_lo, spec.contents.m_hi, self.world, com=None)
+        return CS.VertexEnvelope([mk(sp) for _, _, sp, _ in mem], [l for l, _, _, _ in mem], [w for _, w, _, _ in mem], [sh for _, _, _, sh in mem])
 
 
 # ----------------------------------------------------------------------------------------------------------------------- the task context
@@ -257,7 +271,7 @@ class Ctx:
             raise ValueError("rule1_contents: the pot is not built here (box, tray, *_behind)")
         self.planner = "closed_chain" if (self.td.base or wp is not None) else CR.resolve_planner(planner)
         self.em, self.ec = CS.empty_props(task)
-        self.backend = _SharedBackend()
+        self.backend = _SharedBackend(task=task)
         self.inp = None
         if self.planner == "closed_chain":
             from world_model.v2.stack.planners import closed_chain as CCP
@@ -270,8 +284,14 @@ class Ctx:
             self.world = CC.world_default(task)
             self.wp = None
         self.backend.world = self.world
-        if self.td.kind == "box" and hasattr(self.world, "box_outer"):      # empty-crate COM height follows the world's drawn crate (objects.boxed: lz / 2)
-            self.ec = (self.ec[0], self.ec[1], float(self.world.box_outer[2]) / 2)
+        # G2: a set world (GeomWorld) builds its specs and support rows on the planning point with the crate at its UPPER size (grown_world): the contents prism of the largest crate contains every smaller
+        # crate's prism, so the support rows (COM over the contact rectangle) over it are a proof under MODEL; the torque rows go through the VertexEnvelope (size vertices x COM corners, sampled).
+        self.spec_world = self.world
+        if CS.is_set_world(self.world):
+            from world_model.v2.adapters import geom_world as GW
+            self.spec_world = GW.grown_world(self.world)
+        if self.td.kind == "box" and hasattr(self.spec_world, "box_outer"):      # empty-crate COM height follows the world's drawn crate (objects.boxed: lz / 2)
+            self.ec = (self.ec[0], self.ec[1], float(self.spec_world.box_outer[2]) / 2)
         self.models, self._envs, self._wit, self._specs, self._memo, self._recs = {}, {}, {}, {}, {}, {}
         self.cell_spec = {}              # (lo, hi) total interval -> the carry_cert cell ObjectSpec (the K2-consistent spec when theta is exactly that cell)
         self.n_sampled, self.procs = 0, 1
@@ -283,11 +303,11 @@ class Ctx:
         if k in self.cell_spec:
             return self.cell_spec[k]
         if k not in self._specs:
-            self._specs[k] = CS.spec_from_total(self.task, max(lo - self.em, 0.0), hi - self.em, self.world)
+            self._specs[k] = CS.spec_from_total(self.task, max(lo - self.em, 0.0), hi - self.em, self.spec_world)
         return self._specs[k]
 
     def register_cell(self, cell, lo, hi):
-        self.cell_spec[(round(lo, 6), round(hi, 6))] = CS.spec_from_cell(self.task, *cell, world=self.world)
+        self.cell_spec[(round(lo, 6), round(hi, 6))] = CS.spec_from_cell(self.task, *cell, world=self.spec_world)
 
     # ------------------------------------------------------------------ plan model
     def backup(self, seg):
@@ -479,7 +499,7 @@ class Ctx:
 
     def _prior_spec(self):
         lo, hi = CS.prior_total(self.task)
-        return CS.spec_from_total(self.task, lo, hi, self.world)
+        return CS.spec_from_total(self.task, lo, hi, self.spec_world)
 
     # ------------------------------------------------------------------ geometry of the landings
     def _be(self):
@@ -494,7 +514,7 @@ class Ctx:
 
     def goal(self, model: PathModel):
         """(support top dict, dest xy) of the plan's goal, as stack/adapters/static_admission does."""
-        o = np.asarray(PE.o_ref(self.world), float)
+        o = np.asarray(PE.o_ref(_point(self.world)), float)
         if self.td.base:
             from world_model.v2.stack.planners import base_route as BR
             be = BR.default_backend()
@@ -515,7 +535,7 @@ class Ctx:
         """the object's xy where the start landing sets it down."""
         if self.td.base:
             return np.asarray(self._be().start_dest(self.world), float)
-        return np.asarray(PE.o_ref(self.world), float)[:2]
+        return np.asarray(PE.o_ref(_point(self.world)), float)[:2]
 
     def start_geo(self):
         """the oriented start landing geo + bounds of a set backend; None (the truth backend, other tasks) = the axis-aligned point row."""
@@ -532,7 +552,7 @@ class Ctx:
         d = np.asarray(model.disp, float).copy()
         if self.td.base:
             _, dest = self.goal(model)
-            d[:2] = dest - np.asarray(PE.o_ref(self.world), float)[:2]
+            d[:2] = dest - np.asarray(PE.o_ref(_point(self.world)), float)[:2]
         return d
 
     # ------------------------------------------------------------------ rows
