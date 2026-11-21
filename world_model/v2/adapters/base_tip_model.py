@@ -26,6 +26,7 @@ from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.checks.base_tip import Accel, MassModel, Polygon
 
 CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_G0b_2026-11-09/CARD.json"
+UNLOADED_CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_unloaded_2026-11-20/CARD.json"      # written by nero/base/end_error_card.py (owner installs it)
 KINDS = ("line", "turn")
 BASE_TIP_SET_ALLOWANCE_M = 0.002    # ASSUMED (user 11-20): covers the measured max gap 1.704 mm, M4 n=200 x 8 worlds; subtracted from the SET base_tip margin (vertex minimum) only, never from the truth backend
 BASE_TIP_SET_ALLOWANCE_TAG = "ASSUMED (user 11-20): 2 mm covers the measured max gap 1.704 mm (worst vertex above the worst random member), M4 n=200 x 8 worlds; guarantee stays sampled"
@@ -146,6 +147,54 @@ def accels(level: str, source: str = "measured") -> dict:
     src = f"MEASURED {CARD.name}: max over n={c['n']} G0b runs ({c['filter']})"
     return dict(line=Accel(a_lin=c["a_lin"], source="measured", src=src, n=c["n"]),
                 turn=Accel(alpha=c["alpha"], w=w, source="measured", src=src + "; w = command", n=c["n"]))
+
+
+def unloaded_card(path=None):
+    """json of the UNLOADED base card (nero/base/end_error_card.py, per arms / per level) or None (missing / unreadable).  Not cached: tests write tmp cards."""
+    try:
+        c = json.loads(Path(path or UNLOADED_CARD).read_text())
+        return c if isinstance(c, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _unloaded_entry(level, arms, path=None):
+    c = unloaded_card(path)
+    try:
+        return c, c["arms"][arms]["per_level"][level]
+    except (KeyError, TypeError):
+        return c, None
+
+
+def accels_unloaded(level: str, arms: str, path=None):
+    """MEASURED acceleration box of the UNLOADED base (arms = "tucked" | "pregrasp"; max over the card's runs and stops at `level`) -> dict(line=Accel, turn=Accel) like accels(), or None when the card
+    has no valid entry (missing file, arms / level absent, a_lin or alpha not finite and > 0): the caller's row is then MISSING, never a substitute."""
+    from world_model.v2.nero.base import smoke as SM
+    c, e = _unloaded_entry(level, arms, path)
+    if e is None:
+        return None
+    try:
+        a_lin, alpha = float(e["a_lin"]), float(e["alpha"])
+        n, ns = int(e["n"]), int(e.get("n_stops", 0))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (np.isfinite(a_lin) and np.isfinite(alpha) and a_lin > 0.0 and alpha > 0.0):
+        return None
+    nm = Path(path or UNLOADED_CARD).name
+    src = f"MEASURED {nm} arms={arms}: max over n={n} runs + {ns} stops ({c.get('filter', 'filter not stated')})"
+    return dict(line=Accel(a_lin=a_lin, source="measured", src=src, n=n),
+                turn=Accel(alpha=alpha, w=SM.LEVELS[level][2], source="measured", src=src + "; w = command", n=n))
+
+
+def unloaded_stop_card(level: str, arms: str, path=None):
+    """the unloaded stop fields of `arms` at `level` through rule1_contents.base_stop_card (same validation as the loaded stop card) or None.  No row consumes it yet (pre-grasp stop row deferred)."""
+    from world_model.v2.adapters import rule1_contents as RC
+    c = unloaded_card(path)
+    try:
+        a = c["arms"][arms]
+        return RC.base_stop_card(card=dict(levels=a["levels"], per_level=a["per_level"], src=c.get("src"), n=sum(int(v.get("n_stops", 0)) for v in a["per_level"].values())), level=level)
+    except (KeyError, TypeError, AttributeError, ValueError):
+        return None
 
 
 def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measured", world=None):

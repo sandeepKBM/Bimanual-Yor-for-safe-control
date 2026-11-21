@@ -1057,13 +1057,13 @@ def _finite_nonneg(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(float(x)) and float(x) >= 0.0
 
 
-def base_stop_card(path=None, level=None):
+def base_stop_card(path=None, level=None, card=None):
     """the MEASURED base-stop card -> dict(extra_overshoot=dict(line=m, turn=rad), settle_s, extra_lateral_m | None, extra_yaw_rad | None, n, src, levels, plan, card_level) | None.
     The card is a property of the base at a speed level, measured fresh (USER 11-17): scoped by LEVEL only, no task / plan match.
     None (the card-dependent rows are MISSING, never a default) when: the file is missing / unreadable; `level` is not given or is not in card["levels"]; n_not_at_rest != 0 (a stop that did not come to rest); U_kinds is not empty (a U flag during a stop); or any value used is not finite and >= 0.
     extra_lateral_m / extra_yaw_rad (sideways and yaw drift during the stops, max over n) may be absent from an older card: they come back None and the rows that need them are MISSING."""
     try:
-        c = json.loads(pathlib.Path(path or BASE_STOP_CARD).read_text())
+        c = card if card is not None else json.loads(pathlib.Path(path or BASE_STOP_CARD).read_text())
         levels = [str(x) for x in (c.get("levels") or [])]
         if level is None or str(level) not in levels:
             return None
