@@ -99,6 +99,7 @@ class Ctx:
     dry: bool = False                 # return right after the admission (no ramp / carry / fallback): smoke and unit tests
     # --- 11-20 B5: the pre-grasp phase (plans with a grasp step only; every other plan never reads these)
     grasp_card: str | None = None     # path of the base end-pose error card (adapters/grasp_rows.CARD when None); a missing card makes the pre-grasp rows FAIL CLOSED (missing_card)
+    unloaded_card: str | None = None  # path of the UNLOADED base card (adapters/base_tip_model.UNLOADED_CARD when None); a missing card makes the unloaded tip row MISSING (fail closed)
     pre_rows: Callable | None = None  # tests: (world, wp, task) -> [Rule 1 shaped step records] in place of adapters/grasp_rows.pre_records
 
 
@@ -708,7 +709,7 @@ def _phase_pregrasp(c: Ctx):
         recs = c.pre_rows(c.world, wp, c.task)
     else:
         from world_model.v2.adapters import grasp_rows as GR
-        recs = GR.pre_records(c.world, wp, task=c.task, card_path=c.grasp_card)
+        recs = GR.pre_records(c.world, wp, task=c.task, card_path=c.grasp_card, unloaded_card_path=getattr(c, "unloaded_card", None))
     bad = [r for r in recs if not r.get("admitted")]
     pre = dict(records=clean(recs), rows_ok=not bad, ran=False, refused=None, refused_by=None, run=None)
     if bad:

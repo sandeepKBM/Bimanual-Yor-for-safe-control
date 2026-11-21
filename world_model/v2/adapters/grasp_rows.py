@@ -9,13 +9,14 @@
                                                         shifted base: a hold pose exists, every clearance >= CLEARANCE_MIN incl. the jaws vs the crate body)
   pre_records(world, plan, base_box=None, task=None)    -> [Rule 1 shaped step records] for the steps `pre_base_move` and `grasp` (step, seg, admitted, rows, guarantee, refusal ...) over Theta_0
 
-Base end-pose error box (USER 11-20): MEASURED, NOT MEASURED YET.  It is read from CARD (a file the owner writes when the measurement exists):
-    {"box": {"dx_m": [lo, hi], "dy_m": [lo, hi], "dyaw_deg": [lo, hi]}, "n": int, "stat": str, "frame": "world", "src": str}
-    (dx, dy = the measured end position minus the commanded one, world frame; dyaw = measured minus commanded yaw; the FORMAT of this file is ASSUMED, the numbers are not invented here).
+Base end-pose error box (USER 11-20): MEASURED, per `arms` option and per speed level, for the PRE-GRASP base move.  It is read from CARD (nero/base/end_error_card.py writes it; the owner installs it):
+    {"box": {"dx_m": [lo, hi], ...}, "n": int, ..., "per": {"<arms>/<level>": {"box": {...}, "valid": bool, "U_kinds": [...], "covered": {"n_segments_max", "line_m_max", "turn_deg_max"}, "n": int, ...}}}
+    (dx, dy = the measured end position minus the commanded one, world frame; dyaw = measured minus commanded yaw).  With `arms` and `level` given the per-key box is used; a key that is absent, invalid
+    (a U other than route_unfinished) or does not cover the plan's route (more segments / longer line / larger turn than any measured run) fails closed.  A card without "per" (test fixtures) = its top-level box.
 A missing / unreadable / malformed card makes every row FAIL CLOSED with reason "missing_card" (never an admission, never a default box).
 Labels (AGENTS.md bounds rule): the box = MEASURED (CARD); the sweeps and the hold report = MODEL (GJK on the compiled scene, nyu_hold.solve); the corner enumeration = sampled (n = 9, the nominal pose + 8 corners; the
-clearance is not proven between corners); the unloaded tip row = MODEL point-mass ZMP with the acceleration box of the LOADED base card standing in for the unloaded one (ASSUMED, raised: the unloaded stop card of
-each `arms` option, plan P0-6, is not measured).
+clearance is not proven between corners); the unloaded tip row = MODEL point-mass ZMP with the MEASURED acceleration box of the UNLOADED base card (nero/results/base_card_unloaded_2026-11-20/CARD.json,
+per `arms`, per level; max over n, sampled).  No card entry = the row is MISSING (fail closed); there is no substitute.
 """
 from __future__ import annotations
 
@@ -36,25 +37,55 @@ from world_model.v2.stack.planners import closed_chain as CCP
 CARD = Path(__file__).resolve().parents[1] / "nero/results/base_end_error_2026-11-20/CARD.json"      # written by the owner when the end-pose error is measured
 REASON_MISSING = "missing_card"
 N_CORNERS = 9             # sampled enumeration: the nominal pose + the 8 corners of the (dx, dy, dyaw) box
-UNLOADED_ACCEL_TAG = ("ASSUMED (raised 11-20): the unloaded base's acceleration box is the LOADED base card's (G0b) per level; the unloaded stop card of each `arms` option (plan P0-6) is not measured")
+UNLOADED_TAG = "MEASURED: nero/results/base_card_unloaded_2026-11-20/CARD.json (per arms, per level; max over n runs and stops, sampled)"
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the card
-def load_card(path=None):
-    """-> (box, card, why).  box = dict(dx_m=(lo, hi), dy_m=(lo, hi), dyaw_deg=(lo, hi)) or None; why = "" when read, else the reason it is missing (the rows then refuse with REASON_MISSING)."""
+def covers(covered, route):
+    """"" when `route` is inside the measured family `covered` (n_segments_max, line_m_max, turn_deg_max), else the reason.  Same rule as nero/base/end_error_card.covers (a test keeps the copies equal)."""
+    try:
+        if len(route) > int(covered["n_segments_max"]):
+            return f"{len(route)} segments > measured max {covered['n_segments_max']}"
+        for k, v in route:
+            if k in ("line", "shift") and abs(float(v)) > float(covered["line_m_max"]) + 1e-12:
+                return f"|line| {abs(float(v)):g} m > measured max {covered['line_m_max']} m"
+            if k == "turn" and abs(float(v)) > float(covered["turn_deg_max"]) + 1e-12:
+                return f"|turn| {abs(float(v)):g} deg > measured max {covered['turn_deg_max']} deg"
+    except (KeyError, TypeError, ValueError):
+        return "covered malformed"
+    return ""
+
+
+def _box_of(b):
+    box = {k: (float(b[k][0]), float(b[k][1])) for k in ("dx_m", "dy_m", "dyaw_deg")}
+    if any(lo > hi or not (math.isfinite(lo) and math.isfinite(hi)) for lo, hi in box.values()):
+        raise ValueError("empty or non-finite interval")
+    return box
+
+
+def load_card(path=None, arms=None, level=None, route=None):
+    """-> (box, card, why).  box = dict(dx_m=(lo, hi), dy_m=(lo, hi), dyaw_deg=(lo, hi)) or None; why = "" when read, else the reason it is missing (the rows then refuse with REASON_MISSING).
+    A card with "per" and an `arms` given: the box of key "<arms>/<level>" (must exist, be valid and, when `route` is given, cover it); otherwise the top-level box."""
     p = Path(path) if path is not None else CARD
     try:
         card = json.loads(p.read_text())
     except (OSError, ValueError) as e:
         return None, None, f"{REASON_MISSING}: base end-pose error card {p} not readable ({e.__class__.__name__}); the box is MEASURED (USER 11-20) and not measured yet"
     try:
-        b = card["box"]
-        box = {k: (float(b[k][0]), float(b[k][1])) for k in ("dx_m", "dy_m", "dyaw_deg")}
-        if any(lo > hi or not (math.isfinite(lo) and math.isfinite(hi)) for lo, hi in box.values()):
-            raise ValueError("empty or non-finite interval")
-    except (KeyError, TypeError, ValueError, IndexError) as e:
+        if isinstance(card.get("per"), dict) and arms is not None:
+            e = card["per"].get(f"{arms}/{level}")
+            if e is None:
+                return None, card, f"{REASON_MISSING}: no box measured for {arms}/{level}"
+            if not e.get("valid"):
+                return None, card, f"{REASON_MISSING}: {arms}/{level} invalid (U kinds {e.get('U_kinds')})"
+            if route is not None:
+                why = covers(e["covered"], route)
+                if why:
+                    return None, card, f"{REASON_MISSING}: route outside the measured family ({why})"
+            return _box_of(e["box"]), card, ""
+        return _box_of(card["box"]), card, ""
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError) as e:
         return None, card, f"{REASON_MISSING}: base end-pose error card {p} malformed ({e!r}); expected box.dx_m / dy_m / dyaw_deg = [lo, hi]"
-    return box, card, ""
 
 
 def corners(box):
@@ -89,17 +120,20 @@ def _fail(name, why, reason, **worst):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ pre-grasp base drive
-def _tip_unloaded(task, q_arm, level):
+def _tip_unloaded(task, q_arm, level, arms="tucked", card_path=None):
     from world_model.v2.adapters import base_tip_model as BT
     from world_model.v2.stack.checks import base_tip as T
+    acc = BT.accels_unloaded(level, arms, card_path)
+    if acc is None:
+        return missing("pre_base_tip_unloaded", f"{REASON_MISSING}: unloaded base card {card_path or BT.UNLOADED_CARD} has no valid entry for arms={arms} level={level}")
     mm = BT.mass_model(task, q=q_arm, with_object=False)
     zero = SimpleNamespace(m_lo=0.0, m_hi=0.0, P=np.zeros((1, 3)))                # no load: the object stays on counter 1
-    row = T.tip_row(mm, zero, BT.polygons(task), BT.accels(level, "measured"), name="pre_base_tip_unloaded")
-    row.assumptions = dict(row.assumptions, unloaded_accel=UNLOADED_ACCEL_TAG)
+    row = T.tip_row(mm, zero, BT.polygons(task), acc, name="pre_base_tip_unloaded")
+    row.assumptions = dict(row.assumptions, unloaded_accel=UNLOADED_TAG)
     return row
 
 
-def pre_base_rows(world, plan, task=None, backend=None, tip=True):
+def pre_base_rows(world, plan, task=None, backend=None, tip=True, unloaded_card_path=None):
     """rows of the base_move before the grasp (see the module doc).  [] when the plan has no pre-grasp base_move.  A planner refusal (grasp unreachable, route out of range, sweep below
     the clearance) is a FAILING row with the refusal's reason and evidence, never an exception."""
     wp = _wp(plan)
@@ -125,7 +159,7 @@ def pre_base_rows(world, plan, task=None, backend=None, tip=True):
         rows.append(_fail("pre_base_sweep", str(e), e.info.get("reason", "base_sweep_pre"), dist_m=e.info.get("dist_m"), pair=e.info.get("pair"), segment=e.info.get("segment")))
     if tip:
         try:
-            rows.append(_row(_tip_unloaded(task, q_arm, level)))
+            rows.append(_row(_tip_unloaded(task, q_arm, level, arms, unloaded_card_path)))
         except Exception as e:                                                       # a crashed row is missing, never an admission
             rows.append(_row(missing("pre_base_tip_unloaded", f"unloaded tip row crashed: {e!r}"[:300])))
     return rows
@@ -159,7 +193,8 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
         return []
     task = _task(task, world)
     if base_box is None:
-        base_box, _card, why = load_card(card_path)
+        key = (wp.pre_base[0][2], wp.pre_base[0][1], tuple(wp.pre_base[0][0])) if wp.pre_base else (None, None, None)     # no pre-grasp move: the top-level box (conservative)
+        base_box, _card, why = load_card(card_path, *key)
         if base_box is None:
             return [_fail("grasp_approach", why, REASON_MISSING), _fail("grasp_hold", why, REASON_MISSING)]
     be = backend or CCP._BASE_BACKEND or BR.default_backend()
@@ -224,7 +259,7 @@ def _rec(task, ix, seg, rows, base=None):
     return rec
 
 
-def pre_records(world, plan, base_box=None, task=None, backend=None, card_path=None, theta_0=None):
+def pre_records(world, plan, base_box=None, task=None, backend=None, card_path=None, theta_0=None, unloaded_card_path=None):
     """Rule 1 shaped step records of the pre-grasp phase over Theta_0 (the pre-grasp phase happens BEFORE the probe, so the object's contents are the whole prior: the rows here do not depend on them
     except through the unloaded tip row, which has no load).  Steps: index 0 `pre_base_move` (only when the plan has one), then `grasp`: the step indices are the proposer's (steps_of).  Each record: dict(step,
     seg, admitted, rows [row dicts: name, ok, margin, unit, guarantee, n, worst, assumptions, why], guarantee, refusal, refusal_tag, ...).  Never raises for a planner refusal."""
@@ -236,7 +271,7 @@ def pre_records(world, plan, base_box=None, task=None, backend=None, card_path=N
     base = dict(theta_0=theta_0)
     ix = 0
     if wp.pre_base:
-        recs.append(_rec(task, ix, "pre_base_move", pre_base_rows(world, plan, task, backend), base))
+        recs.append(_rec(task, ix, "pre_base_move", pre_base_rows(world, plan, task, backend, unloaded_card_path=unloaded_card_path), base))
         ix += 1
     recs.append(_rec(task, ix, "grasp", grasp_rows(world, plan, base_box, task, backend, card_path), base))
     return recs

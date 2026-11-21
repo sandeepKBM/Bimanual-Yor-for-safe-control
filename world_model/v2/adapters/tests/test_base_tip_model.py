@@ -37,3 +37,33 @@ def test_measured_row_refuses_heavy_tray_at_L2_not_L1():
     assert rows["L1"].assumptions["accel"]["line"]["source"] == "measured"
     assert rows["L1"].guarantee == "sampled" and rows["L1"].n == BT.card()["levels"]["L1"]["n"]        # max over n runs, not a bound (rules 6-7)
     assert "base_tip" in TK.task("box_behind").rows and "base_tip" not in TK.task("box").rows
+
+
+def _unloaded_card(tmp_path, **over):
+    import json
+    e = dict(n=12, n_stops=5, a_lin=0.31, alpha=0.52, extra_overshoot_m=0.004, extra_overshoot_rad=0.002, settle_s=0.4, T_s_max=1.1, n_not_at_rest=0, extra_lateral_m=0.001, extra_yaw_rad=0.002, U_kinds=[])
+    e.update(over)
+    c = dict(tag="MEASURED", filter="test filter", src="test", arms=dict(tucked=dict(levels=["L1"], per_level=dict(L1=e))))
+    p = tmp_path / "UNLOADED.json"
+    p.write_text(json.dumps(c))
+    return str(p)
+
+
+def test_accels_unloaded_reads_the_unloaded_card(tmp_path):
+    """E1 (11-20): the unloaded tip row reads the UNLOADED card per arms / level; no entry = None (the row is MISSING), never the loaded G0b card."""
+    p = _unloaded_card(tmp_path)
+    acc = BT.accels_unloaded("L1", "tucked", p)
+    assert acc["line"].a_lin == 0.31 and acc["turn"].alpha == 0.52 and acc["line"].source == "measured" and acc["line"].n == 12 and "5 stops" in acc["line"].src
+    assert acc["turn"].w == 0.5                                                   # w = the level's command (smoke.LEVELS)
+    assert BT.accels_unloaded("L2", "tucked", p) is None and BT.accels_unloaded("L1", "pregrasp", p) is None     # absent level / arms
+    assert BT.accels_unloaded("L1", "tucked", str(tmp_path / "nope.json")) is None
+    assert BT.accels_unloaded("L1", "tucked", _unloaded_card(tmp_path, a_lin=0.0)) is None and BT.accels_unloaded("L1", "tucked", _unloaded_card(tmp_path, alpha=float("nan"))) is None
+    assert BT.unloaded_card(str(tmp_path / "nope.json")) is None
+
+
+def test_unloaded_stop_card_through_the_loaded_validator(tmp_path):
+    s = BT.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path))
+    assert s["extra_overshoot"] == dict(line=0.004, turn=0.002) and s["settle_s"] == 0.4 and s["extra_lateral_m"] == 0.001 and s["card_level"] == "L1"
+    assert BT.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path, n_not_at_rest=1)) is None            # a stop that did not come to rest
+    assert BT.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path, U_kinds=["wheel_liftoff"])) is None
+    assert BT.unloaded_stop_card("L2", "tucked", _unloaded_card(tmp_path)) is None

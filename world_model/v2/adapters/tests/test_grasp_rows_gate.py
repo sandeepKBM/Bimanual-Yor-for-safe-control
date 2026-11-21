@@ -43,6 +43,13 @@ def _card(tmp_path):
     return str(p)
 
 
+def _unloaded_fixture(tmp_path, arms="pregrasp"):
+    """SYNTHETIC test fixture (not a measurement): the unloaded card with the numbers of the loaded G0b card at L1 (what the unloaded row used before E1), so the tip row keeps its old verdict."""
+    p = tmp_path / "UNLOADED_FIXTURE.json"
+    p.write_text(json.dumps(dict(filter="SYNTHETIC TEST FIXTURE", arms={arms: dict(levels=["L1"], per_level=dict(L1=dict(n=1, n_stops=0, a_lin=0.8472, alpha=1.7736)))})))
+    return str(p)
+
+
 def _ctx(world, wp, grasp_card=None):
     ep = CR.CarryEpisode(world, base="swerve", goal_support=GOAL, start="free", m_hat=0.0, fric_comp=True)
     return SimpleNamespace(task=TASK, world=world, plan=dict(wp=wp), ep=ep, i=0, seed=0, pre_rows=None, grasp_card=grasp_card)
@@ -70,6 +77,49 @@ def test_missing_card_refuses(tmp_path):
     assert "missing_card" in pre["refused"]
     rec = PS._pregrasp_refusal(c, pre)
     assert rec["outcome"] == "refused_pre_grasp" and rec["decision"]["a_admit"] is None and rec["pre"]["records"][0]["rows"][0]["worst"]["reason"] == "missing_card"
+
+
+def _per_card(tmp_path, **over):
+    e = dict(box=dict(dx_m=[-0.002, 0.002], dy_m=[-0.003, 0.003], dyaw_deg=[-0.2, 0.2]), valid=True, U_kinds=[], n=10, covered=dict(n_segments_max=2, line_m_max=0.3, turn_deg_max=20.0))
+    e.update(over)
+    p = tmp_path / "PER.json"
+    p.write_text(json.dumps({"box": {"dx_m": [-0.01, 0.01], "dy_m": [-0.01, 0.01], "dyaw_deg": [-1.0, 1.0]}, "per": {"tucked/L1": e}}))
+    return str(p)
+
+
+def test_load_card_per_key(tmp_path):
+    """E1 (11-20): the box is per arms / level and covers a route family; absent / invalid / uncovered keys fail closed; a card without `per` keeps the top-level box"""
+    route = (("line", 0.2), ("turn", 10.0))
+    box, _, why = GR.load_card(_per_card(tmp_path), "tucked", "L1", route)
+    assert why == "" and box["dx_m"] == (-0.002, 0.002) and box["dyaw_deg"] == (-0.2, 0.2)
+    assert GR.load_card(_per_card(tmp_path), "tucked", "L2", route)[2].startswith("missing_card: no box measured for tucked/L2")
+    assert GR.load_card(_per_card(tmp_path), "pregrasp", "L1", route)[0] is None
+    b2, _, w2 = GR.load_card(_per_card(tmp_path, valid=False, U_kinds=["wheel_liftoff"]), "tucked", "L1", route)
+    assert b2 is None and "invalid" in w2 and "wheel_liftoff" in w2
+    for r, frag in (((("line", 0.4),), "line"), ((("turn", -25.0),), "turn"), ((("line", 0.1),) * 3, "segments")):
+        b3, _, w3 = GR.load_card(_per_card(tmp_path), "tucked", "L1", r)
+        assert b3 is None and "outside the measured family" in w3 and frag in w3
+    assert GR.load_card(_per_card(tmp_path), None)[0]["dx_m"] == (-0.01, 0.01)                       # no pre-grasp move: the top-level box
+    assert GR.load_card(_card(tmp_path), "tucked", "L1", route)[0] == {k: tuple(v) for k, v in TEST_BOX.items()}      # a fixture card without `per`
+    bad = _per_card(tmp_path, box=dict(dx_m=[0.0, 1.0]))
+    assert GR.load_card(bad, "tucked", "L1", route)[0] is None
+
+
+def test_unloaded_tip_row_reads_the_unloaded_card_or_is_missing(tmp_path):
+    """E1 (11-20): no unloaded card entry -> the unloaded tip row is MISSING (fail closed, no G0b substitute); with an entry it reads it and tags it MEASURED"""
+    import dataclasses as dc
+    from world_model.v2.adapters import base_tip_model as BT
+    w2 = SM.behind_world(TASK, 2)[1]
+    q = AP.tucked_q()
+    nope = str(tmp_path / "nope.json")
+    r = GR._tip_unloaded(TASK, q, "L1", "tucked", nope)
+    assert r.guarantee == "missing" and not r.ok and "unloaded base card" in r.why
+    recs = GR.pre_base_rows(w2, dc.replace(_wp_grasp_only(), pre_base=(((("line", 0.05),), "L1", "tucked"),)), task=TASK, unloaded_card_path=nope)
+    assert [x["name"] for x in recs if x["name"] == "pre_base_tip_unloaded"] == ["pre_base_tip_unloaded"] and [x for x in recs if x["name"] == "pre_base_tip_unloaded"][0]["guarantee"] == "missing"
+    c = tmp_path / "U.json"
+    c.write_text(json.dumps(dict(filter="f", arms=dict(tucked=dict(levels=["L1"], per_level=dict(L1=dict(n=3, n_stops=0, a_lin=0.3, alpha=0.5)))))))
+    r2 = GR._tip_unloaded(TASK, q, "L1", "tucked", str(c))
+    assert r2.guarantee == "sampled" and r2.assumptions["unloaded_accel"] == GR.UNLOADED_TAG and r2.assumptions["accel"]["line"]["source"] == "measured"
 
 
 def test_A_world_refuses_with_evidence(tmp_path):
@@ -113,7 +163,7 @@ def test_B_world_rows_refuse_with_evidence(tmp_path):
     assert cp.wp.grasp and cp.wp.pre_base and [s["name"] for s in cp.steps][:2] == ["s0_pre_base_move", "s1_grasp"]
     ep = CR.CarryEpisode(w2, wp=cp.wp, base="swerve", goal_support=GOAL, m_hat=0.0, fric_comp=True)
     assert ep.start == "free" and not ep.grasped
-    c = SimpleNamespace(task=TASK, world=w2, plan=dict(wp=cp.wp), ep=ep, i=2, seed=0, pre_rows=None, grasp_card=_card(tmp_path))
+    c = SimpleNamespace(task=TASK, world=w2, plan=dict(wp=cp.wp), ep=ep, i=2, seed=0, pre_rows=None, grasp_card=_card(tmp_path), unloaded_card=_unloaded_fixture(tmp_path))
     assert PS.has_pregrasp(c)
     pre = PS._phase_pregrasp(c)
     # REMAINING REFUSAL (reported, not bypassed): the pre-grasp base_move row passes; with the crate a static obstacle (the crate floor on its own counter is no pair) the grasp_approach row now reports
