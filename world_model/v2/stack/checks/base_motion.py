@@ -14,6 +14,18 @@ over both arms; margin = U_ADMIT - u (the payload u definition, unchanged).  The
 (`spread`, an |extra torque| per joint added in the worst direction).  NOT covered: base pitch/bounce and the tracker's feedback torque (MEASURED excess
 belongs on the base card), joint friction, contact between segments.
 
+Row `claw_dynamic` (USER 11-22; the per-claw payload row evaluated ON THE BASE MOTION; refuses a load BEFORE the drive).  base_torque's claw term (u_Fz) is the LEVER split of the force, so its Fz does not
+move with the base acceleration (measured: u_Fz identical at L1, L2, L3); this row adds the one acceleration term that moves Fz, the overturning moment of the crate about the claw axis.  Geometry (backend):
+claws at q +- g_y u (q = claw midpoint, u = unit claw axis, g_y = half span, both claws at one height), n = u x z (horizontal, perpendicular to u), crate = point masses m_i at p_i (empty crate + contents vertex),
+a_i = a_b + alpha z x r_i - w^2 r_i (r_i from the rotation centre; flat floor, a_z = 0).  The claws carry F_z = sum m_i (a_iz + g) = M g and the moment T_q = sum m_i (p_i - q) x (a_i + g z); every
+horizontal force is at the claw height or off it by h_i = p_iz - q_z, and only the component of T_q about n is carried by an Fz couple:
+    Fz_{L,R} = F_z / 2 +- (T_q . n) / (2 g_y) +- dT / (2 g_y)
+      = M g (g_y +- y_c) / (2 g_y)  [static: y_c = COM offset along u]  -  (sum m_i h_i a_i,u) / (2 g_y) [moment of the horizontal acceleration along the claw axis]  +- dT / (2 g_y) [body spread bound, backend].
+MODEL assumptions (all tagged): the claws carry the whole n-moment as an Fz couple (the lever rule's own assumption; the real welds also carry some as claw torque, so this is an upper estimate of the static part);
+rigid crate and welds; no vertical acceleration (flat floor, base bounce / pitch NOT covered); the arm tracker's lag and vibration are NOT covered; acceleration box = the SAME Accel boxes as base_tip (line: |a_b| <= a_lin, any
+direction; turn: a_b = 0, alpha in +-alpha_max, w^2 in {0, w_max^2}; "measured" = the base card).  Fz is affine in (a_bx, a_by, alpha, w^2) for a vertex: the max over the line disc is exact (|f0| + a |G_xy|), over the turn box exact at
+its 4 corners.  Refused iff max over vertices x kinds x box of |Fz| > F_cap (the strict_claw cap, carry.py).  margin = F_cap - max |Fz| [N].
+
 Row `base_open_content` (3c, tray of mugs).  Specific force at each mug position (the corners given): f = a - g, |f_xy| / f_z = |a_xy| / g.
 Spill |f_xy|/f_z <= 2 (H - h) / D at the fullest fill (open_content.spill_limit / g), slide <= mu_cup (ASSUMED), tip <= D / (2 z_c) with z_c the highest mug COM
 over the fill interval.  Quasi-static: slosh, jerk, chatter and creep are NOT covered.  margin = min over the three of (limit - ratio) * g  [m/s^2].
@@ -47,6 +59,14 @@ class BaseLoads(Protocol):
 
     def loads(self, vertex, a_b, alpha, w2) -> dict: ...         # vertex = (m, c object frame) -> {arm: (tau (7,), fz)}
     def spread(self, vertex, alpha, w2) -> dict: ...             # {arm: (7,) extra |tau| bound}, alpha >= 0 magnitude
+
+
+class ClawLoads(Protocol):
+    """physics backend of the claw_dynamic row (adapters/base_envelope.BaseEnvelope)."""
+    F_cap: float                        # per-claw vertical load cap [N]
+
+    def claw_fz(self, vertex, a_b, alpha, w2) -> dict: ...       # {arm: signed Fz (couple model, no spread term)}
+    def claw_spread(self, vertex, alpha, w2) -> float: ...       # extra |Fz| bound of the bodies' spread [N], alpha >= 0 magnitude
 
 
 def _affine(env: BaseLoads, vertex):
@@ -114,6 +134,47 @@ def torque_row(env: BaseLoads, contents, accs: dict, name="base_torque") -> Row:
     return Row(name, ok, margin=float(U_ADMIT - best), unit="utilisation", guarantee=g, worst=wv, n=n,
                assumptions=dict(model=GUARANTEE_TORQUE, accel=srcs, u_admit=f"MODEL {U_ADMIT} (payload.U_ADMIT)"),
                why="" if ok else f"utilisation {best:.3f} > {U_ADMIT} ({wv['kind']}, arm {wv['arm']}, {wv['binding']}, contents {wv['contents_m']} kg)")
+
+
+GUARANTEE_CLAW = ("proof under MODEL: rigid crate + welds, point masses at the lumped COMs (+ a spread bound), the claws carry the n-moment as an Fz couple, flat level floor (no vertical acceleration), "
+                  "the level's acceleration box; base bounce / pitch and the arm tracker's lag / vibration are NOT covered")
+
+
+def claw_dynamic_row(env: ClawLoads, contents, accs: dict, name="claw_dynamic") -> Row:
+    """worst per-claw |Fz| over contents vertices x segment kinds x the acceleration box of `accs` ({"line": Accel, "turn": Accel}) against env.F_cap; margin = F_cap - worst [N]."""
+    best, wv = -1.0, None
+    for vert in _vertices(contents):
+        z0 = env.claw_fz(vert, (0.0, 0.0), 0.0, 0.0)
+        st = [env.claw_fz(vert, (1.0, 0.0), 0.0, 0.0), env.claw_fz(vert, (0.0, 1.0), 0.0, 0.0), env.claw_fz(vert, (0.0, 0.0), 1.0, 0.0), env.claw_fz(vert, (0.0, 0.0), 0.0, 1.0)]
+        for kind, acc in accs.items():
+            if kind == "line":
+                cases = [(None, 0.0, 0.0)]
+            elif kind == "turn":
+                cases = [(None, al, w2) for al in (-acc.alpha, acc.alpha) for w2 in (0.0, acc.w ** 2)]
+            else:
+                raise ValueError(kind)
+            for _, al, w2 in cases:
+                spr = float(env.claw_spread(vert, abs(al), w2)) if kind == "turn" else 0.0
+                for arm, f0 in z0.items():
+                    G_ = np.array([s_[arm] - f0 for s_ in st], float)
+                    fz = abs(f0 + G_[2] * al + G_[3] * w2) if kind == "turn" else abs(f0) + acc.a_lin * float(np.hypot(G_[0], G_[1]))
+                    fz += spr
+                    if fz > best:
+                        info = dict(kind=kind, arm=arm, Fz_N=round(fz, 3), Fz_static_N=round(abs(f0), 3), F_cap_N=round(float(env.F_cap), 3), contents_m=round(vert[0], 3), contents_com_obj=np.round(vert[1], 4).tolist())
+                        if kind == "turn":
+                            info.update(alpha=al, w2=round(w2, 4), spread_N=round(spr, 3))
+                        else:
+                            info["a_xy_gain_N_per_mps2"] = round(float(np.hypot(G_[0], G_[1])), 4)
+                        best, wv = fz, info
+    cap = float(env.F_cap)
+    ok = bool(best <= cap)
+    meas = [a for a in accs.values() if a.source == "measured"]
+    g = "sampled" if meas else "proof"
+    n = min(a.n for a in meas if a.n is not None) if meas and any(a.n is not None for a in meas) else None
+    srcs = {k: dict(a_lin=a.a_lin, alpha=a.alpha, w=a.w, source=a.source, src=a.src) for k, a in accs.items()}
+    return Row(name, ok, margin=float(cap - best), unit="N", guarantee=g, worst=wv, n=n,
+               assumptions=dict(model=GUARANTEE_CLAW, accel=srcs, f_cap="MODEL (payload 3 kg MEASURED-spec minus gripper) g = the strict_claw cap of carry.py"),
+               why="" if ok else f"per-claw |Fz| {best:.1f} N > cap {cap:.1f} N ({wv['kind']}, arm {wv['arm']}, static {wv['Fz_static_N']:.1f} N, contents {wv['contents_m']} kg)")
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
