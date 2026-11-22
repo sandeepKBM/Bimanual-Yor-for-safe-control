@@ -6,7 +6,7 @@ then the code for facts about the code. Simulation only; hardware rules are in `
 
 ## Read first
 
-1. `AGENTS.md` (repo root): how to operate here; robot limits point to `world_model/v2/nero/config.py`.
+1. `AGENTS.md` (repo root): how to operate here; robot limits point to `world_model/v2/robots/nero_arm/config.py`.
 2. `docs/status/current_state_2026-11-17.md`: what is built, wired and tested, what is not, open findings, pending work.
 3. `docs/status/decisions.md`: user rulings in one table, newest first, with status; the questions still open.
 4. `docs/paper/claims_2026-11-02.md`: the four claims; §3 = the problem statement (user, 11-05); §8 = open decisions.
@@ -19,7 +19,7 @@ Hidden-contents carry in `world_model/v2/nero/contents/`: a tray of 2/4/6 mugs (
 mass) and the pot. The grasp is a rigid weld (ASSUMED) with the NYU gripper. The base-move demo is `box_bookcase` (USER 11-16): lift
 the box, drive the swerve base about 2.5 m, turn, and place it in the lower compartment of a bookcase. The proposer (Codex
 `gpt-5.6-sol:high`, `nero/pan/llm.py` DEFAULT) writes the plan from a goal-only prompt; the run path is `nero/contents/probe_select.py`
-(probe, static admission, planned-path rows, Rule 1 through `adapters/rule1_contents.py`, then `stack/executor.py` with Rules 3 and 4).
+(probe, static admission, planned-path rows, Rule 1 through `adapters/rule1_contents.py`, then `executor/executor.py` with Rules 3 and 4).
 Probe default: `claw_guard` (`nero/contents/probe.py` `PROBE_METHOD`). Rule 1 always plans with ClosedChainPlanner; elsewhere
 ScriptedPlanner is still the default of `CarryEpisode` (`carry.resolve_planner`, `carry.py:145`) and ClosedChainPlanner is opt-in (`BIMANUAL_PLANNER`). Status
 in detail: `docs/status/current_state_2026-11-17.md`.
@@ -81,7 +81,7 @@ Status: **current** = use it; **superseded by X** = use X instead; **history** =
 | `status/observations_2026-10-15_pick_vlm.md` | live VLM pick test | history (small n) | 10-15 |
 | `status/observations_2026-10-12.md` | lab notebook, teleop/perception/language | history | 10-12 |
 | `status/molmospaces_integration_plan.md` | house-scale scene plan | history | 10-05 |
-| `status/mpc_fl_abstraction_options.md` | FL-MPC constraint-abstraction options | history (FL-MPC moved to `world_model/v2/flmpc/` 11-03) | 10-05 |
+| `status/mpc_fl_abstraction_options.md` | FL-MPC constraint-abstraction options | history (FL-MPC is `world_model/v2/controllers/flmpc/`) | 10-05 |
 | `status/pin_cup_fix_2026-10-08.md` | pin_cup carrier fix | history | 10-08 |
 | `status/stale_inventory_2026-10-08.md` | stale-data inventory after the pin_cup fix | history | 10-08 |
 | `status/vdirect_f_handoff_2026-10-01.md` | learned-WM falsifier handoff | history (learned WM dropped 10-15) | 10-01 |
@@ -98,7 +98,7 @@ Status: **current** = use it; **superseded by X** = use X instead; **history** =
 |---|---|
 | `stack/checks/base_stop.py` | Rule 1 rows of the base-stop recovery of a `base_move` step; program `base_stop_finish` |
 | `nero/contents/runtime_rules.py` | run-time Rule 3 / Rule 4 helpers; `rule4_hook` (offline mock target proposer) |
-| `nero/gjk_numba.py` | Numba GJK distance (the only path; the scipy switch was removed 11-19) |
+| `robots/nero_arm/gjk_numba.py` | Numba GJK distance (the only path; the scipy switch was removed 11-19) |
 | `nero/results/base_stop_card_2026-11-16/` | MEASURED stop card per level (L1, L2; no L3) |
 | `nero/results/accel_k_2026-11-17/` | k = achieved / planned acceleration (before vref) |
 | `nero/results/bookcase_codex_2026-11-16/` | live Codex runs 1 and 2 on `box_bookcase` |
