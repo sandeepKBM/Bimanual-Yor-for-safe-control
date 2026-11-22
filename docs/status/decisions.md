@@ -22,6 +22,7 @@ full. What is built and tested: `docs/status/current_state_2026-11-17.md`. Rulin
 
 | Date | Ruling | Status | Code / record |
 |---|---|---|---|
+| 2026-11-22 | **Start-support binding check** (USER: "Both"): the sim `counter` fields come from the entity bound to the sim geom `counter`; the checker refuses with a binding error when no entity is bound to `counter` or when the start_support role sits on a different object. | ruled; building | `adapters/geom_world.py` |
 | 2026-11-22 | **Restructure Part C design agreed** (USER: "agree Q4"): a base acceleration-planning MPC (x, y, yaw); its bound a_max = min over the constraint rows; the checker certifies the bound function over the prior box (sampled or proof, named), not the MPC; one MEASURED achieved-vs-commanded card replaces the per-level cards. | ruled; not built | `restructure_plan_2026-11-22.md` Part C |
 | 2026-11-22 | **Layout folder names approved** (USER: "agree ... Q1"): core, robots/nero_arm, robots/yor_base, control, checks, backends, envs/<task>, proposer, planners, executor, runs, tests/{fast,sim,cluster}. | ruled | bimanual-layout skill; `world_model/v2/tests/fast/layout_rules.json` |
 | 2026-11-22 | **Old trees move into the layout** (USER: "Q2 a option okay we will need house soon"): house, tray_rep, testbeds, constraints, perception_zono, vlm, agentchord_probe, latent_hj, bead_rep, wm_audit, data are moved, not frozen as legacy. | ruled; Part B | restructure plan Part B.3 |
