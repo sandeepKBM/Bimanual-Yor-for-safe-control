@@ -10,8 +10,8 @@ from __future__ import annotations
 import argparse
 import time
 
-from . import operator as OP, shield as SH
-from .sim import TeleopSim, TICK
+from world_model.v2.house.teleop import operator as OP, shield as SH
+from world_model.v2.house.teleop.sim import TeleopSim, TICK
 
 
 def main():

@@ -25,10 +25,10 @@ import math
 
 import numpy as np
 
-from ..gatekeeper.checks import check1, check2, world_poses
-from ..gatekeeper.traj import Traj
-from . import people_pred as PP
-from .world import World, runtime_belief_at
+from world_model.v2.house.gatekeeper.checks import check1, check2, world_poses
+from world_model.v2.house.gatekeeper.traj import Traj
+from world_model.v2.house.tamp import people_pred as PP
+from world_model.v2.house.tamp.world import World, runtime_belief_at
 
 TIGHT_BY_CONSTRUCTION = ("rest_speed", "hw_slew")
 
@@ -74,7 +74,7 @@ def certify_plan(traj: Traj, world: World, gk, people=None, t0: float = 0.0, pos
     spec: OPT-IN (default None = the hard-coded rows above, bit-identical): a tamp.spec_default.Spec -- the person / wall rows are then read from the constraint spec
     (tamp/spec_cert.certify_spec; margins = the checks.py cup / hw rows + one entry per spec atom)."""
     if spec is not None:
-        from .spec_cert import certify_spec
+        from world_model.v2.house.tamp.spec_cert import certify_spec
         return certify_spec(traj, spec, world, gk, people, t0, pose0, holding, item, bel)
     gk = _plan_gk(gk)
     if bel is None:

@@ -53,7 +53,7 @@ def refresh_dynamics(m, d):
 def fast_all_pair_barriers():
     """fast_barriers.all_pair_barriers (numba, 0.2 ms, bit-identical, returns a lazy PairList; RTFLMPC reads its arrays
     directly, FLMPC-py materialises the dicts on first iteration)."""
-    from ...qp_safety.impl import _paths
+    from world_model.v2.qp_safety.impl import _paths
     _paths()
     import fast_barriers
     return fast_barriers.all_pair_barriers
@@ -113,7 +113,7 @@ def install_split_hook(cls=None) -> bool:
     import textwrap
     import sys
     if cls is None:
-        from .sim import TeleopSim as cls
+        from world_model.v2.house.teleop.sim import TeleopSim as cls
     if getattr(cls.tick, "_fp_hooked", False):
         return False
     src = inspect.getsource(cls.tick)

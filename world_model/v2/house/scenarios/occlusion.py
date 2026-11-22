@@ -22,9 +22,9 @@ from dataclasses import dataclass, asdict
 
 import numpy as np
 
-from ..teleop import scene as SC
-from ..teleop.sim import PersonPolicy
-from . import ScenarioError, scene_key, register
+from world_model.v2.house.teleop import scene as SC
+from world_model.v2.house.teleop.sim import PersonPolicy
+from world_model.v2.house.scenarios import ScenarioError, scene_key, register
 
 NAME = "p_occ"
 V_MAX = 1.2

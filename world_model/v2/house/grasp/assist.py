@@ -31,13 +31,13 @@ import numpy as np
 from world_model.v2.house.teleop import base as BS
 from world_model.v2.house.teleop.arm import _log_R, _rotvec_to_R
 from world_model.v2.testbeds.b_tray_ball.tray_env import HX, HY
-from . import estimate as E
-from . import util as U
-from . import proprio as PR
-from . import fuse as FU
-from . import place as PL
-from .hands import HandServo, rot_err
-from .wrist import WristCam
+from world_model.v2.house.grasp import estimate as E
+from world_model.v2.house.grasp import util as U
+from world_model.v2.house.grasp import proprio as PR
+from world_model.v2.house.grasp import fuse as FU
+from world_model.v2.house.grasp import place as PL
+from world_model.v2.house.grasp.hands import HandServo, rot_err
+from world_model.v2.house.grasp.wrist import WristCam
 
 SIDES = ("left", "right")
 SC_CUP_XY = (-0.045, 0.0)             # cup centre in the tray frame (teleop.scene.CUP_TRAY_XY)

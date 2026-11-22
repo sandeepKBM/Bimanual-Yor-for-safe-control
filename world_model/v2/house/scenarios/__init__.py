@@ -21,9 +21,9 @@ import math
 
 import numpy as np
 
-from ..teleop import run as RUN
-from ..teleop import scene as SC
-from ..teleop.sim import TeleopSim, PersonPolicy, TICK
+from world_model.v2.house.teleop import run as RUN
+from world_model.v2.house.teleop import scene as SC
+from world_model.v2.house.teleop.sim import TeleopSim, PersonPolicy, TICK
 
 __all__ = ["ScenarioError", "scene_key", "register", "ScenSim", "patched", "dist_to_route", "route_point"]
 
@@ -89,8 +89,8 @@ class ScenSim(TeleopSim):
 
     def _visibility(self):
         if self._vis is None:
-            from ..people_track.camera import HeadCamera
-            from ..people_track.detectors import Visibility
+            from world_model.v2.house.people_track.camera import HeadCamera
+            from world_model.v2.house.people_track.detectors import Visibility
             self._vis = Visibility(HeadCamera(self))
         return self._vis
 

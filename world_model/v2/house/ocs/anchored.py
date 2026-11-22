@@ -32,8 +32,8 @@ import numpy as np
 from world_model.v2.tray_rep.sets.ir import Pose, Unc, ZonoShape
 from world_model.v2.tray_rep.sets.zono import Zonotope
 
-from .state import Source, Kind, Belief, ObjectState, Relation, WorldState, Producer
-from . import util as U, dynamics as D
+from world_model.v2.house.ocs.state import Source, Kind, Belief, ObjectState, Relation, WorldState, Producer
+from world_model.v2.house.ocs import util as U, dynamics as D
 
 EYE3 = np.eye(3)
 TICK = 0.02
@@ -363,6 +363,6 @@ def cup_on_tray(calib=None, cup_kind: str = "flagship", k_fals: float | None = 2
                         name_source=Source.PRIOR, on_support=True)
     srcs = [BlobPlaneSource(calib, prefix="cup", plane_z=U.cup_dims(cup_kind)[1] / 2, gate=(U.HX + 0.05, U.HY + 0.05))]
     if fp_npz is not None:
-        from .fp_source import RecordedFPSource
+        from world_model.v2.house.ocs.fp_source import RecordedFPSource
         srcs.insert(0, RecordedFPSource(fp_npz, calib, prefix="cup"))
     return AnchoredProducer(model, srcs, SupportSlideProp(mu_default=mu_prior, a_dist=a_dist), k_fals=k_fals)

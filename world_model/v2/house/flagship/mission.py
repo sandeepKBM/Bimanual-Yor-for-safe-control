@@ -32,7 +32,7 @@ from world_model.v2.house.teleop import base as BS
 from world_model.v2.house.teleop.operator import SloppyOperator, OperatorParams, _sat
 from world_model.v2.house.teleop.sim import Cmd, TICK
 
-from . import scene as FS
+from world_model.v2.house.flagship import scene as FS
 
 PHASES = ["OUT", "SENSE_C", "RAISE", "CREEP", "ALIGN", "LIFT", "BACKOUT", "LOWER_C", "BACK", "CREEP_D", "SENSE_D", "PLACE", "ABORT", "RELEASE", "DONE"]
 PHASE_ID = {p: i for i, p in enumerate(PHASES)}

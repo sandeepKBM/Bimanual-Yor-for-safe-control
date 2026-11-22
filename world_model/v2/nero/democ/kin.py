@@ -10,12 +10,12 @@ from __future__ import annotations
 import numpy as np
 import mujoco
 
-from .. import config as C
-from .. import adapters as A
-from .. import gripper as G
-from .. import ik as IK
-from ..nullspace import rotvec_err
-from . import scene as S
+from world_model.v2.nero import config as C
+from world_model.v2.nero import adapters as A
+from world_model.v2.nero import gripper as G
+from world_model.v2.nero import ik as IK
+from world_model.v2.nero.nullspace import rotvec_err
+from world_model.v2.nero.democ import scene as S
 
 FINGER_OPEN = 0.8           # opening fraction at pre-grasp (earlier form: 40 mm of 50 mm per-finger travel)
 INSET = 0.02                # ee_grasp site sits 2 cm inside the box end face (pad overlap ~3.8 cm along approach)

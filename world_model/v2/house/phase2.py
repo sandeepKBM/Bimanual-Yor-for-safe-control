@@ -27,9 +27,9 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from . import build as B
-from . import nav as N
-from . import phase1 as P1
+from world_model.v2.house import build as B
+from world_model.v2.house import nav as N
+from world_model.v2.house import phase1 as P1
 
 HERE = Path(__file__).resolve().parent
 RUNS = Path(os.environ.get("P2_RUNS", "/data/local/ss5772/molmospaces/p2"))

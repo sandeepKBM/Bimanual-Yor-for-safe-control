@@ -17,7 +17,7 @@ def main():
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
     t0 = time.perf_counter(); torch.zeros(1, device="cuda"); torch.cuda.synchronize(); cuda_init = (time.perf_counter() - t0) * 1e3
-    from . import s2 as S, planner as PL
+    from world_model.v2.house.mppi import s2 as S, planner as PL
     from world_model.v2.house.zono_rows.ctl import ZonoCtl
     from world_model.v2.house.zono_rows import base_filter as BF
     sc = S.build_scene(); C = sc["C"]

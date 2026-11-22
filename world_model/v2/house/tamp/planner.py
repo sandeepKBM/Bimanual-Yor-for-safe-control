@@ -17,8 +17,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from .streams import Streams
-from .world import SKILLS, World
+from world_model.v2.house.tamp.streams import Streams
+from world_model.v2.house.tamp.world import SKILLS, World
 
 PDDLSTREAM_ROOT = os.environ.get("PDDLSTREAM_ROOT", "/data/local/ss5772/external/pddlstream")
 PDDL_DIR = Path(__file__).resolve().parent / "pddl"

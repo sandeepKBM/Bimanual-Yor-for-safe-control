@@ -29,8 +29,8 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from .zono_hrep import HRep, hrep_of
-from . import zono_fast as ZF
+from world_model.v2.house.zono_rows.zono_hrep import HRep, hrep_of
+from world_model.v2.house.zono_rows import zono_fast as ZF
 
 REPO = Path(__file__).resolve().parents[4]
 for _p in (REPO / "experiments" / "ab_smooth_vs_bangbang", REPO / "experiments" / "realtime", REPO):

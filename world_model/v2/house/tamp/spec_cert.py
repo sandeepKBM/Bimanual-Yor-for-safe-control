@@ -36,10 +36,10 @@ from world_model.v2.tray_rep.sets import ir
 from world_model.v2.tray_rep.sets.ir import Ball, BoxShape, Entity, Pose, Point, Unc, ZonoShape, prism_xy
 from world_model.v2.tray_rep.sets.zono import Zonotope
 
-from ..gatekeeper import checks as CK
-from ..gatekeeper.traj import Traj
-from ..teleop import geom as GM
-from . import plan_cert as PC
+from world_model.v2.house.gatekeeper import checks as CK
+from world_model.v2.house.gatekeeper.traj import Traj
+from world_model.v2.house.teleop import geom as GM
+from world_model.v2.house.tamp import plan_cert as PC
 
 Z_LO, Z_HI = 0.15, 1.15                    # m, vertical extent of the footprint prism = the obstacle band of loc/mapper.MapCfg (obs_zlo, obs_zhi)
 PZ = 0.5 * (Z_LO + Z_HI)

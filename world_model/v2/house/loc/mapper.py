@@ -27,7 +27,7 @@ import mujoco
 from numba import njit
 from scipy import ndimage
 
-from .estimator import LocCfg, PoseEstimator, compose, wrap
+from world_model.v2.house.loc.estimator import LocCfg, PoseEstimator, compose, wrap
 
 CACHE = Path("/data/local/ss5772/molmospaces/percept/loc/maps")
 
@@ -91,7 +91,7 @@ class PerceivedMap:
         return occ
 
     def to_occgrid(self, cfg: MapCfg | None = None):
-        from ..teleop.scene import OccGrid
+        from world_model.v2.house.teleop.scene import OccGrid
         occ = self.occ_mask(cfg)
         return OccGrid(self.res, self.x0, self.y0, occ, ndimage.distance_transform_edt(~occ) * self.res)
 
@@ -277,7 +277,7 @@ def exploration_path(route_xy, cfg: MapCfg, tick=0.02):
 def build_map(scene, cfg: MapCfg | None = None, loc_cfg: LocCfg | None = None, verbose=True) -> PerceivedMap:
     """run the scripted mapping pass for `scene` (teleop.scene.SceneSpec) and return the PerceivedMap."""
     from world_model.v2.house import build as B
-    from ..teleop import scene as SC
+    from world_model.v2.house.teleop import scene as SC
     cfg = cfg or MapCfg()
     t0 = time.time()
     spec = scene.spec_loader() if scene.spec_loader else B.load_house_spec(scene.house, True)
@@ -291,7 +291,7 @@ def build_map(scene, cfg: MapCfg | None = None, loc_cfg: LocCfg | None = None, v
     route = np.asarray(scene.out_route, float)
     start = scene.waypoints["lab_start"]
     poses = exploration_path(route, cfg)
-    from .estimator import scaled
+    from world_model.v2.house.loc.estimator import scaled
     est = PoseEstimator(scaled(loc_cfg or LocCfg(), cfg.map_loc_scale), seed=cfg.mapping_loc_seed, true_pose0=poses[0])
     every = int(round(1.0 / (cfg.frame_hz * 0.02)))
     nf = 0
@@ -316,8 +316,8 @@ def true_grid_zband(scene, cfg: MapCfg | None = None, use_cache=True):
     whose TOP is above cfg.obs_zlo is hit below cfg.obs_zhi (nav.build_occupancy's rule with Z_BASE raised from 0.04 to obs_zlo).  Cells that are
     obstacles only for the standard grid (door sills, rugs, 4..15 cm) are NOT in it -> they are the 'low obstacles' the mapper cannot see by design."""
     from world_model.v2.house import build as B, nav as N
-    from ..teleop import scene as SC
-    from ..teleop.scene import OccGrid
+    from world_model.v2.house.teleop import scene as SC
+    from world_model.v2.house.teleop.scene import OccGrid
     cfg = cfg or MapCfg()
     f = CACHE / f"truth_zband_{scene.name}_{cfg.res:.3f}_{cfg.obs_zlo:.2f}_{cfg.obs_zhi:.2f}.npz"
     ref = SC.load_occupancy(scene)
@@ -358,7 +358,7 @@ def map_path(scene, cfg: MapCfg | None = None, tag=""):
 
 def resolve_occgrid(scene, occ_map=None):
     """OccGrid for the shield from: None (cache/build default), npz path, PerceivedMap, or OccGrid."""
-    from ..teleop.scene import OccGrid
+    from world_model.v2.house.teleop.scene import OccGrid
     if isinstance(occ_map, OccGrid):
         return occ_map
     if isinstance(occ_map, PerceivedMap):
@@ -379,7 +379,7 @@ def map_error(perc, true, route_xy, band=1.0, tol=(0.03, 0.05), n_fp=None):
        edt_err_*                    : signed (perceived EDT - true EDT) over the FOOTPRINT-boundary samples along the route (positive = perceived
                                       clearance larger than the real one = the dangerous direction); at points with true EDT < 0.5 m.
        unknown_frac_band            : never-observed cells within the band (treated as free by the shield)"""
-    from ..teleop import geom as GM
+    from world_model.v2.house.teleop import geom as GM
     route = np.asarray(route_xy, float)
     # band mask on the TRUE grid (1 cm)
     yy, xx = np.mgrid[0:true.occ.shape[0], 0:true.occ.shape[1]]

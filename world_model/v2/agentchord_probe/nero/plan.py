@@ -15,7 +15,7 @@ import shutil
 import threading
 import time
 
-from . import tasks as T
+from world_model.v2.agentchord_probe.nero import tasks as T
 
 PROMPT_FILES = ("task_prompt", "basic_background", "atom_actions", "error_functions", "monitor_functions", "recovery_rules")
 SETUP_DEVIATIONS = [
@@ -103,7 +103,7 @@ def make_plan(task, out, backend="canned", model=None, reasoning=None, replay_lo
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     os.environ["LLM_URL"] = f"http://127.0.0.1:{srv.server_address[1]}/v1"
     os.environ.setdefault("OPENAI_API_KEY", "offline-gateway")
-    from . import shim
+    from world_model.v2.agentchord_probe.nero import shim
     shim.install(scratch_dir=out / "_unused_db")
     t0 = time.time()
     try:

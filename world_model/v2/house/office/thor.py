@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from .. import assets as A
+from world_model.v2.house import assets as A
 
 THOR_DIR = A.THOR_DIR
 RX90 = np.array([math.sqrt(0.5), math.sqrt(0.5), 0.0, 0.0])

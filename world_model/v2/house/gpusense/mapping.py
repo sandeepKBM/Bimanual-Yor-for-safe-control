@@ -256,7 +256,7 @@ class GpuOccGrid:
 
     def to_host(self):
         """-> teleop.scene.OccGrid (numpy) with the gradient cache filled: GM.grid_lookup_grad(grid, x, y) works unchanged."""
-        from ..teleop.scene import OccGrid
+        from world_model.v2.house.teleop.scene import OccGrid
         g = OccGrid(self.res, self.x0, self.y0, self.occ.cpu().numpy(), self.edt.double().cpu().numpy())
         g._grad = (self.gx.double().cpu().numpy(), self.gy.double().cpu().numpy())
         return g
@@ -267,7 +267,7 @@ class GpuMapper:
     """GPU twin of loc.mapper.HeadDepth + PerceivedMap.  `core` = SenseCore holding a camera config named `cam` (spec = the mapper CamSpec)."""
 
     def __init__(self, core, cfg, x0, y0, ny, nx, cam="map", seed=0):
-        from . import core as C
+        from world_model.v2.house.gpusense import core as C
         self.core, self.cfg, self.camname = core, cfg, cam
         self.c = core._cam(cam)
         self.spec = self.c.cfg.spec
@@ -312,7 +312,7 @@ class GpuMapper:
         Pn = o[None] + zmax * dirv / torch.linalg.norm(dirv, dim=1)[:, None]
         E = torch.where(ok[:, None], P, Pn)
         rng_ = torch.linalg.norm(E - o[None], dim=1) + 1e-9
-        from .core import sigma_z
+        from world_model.v2.house.gpusense.core import sigma_z
         pull = torch.where(ok, cfg.trunc_k * sigma_z(s, zn.clamp(min=0.0)), torch.zeros_like(zn))
         F = o[None] + (E - o[None]) * (torch.clamp(rng_ - pull, min=0.0) / rng_)[:, None]
         sel = ok | nofree
@@ -342,7 +342,7 @@ def build_map_gpu(scene, cfg=None, loc_cfg=None, verbose=True, device="cuda", tm
     from world_model.v2.house.loc.estimator import LocCfg, PoseEstimator, scaled
     from world_model.v2.house.teleop import scene as SC
     from world_model.v2.tray_rep.perception import depth_sim as D
-    from . import core as C
+    from world_model.v2.house.gpusense import core as C
     cfg = cfg or MP.MapCfg()
     t0 = time.time()
     spec = scene.spec_loader() if scene.spec_loader else B.load_house_spec(scene.house, True)

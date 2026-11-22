@@ -25,9 +25,9 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from world_model.v2.house.teleop import geom as GM
-from . import camera as CAM
-from . import detectors as DET
-from .tracker import MultiTracker, TrackerCfg, Det
+from world_model.v2.house.people_track import camera as CAM
+from world_model.v2.house.people_track import detectors as DET
+from world_model.v2.house.people_track.tracker import MultiTracker, TrackerCfg, Det
 
 TICK = 0.02
 
@@ -169,7 +169,7 @@ class PerceptionStack:
             c = self.cfg = _rep(c, detector="neural" if getattr(sim, "human_mesh", None) else "depth_perc", static_map="both")
         cam_cls = CAM.HeadCamera
         if getattr(sim, "human_mesh", None):                           # visual human meshes: the depth sensor must ray-cast them (not the hidden capsule)
-            from .human_vis import HeadCameraHuman as cam_cls
+            from world_model.v2.house.people_track.human_vis import HeadCameraHuman as cam_cls
         self.cam = cam_cls(sim, CAM.head_spec(W=c.W, H=c.H, rate_hz=c.rate_hz, latency_ticks=c.latency_ticks))
         self.vis = DET.Visibility(self.cam)
         self.est = getattr(sim, "loc", None) is not None             # pose_source='est': everything perceived lives in the ESTIMATED frame
@@ -181,7 +181,7 @@ class PerceptionStack:
         elif c.detector == "param":
             self.det = DET.ParametricDetector(c.sigma, c.p_drop, c.seed)
         elif c.detector in ("depth_perc", "neural", "fusion"):
-            from . import detect_v2 as D2
+            from world_model.v2.house.people_track import detect_v2 as D2
             self.det = D2.detector_from_cfg(sim, self.cam, c)
         else:
             raise ValueError(c.detector)
@@ -219,7 +219,7 @@ class PerceptionStack:
             self.render_ms.append((time.perf_counter() - t0) * 1000)
             origin, R = self.cam.pose()
             if self.est:                                              # camera mounted at the ESTIMATED base pose (not the true one)
-                from .detect_v2 import est_correction, _rz_cam
+                from world_model.v2.house.people_track.detect_v2 import est_correction, _rz_cam
                 origin, R = _rz_cam(origin, R, est_correction(sim))
             if self.omap is not None:
                 yaw_cam = math.atan2(R[1, 2] * -1.0, R[0, 2] * -1.0)          # camera looks along -z_cam

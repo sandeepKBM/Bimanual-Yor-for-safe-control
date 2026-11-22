@@ -24,7 +24,7 @@ import os
 import mujoco
 import numpy as np
 
-from . import adapters as A
+from world_model.v2.nero import adapters as A
 
 ARMARM_DMAX = 0.5       # m, A.true_min_dist default
 STATIC_DMAX = 0.3       # m

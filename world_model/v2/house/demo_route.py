@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from . import phase2 as P2
+from world_model.v2.house import phase2 as P2
 
 
 def main():

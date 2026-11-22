@@ -33,7 +33,7 @@ def _pin():
 def _acc(job):
     _pin()
     import mujoco
-    from . import covered as CV, scene as S, observe_pose as O, under_rim as U
+    from world_model.v2.nero.pan import covered as CV, scene as S, observe_pose as O, under_rim as U
     tag, th, noises, seed = job
     try:
         cp = CV.CoveredParams(placement=th["placement"])
@@ -69,9 +69,9 @@ def _acc(job):
 
 def _closed(job):
     _pin()
-    from . import under_rim as U
+    from world_model.v2.nero.pan import under_rim as U
     try:
-        from .vizcoast import evidence as E
+        from world_model.v2.nero.pan.vizcoast import evidence as E
     except ImportError as e:      # USER 11-09: moved to branch archive/pan-history-2026-11-09
         raise ImportError("observe_eval needs nero/pan/vizcoast, moved to branch archive/pan-history-2026-11-09") from e
     tag, th, nz, seed = job
@@ -124,7 +124,7 @@ def main(argv=None):
         (out / "_DONE_accuracy").write_text("ok")
         return
     try:
-        from .vizcoast import domain as D
+        from world_model.v2.nero.pan.vizcoast import domain as D
     except ImportError as e:      # USER 11-09: moved to branch archive/pan-history-2026-11-09
         raise ImportError("observe_eval needs nero/pan/vizcoast, moved to branch archive/pan-history-2026-11-09") from e
     noises = a.noise or ["clean", "mid", "zed", "zed_calib"]

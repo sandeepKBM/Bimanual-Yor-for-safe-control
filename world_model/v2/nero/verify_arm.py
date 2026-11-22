@@ -11,9 +11,9 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from . import config as C
-from . import urdf_fk as U
-from . import urdf_to_mjcf as X
+from world_model.v2.nero import config as C
+from world_model.v2.nero import urdf_fk as U
+from world_model.v2.nero import urdf_to_mjcf as X
 
 URDF2MJ = {"base_link": "link0", "link1": "link1", "link2": "link2", "link3": "link3", "link4": "link4", "link5": "link5",
            "link6": "link6", "link7": "link7", "flange_link": "flange", "gripper_base": "gripper_base",

@@ -20,8 +20,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config as C
-from . import urdf_fk as U
+from world_model.v2.nero import config as C
+from world_model.v2.nero import urdf_fk as U
 
 ARM_LINKS = ["base_link"] + [f"link{i}" for i in range(1, 8)]
 

@@ -37,7 +37,7 @@ def cell_key(task, cell):
 def _failure(base, e, t0):
     """record of an episode that raised: GraspUnreachable (no hold pose on that member / world) = REFUSED (unmeasured; key `refused`), reported apart from errors (user 11-20); else `error`.
     Classified by the exception class (isinstance), or by the repr prefix when the class object differs (a re-imported module)."""
-    from .nyu_hold import GraspUnreachable
+    from world_model.v2.nero.contents.nyu_hold import GraspUnreachable
     wall = round(time.time() - t0, 1)
     if isinstance(e, GraspUnreachable) or type(e).__name__ == "GraspUnreachable" or repr(e).startswith("GraspUnreachable("):
         return dict(base, refused=repr(e)[:200], wall_s=wall)
@@ -48,8 +48,8 @@ def _episode(args):
     task, cell, a, i, seed, planner = args
     os.environ["BIMANUAL_PLANNER"] = planner
     import numpy as np
-    from . import carry as CR
-    from . import carry_cert as CC
+    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.nero.contents import carry_cert as CC
     t0 = time.time()
     key = cell_key(task, cell)
     base = dict(key=key, task=task, cell=list(cell), a=a, i=i, seed=seed, planner=planner)
@@ -138,8 +138,8 @@ _PLAN_CACHE = {}              # IN-RUN cache only (USER 11-17: no cross-run disk
 def plan_seeds(task, plan_id, cell, n, avoid=()):
     """n seeds = sha256(salt | task | plan_id | cell | i) (re-hashed on a clash with `avoid` or the run's world seeds probe._seed("e2e", base task, j), j < 512)."""
     import hashlib
-    from . import probe as PR
-    from ...stack import tasks as TK
+    from world_model.v2.nero.contents import probe as PR
+    from world_model.v2.stack import tasks as TK
     bt = TK.fixed_task(task)
     bad = {int(x) for x in avoid} | {PR._seed("e2e", bt, j) for j in range(512)}
     out = []
@@ -160,9 +160,9 @@ def _plan_world(task, cell, seed, geom=None):
     THAT member's crate."""
     import numpy as np
     from dataclasses import replace
-    from . import carry_cert as CC
-    from . import scenes as SC
-    from ...stack import tasks as TK
+    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.stack import tasks as TK
     bt = TK.fixed_task(task)
     cw = SC.BoxWorld(box_outer=tuple(geom["box_outer"])) if geom and "box_outer" in geom and bt == "box" else None
     w = CC.sample_world(bt, cell, np.random.default_rng(seed), world=cw)
@@ -197,7 +197,7 @@ class _PointSet:
         return self._gs.entities_with_role(role)
 
     def box_hull(self, name):
-        from ...stack.theta import Interval
+        from world_model.v2.stack.theta import Interval
         return {f: Interval(float(v), float(v)) for f, v in self.vals[name].items()}
 
 
@@ -207,7 +207,7 @@ def set_members(gw, n, seeds):
     cover of the corners).  -> [dict(i, kind, label, vals {entity: {field: value}}, geom {GEOM_FIELDS: value}, in_set True)].  Raises stack.geometry.GeometryMissing when a field has no reading."""
     import itertools
     import numpy as np
-    from ...adapters import geom_world as GW
+    from world_model.v2.adapters import geom_world as GW
     ents = list(gw.gs.entities)
     bnd = {e: GW.field_bounds(gw, e) for e in ents}            # GeometryMissing here = fail closed
     car = GW.carried_entity(gw)
@@ -241,7 +241,7 @@ def set_members(gw, n, seeds):
 def set_tag(gw):
     """a short hash of the set's interval bounds (cache key and record)."""
     import hashlib
-    from ...adapters import geom_world as GW
+    from world_model.v2.adapters import geom_world as GW
     b = {e: GW.field_bounds(gw, e) for e in sorted(gw.gs.entities)}
     return hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest()[:12]
 
@@ -356,7 +356,7 @@ class RotTrack:
                 self.unattr_max = dict(swing=max(self.unattr_max["swing"], sw), twist=max(self.unattr_max["twist"], tw))
             return
         self.seen = True
-        from . import carry as CR
+        from world_model.v2.nero.contents import carry as CR
         kk = min(max(int(round(ep.k - t0 / CR.DT)), 0), pc.n)
         P, Rn = self._nominal(cc, name, pc.p[kk])
         self._add(name, x, R, P, Rn, cc)
@@ -384,9 +384,9 @@ def _plan_episode(args):
     member = rest[1] if len(rest) > 1 else None                  # M5: a member of the measured set (set_members record) or None = the task's world as today
     os.environ["BIMANUAL_PLANNER"] = "closed_chain"
     import dataclasses
-    from . import carry as CR
-    from . import carry_cert as CC
-    from ...stack import tasks as TK
+    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.stack import tasks as TK
     t0 = time.time()
     key = cell_key(task, cell)
     base = dict(key=key, task=task, cell=list(cell), a=a, i=i, seed=seed, planner="closed_chain", plan_id=plan_id, level=level)
@@ -448,7 +448,7 @@ def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=None, 
         with mp.get_context("spawn").Pool(int(procs), maxtasksperchild=3) as pool:
             rows = list(pool.imap_unordered(_plan_episode, jobs))
     else:
-        from ...stack.planners import base_route as BR
+        from world_model.v2.stack.planners import base_route as BR
         with BR.use_backend(None):          # records/physics (11-21): the n carries are TRUE-world episodes (compile + sim); a set override from run_world (geom mode) must not reach them
             rows = [_plan_episode(j) for j in jobs]
     rows.sort(key=lambda r: r["i"])
@@ -486,10 +486,10 @@ def main(argv=None):
     ap.add_argument("--cells", default="", help="comma list of 'lo-hi' cell filters (default: every cell)")
     a = ap.parse_args(argv)
     import multiprocessing as mp
-    from . import carry_cert as CC
+    from world_model.v2.nero.contents import carry_cert as CC
     if a.planner:
         os.environ["BIMANUAL_PLANNER"] = a.planner
-    from . import carry as CR
+    from world_model.v2.nero.contents import carry as CR
     planner = CR.resolve_planner()                          # validated; spawn workers inherit the env
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

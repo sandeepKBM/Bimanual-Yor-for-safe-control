@@ -20,11 +20,11 @@ from dataclasses import dataclass, field
 import numpy as np
 import mujoco
 
-from .. import build as B
-from . import base as BS
-from . import geom as GM
-from . import scene as SC
-from .arm import ArmCtl, ObjectFrame, ENC_Q, ENC_V
+from world_model.v2.house import build as B
+from world_model.v2.house.teleop import base as BS
+from world_model.v2.house.teleop import geom as GM
+from world_model.v2.house.teleop import scene as SC
+from world_model.v2.house.teleop.arm import ArmCtl, ObjectFrame, ENC_Q, ENC_V
 
 DT = 0.005
 N_SUB = 4
@@ -99,7 +99,7 @@ class TeleopSim:
             ty = pick[1] + s * SC.TRAY_LOCAL[0] + c * SC.TRAY_LOCAL[1]
             tray_at = (tx, ty, pick[2] + math.pi / 2, SC.TRAY_HOLD_Z)
         if task == "pick":                   # stow the tray (+cup) on the pick table, left end (robot frame fwd 0.80, lat +0.22), table-top height
-            from ..pick import props as PP
+            from world_model.v2.house.pick import props as PP
             tw = PP.robot_to_world(spawn[:2], spawn[2], 0.80, 0.22)
             tray_at = (float(tw[0]), float(tw[1]), spawn[2] + math.pi / 2, PP.TABLE_TOP_Z + 0.006)
         self.rig = SC.new_rig(scene_name, spawn=spawn, grasped=grasped, dt=DT, with_people=with_people,
@@ -109,13 +109,13 @@ class TeleopSim:
         m, d = self.rig.m, self.rig.d
         self.m, self.d = m, d
         if task == "pick":
-            from ..pick import props as PP
+            from world_model.v2.house.pick import props as PP
             PP.place_props(m, d, self.rig.info["spawn"], self.rig.info["yaw"])
             PP.set_ready(self.rig)
         self.grasped = grasped
         self.with_people = with_people
         if grasp_mode == "friction" or task == "pick":
-            from ..grasp.ctl import FFArmCtl       # FL-MPC + base-acceleration / payload feed-forward (dynamic base); task="pick": its joint-friction feed-forward (the static base adds no other term)
+            from world_model.v2.house.grasp.ctl import FFArmCtl       # FL-MPC + base-acceleration / payload feed-forward (dynamic base); task="pick": its joint-friction feed-forward (the static base adds no other term)
             self.ctl = FFArmCtl(self.rig, tilt=False)
         else:
             self.ctl = ArmCtl(self.rig, tilt=tilt and grasped)     # the tray-tilt cone is only meaningful while a tray is held
@@ -146,7 +146,7 @@ class TeleopSim:
         self.occ_ctrl = self.occ if occ_source == "true" else SC.load_perceived_occupancy(self.scene, occ_map)   # what the control path (shield) reads
         self.loc = None
         if pose_source == "est":
-            from ..loc.estimator import PoseEstimator
+            from world_model.v2.house.loc.estimator import PoseEstimator
             self.loc = PoseEstimator(loc_cfg, seed=seed if loc_seed is None else loc_seed, true_pose0=(spawn[0], spawn[1], spawn[2]))
         self._fp_pts = GM.boundary_pts(step=0.02)
         # house (static world) geoms for physical bump counting
@@ -166,7 +166,7 @@ class TeleopSim:
         mujoco.mj_forward(m, d)
         self.assist = None
         if grasp_mode == "friction":
-            from ..grasp.assist import GraspAssist
+            from world_model.v2.house.grasp.assist import GraspAssist
             self.assist = GraspAssist(self)
 
     # ------------------------------------------------------------------ helpers
@@ -201,7 +201,7 @@ class TeleopSim:
     def make_shield(self, cfg=None, **kw):
         """the shield for this sim's people source: "truth" -> the original Shield on people_state (bit-identical); "tracker" -> head-camera detections ->
         KF tracks -> inflated keep-out (people_track.source.make_shield; kwargs: perception, look, look_cfg, conformal, ucfg, seed)."""
-        from ..people_track.source import make_shield
+        from world_model.v2.house.people_track.source import make_shield
         return make_shield(self, self.people_source, cfg, **kw)
 
     def policy_of(self, name):

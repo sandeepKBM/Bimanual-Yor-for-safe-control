@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import scene as FS
+from world_model.v2.house.flagship import scene as FS
 
 OUT = FS.OUT
 COUNTER_ROI = ((0.05, 2.0), (-2.5, 1.0))

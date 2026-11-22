@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from . import assets as A
+from world_model.v2.house import assets as A
 
 REPO = Path(__file__).resolve().parents[3]
 YOR_MJCF = REPO / "scenes" / "yor_robot_derived.mjcf"

@@ -32,8 +32,8 @@ from scipy import ndimage
 from world_model.v2.tray_rep.sets import ir
 from world_model.v2.tray_rep.sets.zono import Zonotope
 
-from ..teleop import geom as GM
-from . import spec_cert as SC
+from world_model.v2.house.teleop import geom as GM
+from world_model.v2.house.tamp import spec_cert as SC
 
 OUT = Path("/data/local/ss5772/molmospaces/spec_cert")
 VOX = 0.02
@@ -51,9 +51,9 @@ def perceive_cloud(scene_name="h5", est_pose=False, seed=0, frame_hz=2.0, verbos
     """-> (voxel centres (n,3), hit counts (n,), meta).  See the module docstring."""
     import mujoco
     from world_model.v2.house import build as B
-    from ..loc import mapper as MP
-    from ..loc.estimator import LocCfg, PoseEstimator, scaled
-    from ..teleop import scene as SCN
+    from world_model.v2.house.loc import mapper as MP
+    from world_model.v2.house.loc.estimator import LocCfg, PoseEstimator, scaled
+    from world_model.v2.house.teleop import scene as SCN
     sc = SCN.get_scene(scene_name)
     cfg = MP.MapCfg(seed=seed, frame_hz=frame_hz)
     spec = sc.spec_loader() if sc.spec_loader else B.load_house_spec(sc.house, True)
@@ -286,7 +286,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     out = Path(a.out)
     tag = "_est" if a.est_pose else ""
-    from ..teleop import scene as SCN
+    from world_model.v2.house.teleop import scene as SCN
     sc = SCN.get_scene("h5")
     if a.cmd in ("perceive", "refit"):
         if a.cmd == "perceive":
@@ -305,7 +305,7 @@ def main(argv=None):
         return
     zs = load_zonos(a.zonos or out / f"h5_zonos{tag}.npz")
     grid = SCN.load_occupancy(sc)
-    from ..teleop.scene import OccGrid
+    from world_model.v2.house.teleop.scene import OccGrid
     sets = {"out_route_0.2m": route_poses(sc.out_route, 0.2),
             "seed1_standoff_route": route_poses([[2.14, 3.56], [2.135, 2.0]], 0.2, yaw_end=-math.pi / 2),
             "random_corridor_200": random_corridor_poses(200, a.seed)}

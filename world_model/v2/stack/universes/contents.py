@@ -7,18 +7,18 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec
+from world_model.v2.stack.types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec
 
 TASKS = ("tray2", "tray4", "tray6", "box")
 SETS = ("cert", "corners")
 
 
 def _imports():
-    from ...nero.contents import carry as CR
-    from ...nero.contents import carry_cert as CC
-    from ...nero.contents import objects as OB
-    from ...nero.contents import scenes as SC
-    from ...nero.contents import tilt_sweep as TS
+    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.nero.contents import objects as OB
+    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.nero.contents import tilt_sweep as TS
     return CR, CC, OB, SC, TS
 
 
@@ -109,7 +109,7 @@ class ContentsUniverse:
                         u_tilt_cup_deg=Bound(0, CR.U_TILT_CUP, "ASSUMED", "carry.U_TILT_CUP (unsafe set U)", "deg")))]
 
     def producers(self, mode: str = "truth"):
-        from .. import registry
+        from world_model.v2.stack import registry
         if mode != "truth":
             raise NotImplementedError(f"contents producers: only 'truth' exists (no perception in the carry sim); got {mode!r}")
         return [registry.get("producers", "truth")()]
@@ -120,7 +120,7 @@ class ContentsUniverse:
 
     def assumptions(self) -> dict:
         CR, CC, OB, SC, TS = _imports()
-        from ...nero import config as C
+        from world_model.v2.nero import config as C
         return dict(
             theta={t: self.theta_box(t).assumptions() for t in self.tasks_},
             cells=f"tray fill cells {CC.TRAY_FILL_CELLS} ASSUMED; box cells {CC.BOX_CELLS[0]}..{CC.BOX_CELLS[-1]} kg in 0.5 kg steps ASSUMED",

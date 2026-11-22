@@ -25,11 +25,11 @@ import math
 
 import numpy as np
 
-from ..gatekeeper.checks import check1, check2
-from ..gatekeeper.ready import HYPS, ready_score, rest_poses
-from ..gatekeeper.traj import Traj, _step, backup_from, cup_safe_target
-from ..teleop import operator as OP
-from . import plan_monitor as PMON
+from world_model.v2.house.gatekeeper.checks import check1, check2
+from world_model.v2.house.gatekeeper.ready import HYPS, ready_score, rest_poses
+from world_model.v2.house.gatekeeper.traj import Traj, _step, backup_from, cup_safe_target
+from world_model.v2.house.teleop import operator as OP
+from world_model.v2.house.tamp import plan_monitor as PMON
 
 SPEEDS = (0.3, 0.2, 0.12)       # ASSUMPTION: candidate route speed caps [m/s], tried fastest first
 BRAKE_DEC = 0.35                # m/s^2: speed target falls as sqrt(2 BRAKE_DEC * remaining) near the end of the driven part (the cup-safe _step still limits the real decel)
@@ -330,7 +330,7 @@ def plan_route_segments(path: Path, reverse: bool, v_max: float, gk, bel_fn, s_s
     (the caller decides people / payload).  -> (list[RouteSegment], "") or (None, reason).
     start: optional (pose, body twist v0, s0, t0) -- plan from this (possibly MOVING) state instead of rest at the route start (the plan-prediction monitor's replan starts from the
     state the committed trajectory predicts at t_flag + L); t0 = time since the route start of that state (people prediction clock).  None = exactly the original code path."""
-    from .types import RouteSegment
+    from world_model.v2.house.tamp.types import RouteSegment
     s_stop = path.total if s_stop is None else s_stop
     if start is None:
         pose, v, s, t, off = start_pose(path, reverse), np.zeros(3), 0.0, 0.0, 0.0

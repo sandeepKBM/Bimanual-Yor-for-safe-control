@@ -16,9 +16,9 @@ import numpy as np
 import mujoco
 
 from world_model.v2.house.teleop import sim as S
-from . import props as PP
-from . import propose as PR
-from . import session as SE
+from world_model.v2.house.pick import props as PP
+from world_model.v2.house.pick import propose as PR
+from world_model.v2.house.pick import session as SE
 
 LABELS = {"pp_bottle": "bottle", "pp_mug": "mug", "pp_cube": "box", "pp_crate": "crate", "pp_basket": "basket"}   # MOCK labeller table (offline stand-in for a VLM)
 
@@ -73,7 +73,7 @@ _ARM = {}
 
 def furniture_contacts(sim):
     """arm geoms (yor_root subtree) touching house / table geoms.  The stowed tray and the props are not furniture and not robot."""
-    from .skill import _arm_geom_mask
+    from world_model.v2.house.pick.skill import _arm_geom_mask
     if id(sim.m) not in _ARM:
         _ARM[id(sim.m)] = _arm_geom_mask(sim)
     arm = _ARM[id(sim.m)]

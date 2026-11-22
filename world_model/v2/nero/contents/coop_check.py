@@ -20,9 +20,9 @@ import time
 
 import numpy as np
 
-from . import baseline_ungated as BU
-from . import carry as CR
-from . import carry_cert as CC
+from world_model.v2.nero.contents import baseline_ungated as BU
+from world_model.v2.nero.contents import carry as CR
+from world_model.v2.nero.contents import carry_cert as CC
 
 CELLS = [("tray4", (0.125, 0.25)), ("tray6", (0.0, 0.05)), ("box", (0.5, 1.0)), ("box", (1.5, 2.0)), ("box", (2.5, 3.0))]
 STIFF = (0.004, 1.0)       # weld solref [s, dampratio]: 4 ms time constant (>= 2 x the 1 ms physics step)

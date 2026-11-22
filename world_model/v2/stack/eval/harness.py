@@ -40,17 +40,17 @@ def safe_name(world_id: str) -> str:
 
 
 def _universe(spec):
-    from .. import registry
+    from world_model.v2.stack import registry
     return registry.get("universes", spec.universe)(**spec.universe_kwargs)
 
 
 # ----------------------------------------------------------------------------------------------------------------------- contents job
 def _contents_job(uni, world, spec):
-    from ...nero import config as C
-    from ...nero.contents import carry as CR
-    from ...nero.contents import carry_cert as CC
-    from ...nero.contents import scenes as SC
-    from . import schema
+    from world_model.v2.nero import config as C
+    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.stack.eval import schema
     t0 = time.time()
     task, cell = world.theta["task"], tuple(world.theta["cell"])
     rk = dict(spec.run_kwargs)
@@ -68,7 +68,7 @@ def _contents_job(uni, world, spec):
         return schema.build_record(**base, outcome="refused", guarantee="proof",
                                    metrics=dict(static=dict(action=st["action"], u_nom=st["u_nom"])), wall_s=time.time() - t0,
                                    verdicts=[dict(checker="static_cell", admit=False, guarantee="proof", margins={}, why=st["action"])])
-    from ...adapters import outcome_carry as OCC
+    from world_model.v2.adapters import outcome_carry as OCC
     ep = CR.CarryEpisode(world.native, a_plan=a, ctl=kw["ctl"], m_hat=0.5 * sum(st["contents_m"]), fric_comp=kw["fric_comp"], weld_solref=kw["weld_solref"])
     ep.run_phases([("hold", 0.4)])                            # = carry.world_trial, with the episode kept to measure the end state
     r = CR.run_segments(ep, dict(tag=world.world_id, task=ep.task, theta=CR._theta(world.native), truth=CR._jsonable(ep.truth0), a_plan=a, m_nom=ep.m_nom, ctl=kw["ctl"],
@@ -104,7 +104,7 @@ def _job(args):
     path = Path(out_dir) / "raw" / (safe_name(world.world_id) + ".json")
     if path.exists():
         return str(path), "skipped"
-    from . import schema
+    from world_model.v2.stack.eval import schema
     try:
         uni = _universe(spec)
         rec = JOBS[spec.universe](uni, world, spec)
@@ -129,7 +129,7 @@ def run(spec: EvalSpec, out_dir, procs: int = 1) -> list[dict]:
     worlds = uni.worlds(spec.world_set, spec.n, spec.seed)
     if spec.max_worlds is not None:
         worlds = worlds[:spec.max_worlds]
-    from . import schema
+    from world_model.v2.stack.eval import schema
     (out / "SPEC.json").write_text(json.dumps(dict(spec=dataclasses.asdict(spec), n_worlds=len(worlds), code_rev=schema.code_rev(),
                                                    date=time.strftime("%Y-%m-%d %H:%M:%S")), indent=1, default=str))
     jobs = [(dataclasses.asdict(spec), w, str(out)) for w in worlds]

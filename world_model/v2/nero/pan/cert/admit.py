@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from .. import segments as S
-from . import backups as BK
+from world_model.v2.nero.pan import segments as S
+from world_model.v2.nero.pan.cert import backups as BK
 
 BRANCH_DT, BRANCH_DT_HOLD = 0.2, 0.5   # design: branch spacing [s] (v1 used 0.1; backups are now short, events still every 0.1 s)
 R_VERSION = "v2"
@@ -79,7 +79,7 @@ def certify(records, seg, family=BK.FAMILY, static=None, conf=0.95):
     (contents/static_cert.static_rows: proof under MODEL); the sampled worlds cover only the DYNAMIC effects.  The result reports
     both, plus a one-sided Clopper-Pearson bound on the dynamic failure rate (i.i.d. worlds from the cell, conf).
     static=None keeps the pre-11-01 behaviour (sampled only)."""
-    from ..segcert import cp_upper
+    from world_model.v2.nero.pan.segcert import cp_upper
     dyn = _certify_sampled(records, seg, family)
     n = dyn["n_worlds"]
     k = 0 if dyn["ok"] else len({c.get("tag") for c in dyn.get("counterexamples", [])})

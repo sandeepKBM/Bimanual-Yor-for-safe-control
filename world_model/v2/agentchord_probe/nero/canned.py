@@ -35,7 +35,7 @@ def two_arm(task):
     mv = dict(TK.task(task).moves)                       # the task's scripted moves (stack/tasks.py)
     lift, carry_dx = mv["lift"][2], mv["carry"][0]
     pre = 0.03 if box else 0.05
-    from . import tasks   # place target from the scene (obj_xy + PLANS deltas), not literals: the scene moved +y by SCENE_DY on 11-03
+    from world_model.v2.agentchord_probe.nero import tasks   # place target from the scene (obj_xy + PLANS deltas), not literals: the scene moved +y by SCENE_DY on 11-03
     x_t, y_t = GL.goal_xy(task, tasks.rep_world(task))
     mk = lambda fn, **kw: (lambda b: (b["left_arm_action"], b["right_arm_action"]))(_both(fn, **kw))
     e = [("grasp", *mk("grasp", obj_name=obj, pre_grasp_dis=0.1)),

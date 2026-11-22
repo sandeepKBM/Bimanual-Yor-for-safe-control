@@ -17,8 +17,8 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from . import assets as A
-from . import build as B
+from world_model.v2.house import assets as A
+from world_model.v2.house import build as B
 
 HERE = Path(__file__).resolve().parent
 

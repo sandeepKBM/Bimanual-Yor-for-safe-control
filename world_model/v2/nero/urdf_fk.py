@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 import numpy as np
 
-from . import config as C
+from world_model.v2.nero import config as C
 
 
 def rpy_to_R(r, p, y):

@@ -13,9 +13,9 @@ import time
 
 import numpy as np
 
-from . import dynamics as DY, fields as FL, cost as CO, planner as PL
-from ..teleop import base as BS, geom as GM, operator as OP, shield as SH
-from ..teleop.sim import TeleopSim, TICK, Cmd
+from world_model.v2.house.mppi import dynamics as DY, fields as FL, cost as CO, planner as PL
+from world_model.v2.house.teleop import base as BS, geom as GM, operator as OP, shield as SH
+from world_model.v2.house.teleop.sim import TeleopSim, TICK, Cmd
 
 
 def set_mu(sim, mu):
@@ -99,7 +99,7 @@ class CarryPlanner:
 def run_episode(mode="planner", seed=0, mu_true=None, task="carry", scene="h5", max_s=45.0, shield_mode="on", K=1024, mu_mode="robust", mu_nominal=0.25,
                 use_tilt=False, cfg_kw=None, tail_s=1.0, with_people=True, H=25, dt=0.1, follow_pred=True, dock_passthrough=True, verbose=False):
     """mode: "shield" (operator -> shield, the existing system) | "planner" (operator -> planner -> shield) | "raw" (operator only)."""
-    from ..teleop import run as RU
+    from world_model.v2.house.teleop import run as RU
     carry = task == "carry"
     sim = TeleopSim(scene, grasped=carry, seed=seed, with_people=with_people, counter=not carry, desk=not carry)
     if mu_true is not None:

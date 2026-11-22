@@ -23,10 +23,10 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from .. import config as C
-from .. import adapters as A
-from . import scene as S
-from . import kin as K
+from world_model.v2.nero import config as C
+from world_model.v2.nero import adapters as A
+from world_model.v2.nero.democ import scene as S
+from world_model.v2.nero.democ import kin as K
 
 RES_FAIL = 1e-4
 FINGER_CLEAR = 0.0335          # fingers just clear of the 6 cm box (no pad contact) for the clearance / contact check

@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from .cfg import StereoCfg, head_axes
+from world_model.v2.house.stereo.cfg import StereoCfg, head_axes
 
 OUT = Path(os.environ.get("STEREO_OUT", "/data/local/ss5772/molmospaces/percept/stereo"))
 FLAT_PREFIX = ("wall_", "room_")

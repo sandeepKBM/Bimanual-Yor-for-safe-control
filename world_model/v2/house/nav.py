@@ -28,8 +28,8 @@ import numpy as np
 import mujoco
 from scipy import ndimage
 
-from . import assets as A
-from . import build as B
+from world_model.v2.house import assets as A
+from world_model.v2.house import build as B
 
 CACHE = A.HOUSE_DATA.parent / "nav_cache"
 Z_BASE = 0.04                         # geoms whose top is below this (rugs, decals) are not obstacles
@@ -235,7 +235,7 @@ def corners(nodes):
 # ------------------------------------------------------------------------------------------------- doors
 def door_list(idx, m, d):
     """Doors: centre xy, wall direction, normal, measured clear width (selftest.measure_doors), rooms on each side."""
-    from . import selftest as S
+    from world_model.v2.house import selftest as S
     meas = {r["id"]: r for r in S.measure_doors(idx, m, d)}
     sj = {dr["id"]: dr for dr in A.spec_json(idx)["doors"]}
     polys = B.room_polys(idx)

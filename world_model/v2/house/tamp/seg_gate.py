@@ -18,25 +18,25 @@ import time
 
 import numpy as np
 
-from ..gatekeeper.belief import GKConfig, build_belief
-from ..gatekeeper.gate import Gatekeeper
-from ..gatekeeper.monitor import falsification_monitor, observation_discs
-from ..teleop.sim import TICK
-from . import segments as SEG
-from ..gatekeeper.checks import _ev, _pe
-from ..gatekeeper.ready import rest_poses
-from ..gatekeeper.traj import backup_from
-from ..teleop import geom as GM
-from . import plan_monitor as PMON
-from .plan_monitor import PlanMonitor
-from . import hop as HOP
+from world_model.v2.house.gatekeeper.belief import GKConfig, build_belief
+from world_model.v2.house.gatekeeper.gate import Gatekeeper
+from world_model.v2.house.gatekeeper.monitor import falsification_monitor, observation_discs
+from world_model.v2.house.teleop.sim import TICK
+from world_model.v2.house.tamp import segments as SEG
+from world_model.v2.house.gatekeeper.checks import _ev, _pe
+from world_model.v2.house.gatekeeper.ready import rest_poses
+from world_model.v2.house.gatekeeper.traj import backup_from
+from world_model.v2.house.teleop import geom as GM
+from world_model.v2.house.tamp import plan_monitor as PMON
+from world_model.v2.house.tamp.plan_monitor import PlanMonitor
+from world_model.v2.house.tamp import hop as HOP
 
 REST_V = 0.03
 
 
 def make_seg_filter(**kw):
     """the gatekeeper config the executor runs (world.RUNTIME_GK) as a SegmentGatekeeper."""
-    from .world import RUNTIME_GK
+    from world_model.v2.house.tamp.world import RUNTIME_GK
     import dataclasses
     return SegmentGatekeeper(gk=dataclasses.replace(GKConfig(), **RUNTIME_GK), **kw)
 

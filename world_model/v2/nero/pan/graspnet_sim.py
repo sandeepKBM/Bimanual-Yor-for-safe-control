@@ -23,9 +23,9 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from . import covered as CV
-from . import scene as S
-from . import handle_grasp as H
+from world_model.v2.nero.pan import covered as CV
+from world_model.v2.nero.pan import scene as S
+from world_model.v2.nero.pan import handle_grasp as H
 
 GN_PY = "/data/local/ss5772/graspnet/env/bin/python"
 GN_SCRIPT = str(Path(__file__).with_name("graspnet_proposer.py"))

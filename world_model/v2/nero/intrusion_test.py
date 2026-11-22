@@ -13,11 +13,11 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from . import config as C
-from . import adapters as A
-from . import gripper as G
-from . import ik as IK
-from . import hold_test as H
+from world_model.v2.nero import config as C
+from world_model.v2.nero import adapters as A
+from world_model.v2.nero import gripper as G
+from world_model.v2.nero import ik as IK
+from world_model.v2.nero import hold_test as H
 
 
 true_min_dist = A.true_min_dist

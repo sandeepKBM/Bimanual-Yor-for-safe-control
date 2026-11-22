@@ -30,13 +30,13 @@ import time
 
 import numpy as np
 
-from .. import config as C
-from .. import gripper as GR
-from . import carry as CR
-from . import envelope as E
-from . import objects as OB
-from . import scenes as SC
-from . import thresholds as TH
+from world_model.v2.nero import config as C
+from world_model.v2.nero import gripper as GR
+from world_model.v2.nero.contents import carry as CR
+from world_model.v2.nero.contents import envelope as E
+from world_model.v2.nero.contents import objects as OB
+from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.nero.contents import thresholds as TH
 
 TRAY_FILL_CELLS = ((0.0, 0.05), (0.05, 0.125), (0.125, 0.25))   # kg per mug, ASSUMED cell split
 BOX_CELLS = tuple((float(round(a, 2)), float(round(a + 0.5, 2))) for a in np.arange(0.5, 5.0, 0.5))
@@ -96,12 +96,12 @@ def path_offsets(task):
 
 def support_row(task, spec, contents, world, disp=None):
     """total COM over the destination support for every contents vertex (linear in pi -> exact).  disp: object displacement start -> goal [m] (default: sum of PLANS)."""
-    from ...stack import tasks as TK
+    from world_model.v2.stack import tasks as TK
     td = TK.TASKS.get(task)
     o_ref = TH.o_ref(world)                        # 11-19: the run world's object reference point (the nominal one at the nominal world)
     if td is not None and td.base:                 # table-behind task (11-09): the goal support (counter2) of the swerve scene; dest = the goal xy (MODEL: scene.place_pose_xy)
-        from ..base import scene as BS
-        from ...stack.planners import base_route as BR
+        from world_model.v2.nero.base import scene as BS
+        from world_model.v2.stack.planners import base_route as BR
         be = BR.default_backend()
         sup = be.supports(world)[td.goal_support]
         dest = np.array([*be.goal(world)["goal_xy"], o_ref[2]], float)
@@ -142,7 +142,7 @@ def refused_static(task, cell, spec, why):
 
 def TK_moves(task):
     """True when the stack TaskDef has scripted moves (the table-behind tasks have none: their scripted path is the plan_key one, certified by the envelope code below)."""
-    from ...stack import tasks as TK
+    from world_model.v2.stack import tasks as TK
     td = TK.TASKS.get(task)
     return td is not None and bool(td.moves)
 
@@ -158,8 +158,8 @@ def _static_path_memo(task, wp, world):
     the memoized refusal re-raises a PlanRefused with the same message and info.  A hit returns deep copies (callers must not share mutable arrays)."""
     import copy
 
-    from ...stack.planners import base_route as BR
-    from ...stack.planners import closed_chain as CCP
+    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.stack.planners import closed_chain as CCP
     be = CCP._BASE_BACKEND or BR.default_backend()
     k = (str(task), None if world is None else repr(world), wp, getattr(be, "__name__", repr(be)), id(CCP._BASE_BACKEND))
     hit = _STATIC_PATH_MEMO.get(k)
@@ -186,17 +186,17 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
     planner = "closed_chain" if wp is not None else CR.resolve_planner(planner)
     caps = json.loads(TH.CAP_FILE.read_text())
     if planner == "closed_chain":
-        from ...stack.planners import closed_chain as CCP
+        from world_model.v2.stack.planners import closed_chain as CCP
         try:
             offs, per_seg, cap, disp = _static_path_memo(task, wp, world)
         except CCP.PlanRefused as e:
             return refused_static(task, cell, spec, str(e))
-        from ...adapters import static_admission as SA
-        from ...stack.checks.admit import PathSamples
+        from world_model.v2.adapters import static_admission as SA
+        from world_model.v2.stack.checks.admit import PathSamples
         return SA.admit_static(task, cell, world, spec, PathSamples(offs, per_seg, cap, np.asarray(disp, float)), planner, wp)
     elif TK_moves(task):
-        from ...adapters import payload_envelope as PE
-        from ...adapters import static_admission as SA
+        from world_model.v2.adapters import payload_envelope as PE
+        from world_model.v2.adapters import static_admission as SA
         return SA.admit_static(task, cell, world, spec, PE.scripted_path(task), planner, wp)
     else:
         offs, per_seg = path_offsets(task)
@@ -254,7 +254,7 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
 def sample_pot_world(cell, rng):
     """THETA draws (pan/theta.py): mass uniform on the cell (ASSUMED box), (c_r, c_phi) uniform (MODEL: uniform over the C_R disc), lid_mu_scale uniform (ASSUMED);
     handle length fixed (POT_HANDLE_LEN ASSUMED).  dx, dy, yaw and mu_scale (start-pose / global friction) are NOT sampled (mu_scale stays 1.0)."""
-    from ..pan.theta import THETA, world_from_theta
+    from world_model.v2.nero.pan.theta import THETA, world_from_theta
     th = dict(dx=0.0, dy=0.0, yaw_deg=0.0, mu_scale=1.0, handle_len=SC.POT_HANDLE_LEN, mass=float(rng.uniform(*cell)),
               c_r=float(rng.uniform(*THETA["c_r"][:2])), c_phi=float(rng.uniform(*THETA["c_phi"][:2])),
               lid_mu_scale=float(rng.uniform(*THETA["lid_mu_scale"][:2])))
@@ -304,7 +304,7 @@ def cell_seed(task, cell, i):
 def run(tasks, n, procs, out, fric_comp=None, weld_stiff=None, only=None):
     """only: set of cell keys "task|lo-hi" to simulate (the rest get the static rows only); None = every admitted cell."""
     import multiprocessing as mp
-    from ..pan.cert import admit as AD
+    from world_model.v2.nero.pan.cert import admit as AD
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     cp = C.carry_physics()                                  # 11-03 item 6: None = the shared default (fric_comp + stiff weld)
@@ -369,7 +369,7 @@ def cell_accel(task, a, planner=None):
     if a is None:
         return None
     if CR.resolve_planner(planner) == "closed_chain":
-        from ...stack.planners import closed_chain as CCP
+        from world_model.v2.stack.planners import closed_chain as CCP
         return CCP.accel_records(task, a)
     return {seg: CR.commanded_accel(float(np.linalg.norm(dl)), a) for seg, dl in CR.plan_moves(plan_key(task))}
 
@@ -381,7 +381,7 @@ def _count_pre_hold(ce, recs):
     ce["n_pre_hold_viol"] = len(bad)
     if not bad:
         return ce
-    from ..pan.segcert import cp_upper
+    from world_model.v2.nero.pan.segcert import cp_upper
     ce["ok"] = False
     ce.setdefault("counterexamples", [])
     for r in bad:

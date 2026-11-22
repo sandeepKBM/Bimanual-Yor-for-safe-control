@@ -22,8 +22,8 @@ import json
 import numpy as np
 import mujoco
 
-from .. import config as C
-from .. import build_variant as BV
+from world_model.v2.nero import config as C
+from world_model.v2.nero import build_variant as BV
 
 SCENE_OUT = C.scene_path("yor_nero_pan")
 G = 9.81
@@ -281,7 +281,7 @@ def settle(m, d, seconds=2.0):
 def reach_report(m, d, lift=0.08, n_sol=8, seeds=40):
     """Can the left claw reach the handle pinch (approach -y, jaw z) at rest and lifted by `lift`; right claw the spatula grasp
     (approach -z top-down, jaw y = across the handle).  Uses nero.ik.ArmIK.collect (7-DoF, posture nullspace)."""
-    from ..ik import ArmIK
+    from world_model.v2.nero.ik import ArmIK
     out = {}
     gp = d.site_xpos[m.site("pan_handle_grasp").id].copy()
     left = ArmIK(m, "left")

@@ -19,7 +19,7 @@ import numpy as np
 from world_model.v2.house.pick import assign as A
 from world_model.v2.house.pick import planner as PL
 
-from . import priors as P
+from world_model.v2.vlm.ftdata import priors as P
 
 NOISE_SIGMA_M = 0.005
 HEAD_X, HEAD_Y, HEAD_Z = 0.05, -0.20955, 1.15        # = ocs/fp_render.HEAD_POS (robot frame, lift 0); a test asserts equality

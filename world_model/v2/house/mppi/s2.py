@@ -27,7 +27,7 @@ import numpy as np
 import mujoco
 import torch
 
-from . import dynamics as DY, fields as FL, cost as CO, planner as PL
+from world_model.v2.house.mppi import dynamics as DY, fields as FL, cost as CO, planner as PL
 
 T_NAIVE = np.array([0.0, 0.405])
 

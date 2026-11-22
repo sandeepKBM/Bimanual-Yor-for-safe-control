@@ -19,10 +19,10 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 
 import numpy as np
 
-from .cfg import StereoCfg
-from . import twin as TW
-from .sensor import StereoSensor
-from .backends import SGBMBackend
+from world_model.v2.house.stereo.cfg import StereoCfg
+from world_model.v2.house.stereo import twin as TW
+from world_model.v2.house.stereo.sensor import StereoSensor
+from world_model.v2.house.stereo.backends import SGBMBackend
 
 VARIANTS = {
     "nopad(old)": dict(pad_left=False),

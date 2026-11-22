@@ -14,14 +14,14 @@ import numpy as np
 
 from world_model.v2.house.ocs.state import Belief, Kind, ObjectState, Producer, RobotState, Source, WorldState
 from world_model.v2.tray_rep.sets.ir import BoxShape, Pose
-from ..types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec, SIDES
+from world_model.v2.stack.types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec, SIDES
 
 SETS = ("nominal", "corners", "random", "all")
 _PROP = "proposed by agent C 2026-11-03, needs user OK"
 
 
 def _box() -> ThetaBox:
-    from ...nero.democ import scene as S
+    from world_model.v2.nero.democ import scene as S
     A = S.ASSUMED
     f = {}
 
@@ -40,7 +40,7 @@ def _box() -> ThetaBox:
 
 
 def params_from_theta(th: dict):
-    from ...nero.democ import scene as S
+    from world_model.v2.nero.democ import scene as S
     return S.DemoCParams(box_half=(th["half_x"], th["half_y"], th["half_z"]), box_mass=th["box_mass"], box_com_offset=(th["com_x"], th["com_y"], th["com_z"]),
                          box_mu=th["box_mu"], box_centre=(th["centre_x"], th["centre_y"], S.ASSUMED["box_centre"][2]))
 
@@ -54,7 +54,7 @@ class DemoCTruthProducer(Producer):
 
     def update(self, ws: WorldState, sim, t: float) -> None:
         m, d = sim.m, sim.d
-        from ...nero import adapters as A
+        from world_model.v2.nero import adapters as A
         q = {s: np.asarray(d.qpos[A.arm_addrs(m, s)[0]], float).copy() for s in SIDES}
         qd = {s: np.asarray(d.qvel[A.arm_addrs(m, s)[1]], float).copy() for s in SIDES}
         ws.t = float(t)
@@ -76,7 +76,7 @@ class DemoCUniverse:
 
     def nominal_theta(self) -> dict:
         b = self.theta_box().fields
-        from ...nero.democ import scene as S
+        from world_model.v2.nero.democ import scene as S
         A = S.ASSUMED
         nom = dict(box_mass=A["box_mass"], box_mu=A["box_mu"], com_x=0.0, com_y=0.0, com_z=0.0, centre_x=A["box_centre"][0], centre_y=A["box_centre"][1],
                    half_x=A["box_half"][0], half_y=A["box_half"][1], half_z=A["box_half"][2])
@@ -108,8 +108,8 @@ class DemoCUniverse:
         return out
 
     def build(self, world: WorldSpec) -> Sim:
-        from ...nero import adapters as A
-        from ...nero.democ import scene as S
+        from world_model.v2.nero import adapters as A
+        from world_model.v2.nero.democ import scene as S
         p = world.native if world.native is not None else params_from_theta(world.theta)
         m = S.compose(p)
         d = mujoco.MjData(m)
@@ -117,7 +117,7 @@ class DemoCUniverse:
         d.qpos[ba:ba + 3] = p.box_centre
         d.qpos[ba + 3:ba + 7] = [1, 0, 0, 0]
         mujoco.mj_forward(m, d)
-        from ...nero.democ import kin as K
+        from world_model.v2.nero.democ import kin as K
         return Sim(m, d, world, handles=dict(obj_geoms={"box": "democ_box_geom"}, obj_joint={"box": "democ_box_free"},
                                              benign_geoms=tuple(K.NAMES_OK), params=p))
 
@@ -140,7 +140,7 @@ class DemoCUniverse:
     @staticmethod
     def apply_pregrasp(sim: Sim, plan) -> None:
         """put the sim's arms/fingers at the plan's pre-grasp (open jaws), so success() can be evaluated."""
-        from ...nero import adapters as A, gripper as G
+        from world_model.v2.nero import adapters as A, gripper as G
         seg = plan.segments[0]
         for s, q in seg.meta["q_target"].items():
             sim.d.qpos[A.arm_addrs(sim.m, s)[0]] = q
@@ -150,9 +150,9 @@ class DemoCUniverse:
     def success(self, sim: Sim, task: TaskSpec) -> dict:
         """pregrasp: with the arms where they are, (a) no robot contact with the jaws as they are, (b) closing the jaws of both hands makes BOTH jaws
         of each hand touch the box.  (Evaluated on a copy of the data; the sim is not modified.)"""
-        from ...nero import gripper as G
-        from ...nero.democ import kin as K
-        from ..skills.pregrasp import jaws_straddle
+        from world_model.v2.nero import gripper as G
+        from world_model.v2.nero.democ import kin as K
+        from world_model.v2.stack.skills.pregrasp import jaws_straddle
         m = sim.m
         d = mujoco.MjData(m)
         d.qpos[:] = sim.d.qpos
@@ -165,8 +165,8 @@ class DemoCUniverse:
         return dict(ok=bool(free and ok), contact_free=bool(free), straddles=bool(ok), touch=touch)
 
     def assumptions(self) -> dict:
-        from ...nero.democ import scene as S
-        from ..skills import pregrasp as PG
+        from world_model.v2.nero.democ import scene as S
+        from world_model.v2.stack.skills import pregrasp as PG
         return dict(theta=self.theta_box().assumptions(), scene_ASSUMED={k: v for k, v in S.ASSUMED.items()},
                     pregrasp={k: v.__dict__ for k, v in PG.SEARCH_ASSUMPTIONS.items()},
                     worlds="nominal | corners = seeded-random vertices (SAMPLED) | random = uniform draws",

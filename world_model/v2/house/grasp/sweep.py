@@ -23,7 +23,7 @@ import numpy as np
 
 def _one(args):
     off, deg, k, look = args
-    from .smoke import run_episode
+    from world_model.v2.house.grasp.smoke import run_episode
     seed = 100 + int(round(off * 100)) * 10 + int(deg) + 1000 * k
     try:
         r = run_episode(seed, grasp_only=True, offset_m=off, offset_deg=deg, ring=(20 + 120 * k, (-1) ** k), cfg_kw=dict(look=bool(look)), verbose=False)

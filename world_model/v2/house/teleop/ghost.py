@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 import mujoco
 import numpy as np
 
-from . import base as BS
+from world_model.v2.house.teleop import base as BS
 
 TICK = 0.02
 H_LOOK = 0.8              # display look-ahead [s] (a display choice)
@@ -178,7 +178,7 @@ class ArmIntent:
         self.ds.mocap_quat[:] = of.ds.mocap_quat
 
     def _offset(self, jog):
-        from .arm import _log_R, _rotvec_to_R
+        from world_model.v2.house.teleop.arm import _log_R, _rotvec_to_R
         of = self.of
         dp, dR = of.dp.copy(), of.dR.copy()
         v, w = np.asarray(jog[:3], float), np.asarray(jog[3:], float)
@@ -208,7 +208,7 @@ class ArmIntent:
         return np.vstack([Rb @ J[:3], Rb @ J[3:]])
 
     def _ik(self, dp, dR):
-        from .arm import _log_R
+        from world_model.v2.house.teleop.arm import _log_R
         of = self.of
         tg = [(of.G0p + dp + dR @ (p0 - of.G0p), dR @ R0) for (p0, R0) in of.hand0]
         q = [of.qL.copy(), of.qR.copy()]

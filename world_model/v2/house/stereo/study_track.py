@@ -21,9 +21,9 @@ from world_model.v2.tray_rep.sets.ir import Pose
 from world_model.v2.house.ocs.state import WorldState, RobotState, Kind
 from world_model.v2.house.ocs import util as U
 from world_model.v2.house.people_track import camera as CAM
-from .cfg import StereoCfg
-from .twin import OUT
-from . import adapters as AD
+from world_model.v2.house.stereo.cfg import StereoCfg
+from world_model.v2.house.stereo.twin import OUT
+from world_model.v2.house.stereo import adapters as AD
 
 TICK = 0.02
 RMAX = 4.5

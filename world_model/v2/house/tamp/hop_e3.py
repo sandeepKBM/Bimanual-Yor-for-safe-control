@@ -23,10 +23,10 @@ import math
 
 import numpy as np
 
-from ..teleop import geom as GM
-from ..teleop.sim import TeleopSim
-from . import hop as HOP
-from . import world as W
+from world_model.v2.house.teleop import geom as GM
+from world_model.v2.house.teleop.sim import TeleopSim
+from world_model.v2.house.tamp import hop as HOP
+from world_model.v2.house.tamp import world as W
 
 DISTS = (0.36, 0.40, 0.45, 0.5, 0.65, 0.8, 1.0, 1.2, 1.5)
 ROBOT_POSE = (0.0, 0.0, 0.0)

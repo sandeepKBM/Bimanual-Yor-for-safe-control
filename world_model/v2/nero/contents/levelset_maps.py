@@ -42,7 +42,7 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")
 
 import numpy as np  # noqa: E402
 
-from ...stack import levelset as LS  # noqa: E402
+from world_model.v2.stack import levelset as LS  # noqa: E402
 
 TASK = "box_bookcase"
 SCHEMA = "levelset_maps/1"
@@ -111,11 +111,11 @@ def apply_synthetic_cards(d):
     """SYNTHETIC test fixtures (stack/tests/synthetic_card.py), applied by attribute set as the test fixtures do.  HARNESS ONLY: not measured cards; a result under them is a method demo."""
     d = pathlib.Path(d)
     d.mkdir(parents=True, exist_ok=True)
-    from ...adapters import base_sweep as BSW
-    from ...adapters import geom_world as GW
-    from ...stack.planners import base_route as BR
-    from ...stack.tests import synthetic_card as SC
-    from .. import arm_track_card as ATC
+    from world_model.v2.adapters import base_sweep as BSW
+    from world_model.v2.adapters import geom_world as GW
+    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.stack.tests import synthetic_card as SC
+    from world_model.v2.nero import arm_track_card as ATC
     p = d / "SYNTHETIC_CARD.json"
     p.write_text(json.dumps(SC.synthetic_card()))
     BR.END_CARD = str(p)
@@ -131,16 +131,16 @@ class StaticMap:
     """f(c, a) of the module docstring, on the oracle plan of world `world` (truth backend, SYNTHETIC cards)."""
 
     def __init__(self, work, world=2):
-        from ...adapters import payload_envelope as PE
-        from ...stack import tasks as TK
-        from ...stack.checks import open_content as OCN
-        from ...stack.checks import payload as PAY
-        from ...stack.proposer import compile as PC
-        from ...stack.proposer import mock as MK
-        from ..base import smoke as SM
-        from . import behind_job as BJ
-        from . import carry_cert as CC
-        from . import probe as P
+        from world_model.v2.adapters import payload_envelope as PE
+        from world_model.v2.stack import tasks as TK
+        from world_model.v2.stack.checks import open_content as OCN
+        from world_model.v2.stack.checks import payload as PAY
+        from world_model.v2.stack.proposer import compile as PC
+        from world_model.v2.stack.proposer import mock as MK
+        from world_model.v2.nero.base import smoke as SM
+        from world_model.v2.nero.contents import behind_job as BJ
+        from world_model.v2.nero.contents import carry_cert as CC
+        from world_model.v2.nero.contents import probe as P
         self.PAY, self.OCN, self.P = PAY, OCN, P
         apply_synthetic_cards(pathlib.Path(work) / "synthetic_cards")
         self.task, self.world_idx = TASK, int(world)
@@ -237,10 +237,10 @@ class BindKnob:
     def __init__(self, world=100, mode="roles", n_draws=20, seed=20261121):
         import importlib
 
-        from ...adapters import geom_bind as GB
-        from . import assumed_sweep as AS
-        from . import geo_box_fixtures as GF
-        from . import plan_images as PI
+        from world_model.v2.adapters import geom_bind as GB
+        from world_model.v2.nero.contents import assumed_sweep as AS
+        from world_model.v2.nero.contents import geo_box_fixtures as GF
+        from world_model.v2.nero.contents import plan_images as PI
         self.GB, self.world, self.mode, self.n_draws = GB, int(world), mode, int(n_draws)
         model = json.loads(pathlib.Path(AS.BOX_MODEL).read_text())
         S = importlib.import_module("world_model.v2.nero.results.geom_noise_2026-11-19.study")

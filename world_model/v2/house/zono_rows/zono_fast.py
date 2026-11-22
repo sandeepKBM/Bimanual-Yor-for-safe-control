@@ -410,7 +410,7 @@ def warmup():
     if _WARM:
         return
     _WARM = True
-    from .zono_hrep import zono_hrep
+    from world_model.v2.house.zono_rows.zono_hrep import zono_hrep
     pk = Packed([zono_hrep(np.zeros(3), np.eye(3))])
     p = np.array([[0.5, 0.0, 0.0], [3.0, 3.0, 3.0]])
     r = np.zeros(2)

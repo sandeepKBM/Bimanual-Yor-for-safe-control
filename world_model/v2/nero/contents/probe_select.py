@@ -645,7 +645,7 @@ def _phase_carry(w: _RunState):
         elif abs(float(r1_final["a"]) - float(ep.a_plan)) > 1e-9:
             cert_refusal = f"Rule 1 ran at a = {r1_final['a']} but the episode plans at a_plan = {ep.a_plan}"
         else:
-            from . import runtime_rules as RR
+            from world_model.v2.nero.contents import runtime_rules as RR
             certs = RR.certs_from_rule1(r1_final["recs"])
             handles = dict(rule4=RR.rule4_hook(task, wp_now, float(r1_final["a"]), tilt=r1_final.get("tilt"), world=check_world(c)))       # 11-17: the plan's own tilt measurement (None -> Rule 4 refuses, MISSING)
             ep.read_seed = int(np.random.SeedSequence([44, int(P.CC.TASK_ID.get(task, 0)), int(c.i)]).generate_state(1)[0])               # deterministic per world (the noise stream of the in-carry claw-load reads)

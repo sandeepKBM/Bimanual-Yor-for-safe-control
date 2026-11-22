@@ -32,14 +32,14 @@ from pathlib import Path
 
 import numpy as np
 
-from ...gatekeeper.belief import GKConfig
-from ...gatekeeper.traj import backup_from
-from ...teleop import scene as SC
-from ...teleop.sim import Cmd, TICK, TeleopSim
-from .. import run_tamp as RT
-from .. import world as W
-from ..seg_gate import SegmentGatekeeper
-from .api import Candidate, RHConfig, State, admit, plan_gk
+from world_model.v2.house.gatekeeper.belief import GKConfig
+from world_model.v2.house.gatekeeper.traj import backup_from
+from world_model.v2.house.teleop import scene as SC
+from world_model.v2.house.teleop.sim import Cmd, TICK, TeleopSim
+from world_model.v2.house.tamp import run_tamp as RT
+from world_model.v2.house.tamp import world as W
+from world_model.v2.house.tamp.seg_gate import SegmentGatekeeper
+from world_model.v2.house.tamp.rh.api import Candidate, RHConfig, State, admit, plan_gk
 
 SCENARIOS = "/data/local/ss5772/molmospaces/tamp/run_tamp/sweep_1022c2/scenarios.json"
 OUT_ROOT = "/data/local/ss5772/molmospaces/tamp/rh"
@@ -149,7 +149,7 @@ def _run(sim, world, proposer, cfg: RHConfig, gk_rt: GKConfig, gk_plan: GKConfig
 
     shadow = None
     if observe == "shadow":
-        from .shadow import Shadow
+        from world_model.v2.house.tamp.rh.shadow import Shadow
         shadow = Shadow(sim, world, gk_plan, cfg, seed=seed)
 
     def commit(tr, t, bel_t=None):
@@ -297,10 +297,10 @@ def main():
     walker = dict(delay_s=sc["walker_delay"], speed=sc["walker_speed"], x0=sc["walker_x0"])
     cfg = RHConfig(horizon_s=a.horizon, lead_s=a.lead, e_v=a.ev, a_p=a.ap, wait_s=a.wait_s, max_wait_s=a.max_wait_s)
     if a.planner == "lattice":
-        from .lattice import LatticeProposer
+        from world_model.v2.house.tamp.rh.lattice import LatticeProposer
         prop = LatticeProposer()
     else:
-        from .mppi_prop import MPPIProposer                                               # written in another worktree
+        from world_model.v2.house.tamp.rh.mppi_prop import MPPIProposer                                               # written in another worktree
         prop = lambda world: MPPIProposer(world, cfg=cfg)                                 # built after the scene (needs world.bel0.grid)
     out = a.out or f"{OUT_ROOT}/{a.planner}_h{a.horizon:g}"
     r = rh_episode(prop, a.seed, sc["stand_offset"], walker, cfg, max_s=a.max_s, out=out, carry=not a.no_carry, name=a.name, observe=a.observe)

@@ -21,9 +21,9 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 import numpy as np
 import mujoco
 
-from .cfg import StereoCfg
-from . import twin as TW, adapters as AD
-from .sensor import StereoSensor
+from world_model.v2.house.stereo.cfg import StereoCfg
+from world_model.v2.house.stereo import twin as TW, adapters as AD
+from world_model.v2.house.stereo.sensor import StereoSensor
 
 
 def build_map_stereo(scene, cfg, scfg: StereoCfg, loc_cfg=None, verbose=True):
@@ -35,7 +35,7 @@ def build_map_stereo(scene, cfg, scfg: StereoCfg, loc_cfg=None, verbose=True):
     sens = StereoSensor(m_house, scfg, root=None)
     d_ref = mujoco.MjData(m_house)
     sens.load(d_ref.qpos, d_ref.mocap_pos, d_ref.mocap_quat, d_ref.eq_active)
-    from .cfg import head_axes
+    from world_model.v2.house.stereo.cfg import head_axes
     sens.set_center_pose(np.array(scene.waypoints['lab_start'][:2] + (1.15,), float), head_axes(scfg))      # any pose: the warm-up needs one
     sens.warmup()
     true = SC.load_occupancy(scene)

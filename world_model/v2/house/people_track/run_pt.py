@@ -26,10 +26,10 @@ import numpy as np
 from world_model.v2.house.teleop import base as BS, operator as OP, shield as SH
 from world_model.v2.house.teleop import run as RUN
 from world_model.v2.house.teleop.sim import TeleopSim, TICK
-from . import perception as PC
-from . import shield_pt as SPT
-from .tracker import TrackerCfg
-from .sim_fix import TeleopSimWalking
+from world_model.v2.house.people_track import perception as PC
+from world_model.v2.house.people_track import shield_pt as SPT
+from world_model.v2.house.people_track.tracker import TrackerCfg
+from world_model.v2.house.people_track.sim_fix import TeleopSimWalking
 
 OUT = Path(os.environ.get("PEOPLE_TRACK_OUT", "/data/local/ss5772/molmospaces/people_track"))
 MATCH_M = 0.75
@@ -71,7 +71,7 @@ def run_episode_pt(cond="depth", seed=0, task="carry", scene="h5", max_s=40.0, t
         SimCls = type("TeleopSimWalkingY", (TeleopSimWalking,), dict(yield_m=float(yield_m)))
     est_kw = dict(pose_source="est", occ_source="perceived") if (pcfg is not None and pcfg.detector in ("depth_perc", "neural", "fusion", "full")) else {}     # estimated-pose detectors
     if human_mesh:                                           # visual Rocketbox humans (people_track.human_vis), default off
-        from .human_vis import human_sim_class
+        from world_model.v2.house.people_track.human_vis import human_sim_class
         SimCls = human_sim_class(SimCls)
         est_kw = dict(est_kw, human_variant=human_mesh)
     sim = SimCls(scene, grasped=carry, seed=seed, with_people=with_people, counter=not carry, desk=not carry, **est_kw)

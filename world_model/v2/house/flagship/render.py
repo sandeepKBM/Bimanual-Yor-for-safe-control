@@ -27,8 +27,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import scene as FS
-from . import mission as MS
+from world_model.v2.house.flagship import scene as FS
+from world_model.v2.house.flagship import mission as MS
 from world_model.v2.house.teleop import ghost as GH
 
 TICK = 0.02
@@ -354,7 +354,7 @@ class Views:
         self.VZ = VZ
         self.shown = {}
         for kind, r in percs.items():
-            from .perception import zono_unpack
+            from world_model.v2.house.flagship.perception import zono_unpack
             lst = []
             ci = 0
             for z in r["zonos"]:
@@ -541,7 +541,7 @@ class Composer:
     # --------------------------------------------------------------------------------------- perception panel
     def perc_panel(self, which, p):
         import cv2
-        from .perception import zono_unpack
+        from world_model.v2.house.flagship.perception import zono_unpack
         r = self.percs[which]
         left = r["left"]
         K, o, Rm = r["K"], r["origin"], r["R"]

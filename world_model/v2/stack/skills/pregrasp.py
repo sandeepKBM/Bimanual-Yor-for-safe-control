@@ -29,7 +29,7 @@ import numpy as np
 from world_model.v2.nero import adapters as A, config as C, gripper as G
 from world_model.v2.nero.democ import kin as K
 from world_model.v2.tray_rep.sets.ir import BoxShape
-from ..types import BimanualPlan, Bound, Segment, SkillCall, Verdict, WorldState, SIDES
+from world_model.v2.stack.types import BimanualPlan, Bound, Segment, SkillCall, Verdict, WorldState, SIDES
 
 # ------------------------------------------------------------------------------------------------------------------ bounds (labelled)
 IK_TOL = 1e-6        # MODEL: kin.collect_pose "ok" threshold on [pos m; rotvec rad] residual

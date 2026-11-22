@@ -23,9 +23,9 @@ import numpy as np
 import cv2
 import mujoco
 
-from .cfg import StereoCfg, head_axes
+from world_model.v2.house.stereo.cfg import StereoCfg, head_axes
 
-from .backends import make_backend
+from world_model.v2.house.stereo.backends import make_backend
 
 _GEOM = int(mujoco.mjtObj.mjOBJ_GEOM)       # NOT the enum object: comparing an ndarray with the enum is ~100x slower
 

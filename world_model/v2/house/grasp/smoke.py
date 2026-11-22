@@ -22,7 +22,7 @@ import numpy as np
 
 from world_model.v2.house.teleop.sim import TeleopSim, Cmd, TICK
 from world_model.v2.house.teleop import scene as SC
-from . import util as U
+from world_model.v2.house.grasp import util as U
 
 
 def drive_profile(t, v_max=0.5, w_max=0.45, a=1.0):

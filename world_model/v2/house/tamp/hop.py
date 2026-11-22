@@ -25,11 +25,11 @@ import math
 
 import numpy as np
 
-from ..gatekeeper.checks import _ev, _pe, check1, check2
-from ..gatekeeper.traj import Traj
-from ..teleop import geom as GM
-from . import plan_monitor as PMON
-from . import segments as SEG
+from world_model.v2.house.gatekeeper.checks import _ev, _pe, check1, check2
+from world_model.v2.house.gatekeeper.traj import Traj
+from world_model.v2.house.teleop import geom as GM
+from world_model.v2.house.tamp import plan_monitor as PMON
+from world_model.v2.house.tamp import segments as SEG
 
 HOP_DURATIONS = (0.6, 0.5, 0.4, 0.35, 0.3, 0.25, 0.2, 0.15, 0.1)      # s, tried longest first (each rounded DOWN to a multiple of gk.h)
 HOP_MIN_M = 0.02                                                       # m, a hop that moves less is not a hop

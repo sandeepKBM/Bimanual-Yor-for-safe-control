@@ -12,5 +12,5 @@ No hardware, no ZED SDK, no ROS, no network.
 
 def flagship_backend(result, obs, **kw):
     """flagship `--place-backend zono_rows` hook (lazy import; see flagship_place.py).  Returns dict(ok, spot_t, path_t, ...) or None."""
-    from .flagship_place import flagship_backend as _fb
+    from world_model.v2.house.zono_rows.flagship_place import flagship_backend as _fb
     return _fb(result, obs, **kw)

@@ -40,22 +40,22 @@ import time
 import mujoco
 import numpy as np
 
-from .. import adapters as A
-from .. import config as C
-from .. import gripper as G
-from .. import weldcontact as WC
-from ..democ import kin as K
-from ..pan import scene as PS
-from ..pan.handle_grasp import TwoCtl, _set_fingers
-from . import envelope as E
-from . import objects as OB
-from . import scenes as SC
+from world_model.v2.nero import adapters as A
+from world_model.v2.nero import config as C
+from world_model.v2.nero import gripper as G
+from world_model.v2.nero import weldcontact as WC
+from world_model.v2.nero.democ import kin as K
+from world_model.v2.nero.pan import scene as PS
+from world_model.v2.nero.pan.handle_grasp import TwoCtl, _set_fingers
+from world_model.v2.nero.contents import envelope as E
+from world_model.v2.nero.contents import objects as OB
+from world_model.v2.nero.contents import scenes as SC
 
 _QD_MAX = np.radians(np.asarray(C.MANUAL["joint_speed_deg_s"], float))     # MEASURED/OFFICIAL: NERO manual joint speed [rad/s] (config.MANUAL)
 
 
 def _hold_finger():
-    from .nyu_hold import hold_finger_frac       # nyu 11-03: V-jaw opening over the whole tab depth (nyu_hold.hold_opening, theta 0.662 rad ASSUMED clearance 2 mm/side)
+    from world_model.v2.nero.contents.nyu_hold import hold_finger_frac       # nyu 11-03: V-jaw opening over the whole tab depth (nyu_hold.hold_opening, theta 0.662 rad ASSUMED clearance 2 mm/side)
     return hold_finger_frac()
 
 
@@ -277,7 +277,7 @@ class CarryEpisode:
         self.world, self.task = world, ("tray" if isinstance(world, SC.TrayWorld) else ("pot" if isinstance(world, SC.PotWorld) else "box"))
         self.a_plan, self.strict_claw = float(a_plan), bool(strict_claw)
         if base == "swerve":
-            from ..base import scene as BS            # late: base.scene imports contents.scenes (not carry)
+            from world_model.v2.nero.base import scene as BS            # late: base.scene imports contents.scenes (not carry)
             spec = BS.build_spec(world)
         else:
             spec = SC.build_spec(world)
@@ -292,7 +292,7 @@ class CarryEpisode:
                 m.eq_solref[m.equality(f"weld_{s}").id] = self.weld_solref
         d = self.d = mujoco.MjData(m)
         SC.settle(m, d, 0.5)                                   # objects at rest, arms at their initial pose
-        from . import nyu_hold as NH
+        from world_model.v2.nero.contents import nyu_hold as NH
         if start == "free":                                    # 11-20 B4: no hold solve (the grasp may be unreachable at the scene base pose); arms at the travel pose, claws open
             if hold_q is None:
                 from world_model.v2.stack.planners import approach as AP
@@ -334,7 +334,7 @@ class CarryEpisode:
             c_c = P.mean(0)                                        # belief contents centre (obj frame)
             c_nom = (self.truth0["empty_mass"] * np.asarray(self.truth0["empty_com"]) + self.m_hat * c_c) / self.m_nom
             if ctl == "coopimp":                                   # 11-03 opt-in: object-level impedance (coop_imp.py)
-                from .coop_imp import CoopImpCtl
+                from world_model.v2.nero.contents.coop_imp import CoopImpCtl
                 self.ctl = CoopImpCtl(m, hold, self.tau_lim, self.obj, self.gb, self.m_nom, c_nom, self.site)
             else:
                 self.ctl = LeverCtl(m, hold, self.tau_lim, self.obj, self.gb, self.m_nom, c_nom, self.site)
@@ -380,7 +380,7 @@ class CarryEpisode:
 
     def _init_base(self):
         """swerve base: controller, driver (step hook), U-flag monitors; goal support top (MODEL: scene.support_tops_behind)."""
-        from ..base import scene as BS, swerve as SW, drive as DR, monitors as MON
+        from world_model.v2.nero.base import scene as BS, swerve as SW, drive as DR, monitors as MON
         m = self.m
         self.sb = SW.SwerveBase(m, self.d)
         self.driver = DR.BaseDriver(self, self.sb)
@@ -923,7 +923,7 @@ class CarryEpisode:
         if _tilt_deg(d.xmat[self.obj].reshape(3, 3)) > R_TILT_OBJ:
             why.append("obj_tilt")
         if self.goal_support:                                      # table-behind: at rest on the start counter (a refusal / set_down there) or on the goal support; the goal itself is checked separately
-            from ..base import scene as BS
+            from world_model.v2.nero.base import scene as BS
             sup = {m.geom("counter").id, m.geom(BS.goal_geom(self.goal_support)).id}
         else:
             sup = {m.geom("counter").id} | ({m.geom("shelf").id} if self.task == "box" and getattr(self.world, "shelf", False) else set())
@@ -954,7 +954,7 @@ class CarryEpisode:
     def _claw_read_once(self, rng, noise=True):
         """(load L [kg], worst-case noise bound nb [kg]) from the CURRENT step: probe.Probe.read's honest formula -- sum over both arms of Pz . (commanded qfrc_applied - bias), uniform
         +-TAU_NOISE per joint (ASSUMED, probe.TAU_NOISE), Pz = row of pinv(J^T) giving F_z.  Robot-side quantities only (encoders, commanded torque, own model); never sim truth."""
-        from . import probe as PR                      # late: probe imports carry
+        from world_model.v2.nero.contents import probe as PR                      # late: probe imports carry
         m, d = self.m, self.d
         mujoco.mj_forward(m, d)
         Fz, nb = 0.0, 0.0

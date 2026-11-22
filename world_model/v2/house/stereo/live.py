@@ -20,9 +20,9 @@ from collections import deque
 
 import numpy as np
 
-from .cfg import StereoCfg
-from . import twin as TW, adapters as AD, payload as PL
-from .sensor import StereoSensor
+from world_model.v2.house.stereo.cfg import StereoCfg
+from world_model.v2.house.stereo import twin as TW, adapters as AD, payload as PL
+from world_model.v2.house.stereo.sensor import StereoSensor
 
 TICK = 0.02
 
@@ -62,7 +62,7 @@ class StereoSensors:
             self.sens.warmup()
             self.ready_ms = 1e3 * (time.perf_counter() - t0)
         else:
-            from .link import StereoLink
+            from world_model.v2.house.stereo.link import StereoLink
             path = TW.save_model(m, twin_path or TW.OUT / f"twin_live_{id(self)}.mjb")
             t0 = time.perf_counter()
             self.link = StereoLink(sim.m, path, c, sim=sim)

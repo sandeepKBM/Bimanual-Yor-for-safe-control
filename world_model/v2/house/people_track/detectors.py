@@ -30,7 +30,7 @@ import numpy as np
 from scipy import ndimage
 
 from world_model.v2.house.teleop import scene as SC
-from .tracker import Det
+from world_model.v2.house.people_track.tracker import Det
 
 PERSON_R = SC.PERSON_R
 AXIS_OFFSET = (math.pi / 4.0) * PERSON_R

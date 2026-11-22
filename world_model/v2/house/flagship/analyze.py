@@ -21,8 +21,8 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_
 import numpy as np
 import mujoco
 
-from . import scene as FS
-from . import mission as MS
+from world_model.v2.house.flagship import scene as FS
+from world_model.v2.house.flagship import mission as MS
 
 OUT = FS.OUT
 COUNTER_KEYS = ("coffee_machine", "mug_counter", "milk_jug", "sugar_jar", "napkin_box", "cup_stack", "counter")

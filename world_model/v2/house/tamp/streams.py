@@ -20,14 +20,14 @@ from collections import Counter
 
 import numpy as np
 
-from ..checkers import grasp3 as G3
-from ..gatekeeper.checks import check1, check2
-from ..gatekeeper.traj import Traj, plan_candidate
-from . import plan_cert as PC
-from . import segments as SEG
-from .people_pred import predict_people
-from .types import Cert, Grasp, Placement, Route
-from .world import SKILLS, World, compose, rel_pose, runtime_belief_at, wrap
+from world_model.v2.house.checkers import grasp3 as G3
+from world_model.v2.house.gatekeeper.checks import check1, check2
+from world_model.v2.house.gatekeeper.traj import Traj, plan_candidate
+from world_model.v2.house.tamp import plan_cert as PC
+from world_model.v2.house.tamp import segments as SEG
+from world_model.v2.house.tamp.people_pred import predict_people
+from world_model.v2.house.tamp.types import Cert, Grasp, Placement, Route
+from world_model.v2.house.tamp.world import SKILLS, World, compose, rel_pose, runtime_belief_at, wrap
 
 REACH_TOL = (0.05, 0.06)            # (m, rad) ASSUMPTION: what the ALIGN tray-frame jog absorbs (operator.py CREEP note: "a few cm / ~1 deg" -> 5 cm, 3.4 deg)
 ROUTE_MATCH_R = 0.6                 # m: a scene route serves (q1, q2) if its endpoints are within this of the confs

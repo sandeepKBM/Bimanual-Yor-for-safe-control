@@ -22,9 +22,9 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 import numpy as np
 import mujoco
 
-from .cfg import StereoCfg
-from . import twin as TW
-from .sensor import StereoSensor
+from world_model.v2.house.stereo.cfg import StereoCfg
+from world_model.v2.house.stereo import twin as TW
+from world_model.v2.house.stereo.sensor import StereoSensor
 
 TICK = 0.02
 
@@ -101,7 +101,7 @@ def rtf(out, sim_s=8.0, rate_hz=10.0, res=(640, 360), mode="hh"):
     res_rows["in_process"] = dict(wall_s=wb, rtf=sim_s / wb, capture_ms=float(np.mean(lat)), frames=len(lat))
     s.close()
     # (c) separate process
-    from .link import StereoLink
+    from world_model.v2.house.stereo.link import StereoLink
     sim, op, shield = _sim()
     path = TW.save_model(TW.build_twin_model(sim, cfg), TW.OUT / f"twin_bench_{os.getpid()}.mjb")
     t0 = time.perf_counter()

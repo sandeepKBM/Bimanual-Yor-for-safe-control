@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 import mujoco
 
-from . import swerve as SW
+from world_model.v2.nero.base import swerve as SW
 
 EDGES = ((0, 2), (1, 3), (0, 1), (2, 3))   # MODEL: swerve.MODULES = (front_left, back_left, front_right, back_right): front axle, back axle, left side, right side
 LIFTOFF_STEPS = 10        # ASSUMED: 0.05 s debounce of single-step contact flicker

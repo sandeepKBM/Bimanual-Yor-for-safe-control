@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .checks import world_poses
+from world_model.v2.house.gatekeeper.checks import world_poses
 
 HYPS = ("walk", "stop")
 

@@ -32,12 +32,12 @@ import cv2
 import numpy as np
 from aiohttp import web, WSMsgType
 
-from . import inputs as IN
+from world_model.v2.house.teleop.web import inputs as IN
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOORWAYS = {"h5": ((3.875, 4.94),)}                 # map-frame doorway centres for --d-wall-door (h5: door|4|7 frame-to-frame span 3.45..4.31 m at y = 4.94)
-from . import render_proc as RP
-from .. import ghost as GH
+from world_model.v2.house.teleop.web import render_proc as RP
+from world_model.v2.house.teleop import ghost as GH
 
 CAMERAS = RP.CAMERAS                                 # ("ego", "chase", "top", "wrist_l", "wrist_r"): ego = torso head camera (proposed ZED mount), the default view
 WRIST = {"wrist_l": "left_arm_egocentric", "wrist_r": "right_arm_egocentric"}
@@ -70,15 +70,15 @@ class SimWorker(threading.Thread):
     # ------------------------------------------------------------------ build / reset
     def build(self):
         import mujoco
-        from .. import shield as SH
-        from ..sim import TeleopSim
+        from world_model.v2.house.teleop import shield as SH
+        from world_model.v2.house.teleop.sim import TeleopSim
         a = self.a
         os.environ["BIMANUAL_FLMPC_IMPL"] = a.flmpc_impl
         if a.fast:
             os.environ["BIMANUAL_TELEOP_FAST"] = "1"            # else: whatever the environment says (default off)
         if a.split:
             os.environ["BIMANUAL_TELEOP_SPLIT"] = "1"
-            from .. import fastpath as FP
+            from world_model.v2.house.teleop import fastpath as FP
             FP.install_split_hook()                              # no-op once sim.py carries the 2-line hook itself
         carry = a.task == "carry"
         people = getattr(a, "people", "on")
@@ -89,13 +89,13 @@ class SimWorker(threading.Thread):
         if a.grasp_mode is not None:
             kw["grasp_mode"] = a.grasp_mode
         if getattr(a, "spawn_at", None):                           # start the robot at a scene waypoint (e.g. cafe_counter_pick: hands at the tray, for the assisted grasp)
-            from .. import scene as SCN
+            from world_model.v2.house.teleop import scene as SCN
             kw["spawn"] = SCN.get_scene(a.scene).waypoints[a.spawn_at]
         t0 = time.time()
         self.sim = TeleopSim(**kw)
         sim = self.sim
         if people == "static":               # everybody stands still where the track starts (the old frozen-walker behaviour, now explicit)
-            from .. import scene as SCN
+            from world_model.v2.house.teleop import scene as SCN
             SCN.freeze_people(sim.scene)
             sim.set_people()
         wp = sim.scene.waypoints
@@ -142,7 +142,7 @@ class SimWorker(threading.Thread):
 
     def _make_link(self):
         import tempfile
-        from . import render_proc as RP
+        from world_model.v2.house.teleop.web import render_proc as RP
         return RP.RenderLink(self.sim.m, self.a, self._on_frame, os.environ.get("TELEOP_RENDER_TMP") or tempfile.gettempdir())
 
     def _on_frame(self, ms, jpg):                                     # render-reader thread: just store the bytes
@@ -249,8 +249,8 @@ class SimWorker(threading.Thread):
 
     def loop(self):
         a = self.a
-        from ..sim import TICK
-        from ..arm import _log_R
+        from world_model.v2.house.teleop.sim import TICK
+        from world_model.v2.house.teleop.arm import _log_R
         next_t = time.perf_counter()
         last_render = 0.0
         info = dict(intervention_norm=0.0, label="", qp="")
@@ -506,7 +506,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     a = parse_args(argv)
-    from ..sim import TeleopSim
+    from world_model.v2.house.teleop.sim import TeleopSim
     if a.grasp_mode is not None and "grasp_mode" not in inspect.signature(TeleopSim.__init__).parameters:
         sys.exit("TeleopSim has no grasp_mode kwarg in this checkout; omit --grasp-mode")
     token = a.token or secrets.token_urlsafe(9)

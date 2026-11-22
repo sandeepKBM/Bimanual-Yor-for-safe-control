@@ -100,7 +100,7 @@ class LangPerceptionService:
         return getattr(self.inner, k)
 
     def _lang(self, kind, r):
-        from .grounding import proposals_from_result
+        from world_model.v2.house.lang.grounding import proposals_from_result
         import os
         os.makedirs(self.out_dir, exist_ok=True)
         t0 = time.time()

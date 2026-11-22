@@ -21,9 +21,9 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
-from ..teleop import base as BS
-from ..teleop import operator as OP
-from ..teleop.sim import Cmd, TICK
+from world_model.v2.house.teleop import base as BS
+from world_model.v2.house.teleop import operator as OP
+from world_model.v2.house.teleop.sim import Cmd, TICK
 
 # ---------------------------------------------------------------------------------------------------- noise-free operator parameters
 # An AUTONOMOUS executor, not a sloppy human: no stick noise / bumps / panics / aim bias / observation delay; fixed waypoint switch radius.

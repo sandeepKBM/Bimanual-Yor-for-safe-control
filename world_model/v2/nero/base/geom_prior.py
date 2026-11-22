@@ -38,8 +38,8 @@ GEOM_PRIOR = {
 
 def draw(task, i):
     """-> {name: value} of world i of `task` (a table-behind task name); {} for a task without an entry."""
-    from ..contents import probe as PR
-    from ...stack import tasks as TK
+    from world_model.v2.nero.contents import probe as PR
+    from world_model.v2.stack import tasks as TK
     if task not in GEOM_PRIOR:
         return {}
     seed = PR._seed("e2e", TK.fixed_task(task), i)
@@ -60,7 +60,7 @@ def apply(world, d):
         kw["counter_centre"] = (cx, cy, cz + d["counter_dz"])       # counter xy stays: the start offset moves the object on the counter
     if "box_x" in d and hasattr(world, "box_outer"):
         kw["box_outer"] = (d["box_x"], d["box_y"], d["box_z"])
-        from ..contents import scenes as SC
+        from world_model.v2.nero.contents import scenes as SC
         b0 = SC.BoxWorld()                                          # USER 11-19: the contents xy draw (uniform over the NOMINAL crate's interior reach) is SCALED to the drawn crate's interior reach (same random number)
         cx, cy = world.contents_xy
         r0x, r0y = b0.box_outer[0] / 2 - b0.wall_t - b0.contents_half[0], b0.box_outer[1] / 2 - b0.wall_t - b0.contents_half[1]
@@ -69,7 +69,7 @@ def apply(world, d):
     if "c2_dx" in d:
         kw["c2_dxy"] = (d["c2_dx"], d["c2_dy"])
     if "bc_dx" in d and getattr(world, "bookcase", False):
-        from . import scene as BS
+        from world_model.v2.nero.base import scene as BS
         kw["bc_dxy"] = (d["bc_dx"], d["bc_dy"])
         kw["bc_yaw"] = float(np.deg2rad(d["bc_yaw_deg"]))
         kw["bc_l1_h"] = BS.BC_INNER_H + d["bc_l1_dh"]

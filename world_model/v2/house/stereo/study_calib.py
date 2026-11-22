@@ -16,8 +16,8 @@ from pathlib import Path
 import numpy as np
 import cv2
 
-from .cfg import StereoCfg
-from .twin import OUT
+from world_model.v2.house.stereo.cfg import StereoCfg
+from world_model.v2.house.stereo.twin import OUT
 
 BINS = (0.3, 0.5, 0.8, 1.2, 1.6, 2.0, 3.0, 4.0, 5.0)
 OUTLIER_M = 0.10

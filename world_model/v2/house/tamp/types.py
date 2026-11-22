@@ -86,7 +86,7 @@ class RouteSegment:
     ready: int = -1                    # C2-ready score of the chosen candidate (-1 = ranking off)
 
     def traj(self, t0: float = 0.0):
-        from ..gatekeeper.traj import Traj
+        from world_model.v2.house.gatekeeper.traj import Traj
         import numpy as np
         return Traj(np.array(self.V, float).copy(), self.h, t0, self.t_sw, self.T_S)
 

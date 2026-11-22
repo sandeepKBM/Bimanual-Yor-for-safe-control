@@ -19,8 +19,8 @@ import copy
 
 import numpy as np
 
-from . import monitors as MON
-from . import swerve as SW
+from world_model.v2.nero.base import monitors as MON
+from world_model.v2.nero.base import swerve as SW
 
 DT = 0.005                 # = carry.DT (checked by the base tests)
 GAP_S = 0.5                # ASSUMED s: rest after each route segment (G0 smoke)
@@ -258,7 +258,7 @@ class BaseDriver:
     # ---- one route --------------------------------------------------------------------------------------------------------
     def run(self, ref, branch=None):
         """run the route of `ref` at its level while the episode keeps the arms (steps the episode).  Raises ValueError on a bad level / segment."""
-        from . import smoke as SM                         # LEVELS / level_limits live in smoke (the design's one level table); imported late (smoke imports carry)
+        from world_model.v2.nero.base import smoke as SM                         # LEVELS / level_limits live in smoke (the design's one level table); imported late (smoke imports carry)
         ep, sb = self.ep, self.sb
         level = ref.get("level", "L1")
         if level not in SM.LEVELS:

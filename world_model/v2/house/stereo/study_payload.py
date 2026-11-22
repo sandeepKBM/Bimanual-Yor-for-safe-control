@@ -17,9 +17,9 @@ from pathlib import Path
 
 import numpy as np
 
-from .cfg import StereoCfg, head_axes
-from .twin import OUT
-from . import payload as PL
+from world_model.v2.house.stereo.cfg import StereoCfg, head_axes
+from world_model.v2.house.stereo.twin import OUT
+from world_model.v2.house.stereo import payload as PL
 
 
 def rc_depth(gt, cfg: StereoCfg, rng, sigma_disp_px=0.25, sigma_floor=5e-4, p_drop=0.02, p_out=0.002, cos_min=math.cos(math.radians(80)), quant=1e-3):

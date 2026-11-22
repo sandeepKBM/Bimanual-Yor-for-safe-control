@@ -19,8 +19,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config as C
-from . import urdf_to_mjcf as M
+from world_model.v2.nero import config as C
+from world_model.v2.nero import urdf_to_mjcf as M
 
 SRC_STL = Path(os.environ.get("YOR_GRIPPER_STL", "/common/users/ss5772/bimanual/YOR/robot/arm/mujoco/assets/gripper_body.stl"))
 OUT_DIR = C.ASSETS / "nyu_gripper" / "meshes"

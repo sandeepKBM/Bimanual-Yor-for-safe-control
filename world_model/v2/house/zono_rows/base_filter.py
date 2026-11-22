@@ -36,9 +36,9 @@ from dataclasses import dataclass
 import numpy as np
 import mujoco
 
-from . import rows as R
-from . import zono_fast as ZF
-from .rows import ZonoSet
+from world_model.v2.house.zono_rows import rows as R
+from world_model.v2.house.zono_rows import zono_fast as ZF
+from world_model.v2.house.zono_rows.rows import ZonoSet
 
 for _p in (R.REPO,):
     if str(_p) not in sys.path:

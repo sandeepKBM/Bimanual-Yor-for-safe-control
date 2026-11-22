@@ -20,8 +20,8 @@ import numpy as np
 
 from world_model.v2.stack import tasks as TK
 
-from . import carry_cert as CC
-from . import probe as PR
+from world_model.v2.nero.contents import carry_cert as CC
+from world_model.v2.nero.contents import probe as PR
 
 
 

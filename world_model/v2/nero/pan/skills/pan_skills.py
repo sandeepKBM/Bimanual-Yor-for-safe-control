@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import actions as A
+from world_model.v2.nero.pan.skills import actions as A
 
 CLAMP_GUARD = None    # design: None = the right approach runs to its target as v1 (guarded variant: set a force [N])
 
@@ -24,8 +24,8 @@ LIFT_DEFAULT = "v2"   # "v2": MoveObject from the arms' reference (10-30); "v3" 
 
 def run(ep, seg, monitor=None, lift=None):
     """run skill `seg` on episode ep.  -> (status, info) like Episode.run_phases ("done" | "abort" | "plan_fail")."""
-    from .. import segments as S
-    from ..rim_geometry import APPROACH_IN, RIGHT_APPROACH
+    from world_model.v2.nero.pan import segments as S
+    from world_model.v2.nero.pan.rim_geometry import APPROACH_IN, RIGHT_APPROACH
     ex = A.Executor(ep, monitor=monitor)
     if seg == "start":
         ok = ex.run(both=[A.Hold(dur=0.5)])

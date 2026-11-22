@@ -10,7 +10,7 @@ Goldfarb-Idnani QP is exact (OPTIMAL = KKT certificate; iteration cap / infeasib
 
 Neither file in experiments/ (mpc_fl.py, rt_flmpc.py, rt_qp.py, fast_qp.py, sim_common.py) is edited.
 """
-from .impl import IMPLS, default_impl, make_flmpc
-from .monitor import QPRecorder, StepMonitor
+from world_model.v2.qp_safety.impl import IMPLS, default_impl, make_flmpc
+from world_model.v2.qp_safety.monitor import QPRecorder, StepMonitor
 
 __all__ = ["IMPLS", "default_impl", "make_flmpc", "StepMonitor", "QPRecorder"]

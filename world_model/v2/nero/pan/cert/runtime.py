@@ -39,8 +39,8 @@ def _score(ep, out, label):
 
 
 def run_task(world, tag, cert, gated=True):
-    from .. import segments as S
-    from . import backups as BK
+    from world_model.v2.nero.pan import segments as S
+    from world_model.v2.nero.pan.cert import backups as BK
     ep = S.Episode(world, observe="zed", obs_seed=S.world_seed(tag), **PLAN)
     out = dict(tag=tag, world=world, obs=ep.obs, gated=gated, refused=ep.refused, steps=[])
     if ep.refused:
@@ -90,13 +90,13 @@ def _job(job):
     except Exception:
         r = dict(tag=tag, world=w, error=traceback.format_exc()[-1500:])
     r["wall_s"] = round(time.time() - t0, 1)
-    from ... import gripper as GR
+    from world_model.v2.nero import gripper as GR
     r.update(GR.provenance())
     return r
 
 
 def main(argv=None):
-    from ..segcert import worlds
+    from world_model.v2.nero.pan.segcert import worlds
     ap = argparse.ArgumentParser()
     ap.add_argument("--cert", required=True)
     ap.add_argument("--out", required=True)

@@ -14,10 +14,10 @@ import mujoco
 import imageio
 from PIL import Image, ImageDraw, ImageFont
 
-from . import stereo as ST
-from . import perceive as PC
-from . import viz as VZ
-from . import execute as EX
+from world_model.v2.house.zed_demo import stereo as ST
+from world_model.v2.house.zed_demo import perceive as PC
+from world_model.v2.house.zed_demo import viz as VZ
+from world_model.v2.house.zed_demo import execute as EX
 
 W, H, FPS = 1920, 1080, 25
 PW, PH = 960, 540
@@ -256,7 +256,7 @@ def _noisy_left(ctx, dv, cam_id, rng_seed=None):
 
 
 def ZR_noise(img, rng):
-    from .rig import add_sensor_noise
+    from world_model.v2.house.zed_demo.rig import add_sensor_noise
     return add_sensor_noise(img, rng)
 
 

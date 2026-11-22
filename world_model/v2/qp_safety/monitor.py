@@ -106,7 +106,7 @@ class QPRecorder:
     @classmethod
     def install(cls, sc=None):
         if sc is None:
-            from .impl import _paths
+            from world_model.v2.qp_safety.impl import _paths
             _paths()
             from world_model.v2.flmpc import mpc_fl
             sc = mpc_fl.sc                 # 2026-11-03: FL-MPC's QP now lives in flmpc._sc (was sim_common)

@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 import numpy as np
 import torch
 
-from . import dynamics as DY
-from . import fields as FL
+from world_model.v2.house.mppi import dynamics as DY
+from world_model.v2.house.mppi import fields as FL
 
 
 @dataclass

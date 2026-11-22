@@ -18,8 +18,8 @@ import types
 
 import numpy as np
 
-from . import base_filter as BF
-from . import rows as R
+from world_model.v2.house.zono_rows import base_filter as BF
+from world_model.v2.house.zono_rows import rows as R
 
 NAIVE_T = np.array([0.0, 0.405])                     # = flagship.mission.NAIVE_T
 

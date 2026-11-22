@@ -20,7 +20,7 @@ import math
 
 import numpy as np
 
-from . import rows as R
+from world_model.v2.house.zono_rows import rows as R
 
 
 class ArmZonoRows:

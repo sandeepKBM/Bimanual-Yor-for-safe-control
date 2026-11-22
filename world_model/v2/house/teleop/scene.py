@@ -26,8 +26,8 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from .. import build as B
-from .. import phase1 as P1            # puts experiments/ab_smooth_vs_bangbang on sys.path (sim_common, mpc_fl)
+from world_model.v2.house import build as B
+from world_model.v2.house import phase1 as P1            # puts experiments/ab_smooth_vs_bangbang on sys.path (sim_common, mpc_fl)
 
 REPO = B.REPO
 
@@ -120,7 +120,7 @@ def _office_scene():
     office/route_traj.npz of route.plan_mission (A: lab -> counter, B: counter back-off -> desk) or a fresh plan_mission.
     The office counter (0.90 m) / desk (0.734 m) are not at the tray hold height, so (as for the houses) a small hand-off shelf at the
     hold height is added at the stand-off pose (documented simplification; grasp is a weld activation anyway)."""
-    from ..office import scene as OS, nav_grid as NG
+    from world_model.v2.house.office import scene as OS, nav_grid as NG
     meta = OS.office_meta()
     wp = {k: (float(v["xy"][0]), float(v["xy"][1]), float(v["heading"])) for k, v in meta["waypoints"].items()}
     npz = Path(os.environ.get("OFFICE_OUT", "/data/local/ss5772/molmospaces/office")) / "route_traj.npz"
@@ -128,7 +128,7 @@ def _office_scene():
         z = np.load(npz, allow_pickle=True)
         x, y, mk = z["x"], z["y"], z["marks"]
     else:
-        from ..office import route as OR
+        from world_model.v2.house.office import route as OR
         res = OR.plan_mission(meta=meta, verbose=False)
         tr = res["traj"]
         x, y, mk = tr.x, tr.y, np.array([[0, i0, i1] for (_n, i0, i1) in res["marks"]])
@@ -171,11 +171,11 @@ def load_occupancy(scene: SceneSpec) -> OccGrid:
     if scene.occ_loader is not None:
         g = scene.occ_loader()
         return OccGrid(g.res, g.x0, g.y0, g.occ, g.edt)
-    from ..assets import HOUSE_DATA
+    from world_model.v2.house.assets import HOUSE_DATA
     from scipy import ndimage
     f = HOUSE_DATA.parent / "nav_cache" / f"occ_{scene.house}_0.010.npz"
     if not f.exists():
-        from .. import nav as N                       # slow (~1 min); writes the cache
+        from world_model.v2.house import nav as N                       # slow (~1 min); writes the cache
         g = N.build_occupancy(scene.house)
         return OccGrid(g.res, g.x0, g.y0, g.occ, g.edt)
     z = np.load(f)
@@ -187,7 +187,7 @@ def load_perceived_occupancy(scene: SceneSpec, occ_map=None) -> OccGrid:
     """PERCEIVED static-obstacle grid (house/loc mapping pass with the head ZED depth, in the estimated-pose frame) instead of the true house
     grid.  occ_map: None -> built once per scene with the default loc.mapper config and cached on disk; a path (npz saved by
     loc.mapper.PerceivedMap.save); a PerceivedMap; or an OccGrid.  Returns an OccGrid (same interface as load_occupancy)."""
-    from ..loc import mapper as MP
+    from world_model.v2.house.loc import mapper as MP
     return MP.resolve_occgrid(scene, occ_map)
 
 
@@ -328,7 +328,7 @@ def build_rig(scene: SceneSpec, spawn_xy, yaw, dt=0.005, with_people=True, count
             extra_own.append(p.name)
     pick_names = []
     if pick_props:
-        from ..pick import props as PP
+        from world_model.v2.house.pick import props as PP
         pick_names = PP.add_pick_props(house, spawn_xy, yaw, pick_props)
         house.worldbody.add_camera(name="pick_head", pos=[0, 0, 0], fovy=70.0)
     sc._patch_real_collision_geoms(house)

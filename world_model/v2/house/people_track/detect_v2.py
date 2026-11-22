@@ -29,8 +29,8 @@ import mujoco
 import numpy as np
 from numba import njit
 
-from . import detectors as DET
-from .tracker import Det
+from world_model.v2.house.people_track import detectors as DET
+from world_model.v2.house.people_track.tracker import Det
 
 
 # ------------------------------------------------------------------------------------------------ pose-estimate world frame
@@ -401,7 +401,7 @@ class NeuralDetector:
 def make_stack(sim, cfg=None, detector="depth_perc", pmap=None, client=None, rgb_res=(640, 360), score_thr=0.5, human=False, **kw):
     """PerceptionStack (people_track.perception) whose detector is swapped AFTER construction (kept for scripts; the stack itself now accepts
     cfg.detector in ('depth_perc', 'neural', 'fusion', 'full')).  NOT bit-identical to detector='depth' by design (that one reads the truth)."""
-    from . import perception as PC
+    from world_model.v2.house.people_track import perception as PC
     from dataclasses import replace
     cfg = replace(cfg or PC.PerceptionCfg(), detector=detector)
     return PC.PerceptionStack(sim, cfg)

@@ -108,7 +108,7 @@ def _hull_pts(m, g):
 
 def _gjk(Wa, Wb, tol=1e-10, maxit=60):
     """Gilbert distance between the convex hulls of two point sets (Numba, nero/gjk_numba.py)."""
-    from .gjk_numba import gjk
+    from world_model.v2.nero.gjk_numba import gjk
     return float(gjk(np.ascontiguousarray(Wa, dtype=np.float64), np.ascontiguousarray(Wb, dtype=np.float64), tol, maxit))
 
 

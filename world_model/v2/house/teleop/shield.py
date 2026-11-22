@@ -34,10 +34,10 @@ import numpy as np
 
 from world_model.v2.tray_rep.sets import reach as RE, ir as IR, tray_spec as TS, qp as QP
 
-from . import base as BS
-from . import geom as GM
-from .sim import Cmd, TICK
-from .arm import _log_R, _rotvec_to_R
+from world_model.v2.house.teleop import base as BS
+from world_model.v2.house.teleop import geom as GM
+from world_model.v2.house.teleop.sim import Cmd, TICK
+from world_model.v2.house.teleop.arm import _log_R, _rotvec_to_R
 
 G = 9.81
 

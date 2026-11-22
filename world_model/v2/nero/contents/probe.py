@@ -45,12 +45,12 @@ import numpy as np
 from world_model.v2.stack import tasks as TK
 from world_model.v2.stack import u_groups as _UG
 
-from . import carry as CR
-from . import carry_cert as CC
-from . import envelope as E
-from . import objects as OB
-from . import scenes as SC
-from . import thresholds as TH
+from world_model.v2.nero.contents import carry as CR
+from world_model.v2.nero.contents import carry_cert as CC
+from world_model.v2.nero.contents import envelope as E
+from world_model.v2.nero.contents import objects as OB
+from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.nero.contents import thresholds as TH
 
 G = OB.G
 DM = 0.25            # ASSUMED: push step between rungs [kg of feedforward]
@@ -169,7 +169,7 @@ _REST = {}
 def _rest_envelope(task, planner=None, world=None):
     """rest-pose envelope of the planner's start configuration.  world (11-19): the RUN world (claws on its tabs = nyu_hold.hold_pose via the planner's inputs, object
     reference point of that world); None = the nominal scene.  Only the closed_chain planner follows the world (the scripted legacy path stays on the captured pose)."""
-    from . import nyu_hold as NH
+    from world_model.v2.nero.contents import nyu_hold as NH
     pl = CR.resolve_planner(planner)
     k = (task, pl, None if (world is None or pl != "closed_chain") else NH._hold_key(world))
     if k not in _REST:
@@ -181,7 +181,7 @@ def _rest_envelope_c(task, planner, world=None):
     spec = interval_spec(task, *prior_contents(task))
     caps = json.loads(TH.CAP_FILE.read_text())
     if planner == "closed_chain":
-        from ...stack.planners import closed_chain as CCP
+        from world_model.v2.stack.planners import closed_chain as CCP
         offs, _, cap = CCP.static_path(task, None, world)
     else:
         offs, _ = CC.path_offsets(task)
@@ -491,7 +491,7 @@ _L_ADMIT = {}
 
 def _wk(world):
     """cache key of the world's hold geometry (None = nominal)."""
-    from . import nyu_hold as NH
+    from world_model.v2.nero.contents import nyu_hold as NH
     return None if world is None else NH._hold_key(world)
 
 
@@ -1039,7 +1039,7 @@ def _e2e_job(args, method=None, adaptive=True):
     A schema-v2 plan (plan["plan_dict"] with phenomena + probes) runs probe_select.fixed_job instead; any other plan dict (wp / fallback / belief, e.g. coffee_run's compiled job_plan) runs the code below."""
     task, i, eps_lo, eps_free, *rest = args
     plan = rest[0] if rest else None
-    from . import probe_select as PS
+    from world_model.v2.nero.contents import probe_select as PS
     if PS.is_v2(plan):                                       # schema-v2 plan (11-09): the LLM's probes -> coverage -> Rule 1 -> Rule 2 re-ask -> carry (probe_select.run_world)
         return PS.fixed_job((task, i, eps_lo, eps_free, plan), method=method, adaptive=adaptive)
     wp = plan["wp"] if plan else None

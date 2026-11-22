@@ -15,7 +15,7 @@ import numpy as np
 
 from world_model.v2.house.ocs.state import Belief, Kind, ObjectState, Producer, RobotState, Source, WorldState
 from world_model.v2.tray_rep.sets.ir import BoxShape, Pose
-from ..types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec, SIDES
+from world_model.v2.stack.types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec, SIDES
 
 SETS = ("nominal", "corners", "random", "all")
 # ASSUMED (11-04, the code author's pick, needs user OK): the nominal point.  Each value sits inside its THETA range: unscaled friction (1.0), the puck
@@ -30,12 +30,12 @@ def _tag(label: str) -> str:
 
 
 def _box() -> ThetaBox:
-    from ...nero.pan.theta import THETA
+    from world_model.v2.nero.pan.theta import THETA
     return ThetaBox({k: Bound(lo, hi, _tag(lab), lab) for k, (lo, hi, lab) in THETA.items()})
 
 
 def nominal_theta() -> dict:
-    from ...nero.pan import covered as CV
+    from world_model.v2.nero.pan import covered as CV
     th = dict(NOMINAL)
     th["mass"] = float(CV.ASSUMED_COVERED["hidden_mass"])
     return th
@@ -44,9 +44,9 @@ def nominal_theta() -> dict:
 def build_model(world: dict, obj: str = "pot"):
     """compiled model + data for a world dict (theta.world_from_theta): covered pan/pot scene, weld equalities (inactive), friction scaling, settled,
     pose perturbation applied.  Mirrors segments.Episode.__init__ (pan/pot branch, grasp='weld')."""
-    from ...nero.pan import covered as CV, scene as SC
-    from ...nero.pan.rim_geometry import _perturb_pose
-    from ...nero.pan.segments import POT_HANDLE2_LEN
+    from world_model.v2.nero.pan import covered as CV, scene as SC
+    from world_model.v2.nero.pan.rim_geometry import _perturb_pose
+    from world_model.v2.nero.pan.segments import POT_HANDLE2_LEN
     cp = CV.CoveredParams(placement=world["placement"])
     if world.get("hidden_mass") is not None:
         cp = dataclasses.replace(cp, hidden_mass=world["hidden_mass"], overload_mass=world["hidden_mass"])
@@ -86,7 +86,7 @@ class PotTruthProducer(Producer):
 
     def update(self, ws: WorldState, sim, t: float) -> None:
         m, d = sim.m, sim.d
-        from ...nero import adapters as A
+        from world_model.v2.nero import adapters as A
         q = {s: np.asarray(d.qpos[A.arm_addrs(m, s)[0]], float).copy() for s in SIDES}
         qd = {s: np.asarray(d.qvel[A.arm_addrs(m, s)[1]], float).copy() for s in SIDES}
         ws.t = float(t)
@@ -121,7 +121,7 @@ class PotUniverse:
         return th
 
     def _spec(self, wid, th, seed):
-        from ...nero.pan.theta import world_from_theta
+        from world_model.v2.nero.pan.theta import world_from_theta
         return WorldSpec(self.name, wid, th, seed, world_from_theta(th))
 
     def worlds(self, set_name: str, n: int | None = None, seed: int = 0) -> list[WorldSpec]:
@@ -174,11 +174,11 @@ class PotUniverse:
     def grasp_features(self, sim: Sim) -> dict:
         """PreGrasp `features` arg for this scene: the free-end face of each handle (skills.pregrasp.handle_features), from the scene's PanParams.
         ASSUMED: the handle geometry (length, section) is known to the planner (a prior / perception of the handle tip), not read from sim truth poses."""
-        from ..skills import pregrasp as PG
+        from world_model.v2.stack.skills import pregrasp as PG
         return PG.handle_features(sim.handles["params"])
 
     def pregrasp_call(self, sim: Sim, constraints: dict | None = None):
-        from ..types import SkillCall
+        from world_model.v2.stack.types import SkillCall
         sides = SIDES if self.obj == "pot" else ("left",)
         feats = self.grasp_features(sim)
         return SkillCall("pregrasp", dict(obj=self.object_id(), features=feats, constraints=dict(constraints or {})), tuple(sides))
@@ -186,7 +186,7 @@ class PotUniverse:
     @staticmethod
     def apply_pregrasp(sim: Sim, plan) -> None:
         """put the sim's arms/fingers at the plan's pre-grasp (jaws open), so success() can be evaluated."""
-        from ...nero import adapters as A, gripper as G
+        from world_model.v2.nero import adapters as A, gripper as G
         seg = plan.segments[0]
         for s, q in seg.meta["q_target"].items():
             sim.d.qpos[A.arm_addrs(sim.m, s)[0]] = q
@@ -197,8 +197,8 @@ class PotUniverse:
         """pregrasp: with the arms where they are, (a) no robot contact with the jaws as they are, (b) closing the gripper(s) of the planned side(s)
         makes BOTH jaws touch that side's handle.  Sides = those whose arm is away from home (q != home) -> here: the sides of the handles present.
         Evaluated on a copy of the data; the sim is not modified."""
-        from ...nero import gripper as G
-        from ..skills.pregrasp import jaws_straddle
+        from world_model.v2.nero import gripper as G
+        from world_model.v2.stack.skills.pregrasp import jaws_straddle
         m = sim.m
         d = mujoco.MjData(m)
         d.qpos[:] = sim.d.qpos
@@ -215,7 +215,7 @@ class PotUniverse:
         return dict(ok=bool(not bad and ok), contact_free=bool(not bad), straddles=bool(ok), touch=touch)
 
     def assumptions(self) -> dict:
-        from ..skills import pregrasp as PG
+        from world_model.v2.stack.skills import pregrasp as PG
         return dict(theta=self.theta_box().assumptions(), nominal={k: ("covered.ASSUMED_COVERED.hidden_mass" if v is None else v) for k, v in NOMINAL.items()},
                     nominal_tag="ASSUMED (11-04, code author's pick inside each THETA range; needs user OK)",
                     pregrasp={k: v.__dict__ for k, v in PG.SEARCH_ASSUMPTIONS.items()},

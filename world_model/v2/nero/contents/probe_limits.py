@@ -32,9 +32,9 @@ import time
 import mujoco
 import numpy as np
 
-from . import carry as CR
-from . import envelope as E
-from . import probe as P
+from world_model.v2.nero.contents import carry as CR
+from world_model.v2.nero.contents import envelope as E
+from world_model.v2.nero.contents import probe as P
 
 DTAUS = (0.05, 0.30)                     # Nm, ASSUMED (see module doc)
 MASSES = (0.5, 1.0, 2.0, 3.0)            # kg total, evaluation points for the M-dependent rows

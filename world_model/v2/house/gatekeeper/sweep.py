@@ -34,8 +34,8 @@ CONFIGS["gk_accel_hold_trk_mon_int"] = dict(person_model="accel", candidates="ho
 def _job(a):
     os.environ.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", NUMBA_NUM_THREADS="1")
     name, seed, max_s, task, scene = a
-    from .run_gk import run_one
-    from .belief import GKConfig
+    from world_model.v2.house.gatekeeper.run_gk import run_one
+    from world_model.v2.house.gatekeeper.belief import GKConfig
     t0 = time.time()
     try:
         spec = CONFIGS[name]

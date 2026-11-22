@@ -26,7 +26,7 @@ import weakref
 import mujoco
 import numpy as np
 
-from . import carry as CR
+from world_model.v2.nero.contents import carry as CR
 
 SIDES = CR.SIDES
 # --- gains: all ASSUMED (tuned only enough to be stable on the smoke worlds; see the report) ---

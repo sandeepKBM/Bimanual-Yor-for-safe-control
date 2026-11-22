@@ -21,8 +21,8 @@ import mujoco
 import numpy as np
 
 from world_model.v2.house.teleop import scene as SC
-from . import camera as CAM
-from .sim_fix import TeleopSimWalking
+from world_model.v2.house.people_track import camera as CAM
+from world_model.v2.house.people_track.sim_fix import TeleopSimWalking
 from world_model.v2.house.teleop.sim import TICK
 
 HUMANS = Path("/data/local/ss5772/models/humans")

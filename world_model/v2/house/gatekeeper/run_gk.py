@@ -16,10 +16,10 @@ from pathlib import Path
 
 import numpy as np
 
-from ..teleop import run as RUN
-from ..teleop import shield as SH
-from .belief import GKConfig
-from .gate import Gatekeeper
+from world_model.v2.house.teleop import run as RUN
+from world_model.v2.house.teleop import shield as SH
+from world_model.v2.house.gatekeeper.belief import GKConfig
+from world_model.v2.house.gatekeeper.gate import Gatekeeper
 
 OUT = Path("/data/local/ss5772/molmospaces/gatekeeper")
 KEYS = ["mode", "task_done", "task_time_s", "final_phase", "spilled", "spills_beads_out", "max_cup_slip_on_tray_m", "min_wall_clearance_m",

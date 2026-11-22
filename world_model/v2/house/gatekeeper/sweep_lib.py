@@ -9,7 +9,7 @@ import argparse, dataclasses, json, os, time
 from multiprocessing import get_context
 from pathlib import Path
 
-from . import sweep as SW                                            # read-only: CONFIGS / _job / _seeds for the non-library baselines
+from world_model.v2.house.gatekeeper import sweep as SW                                            # read-only: CONFIGS / _job / _seeds for the non-library baselines
 
 _TRK = dict(perception=SW.TRK_PERCEPTION, conformal=SW.TRK_CONFORMAL)
 # name -> (GKConfig kwargs, lib?)    ; the "_lib" configs use LibGatekeeper (stall_s 1.0 s, grow xy 0.15 / p 0.3 / mu 0.10, debug=True re-verifies every direct recovery)
@@ -37,11 +37,11 @@ def _job(a):
         r["job_s"] = round(time.time() - t0, 1)
         return r
     try:
-        from ..teleop import run as RUN
-        from .belief import GKConfig
-        from .gate import Gatekeeper
-        from .gate_lib import LibGatekeeper
-        from .run_gk import _brief
+        from world_model.v2.house.teleop import run as RUN
+        from world_model.v2.house.gatekeeper.belief import GKConfig
+        from world_model.v2.house.gatekeeper.gate import Gatekeeper
+        from world_model.v2.house.gatekeeper.gate_lib import LibGatekeeper
+        from world_model.v2.house.gatekeeper.run_gk import _brief
         spec, uselib = CONFIGS_LIB[name]
         kw = dict(spec, seed=seed) if spec.get("people_source") == "tracker" else spec
         gk = dataclasses.replace(GKConfig(), **kw)

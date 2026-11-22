@@ -7,8 +7,8 @@ import numpy as np
 import cv2
 import mujoco
 
-from . import perceive as PC
-from . import stereo as ST
+from world_model.v2.house.zed_demo import perceive as PC
+from world_model.v2.house.zed_demo import stereo as ST
 from world_model.v2.perception_zono.fit import fit_box
 
 PALETTE = [(255, 99, 71), (65, 190, 255), (120, 230, 90), (255, 200, 40), (210, 120, 255), (60, 235, 200), (255, 130, 190), (150, 180, 255),

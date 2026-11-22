@@ -27,8 +27,8 @@ def _one(job):
     os.environ.setdefault("BIMANUAL_TELEOP_FAST", "1")
     os.environ.setdefault("BIMANUAL_FLMPC_IMPL", "rt")
     import numpy as np
-    from . import sim as S
-    from . import run as R
+    from world_model.v2.house.teleop import sim as S
+    from world_model.v2.house.teleop import run as R
     if not hasattr(S.TeleopSim, "_orig_init"):
         S.TeleopSim._orig_init = S.TeleopSim.__init__
     orig = S.TeleopSim._orig_init

@@ -13,9 +13,9 @@ import numpy as np
 from world_model.v2.tray_rep.sets import ir as IR
 from world_model.v2.tray_rep.sets.zono import Zonotope
 
-from .state import Kind, Source, WorldState
-from . import util as U, consumers as C, dynamics as D, producers as P
-from .views import Recording
+from world_model.v2.house.ocs.state import Kind, Source, WorldState
+from world_model.v2.house.ocs import util as U, consumers as C, dynamics as D, producers as P
+from world_model.v2.house.ocs.views import Recording
 
 TICK = 0.02
 TAUS = (0.2, 0.5, 1.0, 2.0)
@@ -32,7 +32,7 @@ def effective_cup_tracker(rec: Recording, cup_tracker: str):
     flagship desk) fall back to the blob-only 'anchored' tracker.  -> (tracker, fp_npz or None)."""
     if cup_tracker != "anchored_fp":
         return cup_tracker, None
-    from .fp_source import fp_path
+    from world_model.v2.house.ocs.fp_source import fp_path
     p = fp_path(rec.meta["seed"])
     if rec.meta["scene"] == "flagship" or not p.exists():
         return "anchored", None

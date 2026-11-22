@@ -55,7 +55,7 @@ def world_default(task):
 def _episode(world):
     k = repr(world)
     if k not in _EP:
-        from ..nero.contents import nyu_hold as NH, envelope as E
+        from world_model.v2.nero.contents import nyu_hold as NH, envelope as E
         try:
             hq = None                                                  # claws on the world's tabs
             if tuple(getattr(world, "base_dpose", (0.0, 0.0, 0.0))) != (0.0, 0.0, 0.0):
@@ -130,7 +130,7 @@ def hold_q(world=None, grasp=None):
     (side / roll_deg / pitch_deg).  A world with a base_dpose (the planning world after a pre-grasp base_move) is solved as the NOMINAL world with base_pose = its base_dpose, so the
     base geoms are in the clearance check (nyu_hold.solve base_pose; the model is the same as the dpose world's)."""
     from dataclasses import replace
-    from ..nero.contents import nyu_hold as NH, scenes as SC
+    from world_model.v2.nero.contents import nyu_hold as NH, scenes as SC
     w = world if world is not None else SC.TrayWorld()
     dp = tuple(float(v) for v in getattr(w, "base_dpose", (0.0, 0.0, 0.0)))
     if dp != (0.0, 0.0, 0.0):

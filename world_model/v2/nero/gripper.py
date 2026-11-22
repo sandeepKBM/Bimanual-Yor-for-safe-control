@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import config as C
+from world_model.v2.nero import config as C
 
 OPEN_FRAC, CLOSED_FRAC = 1.0, 0.0
 
 
 def _nyu():
-    from . import nyu_gripper
+    from world_model.v2.nero import nyu_gripper
     return nyu_gripper
 
 

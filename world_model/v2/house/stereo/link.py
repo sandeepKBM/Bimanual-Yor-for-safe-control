@@ -62,9 +62,9 @@ def _child(shm_name, lay, model_path, cfg_dict, ctrl, out, root, backend_kw):
     os.environ.setdefault("MUJOCO_GL", "egl")
     import mujoco
     from multiprocessing import shared_memory
-    from .cfg import StereoCfg
-    from .sensor import StereoSensor
-    from .backends import make_backend
+    from world_model.v2.house.stereo.cfg import StereoCfg
+    from world_model.v2.house.stereo.sensor import StereoSensor
+    from world_model.v2.house.stereo.backends import make_backend
     shm = shared_memory.SharedMemory(name=shm_name)
     snap = Snap(shm.buf, lay)
     cfg = StereoCfg.from_dict(cfg_dict)

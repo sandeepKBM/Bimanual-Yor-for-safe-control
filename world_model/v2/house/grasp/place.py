@@ -17,7 +17,7 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from . import proprio as PR
+from world_model.v2.house.grasp import proprio as PR
 
 
 class TouchdownDetector:

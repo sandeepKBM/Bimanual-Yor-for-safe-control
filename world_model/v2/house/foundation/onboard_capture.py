@@ -26,7 +26,7 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 import numpy as np
 import mujoco
 
-from .capture import NullBackend, OUT, SNAP
+from world_model.v2.house.foundation.capture import NullBackend, OUT, SNAP
 
 DEPTH_SIGMA = 0.0005         # m, simulated depth noise added to the MuJoCo buffer (onboarding views only; close-range, multi-frame-averaged ZED depth)
 

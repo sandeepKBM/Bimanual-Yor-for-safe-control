@@ -19,8 +19,8 @@ from __future__ import annotations
 import itertools
 import time
 
-from .encode import Encoding
-from .types import Domain, Learned, OracleResult, Theta, plan_key
+from world_model.v2.stack.z3plan.encode import Encoding
+from world_model.v2.stack.z3plan.types import Domain, Learned, OracleResult, Theta, plan_key
 
 
 def _applies(l: Learned, q: Theta) -> bool:

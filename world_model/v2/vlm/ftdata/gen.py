@@ -24,8 +24,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import labels as L
-from . import priors as P
+from world_model.v2.vlm.ftdata import labels as L
+from world_model.v2.vlm.ftdata import priors as P
 
 SCENE_DIR = Path(os.environ.get("HOUSE_DATA", "/data/local/ss5772/molmospaces/assets")) / "scenes" / "procthor-10k-val"
 W, H = 640, 360

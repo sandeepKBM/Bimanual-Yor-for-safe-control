@@ -25,10 +25,10 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import mujoco
 
-from . import assign as A
-from . import planner as PL
-from . import propose as PR
-from . import skill as SK
+from world_model.v2.house.pick import assign as A
+from world_model.v2.house.pick import planner as PL
+from world_model.v2.house.pick import propose as PR
+from world_model.v2.house.pick import skill as SK
 
 OUT_DIR = os.environ.get("PICK_OUT", "/data/local/ss5772/molmospaces/pick")
 

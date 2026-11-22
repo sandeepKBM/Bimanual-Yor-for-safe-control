@@ -24,11 +24,11 @@ import time
 
 import numpy as np
 
-from ..checkers.library import Library, RouteProgress
-from ..teleop.sim import Cmd
-from .checks import check1, check2
-from .gate import Gatekeeper
-from .traj import Traj
+from world_model.v2.house.checkers.library import Library, RouteProgress
+from world_model.v2.house.teleop.sim import Cmd
+from world_model.v2.house.gatekeeper.checks import check1, check2
+from world_model.v2.house.gatekeeper.gate import Gatekeeper
+from world_model.v2.house.gatekeeper.traj import Traj
 
 REST_EPS = 1e-3                    # |v|_inf [m/s, rad/s] below which the base counts as at rest (LOOK is only issued from rest)
 GROW = dict(xy=0.15, p=0.3, mu=0.10)
@@ -81,7 +81,7 @@ class LibGatekeeper(Gatekeeper):
         if not self._looker_tried:
             self._looker_tried = True
             if self.tracker and self.perc is not None and hasattr(self.perc, "cam"):
-                from ..people_track.look import Looker, LookCfg
+                from world_model.v2.house.people_track.look import Looker, LookCfg
                 cfg = self._look_cfg or LookCfg(lost_track=False, corridor=False)            # glances ONLY on recovery request
                 self.looker = Looker(self.perc, cfg)
         return self.looker

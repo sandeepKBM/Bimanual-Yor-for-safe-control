@@ -22,17 +22,17 @@ import time
 import numpy as np
 import mujoco
 
-from .. import config as C
-from .. import adapters as A
-from .. import gripper as G
-from ..hold_test import Ctl
-from ..ik import ArmIK
-from ..democ import kin as K
-from . import covered as CV
-from . import scene as S
-from .handle_grasp import (DT, LIFT, FINGER_OPEN, LEFT_APPROACH, LEFT_JAW, TwoCtl, find_pregrasp, _set_fingers, _grip_force_mode)
+from world_model.v2.nero import config as C
+from world_model.v2.nero import adapters as A
+from world_model.v2.nero import gripper as G
+from world_model.v2.nero.hold_test import Ctl
+from world_model.v2.nero.ik import ArmIK
+from world_model.v2.nero.democ import kin as K
+from world_model.v2.nero.pan import covered as CV
+from world_model.v2.nero.pan import scene as S
+from world_model.v2.nero.pan.handle_grasp import (DT, LIFT, FINGER_OPEN, LEFT_APPROACH, LEFT_JAW, TwoCtl, find_pregrasp, _set_fingers, _grip_force_mode)
 
-from .rim_geometry import RIGHT_APPROACH, RIGHT_JAW, APPROACH_IN, EDGE_CLEAR, _perturb_pose   # moved 2026-11-03 (single source)
+from world_model.v2.nero.pan.rim_geometry import RIGHT_APPROACH, RIGHT_JAW, APPROACH_IN, EDGE_CLEAR, _perturb_pose   # moved 2026-11-03 (single source)
 SEG = [("settle", 0.5), ("close_L", 0.7), ("settle", 0.3), ("push", 1.5), ("settle", 0.3), ("approach_R", 1.0),
        ("close_R", 0.7), ("settle", 0.3), ("lift", 1.5), ("hold", 2.0)]
 
@@ -69,7 +69,7 @@ def run(placement="far_centre", hidden_mass=None, push=0.07, grasp_frac=0.6, gri
     S.settle(m, d, 1.0)
     handle_site_nominal = d.site_xpos[m.site("pan_handle_grasp").id].copy()     # BELIEF: planning uses the nominal pose
     if observe is not None:
-        from . import observe_pose as O
+        from world_model.v2.nero.pan import observe_pose as O
         rdr = mujoco.Renderer(m, O.CAM["height"], O.CAM["width"])
         tmpl = O.template(m, d, p, renderer=rdr)
         pos0, R0 = d.xpos[m.body("pan").id].copy(), d.xmat[m.body("pan").id].reshape(3, 3).copy()

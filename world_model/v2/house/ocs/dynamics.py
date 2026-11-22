@@ -29,8 +29,8 @@ from world_model.v2.tray_rep.sets import reach as RE
 from world_model.v2.tray_rep.sets.ir import Pose, Unc
 from world_model.v2.tray_rep.sets.zono import Zonotope
 
-from .state import Kind, ObjectState, RobotState, WorldState, Belief
-from . import util as U
+from world_model.v2.house.ocs.state import Kind, ObjectState, RobotState, WorldState, Belief
+from world_model.v2.house.ocs import util as U
 
 G_ACC = 9.81
 R_BALL = RE.R_BALL
@@ -331,7 +331,7 @@ def rollout(ws: WorldState, horizon: float, dt: float = 0.1, robot_plan: RobotPl
 
 def set_radius(ws: WorldState, oid: str) -> float:
     """horizontal support radius (max over 16 directions) of the object's world-frame position set -- a scalar to track growth."""
-    from .consumers import world_unc
+    from world_model.v2.house.ocs.consumers import world_unc
     u = world_unc(ws, oid)
     if u.pos is None:
         return 0.0

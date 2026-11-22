@@ -34,11 +34,11 @@ import mujoco
 import numpy as np
 from scipy.optimize import linprog
 
-from .. import adapters as A
-from .. import config as C
-from ..ik import ArmIK
-from ..democ import kin as K
-from . import objects as OB
+from world_model.v2.nero import adapters as A
+from world_model.v2.nero import config as C
+from world_model.v2.nero.ik import ArmIK
+from world_model.v2.nero.democ import kin as K
+from world_model.v2.nero.contents import objects as OB
 
 G_VEC = np.array([0.0, 0.0, -OB.G])
 TAU_LIM = C.tau_limit()                           # config.tau_limit(): MJCF 100 Nm (USER 11-05)
@@ -59,7 +59,7 @@ CAP_FILE = pathlib.Path(__file__).resolve().parent / "capture_nyu.json"   # 11-0
 def capture(obj="pot", grasp_frac=0.85):
     """nominal grasp configuration(s) from the pan Episode (the robot's own pre-grasp IK), then waypoint IK (orientation held).
     -> dict(q={wp: {side: q}}, tcp={wp: {side: p}}, o0, R0, empty_mass, empty_com, gripper_mass, ...)"""
-    from ..pan import theta as HW, segments as SG
+    from world_model.v2.nero.pan import theta as HW, segments as SG
     th = {k: (v[0] + v[1]) / 2 for k, v in HW.THETA.items()}
     th.update(mass=0.02, c_r=0.0)
     ep = SG.Episode(HW.world_from_theta(th), grasp_frac=grasp_frac, obj=obj)
@@ -91,7 +91,7 @@ class Arms:
     """G, M, J (at the TCP site) of each arm at each waypoint, from the MJCF with gravcomp off (the motors carry the arm)."""
 
     def __init__(self, cap, model=None):
-        from ..pan import covered as CV
+        from world_model.v2.nero.pan import covered as CV
         self.m = model or CV.compose()
         m = self.m
         gc = m.body_gravcomp.copy()

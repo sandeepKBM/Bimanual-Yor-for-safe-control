@@ -26,11 +26,11 @@ import numpy as np
 
 from world_model.v2.house.teleop import operator as OP, shield as SH
 from world_model.v2.house.teleop.sim import TeleopSim, TICK
-from . import perception as PC
-from .calib import COLS, MATCH, T_H, WALKER_ID, load, parse_seeds
-from .conformal import ConformalMargin
-from .detect_v2 import est_correction
-from .ps_run import WALKERS
+from world_model.v2.house.people_track import perception as PC
+from world_model.v2.house.people_track.calib import COLS, MATCH, T_H, WALKER_ID, load, parse_seeds
+from world_model.v2.house.people_track.conformal import ConformalMargin
+from world_model.v2.house.people_track.detect_v2 import est_correction
+from world_model.v2.house.people_track.ps_run import WALKERS
 
 
 def _tag(det):
@@ -43,7 +43,7 @@ def collect_one(seed, walker, dets, human_mesh=None, sock="", max_s=45.0):
     SimCls = TeleopSim
     kw = {}
     if human_mesh:
-        from .human_vis import human_sim_class
+        from world_model.v2.house.people_track.human_vis import human_sim_class
         SimCls = human_sim_class(TeleopSim)
         kw["human_variant"] = human_mesh
     sim = SimCls("h5", grasped=True, seed=seed, with_people=True, people_clock="time", people_policy=pol, pose_source="est", occ_source="perceived", **kw)
@@ -56,7 +56,7 @@ def collect_one(seed, walker, dets, human_mesh=None, sock="", max_s=45.0):
     sh.docks = [wp["cafe_counter_pick"][:2]]
     stacks = {}
     for d in dets:
-        from .run_pt import parse_cond
+        from world_model.v2.house.people_track.run_pt import parse_cond
         pcfg, _ = parse_cond(d)                                      # same cond grammar as ps_run ('fusion@both', 'neural+surf3', ...)
         stacks[d] = PC.PerceptionStack(sim, replace(pcfg, seed=seed, neural_sock=sock))
     rows = {d: [] for d in dets}

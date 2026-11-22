@@ -43,9 +43,9 @@ import warnings
 import numpy as np
 import mujoco
 
-from .. import phase2 as P2
-from . import rows as R
-from .relax import relax_search, screen_hopeless, residual_slack
+from world_model.v2.house import phase2 as P2
+from world_model.v2.house.zono_rows import rows as R
+from world_model.v2.house.zono_rows.relax import relax_search, screen_hopeless, residual_slack
 
 _EMPTY = (np.zeros((0, 6)), np.zeros(0))
 

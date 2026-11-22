@@ -26,8 +26,8 @@ import numpy as np
 
 from world_model.v2.stack import tasks as TK
 
-from . import envelope as E
-from . import probe as PR
+from world_model.v2.nero.contents import envelope as E
+from world_model.v2.nero.contents import probe as PR
 
 N_PART = 2000        # ASSUMED: particle grid size on the prior box
 K_SAMP = 128         # ASSUMED: truth/read samples per candidate evaluation (common random numbers across candidates)
@@ -322,7 +322,7 @@ def decide(ctx, lo, hi, free):
 
 def _job(a):
     task, seed, rid, prior, objective, lik_params, ceil_c, eps, iv, ideas = a
-    from . import carry_cert as CC
+    from world_model.v2.nero.contents import carry_cert as CC
     t0 = time.time()
     try:
         w = CC.sample_world(task, TK.prior_box(task), np.random.default_rng(seed))

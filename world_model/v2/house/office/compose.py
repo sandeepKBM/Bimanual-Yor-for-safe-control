@@ -16,9 +16,9 @@ import math
 import numpy as np
 import mujoco
 
-from .. import build as B
-from .. import lift as L
-from . import scene as S
+from world_model.v2.house import build as B
+from world_model.v2.house import lift as L
+from world_model.v2.house.office import scene as S
 
 HEAD_POS_LIFT0 = (0.05, -0.209550, 1.15)    # ASSUMED torso/mast head (robot frame, lift 0): perception_bridge.HEAD_NEW_POS_LIFT0 (proposed, confirm on hardware)
 HEAD_PITCH_DEG = 36.3                       # pitch down (perception_bridge.HEAD_PITCH_CURRENT)

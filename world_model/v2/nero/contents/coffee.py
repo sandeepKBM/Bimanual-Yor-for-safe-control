@@ -25,11 +25,11 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
-from .. import config as C
-from . import carry as CR
-from . import carry_cert as CC
-from . import objects as OB
-from . import scenes as SC
+from world_model.v2.nero import config as C
+from world_model.v2.nero.contents import carry as CR
+from world_model.v2.nero.contents import carry_cert as CC
+from world_model.v2.nero.contents import objects as OB
+from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.stack import tasks as TK
 
 TASK = "tray0"
@@ -103,7 +103,7 @@ def sample_world(rng):
 
 def seed_for(i):
     """the world seed of index i: probe._seed("e2e", "tray0", i) (the one both methods use, same_worlds style)."""
-    from . import probe as P
+    from world_model.v2.nero.contents import probe as P
     install()
     return P._seed("e2e", TASK, i)
 
@@ -149,7 +149,7 @@ def install():
     if _INSTALLED:
         return
     _INSTALLED = True
-    from . import probe as P
+    from world_model.v2.nero.contents import probe as P
     lay0 = SC.TrayWorld.layout
 
     def layout(self):
@@ -292,7 +292,7 @@ def run_left(ep, phases, on_step=None):
 
 
 def cmd_tcp(ep, side="left"):
-    from ..democ import kin as K
+    from world_model.v2.nero.democ import kin as K
     cache = ep.__dict__.setdefault("_pik", {})
     if side not in cache:
         cache[side] = K.PoseIK(ep.m, side)
@@ -387,7 +387,7 @@ def duration(phases):
 
 def run_capsule_phase(ep, inj=None):
     """ours: the capsule skill (place_capsule) = capsule_plan's actions, optionally with drop injection.  -> list of per-action records."""
-    from ..contents import coffee as _self                       # noqa: F401  (same module)
+    from world_model.v2.nero.contents import coffee as _self                       # noqa: F401  (same module)
     mass0 = ep.ctl.mass
     ep.ctl.mass = 0.0
     out = []
@@ -419,7 +419,7 @@ def install_ours():
     if _OURS_INSTALLED:                    # idempotent per process: a second wrap would run the capsule phase twice
         return
     _OURS_INSTALLED = True
-    from . import probe as P
+    from world_model.v2.nero.contents import probe as P
     ep0 = P._episode
 
     def episode(world, wp=None):

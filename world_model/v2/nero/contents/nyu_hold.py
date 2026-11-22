@@ -18,14 +18,14 @@ import pathlib
 import mujoco
 import numpy as np
 
-from .. import config as C
-from .. import gripper as G
-from .. import clearance as CL
-from ..ik import ArmIK
-from ..democ import kin as K
-from ..pan import scene as PS
-from . import scenes as SC
-from . import envelope as E
+from world_model.v2.nero import config as C
+from world_model.v2.nero import gripper as G
+from world_model.v2.nero import clearance as CL
+from world_model.v2.nero.ik import ArmIK
+from world_model.v2.nero.democ import kin as K
+from world_model.v2.nero.pan import scene as PS
+from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.nero.contents import envelope as E
 
 CAP_NYU = pathlib.Path(__file__).resolve().parent / "capture_nyu.json"
 APPROACH = {"left": np.array([0.0, -1.0, 0.0]), "right": np.array([0.0, 1.0, 0.0])}
@@ -224,7 +224,7 @@ def _tips_toward_object(ik, sols, approach):
 def _srs_candidates(m, d, side, tgt, app, ik, n=12, n_psi=360, jaw=None, signs=(1.0, -1.0)):
     """11-19: exact closed-form (SRS) IK candidates at the same target as ArmIK.collect: every arm angle psi on a grid x both jaw signs x all branches inside the MJCF
     joint limits with residual <= 1e-5 m / 1e-4 rad (so the 1 mm / 1 deg grasp tolerance is not loosened); greedy picks by joint margin, >= 0.08 rad apart.  -> [(q, err)]"""
-    from ...stack.kin.srs_ik import SRSArm
+    from world_model.v2.stack.kin.srs_ik import SRSArm
     arm = SRSArm(m, side)
     arm.refresh_base(d)
     found = []
@@ -269,7 +269,7 @@ def _min_cat(rep):
 def _limit_evidence(m, d, side, tgt, app, jaw, signs, n_psi=180):
     """why `side` has no IK candidate inside the joint limits: the exact SRS branch (any arm angle psi on a 2 deg grid, jaw signs `signs`) with the smallest largest joint-limit
     violation (the same exact-solution tolerances as _srs_candidates).  -> dict(side, joint (1-based), over_rad, joints_over, jaw_sign, psi_deg), or kind="no_exact_ik"."""
-    from ...stack.kin.srs_ik import SRSArm
+    from world_model.v2.stack.kin.srs_ik import SRSArm
     arm = SRSArm(m, side)
     arm.refresh_base(d)
     best = None
@@ -387,7 +387,7 @@ def solve(world=None, n_sol=12, seeds=80, verbose=False, shift=None, grasp=None,
                 tcp=tgt)
 
 
-from ...stack.planners.closed_chain import PlanRefused      # noqa: E402  (a refusal for behind_job / the planners: outcome refused_planner)
+from world_model.v2.stack.planners.closed_chain import PlanRefused      # noqa: E402  (a refusal for behind_job / the planners: outcome refused_planner)
 
 
 class GraspUnreachable(PlanRefused):

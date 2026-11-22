@@ -28,9 +28,9 @@ import numpy as np
 
 from world_model.v2.house.teleop import operator as OP, shield as SH
 from world_model.v2.house.teleop.sim import TeleopSim, TICK
-from . import perception as PC
-from .conformal import ConformalMargin
-from .ps_run import WALKERS
+from world_model.v2.house.people_track import perception as PC
+from world_model.v2.house.people_track.conformal import ConformalMargin
+from world_model.v2.house.people_track.ps_run import WALKERS
 
 WALKER_ID = {k: i for i, k in enumerate(WALKERS)}
 T_H = 0.5

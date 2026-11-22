@@ -25,8 +25,8 @@ def _job(job):
     tag, world, est, kw = job
     t0 = time.time()
     try:
-        from .. import segments as S
-        from . import admit as AD
+        from world_model.v2.nero.pan import segments as S
+        from world_model.v2.nero.pan.cert import admit as AD
         ep = S.Episode(world, observe="zed", obs_seed=S.world_seed(tag), est=est, **PLAN)
         ep.reset_track()
         r = AD.world_trials(ep, **kw)
@@ -50,7 +50,7 @@ def run(jobs, out, procs):
 
 
 def main(argv=None):
-    from ..segcert import worlds
+    from world_model.v2.nero.pan.segcert import worlds
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--set", default="full", choices=["full", "iid", "overload"])

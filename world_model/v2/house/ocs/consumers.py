@@ -19,8 +19,8 @@ from world_model.v2.tray_rep.sets import tray_spec as TS
 from world_model.v2.tray_rep.sets.ir import Pose, Unc, Entity, Point, prism_xy
 from world_model.v2.tray_rep.sets.zono import Zonotope
 
-from .state import Kind, WorldState, FreeSpace, ObjectState
-from . import util as U
+from world_model.v2.house.ocs.state import Kind, WorldState, FreeSpace, ObjectState
+from world_model.v2.house.ocs import util as U
 
 
 # ====================================================================================== uncertainty through the parent chain

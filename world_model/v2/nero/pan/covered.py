@@ -30,8 +30,8 @@ import json
 import numpy as np
 import mujoco
 
-from . import scene as S
-from .. import config as C
+from world_model.v2.nero.pan import scene as S
+from world_model.v2.nero import config as C
 
 SCENE_OUT = C.scene_path("yor_nero_pan_covered")
 

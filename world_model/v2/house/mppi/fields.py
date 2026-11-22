@@ -64,7 +64,7 @@ class Zono3DField:
         return v.reshape(sh)
 
     def exact_np(self, P, hreps):
-        from ..zono_rows.zono_hrep import sd_lb
+        from world_model.v2.house.zono_rows.zono_hrep import sd_lb
         return np.min([sd_lb(h, P) for h in hreps], axis=0)
 
 

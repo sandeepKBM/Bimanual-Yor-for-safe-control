@@ -29,8 +29,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import perception as FP
-from . import scene as FS
+from world_model.v2.house.flagship import perception as FP
+from world_model.v2.house.flagship import scene as FS
 
 
 def pose_error_samples(pose_true, n, path_m=12.0, speed=0.4, dt=0.02, seed0=0):

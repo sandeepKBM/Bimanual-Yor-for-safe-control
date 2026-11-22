@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .. import segments as S
+from world_model.v2.nero.pan import segments as S
 
 FAMILY = (0.06, 0.04, 0.03, 0.02, 0.01)   # design: candidate retreat distances [m], longest first
 STOP_T = 0.3      # design: smooth stop before any backup [s]

@@ -54,8 +54,8 @@ def main():
             os.environ["CUDA_VISIBLE_DEVICES"] = g
             res["gpu"] = g
     import mujoco
-    from .. import build as B, lift as L, nav as N, phase1 as P1
-    from . import scene as S, compose as CP, nav_grid as G, route as R
+    from world_model.v2.house import build as B, lift as L, nav as N, phase1 as P1
+    from world_model.v2.house.office import scene as S, compose as CP, nav_grid as G, route as R
 
     # ---- 1. compile the static scene
     t = time.time()
@@ -196,7 +196,7 @@ def _plot_route(path, F, meta, mission):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import Polygon, Circle
-    from .. import nav as N
+    from world_model.v2.house import nav as N
     fig, ax = plt.subplots(figsize=(20, 7.4), dpi=100)
     ny, nx = F.occ.shape
     ext = [F.x0, F.x0 + nx * F.res, F.y0, F.y0 + ny * F.res]

@@ -22,8 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config as C
-from . import nyu_gripper as X      # 11-03 USER: the NYU gripper is the only build (nyu_gripper reuses the NERO arm fragments of urdf_to_mjcf)
+from world_model.v2.nero import config as C
+from world_model.v2.nero import nyu_gripper as X      # 11-03 USER: the NYU gripper is the only build (nyu_gripper reuses the NERO arm fragments of urdf_to_mjcf)
 
 SRC = C.REPO / "scenes" / "yor_robot_derived.mjcf"
 PIPER_MESHES = {"link0", "link1", "link2", "link3", "link4", "link5", "link6", "gripper_base", "gripper_body", "iphone",

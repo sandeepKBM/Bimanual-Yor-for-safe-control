@@ -15,11 +15,11 @@ import math
 import time
 from pathlib import Path
 
-from ..teleop import scene as SC
-from ..teleop import shield as SH
-from ..teleop.sim import TeleopSim
-from . import executor as EX
-from .types import Conf, Grasp, Placement, Route, plan_to_json
+from world_model.v2.house.teleop import scene as SC
+from world_model.v2.house.teleop import shield as SH
+from world_model.v2.house.teleop.sim import TeleopSim
+from world_model.v2.house.tamp import executor as EX
+from world_model.v2.house.tamp.types import Conf, Grasp, Placement, Route, plan_to_json
 
 OUT = Path("/data/local/ss5772/molmospaces/tamp/exec_smoke")
 
@@ -54,13 +54,13 @@ def make_filter(kind, sim):
     if kind == "none":
         return SH.Passthrough()
     if kind == "shield":
-        from .world import RUNTIME_GK
+        from world_model.v2.house.tamp.world import RUNTIME_GK
         return SH.Shield(SH.ShieldCfg(cup_row=RUNTIME_GK.get("cup_row", "always")), occ=sim.occ_ctrl, a_hw=sim.a_hw)
     if kind == "gatekeeper":
         import dataclasses
-        from ..gatekeeper.belief import GKConfig
-        from ..gatekeeper.gate import Gatekeeper
-        from .world import RUNTIME_GK
+        from world_model.v2.house.gatekeeper.belief import GKConfig
+        from world_model.v2.house.gatekeeper.gate import Gatekeeper
+        from world_model.v2.house.tamp.world import RUNTIME_GK
         return Gatekeeper(gk=dataclasses.replace(GKConfig(), **RUNTIME_GK))
     raise ValueError(kind)
 

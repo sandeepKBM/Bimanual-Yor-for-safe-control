@@ -19,7 +19,7 @@ from typing import Protocol, Sequence
 
 import numpy as np
 
-from ...gatekeeper.traj import Traj
+from world_model.v2.house.gatekeeper.traj import Traj
 
 
 @dataclass
@@ -67,7 +67,7 @@ def admit(cands: Sequence[Candidate], state: State, world, gk, cfg: RHConfig, ho
     """-> (Candidate or None, log).  log = [(source, ok, min_margin, reason)] for every candidate tried (in order).
     t0 = age of the people observation at the trajectory start [s] (e.g. lead_s when replanning from the predicted end of the committed nominal):
     the prediction error grows over it.  t0 = 0 is the original behaviour."""
-    from ..plan_cert import certify_plan
+    from world_model.v2.house.tamp.plan_cert import certify_plan
     g = plan_gk(gk, cfg)
     log = []
     for c in cands:

@@ -18,8 +18,8 @@ from dataclasses import dataclass, asdict
 
 import numpy as np
 
-from ..teleop import scene as SC
-from . import ScenarioError, scene_key, register, route_point, dist_to_route
+from world_model.v2.house.teleop import scene as SC
+from world_model.v2.house.scenarios import ScenarioError, scene_key, register, route_point, dist_to_route
 
 NAME = "p_corr"
 

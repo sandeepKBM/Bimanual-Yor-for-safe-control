@@ -15,7 +15,7 @@ from dataclasses import replace
 import numpy as np
 import mujoco
 
-from .cfg import StereoCfg
+from world_model.v2.house.stereo.cfg import StereoCfg
 
 
 # ====================================================================================== rays of the decimated grid

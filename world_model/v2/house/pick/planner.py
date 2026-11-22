@@ -32,7 +32,7 @@ from dataclasses import dataclass
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import assign as A
+from world_model.v2.house.pick import assign as A
 
 SYSTEM = ("You plan grasps for a mobile manipulator with TWO 6-DoF arms (left, right), each with a parallel-jaw gripper. You see the robot's head-camera image with ONE object "
           "boxed. Decide whether ONE arm or BOTH arms should pick it up. Facts: the usable jaw opening is {open_cm:.0f} cm; one arm can lift roughly {pay:.2f} kg safely; two hands "

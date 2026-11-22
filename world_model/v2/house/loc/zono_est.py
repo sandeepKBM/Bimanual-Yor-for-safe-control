@@ -12,7 +12,7 @@ import math
 
 import numpy as np
 
-from .estimator import wrap
+from world_model.v2.house.loc.estimator import wrap
 
 
 def attach(bf, get_true_pose):

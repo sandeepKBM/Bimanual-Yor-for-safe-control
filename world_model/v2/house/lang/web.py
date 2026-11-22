@@ -17,7 +17,7 @@ import time
 
 import numpy as np
 
-from . import backend as BE, grounding as GR, session as SE, hooks as HK
+from world_model.v2.house.lang import backend as BE, grounding as GR, session as SE, hooks as HK
 
 CLEAR = "CLEAR"
 MAX_INSTRUCTION = 400

@@ -393,7 +393,7 @@ class InputHub:
         return self.cfg["preset_names"][self.preset] if abs(self._scale - self.cfg["presets"][self.preset]) < 1e-9 else "custom"
 
     def step(self, obs=None, now: float | None = None, dt: float | None = None):
-        from ..sim import Cmd, TICK
+        from world_model.v2.house.teleop.sim import Cmd, TICK
         now = time.monotonic() if now is None else now
         dt = TICK if dt is None else dt
         for s in self.sources:                                   # events from a source that is now silent are still delivered
@@ -466,8 +466,8 @@ class InputHub:
         cmd.jog[5] = float(np.clip(ey * cf["tuck_gain"], -wmax, wmax))
 
     def to_cmd(self, it: Intent, scale: float, grasp=False, release=False):
-        from .. import base as BS
-        from ..sim import Cmd
+        from world_model.v2.house.teleop import base as BS
+        from world_model.v2.house.teleop.sim import Cmd
         c, cf = it.ch, self.cfg
         twist = np.array([c["vx"], c["vy"], c["wz"]]) * BS.V_STICK * scale
         jog = np.zeros(6)

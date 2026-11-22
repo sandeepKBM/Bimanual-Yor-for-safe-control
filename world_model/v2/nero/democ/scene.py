@@ -20,9 +20,9 @@ import json
 import numpy as np
 import mujoco
 
-from .. import config as C
-from .. import adapters as A
-from .. import build_variant as BV
+from world_model.v2.nero import config as C
+from world_model.v2.nero import adapters as A
+from world_model.v2.nero import build_variant as BV
 
 SCENE_OUT = C.scene_path("yor_nero_democ")
 

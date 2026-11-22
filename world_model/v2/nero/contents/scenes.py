@@ -25,11 +25,11 @@ from dataclasses import dataclass, field
 import numpy as np
 import mujoco
 
-from .. import config as C
-from .. import build_variant as BV
-from ..pan import scene as PS
-from ..pan import covered as CV
-from .objects import TRAY, CUP
+from world_model.v2.nero import config as C
+from world_model.v2.nero import build_variant as BV
+from world_model.v2.nero.pan import scene as PS
+from world_model.v2.nero.pan import covered as CV
+from world_model.v2.nero.contents.objects import TRAY, CUP
 
 G = 9.81
 _P = PS.PanParams()                                    # table pose / height defaults of the pan scene (MODEL: same table)
@@ -227,7 +227,7 @@ POT_CONTENTS_KG = (0.02, 1.5)   # ASSUMED: pan/theta.py THETA "mass" (0.02 = an 
 def pot_spec(c_lo=POT_CONTENTS_KG[0], c_hi=POT_CONTENTS_KG[1], world=None):
     """ObjectSpec of the covered pot: empty = pot + lid (MODEL, pot_empty_props), contents mass in [c_lo, c_hi] with the COM anywhere in the inner volume
     (circumscribed 16-gon of the inner radius: a SUPERSET of the THETA c_r disc C_R = 0.06 m), loose-lid slide limit a_max = mu_lid_min g (objects.pan_like)."""
-    from .objects import pan_like
+    from world_model.v2.nero.contents.objects import pan_like
     m_e, c_e = pot_empty_props(world)
     sp = pan_like("pot", m_e, c_e, m_hi_sim=float(c_hi), m_lo_sim=float(c_lo))
     sp.sim_box = dict(m=(POT_CONTENTS_KG[0], POT_CONTENTS_KG[1]), r_com=0.06, note="pan/theta.py THETA (ASSUMED); c_r disc C_R = 0.06 m (MODEL puck)")
@@ -401,7 +401,7 @@ def apply_base_pose(spec, base_pose):
     """THE spec edit that moves the robot base (the one implementation: nyu_hold base_pose, build_spec of a world with base_dpose, the swerve scene through it).
     base_pose = (dx, dy, dyaw_deg): T' = Trans(dx, dy) . Rot_z(dyaw about the base geometry centre nero/base/scene.base_geometry()[0]) . T0 on body "base" (pos, quat; MODEL).
     The pose T0 is the one the spec compiles to now (a spec that was moved before is moved again, additively)."""
-    from ..base import scene as BS
+    from world_model.v2.nero.base import scene as BS
     dx, dy, dyaw = (float(v) for v in base_pose)
     m0 = spec.compile()
     bid = m0.body("base").id

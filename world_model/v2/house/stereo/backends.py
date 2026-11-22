@@ -19,7 +19,7 @@ import time
 import numpy as np
 import cv2
 
-from .cfg import StereoCfg
+from world_model.v2.house.stereo.cfg import StereoCfg
 
 _MODES = {"hh": cv2.STEREO_SGBM_MODE_HH, "3way": cv2.STEREO_SGBM_MODE_SGBM_3WAY, "sgbm": cv2.STEREO_SGBM_MODE_SGBM}
 

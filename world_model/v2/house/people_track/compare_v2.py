@@ -27,11 +27,11 @@ import numpy as np
 
 from world_model.v2.house.teleop import operator as OP, shield as SH
 from world_model.v2.house.teleop.sim import TICK
-from . import camera as CAM
-from . import detectors as DET
-from . import detect_v2 as D2
-from .sim_fix import TeleopSimWalking
-from .tracker import MultiTracker, TrackerCfg
+from world_model.v2.house.people_track import camera as CAM
+from world_model.v2.house.people_track import detectors as DET
+from world_model.v2.house.people_track import detect_v2 as D2
+from world_model.v2.house.people_track.sim_fix import TeleopSimWalking
+from world_model.v2.house.people_track.tracker import MultiTracker, TrackerCfg
 
 MATCH_M = 0.75
 _CLIENTS = {}                      # one connection per server socket for the whole process (the server serves one client at a time)
@@ -85,7 +85,7 @@ def make_dets(names, sim, cam, sock=None, res=(640, 360), thr=0.5):
 
 def run_one(seed, names, sock, max_s=40.0, res=(640, 360), thr=0.5, scene="h5", video=None, human=False, rate_hz=30.0, yield_m=None):
     if human:
-        from .human_vis import TeleopSimHuman, HeadCameraHuman
+        from world_model.v2.house.people_track.human_vis import TeleopSimHuman, HeadCameraHuman
         SimCls, CamCls = TeleopSimHuman, HeadCameraHuman
     else:
         SimCls, CamCls = TeleopSimWalking, CAM.HeadCamera
@@ -259,7 +259,7 @@ def main():
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         json.dump(allr, open(a.out, "w"), indent=1, default=float)
         if a.video and vf:
-            from .video_v2 import write_video
+            from world_model.v2.house.people_track.video_v2 import write_video
             write_video(a.video, vf)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     json.dump(allr, open(a.out, "w"), indent=1, default=float)

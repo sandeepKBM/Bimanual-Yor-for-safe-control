@@ -75,7 +75,7 @@ def build_shield(kind, sim, cond, carry, seed, dock_wp, cfg_over=None):
         perc = None
     else:
         # cond = '<detector>[+noinfl|+buf|+nocap][+look][+conf]' ; +look = look-before-move glance, +conf = conformal margin (json: $PEOPLE_CONFORMAL)
-        from .source import make_shield
+        from world_model.v2.house.people_track.source import make_shield
         parts = cond.split("+")
         look = "look" in parts[1:]
         cf = [x for x in parts[1:] if x.startswith("conf")]           # +conf (alpha 0.05, $PEOPLE_CONFORMAL) | +conf10 / +conf20 (alpha 0.10 / 0.20: conformal_a10.json ...)
@@ -105,7 +105,7 @@ def run(seed=0, walker="yield", shield="old", cond="truth", max_s=60.0, scene="h
     pol = WALKERS[walker]
     SimCls = TeleopSim
     if human_mesh:
-        from .human_vis import human_sim_class
+        from world_model.v2.house.people_track.human_vis import human_sim_class
         SimCls = human_sim_class(TeleopSim)
     est_kw = dict(pose_source="est", occ_source="perceived") if needs_est(cond) else {}
     hm_kw = dict(human_variant=human_mesh) if human_mesh else {}

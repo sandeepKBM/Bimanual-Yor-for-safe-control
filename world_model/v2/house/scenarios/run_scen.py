@@ -53,11 +53,11 @@ def make_spec(scenario, param, seed, scen_kw):
     """-> (scene key via install(), spec).  Corridor is seed-independent; occlusion timing jitter is seeded by the episode seed."""
     kw = dict(scen_kw or {})
     if scenario == "corridor":
-        from . import corridor as C
+        from world_model.v2.house.scenarios import corridor as C
         spec = C.CorridorSpec(d=float(param), **kw)
         return C.install(spec), spec
     if scenario == "occlusion":
-        from . import occlusion as O
+        from world_model.v2.house.scenarios import occlusion as O
         for k in ("hide", "corner", "cross", "exit"):
             if k in kw:
                 kw[k] = tuple(kw[k])
@@ -74,9 +74,9 @@ def run_job(a):
     t0 = time.time()
     row = dict(scenario=scenario, param=param, scen_kw=scen_kw, config=cfg_name, seed=seed, max_s=max_s)
     try:
-        from . import ScenSim, patched
-        from ..gatekeeper.belief import GKConfig
-        from ..gatekeeper.run_gk import run_one
+        from world_model.v2.house.scenarios import ScenSim, patched
+        from world_model.v2.house.gatekeeper.belief import GKConfig
+        from world_model.v2.house.gatekeeper.run_gk import run_one
         key, spec = make_spec(scenario, param, seed, scen_kw)
         row["scene_key"] = key
         spec_c = configs[cfg_name]
@@ -93,7 +93,7 @@ def run_job(a):
         if ScenSim.LAST is not None:
             row.update(ScenSim.LAST.extras(r.get("task_time_s")))
         if scenario == "occlusion":
-            from . import occlusion as O
+            from world_model.v2.house.scenarios import occlusion as O
             row["t_appear_eff"] = O.effective_t_appear(spec)
         row["error"] = None
     except Exception as e:                                           # noqa: BLE001

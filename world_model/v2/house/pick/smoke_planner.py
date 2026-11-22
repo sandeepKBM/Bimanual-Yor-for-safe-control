@@ -14,8 +14,8 @@ import time
 import numpy as np
 
 from world_model.v2.house.teleop import sim as S
-from . import session as SE
-from .smoke import LABELS
+from world_model.v2.house.pick import session as SE
+from world_model.v2.house.pick.smoke import LABELS
 
 
 def run(sets, planner, backend, out, seeds=(0,), mock_policy="default", wait_s=30.0, vlm_timeout_s=10.0):

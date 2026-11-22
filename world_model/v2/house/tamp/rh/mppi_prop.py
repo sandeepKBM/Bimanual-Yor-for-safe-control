@@ -36,11 +36,11 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from ...gatekeeper.traj import Traj, _step, backup_from, cup_safe_target
-from ...mppi import cost as CO, dynamics as DY, fields as FL, planner as PL
-from ...teleop import geom as GM
-from .. import plan_cert as PC
-from .api import Candidate, RHConfig, State
+from world_model.v2.house.gatekeeper.traj import Traj, _step, backup_from, cup_safe_target
+from world_model.v2.house.mppi import cost as CO, dynamics as DY, fields as FL, planner as PL
+from world_model.v2.house.teleop import geom as GM
+from world_model.v2.house.tamp import plan_cert as PC
+from world_model.v2.house.tamp.rh.api import Candidate, RHConfig, State
 
 # ---------------------------------------------------------------------------------------------------------------- distance-to-goal field
 FOOTPRINT_HALF = 0.5 * min(GM.FP["x"][1] - GM.FP["x"][0], GM.FP["y"][1] - GM.FP["y"][0])      # ~0.371 m

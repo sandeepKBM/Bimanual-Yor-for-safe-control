@@ -19,7 +19,7 @@ os.environ.setdefault("BIMANUAL_TELEOP_FAST", "1")
 
 import numpy as np
 
-from .twin import OUT
+from world_model.v2.house.stereo.twin import OUT
 
 TICK = 0.02
 EVERY = 5            # 10 Hz

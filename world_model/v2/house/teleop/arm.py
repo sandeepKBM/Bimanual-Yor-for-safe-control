@@ -15,8 +15,8 @@ import math
 import numpy as np
 import mujoco
 
-from .. import phase1 as P1
-from . import fastpath as FP
+from world_model.v2.house import phase1 as P1
+from world_model.v2.house.teleop import fastpath as FP
 
 TILT_MAX = 0.10          # rad, FL-MPC tray tilt bound (same as phase2.TILT_MAX)
 CONE_FACETS = 8
@@ -42,7 +42,7 @@ class ArmCtl(P1.Ctl):
 
     def set_zono(self, zonos, names=None, **kw):
         """constrain both arms (and the held tray) against perceived zonotopes through FLMPC.step(table_rows=...).  zonos = ZonoSet or [(c, G)]."""
-        from ..zono_rows.arm_rows import ArmZonoRows
+        from world_model.v2.house.zono_rows.arm_rows import ArmZonoRows
         self.zono = ArmZonoRows(self, zonos, names, **kw)
         return self.zono
 

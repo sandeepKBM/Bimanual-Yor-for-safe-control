@@ -27,10 +27,10 @@ import mujoco
 
 from world_model.v2.house.teleop import sim as S
 from world_model.v2.house.grasp.hands import HandServo
-from . import ik as IK
-from . import props as PP
+from world_model.v2.house.pick import ik as IK
+from world_model.v2.house.pick import props as PP
 
-from .propose import ISO_RATIO as PR_ISO
+from world_model.v2.house.pick.propose import ISO_RATIO as PR_ISO
 
 TICK = S.TICK
 SIDES = ("left", "right")

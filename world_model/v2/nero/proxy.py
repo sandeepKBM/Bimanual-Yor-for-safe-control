@@ -15,8 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config as C
-from . import urdf_fk as U
+from world_model.v2.nero import config as C
+from world_model.v2.nero import urdf_fk as U
 
 CACHE = Path(__file__).with_name("proxy_spheres.json")                  # arm-link spheres reused by build_nyu() (its gripper entries are dropped there)
 CACHE_NYU = Path(__file__).with_name("proxy_spheres_nyu.json")          # 11-03 F1: NYU gripper (palm incl. phone pole/clamp + both jaws)
@@ -87,7 +87,7 @@ def build_nyu():
     The mesh vertices come from the COMPILED model (MuJoCo mesh_vert + the visual geom's pose in its body frame), i.e. exactly the
     placement the scene uses (palm: adapter pose; jaws: pivot-centred body frame, so the spheres move with the hinge)."""
     import mujoco
-    from . import build_variant as BV
+    from world_model.v2.nero import build_variant as BV
     out = {k: v for k, v in json.loads(CACHE.read_text()).items() if k not in FIT_NYU}
     m = mujoco.MjSpec.from_string(BV.variant_xml(lift=False, gravcomp=False)).compile()
     for body, (rt, nm) in FIT_NYU.items():

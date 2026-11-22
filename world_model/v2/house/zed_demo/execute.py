@@ -16,7 +16,7 @@ from world_model.v2.house import nav as N
 from world_model.v2.house import phase1 as P1
 from world_model.v2.house import phase2 as P2
 from world_model.v2.house.office import compose as CP
-from . import perceive as PC
+from world_model.v2.house.zed_demo import perceive as PC
 
 DT = 0.005
 SETTLE_S = 0.6

@@ -26,10 +26,10 @@ import time
 
 import numpy as np
 
-from .. import gripper as GR
-from . import carry as CR
-from . import carry_cert as CC
-from . import scenes as SC
+from world_model.v2.nero import gripper as GR
+from world_model.v2.nero.contents import carry as CR
+from world_model.v2.nero.contents import carry_cert as CC
+from world_model.v2.nero.contents import scenes as SC
 
 ACC_LADDER = (0.1, 0.25, 0.5, 1.0)          # m/s^2 peak plan acceleration; 0.5 = a_nom (ASSUMED plan speed)
 SIGNS = ((1, 1), (1, -1), (-1, 1), (-1, -1))

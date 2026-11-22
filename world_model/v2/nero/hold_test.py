@@ -16,9 +16,9 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from . import config as C
-from . import adapters as A
-from . import ik as IK
+from world_model.v2.nero import config as C
+from world_model.v2.nero import adapters as A
+from world_model.v2.nero import ik as IK
 
 FL_KW = dict(NC=4, L=8, W_POS_EGO=3000.0, W_VEL_EGO=15.0)       # == house/phase1.FL_KW (== latent_hj.scenario.FL_KW)
 
@@ -52,7 +52,7 @@ class Ctl:
         k = dict(FL_KW)
         k["qd_max"] = np.radians(np.asarray(C.MANUAL["joint_speed_deg_s"], float))   # OFFICIAL config.MANUAL (NERO manual), rad/s; the tracker has no default
         k.update(kw)
-        from . import fl_log as FLL
+        from world_model.v2.nero import fl_log as FLL
         self.fl = FLL.recording_class(FLMPCBasic)(m, NV=C.N_ARM, tau_max_vec=tau_vec, **k)   # 11-03 F2: logging subclass, step() logic unchanged
         NP = self.fl.NP
         self.qe_ref = np.tile(np.array(hold_q["left"]), (NP + 1, 1))

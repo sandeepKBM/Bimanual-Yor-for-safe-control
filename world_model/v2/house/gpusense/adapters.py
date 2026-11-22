@@ -22,8 +22,8 @@ import numpy as np
 from world_model.v2.tray_rep.perception import depth_sim as D
 from world_model.v2.house.people_track import camera as CAM
 from world_model.v2.house.grasp import wrist as WR
-from . import core as C
-from .proc import SenseProc
+from world_model.v2.house.gpusense import core as C
+from world_model.v2.house.gpusense.proc import SenseProc
 
 _HUBS: dict = {}
 
@@ -210,7 +210,7 @@ class MapService:
 
 def make_head_camera(sim, spec=None, **kw):
     """flag-gated factory: people_track.perception uses `CAM.HeadCamera(sim, spec)`; with BIMANUAL_GPUSENSE=1 use this."""
-    from . import GPUSENSE
+    from world_model.v2.house.gpusense import GPUSENSE
     if not GPUSENSE:
         return CAM.HeadCamera(sim, spec)
     return GpuHeadCamera(sim, spec)

@@ -29,11 +29,11 @@ import torch
 
 from world_model.v2.stack import tasks as TK
 
-from . import atoms as A
-from . import plan as PL
-from . import tasks as T
-from .env import SIDES, NeroEnv
-from .sim_imports import CR, E, SC
+from world_model.v2.agentchord_probe.nero import atoms as A
+from world_model.v2.agentchord_probe.nero import plan as PL
+from world_model.v2.agentchord_probe.nero import tasks as T
+from world_model.v2.agentchord_probe.nero.env import SIDES, NeroEnv
+from world_model.v2.agentchord_probe.nero.sim_imports import CR, E, SC
 
 TASKS_BEHIND = ("tray6_behind", "box_behind")
 LEVEL = "L3"                 # ASSUMED: default cell cap = the highest level of the grid (design section 6); the CLI passes the cell's cap
@@ -119,7 +119,7 @@ def task_prompt(task, world=None):
 
 def atom_actions_text():
     """THEIR atom_actions.txt + the move_base entry (written in their style)."""
-    from . import shim
+    from world_model.v2.agentchord_probe.nero import shim
     shim.install()
     src = pathlib.Path(shim.THEIR_SRC) / "embodichain" / "agents" / "prompts" / "atom_actions.txt"
     entry = (
@@ -445,7 +445,7 @@ def _world(task, i):
 def run_world(args):
     """args: dict(plan, task, i, level, mon_period, edge_settle, world=(seed, w) | None, m_hat_kg).  -> record dict (never raises).  World = probe._seed('e2e', base task, i) over the prior box
     (as the other tasks' same-worlds list; the box_behind world has shelf=False); feedforward mass = prior mid-contents (the planner has no estimate); strict_claw=True (claw overload in U)."""
-    from . import shim
+    from world_model.v2.agentchord_probe.nero import shim
     shim.install(scratch_dir=pathlib.Path(args["plan"]).parent / "_unused_db")           # registers atoms.ATOMS_MODULE: agent_graph binds atoms.drive at its first import; run_world rebinds it for the run
     t0 = time.time()
     task, i = args["task"], args["i"]
@@ -471,7 +471,7 @@ def run_world(args):
         from embodichain.agents.agentchord import monitor_functions as MF
         from embodichain.agents.agentchord import agent_graph as AG
         from embodichain.agents.agentchord.agent_graph import AgentTaskGraph
-        from .execute import _wrap_edges
+        from world_model.v2.agentchord_probe.nero.execute import _wrap_edges
         bundle = GS.load_agent_graph_bundle(plan["graph"])
         graph = GS.compile_agent_graph_spec(bundle["task_graph"], bundle.get("recovery_graph"), env=env, graph_cls=AgentTaskGraph, action_module=ATOMS_MODULE, monitor_module=MF)
         _wrap_edges(graph, env)

@@ -22,15 +22,15 @@ import time
 import numpy as np
 import mujoco
 
-from .. import config as C
-from .. import adapters as A
-from .. import gripper as G
-from ..hold_test import Ctl
-from ..ik import ArmIK
-from ..democ import kin as K
-from ..democ import payload as PL
-from . import covered as CV
-from . import scene as S
+from world_model.v2.nero import config as C
+from world_model.v2.nero import adapters as A
+from world_model.v2.nero import gripper as G
+from world_model.v2.nero.hold_test import Ctl
+from world_model.v2.nero.ik import ArmIK
+from world_model.v2.nero.democ import kin as K
+from world_model.v2.nero.democ import payload as PL
+from world_model.v2.nero.pan import covered as CV
+from world_model.v2.nero.pan import scene as S
 
 DT = 0.005
 T_SETTLE, T_CLOSE, T_SETTLE2, T_LIFT, T_HOLD = 0.5, 0.7, 0.3, 1.5, 2.0
@@ -64,7 +64,7 @@ class AdaptivePanCtl(Ctl):
     the pan (left, or left + right); with two arms each arm cancels its OWN measured load (no share assumption needed)."""
 
     def __init__(self, m, hold_q, tau_vec, pan_id, grips, mass, sides, dt, share=0.5, tau_f=None, sigma_tau=None, **kw):
-        from . import payload_obs as PO
+        from world_model.v2.nero.pan import payload_obs as PO
         super().__init__(m, hold_q, tau_vec, **kw)
         self.pan, self.grips, self.mass, self.sides, self.share, self.on = pan_id, grips, mass, tuple(sides), share, False
         dofs = dict(left=self.ld, right=self.rd)
@@ -372,7 +372,7 @@ def run(placement="far_centre", hidden_mass=None, payload="nominal", tau_preset=
     # HELD (smoke criterion, not a safety claim): not dropped, lifted >= 80% of LIFT, pan clear of every support, every claw's droop < 6 deg
     # and slip < 15 mm.
     if payload == "adaptive":
-        from . import payload_obs as PO
+        from world_model.v2.nero.pan import payload_obs as PO
         res["payload_obs"] = dict(m_hat_end_kg={s: round(ctl.obs[s].mass_hat(m, d, gb[s]), 4) for s in sides},
                                   m_true_total_kg=statics.get("mass_total_kg"),
                                   tau_f_s=PO.TAU_F if obs_tau_f is None else obs_tau_f, sigma_tau_Nm=PO.SIGMA_TAU if obs_sigma is None else obs_sigma,

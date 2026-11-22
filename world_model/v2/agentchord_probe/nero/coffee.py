@@ -27,9 +27,9 @@ import types
 
 import numpy as np
 
-from . import atoms as A
-from . import tasks as T
-from .env import NeroEnv
+from world_model.v2.agentchord_probe.nero import atoms as A
+from world_model.v2.agentchord_probe.nero import tasks as T
+from world_model.v2.agentchord_probe.nero.env import NeroEnv
 
 TASK = "tray0"
 SIM = types.SimpleNamespace(CF=None, CR=None, E=None, P=None, SW=None)
@@ -85,7 +85,7 @@ def install():
 def make_plan(out, spec="codex:gpt-5.6-sol:high", regenerate=False):
     """one AgentChord plan (Task -> Recovery -> Compile agents) through the loopback gateway; backend 'codex' with the model/reasoning of `spec`."""
     install()
-    from . import plan as PL
+    from world_model.v2.agentchord_probe.nero import plan as PL
     kind, model, *r = spec.split(":")
     assert kind == "codex", "the comparison uses ONE codex spec"
     return PL.make_plan(TASK, out, backend="codex", model=model, reasoning=(r[0] if r else None), regenerate=regenerate)
@@ -137,7 +137,7 @@ class CoffeeEnv(NeroEnv):
 
 
 def _pose4(R, p):
-    from .env import _pose4 as f
+    from world_model.v2.agentchord_probe.nero.env import _pose4 as f
     return f(R, p)
 
 
@@ -422,7 +422,7 @@ ATOMS.drive = drive
 def run_world(args):
     """args: dict(plan, i, p, inj_seed, mon_period, edge_settle) -> record dict (never raises).  The world = probe._world("tray0", probe._seed("e2e", "tray0", i)) of the variant (env)."""
     import os
-    from . import shim
+    from world_model.v2.agentchord_probe.nero import shim
     shim.install(scratch_dir=pathlib.Path(args["plan"]).parent / "_unused_db")
     import sys
     sys.modules["embodichain.agents.agentchord.atom_actions"] = ATOMS          # before agent_graph is imported (it does `from ...atom_actions import drive`)
@@ -455,7 +455,7 @@ def run_world(args):
         from embodichain.agents.agentchord import graph_spec as GS
         from embodichain.agents.agentchord import monitor_functions as MF
         from embodichain.agents.agentchord.agent_graph import AgentTaskGraph
-        from . import execute as X
+        from world_model.v2.agentchord_probe.nero import execute as X
         bundle = GS.load_agent_graph_bundle(plan["graph"])
         graph = GS.compile_agent_graph_spec(bundle["task_graph"], bundle.get("recovery_graph"), env=env, graph_cls=AgentTaskGraph, action_module=ATOMS, monitor_module=MF)
         X._wrap_edges(graph, env)

@@ -21,8 +21,8 @@ from functools import lru_cache
 import numpy as np
 import mujoco
 
-from . import thor as T
-from ..nav import DEFAULT_FP
+from world_model.v2.house.office import thor as T
+from world_model.v2.house.nav import DEFAULT_FP
 
 # --------------------------------------------------------------------------------------------------------- layout constants
 WALL_H = 2.8

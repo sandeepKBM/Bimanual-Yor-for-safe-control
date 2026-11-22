@@ -19,8 +19,8 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 
 import numpy as np
 
-from .cfg import StereoCfg
-from .twin import OUT
+from world_model.v2.house.stereo.cfg import StereoCfg
+from world_model.v2.house.stereo.twin import OUT
 
 TICK = 0.02
 
@@ -29,7 +29,7 @@ def run(seed, source, mode, max_s, res=(640, 360), tail_s=1.0):
     from world_model.v2.house.teleop.sim import TeleopSim
     from world_model.v2.house.teleop import operator as OP, shield as SH
     from world_model.v2.house.ocs.consumers import ShieldView
-    from . import live as LV
+    from world_model.v2.house.stereo import live as LV
     sim = TeleopSim("h5", grasped=True, seed=seed, with_people=True, people_clock="time")
     sc = sim.scene
     wp = sc.waypoints

@@ -21,8 +21,8 @@ from dataclasses import dataclass, field
 
 from world_model.v2.tray_rep.sets import ir
 
-from . import spec_cert as SC
-from .plan_cert import world_people
+from world_model.v2.house.tamp import spec_cert as SC
+from world_model.v2.house.tamp.plan_cert import world_people
 
 
 def _G(of):

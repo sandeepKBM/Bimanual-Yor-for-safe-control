@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import z3
 
-from .types import Domain, Learned
+from world_model.v2.stack.z3plan.types import Domain, Learned
 
 A_KNOB = "a"
 

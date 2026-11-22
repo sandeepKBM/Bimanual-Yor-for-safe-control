@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..teleop import base as BS
-from ..teleop import geom as GM
+from world_model.v2.house.teleop import base as BS
+from world_model.v2.house.teleop import geom as GM
 
 G = 9.81
 
@@ -145,7 +145,7 @@ CUP_FREE_MARGIN = 1e3      # cup not on the robot: cup row inactive (a_cup_max h
 cup_attached = GM.cup_attached     # shared rule (teleop/geom.py), also used by the Shield
 
 
-from ..ocs.state import WorldState, RobotState
+from world_model.v2.house.ocs.state import WorldState, RobotState
 from world_model.v2.tray_rep.sets.ir import Pose
 @dataclass
 class RobotInfo:
@@ -173,7 +173,7 @@ def belief_from_ws(ws, robot: RobotInfo, shield_cfg, gk: GKConfig, fp=None, dock
       people                          <- the PERSON objects of ws (position, vel = v_hat); if ws.meta["people_estimated"] (tracker / VLM-perception producers)
                                          the per-person pos_err / vel_err / stale fields are used and the global e_v is 0 -- the legacy `tracks=` mapping.
     people_vel / e_v: explicit overrides, same semantics as build_belief."""
-    from ..ocs.consumers import person_ids
+    from world_model.v2.house.ocs.consumers import person_ids
     sig = 0.0 if robot.loc_sigma is None else float(robot.loc_sigma)
     e_xy = gk.k_pose * sig + shield_cfg.loc_margin + (shield_cfg.loc_margin_k * sig if robot.loc_sigma is not None else 0.0)
     est = bool(ws.meta.get("people_estimated", False))
@@ -207,7 +207,7 @@ def belief_from_ws(ws, robot: RobotInfo, shield_cfg, gk: GKConfig, fp=None, dock
 def build_belief(sim, shield_cfg, gk: GKConfig, fp=None, docks=(), people_vel=None, e_v=None, tracks=None) -> Belief:
     """Belief from the live sim (offline): the facts come from SimFactsProducer (truth) -> WorldState -> belief_from_ws; tracks (tracker people source)
     replace the PERSON objects via tracks_to_people.  Bit-identical to _build_belief_legacy (gatekeeper/tests/test_belief_from_ws.py)."""
-    from ..ocs.producers import SimFactsProducer, tracks_to_people
+    from world_model.v2.house.ocs.producers import SimFactsProducer, tracks_to_people
     ws = WorldState(t=0.0, robot=RobotState(base=Pose(np.eye(3), np.zeros(3))))
     SimFactsProducer().update(ws, sim, 0.0)
     if tracks is not None:

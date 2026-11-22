@@ -20,7 +20,7 @@ import mujoco
 from world_model.v2.perception_zono.fit import fit_hull_zono
 from world_model.v2.perception_zono.zonoutil import halfspaces, ZUnion, dist_union_union
 from world_model.v2.tray_rep.sets.zono import Zonotope
-from . import perceive as PC
+from world_model.v2.house.zed_demo import perceive as PC
 
 
 # ------------------------------------------------------------------------------------------------ payload zonotopes (robot's own kinematics)

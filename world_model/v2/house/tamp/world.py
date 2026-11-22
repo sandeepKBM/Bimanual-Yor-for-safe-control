@@ -16,11 +16,11 @@ from dataclasses import dataclass, field
 import mujoco
 import numpy as np
 
-from ..checkers import grasp3 as G3
-from ..gatekeeper.belief import Belief, GKConfig, build_belief
-from ..teleop import geom as GM
-from ..teleop import shield as SH
-from .types import Conf, Item, Placement, Surface, Cert
+from world_model.v2.house.checkers import grasp3 as G3
+from world_model.v2.house.gatekeeper.belief import Belief, GKConfig, build_belief
+from world_model.v2.house.teleop import geom as GM
+from world_model.v2.house.teleop import shield as SH
+from world_model.v2.house.tamp.types import Conf, Item, Placement, Surface, Cert
 
 MASS_FRAC = 0.20                    # ASSUMPTION: item mass box half-width as a fraction of the model mass
 FREE_CUP_MARGIN = 1e3               # hands empty: the cup row is inactive (a_cup_max made huge -> only the hardware slew box limits acceleration)

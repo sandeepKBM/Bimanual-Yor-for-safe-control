@@ -30,8 +30,8 @@ import numpy as np
 from world_model.v2.tray_rep.sets.ir import Pose, Unc, BoxShape, ZonoShape
 from world_model.v2.tray_rep.sets.zono import Zonotope, ellipsoid_outer
 
-from .state import Source, Kind, Belief, ObjectState, RobotState, FreeSpace, Relation, WorldState, Producer
-from . import util as U
+from world_model.v2.house.ocs.state import Source, Kind, Belief, ObjectState, RobotState, FreeSpace, Relation, WorldState, Producer
+from world_model.v2.house.ocs import util as U
 
 TICK = 0.02
 EYE3 = np.eye(3)
@@ -589,18 +589,18 @@ def perception_pipeline(calib: Calib | None = None, people: bool = True, cup: bo
     ps.append(TrayFKProducer(calib))
     if cup:
         if cup_tracker in ("anchored", "anchored_fp"):
-            from . import anchored as AN
+            from world_model.v2.house.ocs import anchored as AN
             if cup_tracker == "anchored_fp" and fp_npz is None:
                 raise ValueError("cup_tracker 'anchored_fp' needs fp_npz (ocs/fp_pass.py output)")
             ps.append(AN.cup_on_tray(calib, cup_kind, fp_npz=fp_npz if cup_tracker == "anchored_fp" else None))
         elif cup_tracker == "anchored_fp_live":
-            from . import anchored as AN
+            from world_model.v2.house.ocs import anchored as AN
             if fp_live is None:
                 raise ValueError("cup_tracker 'anchored_fp_live' needs fp_live (an ocs.fp_live.LiveFPSource)")
             prod = AN.cup_on_tray(calib, cup_kind)
             prod.sources.insert(0, fp_live)                  # FoundationPose first, the blob covers the ticks it misses
             if fp_live.blob_holdoff_s:                       # ... but only when FP has been silent for blob_holdoff_s (a latency-delayed FP lands off the blob's tick grid)
-                from .fp_live import HoldoffSource
+                from world_model.v2.house.ocs.fp_live import HoldoffSource
                 prod.sources[1] = HoldoffSource(prod.sources[1], fp_live, fp_live.blob_holdoff_s)
             prod.hold_s += fp_live.hold_extra_s              # a fresh-but-late pose (capture time = t - latency) still counts as visible
             fp_live.bind(prod)

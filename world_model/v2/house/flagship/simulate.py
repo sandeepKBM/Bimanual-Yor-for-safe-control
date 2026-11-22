@@ -33,8 +33,8 @@ import numpy as np
 from world_model.v2.house.teleop import base as BS, shield as SH
 from world_model.v2.house.teleop.sim import Cmd, TICK
 
-from . import scene as FS
-from . import mission as MS
+from world_model.v2.house.flagship import scene as FS
+from world_model.v2.house.flagship import mission as MS
 
 OUT = FS.OUT
 LABELS = ["none", "off", "auto", "wall", "person", "cup_slip", "cup_jerk", "hw_slew", "speed_cap", "ir_veto", "brake_fallback", "other"]
@@ -96,7 +96,7 @@ def run_side(shield_on, seed=0, max_s=330.0, perception="off", out=OUT, tag=None
     wp = sim.scene.waypoints
     # ---- operator / shield / services
     if shield_on and perception != "off":
-        from .perception import PerceptionService
+        from world_model.v2.house.flagship.perception import PerceptionService
         services = PerceptionService(perception, cache_dir=out / "perception", backend=place_backend, seed=seed, log=lambda s: print(s, flush=True))
     else:
         services = MS.NullServices()

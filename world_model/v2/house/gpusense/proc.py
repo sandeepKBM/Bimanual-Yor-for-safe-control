@@ -34,7 +34,7 @@ def _child_main(model_path, cam_cfgs, map_spec, shm_name, shm_shape, conn, env):
     t00 = time.perf_counter()
     import torch                                            # noqa: E402  (child only)
     from multiprocessing import shared_memory
-    from . import core as C
+    from world_model.v2.house.gpusense import core as C
 
     core = C.SenseCore(model_path, cam_cfgs, "cuda")
     t_ctor = time.perf_counter() - t00
@@ -42,7 +42,7 @@ def _child_main(model_path, cam_cfgs, map_spec, shm_name, shm_shape, conn, env):
     t_core = time.perf_counter() - t00
     mapper, shm, views = None, None, None
     if map_spec is not None:
-        from . import mapping as GM
+        from world_model.v2.house.gpusense import mapping as GM
         mapper = GM.GpuMapper(core, map_spec["cfg"], map_spec["x0"], map_spec["y0"], map_spec["ny"], map_spec["nx"], map_spec["cam"], seed=map_spec["seed"])
         shm = shared_memory.SharedMemory(name=shm_name)
         ny, nx = shm_shape

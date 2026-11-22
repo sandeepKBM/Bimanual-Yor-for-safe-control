@@ -19,9 +19,9 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 
 import numpy as np
 
-from .cfg import StereoCfg
-from . import twin as TW, adapters as AD
-from .sensor import StereoSensor
+from world_model.v2.house.stereo.cfg import StereoCfg
+from world_model.v2.house.stereo import twin as TW, adapters as AD
+from world_model.v2.house.stereo.sensor import StereoSensor
 
 
 def main():

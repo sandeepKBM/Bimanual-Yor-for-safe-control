@@ -17,8 +17,8 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from .. import nav as N
-from . import scene as S
+from world_model.v2.house import nav as N
+from world_model.v2.house.office import scene as S
 
 OUT_DIR = Path(os.environ.get("OFFICE_OUT", "/data/local/ss5772/molmospaces/office"))
 CACHE = OUT_DIR / "nav_cache"
@@ -119,7 +119,7 @@ def office_doors() -> list:
 
 def in_room(xy, meta=None):
     """room name containing xy ('lab' / 'corridor' / 'cafeteria') or None (doorway slabs return 'door')."""
-    from .. import build as B
+    from world_model.v2.house import build as B
     meta = meta or S.office_meta()
     for k, poly in meta["rooms"].items():
         if B._in_poly(tuple(xy), poly):

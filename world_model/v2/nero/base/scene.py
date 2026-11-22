@@ -17,10 +17,10 @@ import functools
 import numpy as np
 import mujoco
 
-from .. import build_variant as BV
-from .. import config as C
-from ..contents import scenes as SC
-from ..pan import scene as PS
+from world_model.v2.nero import build_variant as BV
+from world_model.v2.nero import config as C
+from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.nero.pan import scene as PS
 
 
 @functools.lru_cache(maxsize=1)

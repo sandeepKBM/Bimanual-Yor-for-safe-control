@@ -27,10 +27,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ...gatekeeper.traj import Traj, _step, backup_from, cup_safe_target
-from ...teleop import geom as GM
-from ..segments import _integrate, wrap
-from .api import Candidate, RHConfig, State
+from world_model.v2.house.gatekeeper.traj import Traj, _step, backup_from, cup_safe_target
+from world_model.v2.house.teleop import geom as GM
+from world_model.v2.house.tamp.segments import _integrate, wrap
+from world_model.v2.house.tamp.rh.api import Candidate, RHConfig, State
 
 PIECE_S = 0.5
 INFL = 0.40                  # m, cost-field obstacle inflation (footprint half-width ~0.39 m; the field is for the base ORIGIN, the certificate does the exact footprint)

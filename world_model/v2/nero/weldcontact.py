@@ -23,8 +23,8 @@ from __future__ import annotations
 import numpy as np
 import mujoco
 
-from . import config as C
-from . import gripper as G
+from world_model.v2.nero import config as C
+from world_model.v2.nero import gripper as G
 
 RESTORE_MARGIN_M = 0.005   # ASSUMED: clearance a deferred pair needs before it is switched back on
 OBJ_BIT = 2          # MODEL: unused by every other geom (audited at attach); sim_common arm bits are 4/8/16/32, ARM_ARM_BIT 64
@@ -85,7 +85,7 @@ class WeldContacts:
         if on or d is None:
             self._write(side, bool(on))
             return
-        from . import clearance as CL
+        from world_model.v2.nero import clearance as CL
         mujoco.mj_forward(self.m, d)
         depth = min([CL._dist(self.m, d, a, b) for a in self.grip_geoms[side] for b in self.obj_geoms] + [CL._DMAX])
         if depth >= RESTORE_MARGIN_M:

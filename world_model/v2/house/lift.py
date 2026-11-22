@@ -19,7 +19,7 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from . import build as B
+from world_model.v2.house import build as B
 
 STAGE_RANGE = (0.0, 0.208)
 H_MAX = 0.416

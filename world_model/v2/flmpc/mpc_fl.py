@@ -52,7 +52,7 @@ collision-pair arrays.
 from __future__ import annotations
 import numpy as np
 from numba import njit
-from . import _sc as sc  # 2026-11-03: was `import sim_common as sc` (sys.path); same 5 items, see _sc.py
+from world_model.v2.flmpc import _sc as sc  # 2026-11-03: was `import sim_common as sc` (sys.path); same 5 items, see _sc.py
 
 
 def di_coeffs(NC, L, NP, DT):

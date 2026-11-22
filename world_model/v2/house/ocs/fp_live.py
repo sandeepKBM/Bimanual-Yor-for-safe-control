@@ -36,9 +36,9 @@ from pathlib import Path
 
 import numpy as np
 
-from .state import Source
-from .anchored import Measurement, MeasurementSource
-from . import fp_render as FR, util as U
+from world_model.v2.house.ocs.state import Source
+from world_model.v2.house.ocs.anchored import Measurement, MeasurementSource
+from world_model.v2.house.ocs import fp_render as FR, util as U
 
 TICK = 0.02
 MESH = Path("/data/local/ss5772/molmospaces/ocs/fp/cup_sim_mesh/cup_sim.obj")
@@ -60,7 +60,7 @@ def slide_bound(L: float, v_b: float, a_rel: float) -> float:
 def fp_step(client, name, o, mask, pts, T_tc, st, iters=2, min_px=150, box_dist=None, gap_reg=GAP_REG, box_tol=BOX_TOL, jump_tol=JUMP_TOL):
     """one frame of the fp_pass rules.  st = dict(tracking, last_p, gap) (mutated).  -> dict(ok, mode (0 none / 1 register / 2 track), p (3,), R (3,3) canonical, ms, mask_px)."""
     if box_dist is None:
-        from .fp_pass import box_dist
+        from world_model.v2.house.ocs.fp_pass import box_dist
     px = int(mask.sum())
     out = dict(ok=False, mode=0, p=None, R=None, ms=0.0, mask_px=px)
     if px < min_px:
@@ -118,8 +118,8 @@ class HeadFPBackend:
         self.name = "cup_H"
 
     def open(self):
-        from .views import ArmFK
-        from . import fp_pass as FP
+        from world_model.v2.house.ocs.views import ArmFK
+        from world_model.v2.house.ocs import fp_pass as FP
         self._box_dist = FP.box_dist
         self.gap_reg, self.box_tol, self.jump_tol = FP.GAP_REG, FP.BOX_TOL, FP.JUMP_TOL
         self.fr = FR.FPRender(self.seed, self.W, self.H, cam="head")

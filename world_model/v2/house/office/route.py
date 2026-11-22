@@ -13,9 +13,9 @@ import math
 
 import numpy as np
 
-from .. import nav as N
-from . import scene as S
-from . import nav_grid as G
+from world_model.v2.house import nav as N
+from world_model.v2.house.office import scene as S
+from world_model.v2.house.office import nav_grid as G
 
 FP = N.DEFAULT_FP
 

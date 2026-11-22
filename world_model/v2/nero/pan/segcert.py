@@ -43,10 +43,10 @@ def worlds(kind):
     overload = 0.8 kg far-centre puck (outside the 0-0.4 kg prior): 16 corners of (dx, dy, yaw, mu) + 10 interior;
     iid = 70 more i.i.d. draws from the prior box (seed 29), for the failure-rate bound together with the 30 interior of `full`."""
     try:
-        from .vizcoast_faithful.run_baseline import worlds as W
+        from world_model.v2.nero.pan.vizcoast_faithful.run_baseline import worlds as W
     except ImportError as e:      # USER 11-09: history pan code lives on branch archive/pan-history-2026-11-09
         raise ImportError("segcert.worlds needs nero/pan/vizcoast_faithful, moved to branch archive/pan-history-2026-11-09") from e
-    from .observe_eval import _random_thetas
+    from world_model.v2.nero.pan.observe_eval import _random_thetas
     import itertools
     if kind == "full":
         return W("full", 0)
@@ -69,7 +69,7 @@ def worlds(kind):
 
 def _cert(job):
     _pin()
-    from . import segments as G
+    from world_model.v2.nero.pan import segments as G
     tag, w, plan, dense = job
     t0 = time.time()
     try:
@@ -240,7 +240,7 @@ def seg_table(rs):
     """per segment over the records rs (each = the robot's policy in one true world).  'reached' = the robot got to the start
     boundary with every earlier observable boundary check passing; failure = not successful, aborted by the monitor, or the
     boundary check failed; a failure 'ends in R' when the backup from the segment's end (or abort point) is safe and lands in R."""
-    from .segments import SEGMENTS
+    from world_model.v2.nero.pan.segments import SEGMENTS
     rows = []
     for k, seg in enumerate(SEGMENTS):
         reached = [(r, r["segments"][k]) for r in rs if not r.get("error") and not r.get("refused") and len(r["segments"]) > k]

@@ -68,7 +68,7 @@ class LiveFootprint:
     def __init__(self, m, bodies=None, pad=0.02):
         self.pad = float(pad)
         if bodies is None:
-            from .. import build as B
+            from world_model.v2.house import build as B
             bodies = set(B._robot_tray_bodies(m)) | {int(m.body("cup").id)}
         pts, gi = [], []
         for g in range(m.ngeom):

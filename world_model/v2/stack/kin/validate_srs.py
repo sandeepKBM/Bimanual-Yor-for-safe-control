@@ -12,7 +12,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from .srs_ik import SRSArm
+from world_model.v2.stack.kin.srs_ik import SRSArm
 
 SCENE = "nero.democ.scene.compose() (NYU gripper, built in memory)"   # 11-07: was scenes/yor_nero_democ_nyu.mjcf, a generated file with
 # worktree-absolute mesh paths that was never committed; same model (ee_grasp pose diff 1.0e-6 over 400 random q, XML float rounding).

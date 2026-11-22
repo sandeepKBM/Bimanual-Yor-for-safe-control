@@ -18,7 +18,7 @@ PEOPLE_SOURCES = ("truth", "tracker")
 def load_conformal(c):
     if c is None or c is False:
         return None
-    from .conformal import ConformalMargin
+    from world_model.v2.house.people_track.conformal import ConformalMargin
     if isinstance(c, ConformalMargin):
         return c
     return ConformalMargin.load(c)
@@ -30,9 +30,9 @@ def make_shield(sim, source="truth", cfg=None, perception="depth", look=False, l
     assert source in PEOPLE_SOURCES, source
     if source == "truth":
         return SH.Shield(cfg, occ=sim.occ, a_hw=sim.a_hw)
-    from . import perception as PC, shield_pt as SPT
-    from .run_pt import parse_cond
-    from .look import Looker, LookCfg
+    from world_model.v2.house.people_track import perception as PC, shield_pt as SPT
+    from world_model.v2.house.people_track.run_pt import parse_cond
+    from world_model.v2.house.people_track.look import Looker, LookCfg
     pcfg, u0 = parse_cond(perception)
     assert pcfg is not None, "perception='truth' is the truth source; use source='truth'"
     u = ucfg or u0

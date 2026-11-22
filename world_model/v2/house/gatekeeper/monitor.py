@@ -36,8 +36,8 @@ import math
 
 import numpy as np
 
-from ..teleop import geom as GM
-from .checks import _pe, _ev, _lat, _vhat, _rect_dist, world_poses
+from world_model.v2.house.teleop import geom as GM
+from world_model.v2.house.gatekeeper.checks import _pe, _ev, _lat, _vhat, _rect_dist, world_poses
 
 _EPS = 1e-9
 

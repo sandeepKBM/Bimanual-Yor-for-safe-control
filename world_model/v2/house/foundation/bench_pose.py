@@ -16,8 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import masks as M
-from .pose_fp import Client
+from world_model.v2.house.foundation import masks as M
+from world_model.v2.house.foundation.pose_fp import Client
 
 OUT = Path(os.environ.get("FOUNDATION_OUT", "/data/local/ss5772/molmospaces/percept/foundation"))
 FLIP = np.diag([1.0, -1.0, -1.0])

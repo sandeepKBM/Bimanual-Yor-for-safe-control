@@ -132,9 +132,9 @@ def summarize(rows, tick_ms, frame_ms, map_error=None):
 # ===================================================================================== the shadow pipeline
 class Shadow:
     def __init__(self, sim, world, gk_plan, cfg, seed: int = 0, map_path=None, stereo_cfg=None, mode: str = "inproc"):
-        from ...stereo.cfg import StereoCfg
-        from ...stereo import live as LV
-        from ...loc import mapper as MP
+        from world_model.v2.house.stereo.cfg import StereoCfg
+        from world_model.v2.house.stereo import live as LV
+        from world_model.v2.house.loc import mapper as MP
         self.sim, self.world, self.gk, self.cfg = sim, world, gk_plan, cfg
         self.perc = MP.resolve_occgrid(sim.scene, map_path)                    # the stereo-BUILT map (default cache perceived_h5.npz)
         self.w_est = dataclasses.replace(world, bel0=world.bel0.with_(grid=self.perc))
@@ -196,7 +196,7 @@ class Shadow:
     # ------------------------------------------------------------------ per planning decision
     def on_decision(self, kind, t, state, delay, cands, adm, true_now_pose):
         """state: the TRUTH state the loop planned from (pose may be predicted); adm: the candidate the truth path admitted (or None)."""
-        from .api import State, admit
+        from world_model.v2.house.tamp.rh.api import State, admit
         est_now = tuple(float(x) for x in self.ocs.loc.pose)
         pose_est = place_est_state(state.pose, true_now_pose, est_now)
         trk = self.tracks()
@@ -226,7 +226,7 @@ class Shadow:
     # ------------------------------------------------------------------ result
     def map_error(self):
         try:
-            from ...loc import mapper as MP
+            from world_model.v2.house.loc import mapper as MP
             route = np.asarray(self.sim.scene.out_route, float)
             tz = MP.true_grid_zband(self.sim.scene)
             return dict(vs_zband=MP.map_error(self.perc, tz, route), vs_planner_true_grid=MP.map_error(self.perc, self.world.bel0.grid, route))

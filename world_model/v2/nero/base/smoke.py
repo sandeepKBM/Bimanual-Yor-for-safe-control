@@ -15,14 +15,14 @@ import time
 import numpy as np
 import mujoco
 
-from .. import config as C
-from ..contents import scenes as SC
-from ..pan import scene as PS
-from ..contents import carry as CA
-from ..contents import probe as PR
-from . import scene as BS
-from . import swerve as SW
-from . import drive as DR
+from world_model.v2.nero import config as C
+from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.nero.pan import scene as PS
+from world_model.v2.nero.contents import carry as CA
+from world_model.v2.nero.contents import probe as PR
+from world_model.v2.nero.base import scene as BS
+from world_model.v2.nero.base import swerve as SW
+from world_model.v2.nero.base import drive as DR
 
 DT = 0.005
 
@@ -39,7 +39,7 @@ LEVELS = dict(L1=(0.25, 0.25, 0.5, 0.5), L2=(0.5, 0.5, 1.0, 1.0), L3=(1.0, 1.0, 
 #   base_world_contact MODEL: a base/torso geom (robot, not an arm) penetrates a world geom other than the floor
 #   load_world_contact MODEL: the carried object or a mug penetrates a world geom (after the lift, nothing may touch it during the route)
 #   route_unfinished   ASSUMED tolerance: base end pose after the last rest gap off the nominal end of the route by more than ROUTE_TOL_M / ROUTE_TOL_DEG
-from .monitors import BaseMonitors, EDGES, LIFTOFF_STEPS, ROUTE_TOL_M, ROUTE_TOL_DEG   # 11-09: the base U flags live in monitors.py (same values)
+from world_model.v2.nero.base.monitors import BaseMonitors, EDGES, LIFTOFF_STEPS, ROUTE_TOL_M, ROUTE_TOL_DEG   # 11-09: the base U flags live in monitors.py (same values)
 
 
 def level_limits(level="L1"):
@@ -387,7 +387,7 @@ def task_world(task, seed=None):
     if task == "tray6":
         return SC.TrayWorld(n_cups=6) if seed is None else PR._world("tray6", seed)
     if task == "box":
-        from ...stack import tasks as TK
+        from world_model.v2.stack import tasks as TK
         w = SC.BoxWorld(shelf=False, contents_kg=TK.prior_box("box")[0]) if seed is None else PR._world("box", seed)
         return replace(w, **dict(TK.task("box_behind").world_kw))
     raise ValueError(task)
@@ -398,8 +398,8 @@ def behind_world(task, i, nominal=False):
     probe._seed("e2e", base task, i) and task_world(base task, seed) (full prior box; box_behind: shelf=False), with the scene GEOMETRY drawn from
     geom_prior.GEOM_PRIOR (own rng: the contents draw is the same as nominal).  nominal=True = the fixed scene (test fixture): the geometry fields at their defaults."""
     from dataclasses import replace
-    from ...stack import tasks as TK
-    from . import geom_prior as GP
+    from world_model.v2.stack import tasks as TK
+    from world_model.v2.nero.base import geom_prior as GP
     bt = TK.fixed_task(task)
     seed = PR._seed("e2e", bt, i)
     w = task_world(bt, seed)

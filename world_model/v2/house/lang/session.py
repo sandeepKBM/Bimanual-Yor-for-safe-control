@@ -18,7 +18,7 @@ import numpy as np
 
 from world_model.v2.tray_rep.sets import ir as IR
 
-from . import authoring as AU, grounding as GR, prior as PR
+from world_model.v2.house.lang import authoring as AU, grounding as GR, prior as PR
 
 
 @dataclass

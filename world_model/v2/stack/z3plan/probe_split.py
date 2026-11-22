@@ -18,8 +18,8 @@ import math
 
 import z3
 
-from .loop import LearnedStore, solve
-from .types import ReadingModel, Theta
+from world_model.v2.stack.z3plan.loop import LearnedStore, solve
+from world_model.v2.stack.z3plan.types import ReadingModel, Theta
 
 GRID_STEP_KG = 0.05      # ASSUMED edge grid on the contents axis
 

@@ -24,7 +24,7 @@ def _job(a):
     f = Path(out) / f"{tag}.json"
     if f.exists():
         return json.loads(f.read_text())
-    from .ps_run import run
+    from world_model.v2.house.people_track.ps_run import run
     summ, _ = run(seed, walker, shield, cond, max_s, human_mesh=hm)
     f.write_text(json.dumps(summ, indent=1, default=str))
     return summ

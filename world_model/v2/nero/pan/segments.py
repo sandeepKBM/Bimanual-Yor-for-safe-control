@@ -35,17 +35,17 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")      # observe_pose renders on the 
 import numpy as np
 import mujoco
 
-from .. import config as C
-from .. import adapters as A
-from .. import gripper as G
-from .. import weldcontact as WC
-from ..ik import ArmIK
-from ..democ import kin as K
-from . import covered as CV
-from . import scene as S
-from .handle_grasp import (DT, LIFT, FINGER_OPEN, LEFT_APPROACH, LEFT_JAW, TwoCtl, find_pregrasp, _set_fingers, handle_point,
+from world_model.v2.nero import config as C
+from world_model.v2.nero import adapters as A
+from world_model.v2.nero import gripper as G
+from world_model.v2.nero import weldcontact as WC
+from world_model.v2.nero.ik import ArmIK
+from world_model.v2.nero.democ import kin as K
+from world_model.v2.nero.pan import covered as CV
+from world_model.v2.nero.pan import scene as S
+from world_model.v2.nero.pan.handle_grasp import (DT, LIFT, FINGER_OPEN, LEFT_APPROACH, LEFT_JAW, TwoCtl, find_pregrasp, _set_fingers, handle_point,
                           _arm_contacts)
-from .rim_geometry import RIGHT_APPROACH, RIGHT_JAW, APPROACH_IN, EDGE_CLEAR, _perturb_pose
+from world_model.v2.nero.pan.rim_geometry import RIGHT_APPROACH, RIGHT_JAW, APPROACH_IN, EDGE_CLEAR, _perturb_pose
 
 SIDES = C.SIDES
 SEGMENTS = ("pinch", "push", "clamp", "lift")
@@ -216,7 +216,7 @@ def _pot_pregrasp(m, d, side, p, pos0, R0, aim, Rz, approach0, jaw0, sgn, frac0,
     """pot handle pinch for one claw: the nominal candidate first, then frac x yaw x roll variants in a FIXED order; first one whose
     pre-grasp + 5 cm lift path keeps the clearance / joint-margin bounds (find_pregrasp_clear) wins.  sgn +1 = handle, -1 = handle2.
     Handle points are taken in the NOMINAL pan pose and moved by the robot's aim (estimate), like v1's aim(handle_nom)."""
-    from .rim_geometry import _rot
+    from world_model.v2.nero.pan.rim_geometry import _rot
     ax = p.handle_axis()
     length = p.handle_len if sgn > 0 else p.handle2_len
     clear = cl["clear"] or 0.005
@@ -364,7 +364,7 @@ class Episode:
                  payload_mass=None, clamp="v2", est=None, obj="pan", claw_N=None, lift_ctl="nominal", grasp=None):
         """est: a GIVEN pose estimate dict(dx, dy, yaw_deg) used instead of running observe_pose (cert/ reconstruction: the
         robot aimed there; this world is one theta it must cover).  None = run observe_pose at noise `observe`."""
-        from . import observe_pose as O
+        from world_model.v2.nero.pan import observe_pose as O
         self.obj = obj                                  # 11-01: "pan" (one handle: push + rim clamp) | "pot" (two side handles: pinch both)
         if grasp is None:      # 11-03 USER: "we use the rigid weld for everything"
             grasp = G.default_grasp()
@@ -520,7 +520,7 @@ class Episode:
         self.m_nom = m_nom
         self.W = 9.81 * float(m.body_mass[self.pan] + m.body_mass[self.lid] + (m.body_mass[self.hid] if self.hid else 0.0))
         if lift_ctl == "adaptive":       # 11-01: payload-aware (pan/payload_obs.LoadObserver on both arms, robot-side signals)
-            from .handle_grasp import AdaptivePanCtl
+            from world_model.v2.nero.pan.handle_grasp import AdaptivePanCtl
             self.ctl = AdaptivePanCtl(m, dict(left=q0["left"].tolist(), right=q0["right"].tolist()), self.tau_max, self.pan, self.gb,
                                       m_nom, SIDES, DT, share=0.5)
         else:
@@ -529,7 +529,7 @@ class Episode:
         self.q0 = q0
         self.NP, self.FDT = self.ctl.fl.NP, self.ctl.fl.DT
         self.act = {s: m.actuator(f"{s}_arm_gripper_pos").id for s in SIDES}
-        from .handle_grasp import set_claw_limit
+        from world_model.v2.nero.pan.handle_grasp import set_claw_limit
         self.claw_N = set_claw_limit(m, list(self.act.values()), claw_N)   # 11-01: None = compose default (config.claw_default, 40 N)
         self.plan["claw_N"], self.plan["physics_substeps"] = self.claw_N, C.substeps_default()   # record what actually ran
         self.plan["grasp"] = grasp
@@ -892,7 +892,7 @@ class Episode:
         """11-01: look at the pan again with the same camera model (observe_pose at this episode's noise, same rng stream) -> the
         estimate dict (dx, dy, yaw_deg relative to the nominal pose; fit_ok) or None when the episode was built without a camera.
         Robot-side sensing only; the truth is not read."""
-        from . import observe_pose as O
+        from world_model.v2.nero.pan import observe_pose as O
         ctx = getattr(self, "_obs_ctx", None)
         if ctx is None:
             return None
@@ -948,7 +948,7 @@ class Episode:
     # ---------------- boundary / end checks ----------------
     def stable_margin(self):
         """MODEL: how far [m] the TRUE total COM lies inside the pan-on-stove contact area (negative = outside)."""
-        from .cert import model_check as MC
+        from world_model.v2.nero.pan.cert import model_check as MC
         m, d = self.m, self.d
         ids = [self.pan, self.lid] + ([self.hid] if self.hid else [])
         Mt = float(sum(m.body_mass[i] for i in ids))
@@ -961,7 +961,7 @@ class Episode:
 
     def in_R(self, reach=True, version="v1"):
         ps, cs = self.pan_state(), self.contacts()
-        from . import observe_pose as O
+        from world_model.v2.nero.pan import observe_pose as O
         yaw = O.true_pose(self.m, self.d, self.p, self.pos0, self.R0)["yaw_deg"]
         arm_v = max(float(np.max(np.abs(self.d.qvel[self.dofs[s]]))) for s in SIDES)
         released = all(v < 1e-6 for v in cs["grip_obj"].values())
@@ -1041,7 +1041,7 @@ class Episode:
         if seg in ("pinch", "push"):          # yaw read from the arm: aimed yaw + rotation of the left claw since its pre-grasp (FK)
             Rr = self.d.xmat[self.gb["left"]].reshape(3, 3) @ self.Rg0.T
             o["yaw_arm_deg"] = round(self.aim_yaw + float(np.degrees(np.arctan2(Rr[1, 0], Rr[0, 0]))), 3)
-            from . import observe_pose as O
+            from world_model.v2.nero.pan import observe_pose as O
             o["truth_yaw_deg"] = round(float(O.true_pose(self.m, self.d, self.p, self.pos0, self.R0)["yaw_deg"]), 3)   # ground truth
             o["truth_yaw_rel_claw_deg"] = round(o["truth_yaw_deg"] - o["yaw_arm_deg"], 3)
         if seg == "push":

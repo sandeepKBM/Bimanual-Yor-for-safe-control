@@ -15,8 +15,8 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")
 
 import numpy as np
 
-from . import atoms as A
-from . import tasks as T
+from world_model.v2.agentchord_probe.nero import atoms as A
+from world_model.v2.agentchord_probe.nero import tasks as T
 
 SIDE = dict(lookat=[0.30, -0.30, 0.95], distance=1.9, azimuth=-90.0, elevation=-18.0)      # wide view, shows the shelf in the box task
 
@@ -32,7 +32,7 @@ def record(plan, task, cell_idx, i, out, seeds="baseline", fps=25, w=640, h=480)
     import mujoco
     from world_model.v2.nero.contents import carry as CR
     from world_model.v2.vlm import contents_eval as CE
-    from .execute import run_world
+    from world_model.v2.agentchord_probe.nero.execute import run_world
 
     cams = [CE._cam(CE.VIEWS["torso"]), CE._cam(SIDE)]
     stride = max(1, int(round(1.0 / (fps * CR.DT))))
