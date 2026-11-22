@@ -1,54 +1,30 @@
 # Handoff basestop-1116
-Generated: 2026-11-22T03:14:08-05:00
+Generated: 2026-11-22T05:49:46-05:00
 Repo root: /common/users/ss5772/bimanual/.claude/worktrees/basestop-1116
-Current: basestop-1116 @ 458ddfa docs(status): overnight 11-21/22 state ledger + USER 11-22 rulings (hover not a failure; claw row with drive accel; binding option c)
+Current: basestop-1116 @ 481cbd4 Merge branch 'bindchk-1122' into basestop-1116
 ## Worktrees
-- fm-1122: f2ff089 data(base): 11-22 end-error, unloaded and loaded cards measured wit... (ahead ?, behind ?, dirty 5)
-- swfix-1122: f2ff089 data(base): 11-22 end-error, unloaded and loaded cards measured wit... (ahead ?, behind ?, dirty 0)
-- yorend-1122: f2ff089 data(base): 11-22 end-error, unloaded and loaded cards measured wit... (ahead ?, behind ?, dirty 11)
-- int8-1122: 0dff399 Merge branch 'bind-1122' into int8-1122 (ahead ?, behind ?, dirty 0)
-- bind-1122: ec866d4 feat(bind): USER 11-22 option c: one model box may cover parts of O... (ahead ?, behind ?, dirty 1)
+- basestop-1116: 481cbd4 Merge branch 'bindchk-1122' into basestop-1116 (ahead ?, behind ?, dirty 1)
+- yorend-1122: b7e85e6 feat(base): route segments end on the pose (YOR MOVE_TO tolerances)... (ahead ?, behind ?, dirty 0)
 - lc-1122: 27658fa feat(base): USER 11-22 hover is not a failure (OK_KINDS); claw_dyna... (ahead ?, behind ?, dirty 1)
-- basestop-1116: 458ddfa docs(status): overnight 11-21/22 state ledger + USER 11-22 rulings ... (ahead ?, behind ?, dirty 3)
-- b1-1122: cefaa98 feat(levelset): ray-bisection level-set sampler (sampled: falsifier... (ahead ?, behind ?, dirty 1)
-- a1-1122: a949c48 perf(admission): tilt carries in parallel (TILT_PROCS=4, performanc... (ahead ?, behind ?, dirty 1)
-- r3fix-1122: 6864c6a fix(proposer): binding re-ask names every entity and photo of an am... (ahead ?, behind ?, dirty 1)
-- int7b-1121: 6e860a6 fix(stack): inputs_from_episode keys on the full task name (in-epis... (ahead ?, behind ?, dirty 0)
 - g9-1121: 9295ae5 fix(base): E1/loaded tilt metric in the world frame (base body z is... (ahead ?, behind ?, dirty 3)
-- d1-1121: 64097dd feat(arm-track): grasp_settle --admit-box nominal, --cells all (mea... (ahead ?, behind ?, dirty 1)
-- int7a-1121: d7ae074 Merge branch 'd1-1121' into int7a-1121 (ahead ?, behind ?, dirty 0)
-- g8-1121: 6009f86 fix(geo): no pre-grasp move -> nominal base pose (USER 11-21); set-... (ahead ?, behind ?, dirty 1)
-- int6-1121: 70eefee Merge branch 'p3-1121' into int6-1121 (ahead ?, behind ?, dirty 1)
-- p3-1121: ec8db42 feat(p3): ASSUMED inventory + held-out sweep harness (heldout, gras... (ahead ?, behind ?, dirty 1)
-- g7-1121: 362ab50 test(geo): TEST-ONLY exact_readings (point set at truth, hook-injec... (ahead ?, behind ?, dirty 1)
-- int5-1120: c4e4900 Merge branch 'g6-1120' into int5-1120 (ahead ?, behind ?, dirty 0)
-- g6-1120: 64ff5a0 feat(geo): step 9 run_world_geo + Run 3 runner (resume, atomic per-... (ahead ?, behind ?, dirty 1)
-- int4-1120: 3035d97 test(data): verdict-pin code fingerprint + CPU tag recorded on rlab... (ahead ?, behind ?, dirty 0)
-- g5-1120: 5a4bfde feat(geo): check_world plumbing (probe_select/runtime_rules/carry);... (ahead ?, behind ?, dirty 1)
-- g3-1120: 9618c7f feat(geo): geo_facts (no truth numbers), round/rejection prompts, c... (ahead ?, behind ?, dirty 1)
-- g4-1120: 58e8706 feat(geo): photo binder (geom_bind), segmentation views, per-probe ... (ahead ?, behind ?, dirty 1)
-- k1-1120: c80c574 feat(tray): grasp search script (--task); claw-vs-mug clearance (5 ... (ahead ?, behind ?, dirty 1)
+- int3-1120: 043168b Merge branch 'e1-1120' into int3-1120 (ahead ?, behind ?, dirty 0)
+- c-queries: 5571690 Merge branch 'b1-merge' into basestop-1116 (ahead ?, behind ?, dirty 2)
+- worktree-agent-a29726f390b7a2dd2: 3a87585 test(data): default hold verdicts, box_bookcase worlds 0-49 at cee4... (ahead ?, behind ?, dirty 2)
+- contents-armside-2026-11-02: cee461f docs(agents): contents-armside-2026-11-02 fast-forwarded to basesto... (ahead ?, behind ?, dirty 1)
+- worktree-agent-a3fdac2a214b6db5d: edba3e9 geom_zono_trial: 2-D boxes -> sound 3-D crate set (pyramids, outer ... (ahead ?, behind ?, dirty 1)
+- worktree-agent-a251560b5bc1e021d: ea07178 Snapshot of contents-armside-2026-11-02 @ 0debc37 (docs and markdow... (ahead ?, behind ?, dirty 2)
+- feat/pan-2026-10-29: 354bd34 docs(agents): sync AGENTS.md with the audited contents-armside2 cop... (ahead ?, behind ?, dirty 7)
+- feature/safeteleop-beta: 0fe88a5 fix(safeteleop): render the pick-mode ego view from the ZED left eye (ahead ?, behind ?, dirty 0)
 ## Slurm
-queued/running:
-  1331849 bim_hold RUNNING 2-23:58:48 rlab4 None
-finished: (none)
-## Local GPUs
-- GPU 0: 9718 MiB, 94% util, owners: jhd79
-- GPU 1: 9657 MiB, 95% util, owners: jhd79
-- GPU 2: 2774 MiB, 39% util, owners: jhd79
-- GPU 3: 7958 MiB, 71% util, owners: jhd79
-- GPU 4: 10215 MiB, 93% util, owners: jhd79
-- GPU 5: 10729 MiB, 97% util, owners: jhd79
-- GPU 6: 8104 MiB, 96% util, owners: jhd79
-- GPU 7: 10291 MiB, 97% util, owners: jhd79
+queued/running: (none)
+finished:
+  1331849                      bim_hold      TIMEOUT 3-00:00:19      rlab4
+  1376133      20261122T040419-runacc-+    COMPLETED   00:00:02      ilab3
+  1378095                        cpujob    COMPLETED   00:29:36      ilab3
 ## tmux sessions
 (unavailable: command failed)
 ## Reports
 - feat/pan-2026-10-29:
-  (none)
-- a-cards:
-  (none)
-- a1-1122:
   (none)
 - worktree-agent-a251560b5bc1e021d:
   (none)
@@ -56,74 +32,22 @@ finished: (none)
   (none)
 - worktree-agent-a3fdac2a214b6db5d:
   (none)
-- worktree-agent-ad43f96888e9cbc56:
-  (none)
-- appr:
-  (none)
-- b1-1122:
-  (none)
-- b1-merge:
-  (none)
-- b23:
-  (none)
-- b23-merge:
-  (none)
-- b45:
-  (none)
 - basestop-1116:
-  (none)
-- bind-1122:
-  (none)
-- c-merge:
   (none)
 - c-queries:
   (none)
 - contents-armside-2026-11-02:
   (none)
-- d1-1121:
-  (none)
-- d45:
-  (none)
-- e1-1120:
-  (none)
-- fm-1122:
-  (none)
-- fpfix-1120:
-  (none)
-- g1-1120:
-  (none)
-- g2-1120:
-  (none)
-- g3-1120:
-  (none)
-- g4-1120:
-  (none)
-- g5-1120:
-  (none)
-- g6-1120:
-  (none)
-- g7-1121:
-  (none)
-- g8-1121:
-  (none)
 - g9-1121:
-  (none)
-- int-1120:
   (none)
 - int3-1120:
   (none)
-- int4-1120:
+- lc-1122:
   (none)
-- int5-1120:
+- feature/safeteleop-beta:
   (none)
-- int6-1121:
+- yorend-1122:
   (none)
-- int7a-1121:
-  (none)
-- int7b-1121:
-  (none)
-- int8-1122:
-... (+25 more lines)
 ## Open items
 - docs/status/2026-11-22_handoff_notes.md
   ## Next job after the restart (USER 11-22)
@@ -143,11 +67,26 @@ finished: (none)
   - What lands before the restructure: the yorend segment end, fm wave 1, the geom_world binding check.
   - Part C design: the MPC bound certified by the checker; the achieved-vs-commanded card.
 ## Notes (agent-written interpretation)
-# Owner notes (short; FULL notes: docs/status/2026-11-22_handoff_notes.md, read it first)
-- Development PAUSED (USER 11-22). Next job: docs/status/restructure_plan_2026-11-22.md, after the cdx-agent restart. Ask its 4 open questions before any move. Layout hook not installed yet.
-- Uncommitted: worktree yorend (base segment end on the pose, 26/26 re-drives finish) and worktree fm (failure_modes wave 1). basestop-1116 docs uncommitted.
-- Run 3b live: 10/10 refused at the request cap; cause of the grasp refusals = adapters/geom_world._sim_world start_support -> counter without a binding check. Results: downloads/bimanual/2026-11-22_run3b/, page https://claude.ai/artifact/9JeotnvmS4aiTnQckwMnu6
-- Nothing runs on rlab4 (hold 1331849 kept, no steps).
+# Goals and open context, 2026-11-22 (owner: main Opus session)
+
+Read this first after a restart or a compaction. The decision ledger stays `docs/status/decisions.md`; this file keeps the goals and the open threads.
+
+## Division of labor (USER 11-22)
+- **Haiku runner subagent** does the mechanics before and during Run 3: install the cards, refilter, freeze, run the suite, collect,
+  launch Run 3, write the summary files. It runs from a written recipe (`<scratchpad>/runbook_run3b.md`). It launches long jobs
+  detached and stops. The main session watches the jobs and tells it to go on. It stops at every gate and reports numbers.
+- **Main Opus session** reasons with the user, gates every result, commits, and diagnoses live failures.
+- Sonnet subagents write code only when the user agrees on a change.
+
+## Goal 1: Run 3 on the fixed base (USER 11-22 "fix those and do run 3")
+Order:
+1. Re-measure the base cards after the steer fix: G0c (done), unloaded end-error card, loaded card.
+2. Install them and refilter the loaded keys.
+3. Run the full suite. The gate is the last green list (38 nonzero files, `rb1.txt`).
+4. On green: commit and fast-forward basestop. This is local only: no push, and main is not touched.
+5. Run 3: the mock `mock:geo:oracle` first, on worlds 0-9, clean and then zed2i_lab. Then live `claude:claude-sonnet-5-5:high`,
+   one world at a time.
+6. Results go to `downloads/bimanual/2026-11-22_run3b/` with a manifest. Per world: the outcome, the refusal reasons and coun
 ## Resume
 Base rules: /common/users/ss5772/codex_tools/base/AGENTS.md
 Start a fresh session in /common/users/ss5772/bimanual/.claude/worktrees/basestop-1116 and say: "Read /common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/docs/status/2026-11-22_handoff_auto.md and continue from its open items."
