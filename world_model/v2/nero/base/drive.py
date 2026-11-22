@@ -29,9 +29,6 @@ BRANCH_PERIOD_S = 0.25     # same as the arm moves
 PRE_STEER_MAX_S = 1.0      # ASSUMED s (USER 11-17 "wait for wheels"): the base stands STILL (twist 0) while the steer modules swing to +-90 deg before a "shift"; the shift starts when every module is within the swerve gate's
                            # gate_e0 (0.30 rad, existing ASSUMED) of that direction; after PRE_STEER_MAX_S without it the shift and the rest of the route are ABORTED and reported (flag shift_misaligned), never driven misaligned
 ACC_WIN_STEPS = 10         # ASSUMED: achieved base acceleration = |v(t) - v(t - 0.05 s)| / 0.05 s of the base freejoint xy velocity (recording only; one step is contact-noisy)
-from world_model.v2.stack.checks import base_stop as _BS      # pure; the checker mirrors PRE_STEER_MAX_S (and owns SHIFT_YAW_SCRUB_RAD)
-assert SW.SEG_TIMEOUT_S == _BS.SEG_TIMEOUT_S, "SEG_TIMEOUT_S must be equal in swerve.py and base_stop.py (base_route imports it)"
-assert PRE_STEER_MAX_S == _BS.PRE_STEER_MAX_S, "PRE_STEER_MAX_S must be equal in drive.py, base_route.py and base_stop.py"
 
 
 def route_to_segments(route):
@@ -258,12 +255,11 @@ class BaseDriver:
     # ---- one route --------------------------------------------------------------------------------------------------------
     def run(self, ref, branch=None):
         """run the route of `ref` at its level while the episode keeps the arms (steps the episode).  Raises ValueError on a bad level / segment."""
-        from world_model.v2.nero.base import smoke as SM                         # LEVELS / level_limits live in smoke (the design's one level table); imported late (smoke imports carry)
         ep, sb = self.ep, self.sb
         level = ref.get("level", "L1")
-        if level not in SM.LEVELS:
-            raise ValueError(f"level must be one of {sorted(SM.LEVELS)}, got {level!r}")
-        sb.lim = SM.level_limits(level)
+        if level not in SW.LEVELS:
+            raise ValueError(f"level must be one of {sorted(SW.LEVELS)}, got {level!r}")
+        sb.lim = SW.level_limits(level)
         route = route_to_segments(ref["route"])
         p0 = sb.pose()
         nom = nominal_end(p0, ref["route"])

@@ -26,10 +26,7 @@ from world_model.v2.nero.base import drive as DR
 
 DT = 0.005
 
-# G0 speed levels of the table-behind design (docs/status/table_behind_design_2026-11-09.md section 8, A1): (v m/s, a m/s^2, w rad/s, alpha rad/s^2).
-# ASSUMED, pending user ruling.  L1 = today's swerve.Limits defaults; L3 = the YOR caps (swerve.YOR_MAX_VEL / YOR_MAX_ACCEL, MEASURED from YOR source;
-# using them as a cap is our choice); L2 = ASSUMED midpoint.
-LEVELS = dict(L1=(0.25, 0.25, 0.5, 0.5), L2=(0.5, 0.5, 1.0, 1.0), L3=(1.0, 1.0, 1.57, 1.57))
+LEVELS = SW.LEVELS                 # the G0 speed levels (table and tags in swerve.py)
 
 # G0 base U flags (USER 11-09 accepted the proposal "U flags for base tilt and unfinished route"):
 #   wheel_liftoff      MODEL: the two wheels of one support EDGE (same axle or same side) have no floor contact for LIFTOFF_STEPS consecutive steps:
@@ -42,9 +39,7 @@ LEVELS = dict(L1=(0.25, 0.25, 0.5, 0.5), L2=(0.5, 0.5, 1.0, 1.0), L3=(1.0, 1.0, 
 from world_model.v2.nero.base.monitors import BaseMonitors, EDGES, LIFTOFF_STEPS, ROUTE_TOL_M, ROUTE_TOL_DEG   # 11-09: the base U flags live in monitors.py (same values)
 
 
-def level_limits(level="L1"):
-    v, a, w, al = LEVELS[level]
-    return SW.Limits(v_max=v, a_max=a, w_max=w, alpha_max=al)
+level_limits = SW.level_limits
 
 
 def arm_geoms(m):

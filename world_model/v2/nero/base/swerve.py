@@ -406,3 +406,14 @@ class PathFollower:
     def error(self):
         p = self.sb.pose()
         return np.linalg.norm(p[:2] - self.goal[:2]), float(_wrap(p[2] - self.goal[2]))
+
+
+# G0 speed levels of the table-behind design (docs/status/table_behind_design_2026-11-09.md section 8, A1): (v m/s, a m/s^2, w rad/s, alpha rad/s^2).
+# ASSUMED, pending user ruling.  L1 = today's Limits defaults; L3 = the YOR caps (YOR_MAX_VEL / YOR_MAX_ACCEL, MEASURED from YOR source;
+# using them as a cap is our choice); L2 = ASSUMED midpoint.
+LEVELS = dict(L1=(0.25, 0.25, 0.5, 0.5), L2=(0.5, 0.5, 1.0, 1.0), L3=(1.0, 1.0, 1.57, 1.57))
+
+
+def level_limits(level="L1"):
+    v, a, w, al = LEVELS[level]
+    return Limits(v_max=v, a_max=a, w_max=w, alpha_max=al)
