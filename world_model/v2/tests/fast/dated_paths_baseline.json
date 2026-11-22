@@ -104,6 +104,9 @@
   "results/pan_baseline_scripted_2026-10-29": 1,
   "results/pan_segments_2026-10-29": 1
  },
+ "runs/goldens.py": {
+  "results/restructure_goldens_2026-11-22": 1
+ },
  "stack/checks/base_stop.py": {
   "results/base_stop_card_2026-11-16": 1
  },
