@@ -36,6 +36,8 @@ class Limits:
     kp_pos: float = 1.0          # 1/s  (was 2.0; 1.0 gave route end error 5-7 mm instead of 19-20 mm at L1, heavy+light)
     kp_yaw: float = 1.0          # 1/s  (was 2.0)
     v_floor: float = 1e-3        # m/s: below this a module keeps its steer angle and its wheel stops
+    v_hold: float = 0.005        # m/s ASSUMED USER 11-22: below 5 mm/s pivot speed a module holds its steer angle (the wheel still gets its speed command along the held direction)
+    steer_margin: float = 0.05   # rad ASSUMED: the steer target and its slewed command stay inside [-pi+margin, pi-margin] (joint range is +-pi, build_variant.py)
     ki_wheel: float = 30.0       # 1/s ASSUMED: integral gain on the wheel-speed error (YOR's drive servo is a bare kv=1 velocity servo; under the contact-patch
                                  # torsional friction of an in-place turn it droops ~18 %)
     i_max: float = 6.0           # rad/s ASSUMED: clamp of that integral term
@@ -50,6 +52,24 @@ class Limits:
 
 def _wrap(a):
     return (np.asarray(a) + np.pi) % (2 * np.pi) - np.pi
+
+
+def _steer_target(t, th_now, margin):
+    """direction t [rad] of the pivot velocity, current steer th_now (absolute) -> (absolute target inside [-pi+margin, pi-margin], sgn, travel).
+    Candidates: t (sgn +1) and t+pi (wheel reversed, sgn -1), each reached from th_now by the shortest move; the one inside the range with the smaller move wins."""
+    lim = np.pi - margin
+    cands = []
+    for c, sg in ((t, 1.0), (t + np.pi, -1.0)):
+        d = float(_wrap(c - th_now))
+        a = th_now + d
+        cands.append((abs(a) <= lim, abs(d), a, sg))
+    ins = [c for c in cands if c[0]]
+    if ins:
+        _, _, a, sg = min(ins, key=lambda c: c[1])
+    else:                                                  # cannot happen for margin < pi/2; nearest to the range, clamped
+        _, _, a, sg = min(cands, key=lambda c: abs(abs(c[2]) - lim))
+        a = float(np.clip(a, -lim, lim))
+    return float(a), sg, float(a - th_now)
 
 
 class SwerveBase:
@@ -161,10 +181,14 @@ class SwerveBase:
                 th[i], qd[i] = th_now[i], 0.0
                 continue
             t = float(np.arctan2(v[1], v[0]))
-            e = float(_wrap(t - th_now[i]))
-            sgn = 1.0
-            if abs(e) > np.pi / 2:                         # reverse the wheel instead of swinging the module through > 90 deg
-                t, e, sgn = float(_wrap(t + np.pi)), float(_wrap(e + np.pi)), -1.0
+            if sp < self.lim.v_hold:                       # near-zero twist: hold the steer angle, wheel speed along the held direction
+                e = float(_wrap(t - th_now[i]))
+                sgn = 1.0
+                if abs(e) > np.pi / 2:
+                    e, sgn = float(_wrap(e + np.pi)), -1.0
+                t = float(th_now[i])
+            else:                                          # joint-range-aware choice of t or t+pi (reversed wheel), absolute angle
+                t, sgn, e = _steer_target(t, float(th_now[i]), self.lim.steer_margin)
             th[i] = t
             # wheel centre sits `off` from the pivot along the axle: v_hub.u = v_pivot.u - off*sign*steer_rate (MODEL, derived in the module doc)
             vu = sgn * sp * max(np.cos(e), 0.0) - self.lim.comp_off * self.off_sign[i] * self.off[i] * thd_now[i]
@@ -183,8 +207,8 @@ class SwerveBase:
             v = np.array([vx - wz * ry, vy + wz * rx])
             if np.linalg.norm(v) < 0.02:                   # ASSUMED: modules slower than 2 cm/s are not gated
                 continue
-            e = abs(float(_wrap(np.arctan2(v[1], v[0]) - th_now[i])))
-            emax = max(emax, min(e, np.pi - e))            # a reversed wheel is aligned too
+            _, _, e = _steer_target(float(np.arctan2(v[1], v[0])), float(th_now[i]), L.steer_margin)
+            emax = max(emax, abs(e))                       # travel the module will actually make; a reversed wheel is aligned too
         return float(np.clip((L.gate_e1 - emax) / (L.gate_e1 - L.gate_e0), L.gate_min, 1.0))
 
     def apply(self, tw, dt):
@@ -194,7 +218,8 @@ class SwerveBase:
         th, qd = self.module_cmd(tw)
         mx = L.steer_rate_max * dt                         # slew-limit the steer TARGET (ASSUMED rate)
         prev = self.th_cmd if self._have_cmd else self.steer()
-        self.th_cmd = prev + np.clip(_wrap(th - prev), -mx, mx)
+        lim = np.pi - L.steer_margin
+        self.th_cmd = np.clip(prev + np.clip(th - prev, -mx, mx), -lim, lim)    # absolute angles, never leaves the joint range
         self._have_cmd = True
         th = self.th_cmd
         for i in range(4):
@@ -221,7 +246,9 @@ class SwerveBase:
         self._dt = dt
         mx = L.steer_rate_max * dt
         prev = self.th_cmd if self._have_cmd else self.steer()
-        self.th_cmd = prev + np.clip(_wrap(theta - prev), -mx, mx)
+        lim = np.pi - L.steer_margin
+        tgt = float(np.clip(_wrap(theta), -lim, lim))
+        self.th_cmd = np.clip(prev + np.clip(tgt - prev, -mx, mx), -lim, lim)
         self._have_cmd = True
         self._wi[:] = 0.0
         self._v[:] = 0.0

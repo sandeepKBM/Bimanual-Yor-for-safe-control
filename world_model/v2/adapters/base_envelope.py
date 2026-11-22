@@ -151,6 +151,29 @@ class BaseEnvelope:
             out[s] = (idr[s] + self.J[s].T @ np.concatenate([F, T]), float(F[2]))
         return out
 
+    def claw_fz(self, vertex, a_b, alpha, w2) -> dict:
+        """{arm: signed Fz} MODEL of the claw_dynamic row (stack/checks/base_motion docstring): Fz_{L,R} = F_z / 2 +- (T_q . n) / (2 g_y); q = claw midpoint, g_y = half span, u = claw axis (right -> left, horizontal),
+        n = u x z, F_z = sum m_i (a_iz + g), T_q = sum m_i (p_i - q) x (a_i + g z) over the empty crate and the contents vertex, a_i = the base motion at p_i (_accel_at)."""
+        mc, cobj = float(vertex[0]), np.asarray(vertex[1], float)
+        pc = self.Ro @ cobj + self.o
+        pl, pr = self.p_claw["left"], self.p_claw["right"]
+        q = 0.5 * (pl + pr)
+        d = np.array([pl[0] - pr[0], pl[1] - pr[1], 0.0])
+        gy = 0.5 * float(np.linalg.norm(d))
+        n = np.cross(d / (2.0 * gy), Z)
+        Fz, Tq = 0.0, np.zeros(3)
+        for mi, pi in zip((self.m_e, mc), (self.p_e, pc)):
+            acc = self._accel_at(pi, a_b, alpha, w2) + np.array([0.0, 0.0, G])
+            Fz += mi * acc[2]
+            Tq += mi * np.cross(pi - q, acc)
+        dm = float(Tq @ n) / (2.0 * gy)
+        return {"left": 0.5 * Fz + dm, "right": 0.5 * Fz - dm}
+
+    def claw_spread(self, vertex, alpha, w2) -> float:
+        """extra |Fz| per claw from the bodies' spread about their lumped points: the same |dT| bound as spread() carried by the Fz couple, dT / (2 g_y) (MODEL, conservative)."""
+        gy = 0.5 * float(np.linalg.norm((self.p_claw["left"] - self.p_claw["right"])[:2]))
+        return (alpha + w2) * (float(vertex[0]) * self.rho_c ** 2 + self.m_e * self.rho_e ** 2) / (2.0 * gy)
+
     def spread(self, vertex, alpha, w2) -> dict:
         dT = (alpha + w2) * (float(vertex[0]) * self.rho_c ** 2 + self.m_e * self.rho_e ** 2)
         return {s: 0.5 * dT * np.linalg.norm(self.J[s][3:], axis=0) for s in SIDES}
@@ -168,6 +191,15 @@ def torque_row(task: str, contents, level: str, source: str = "measured", world=
         return CS.worst_row([BM.torque_row(BaseEnvelope(task, w), CS.contents_at(contents, w), BT.accels(level, source)) for _, w in sv], [l for l, _ in sv])
     env = envelope(task) if world is None else BaseEnvelope(task, world)
     return BM.torque_row(env, contents, BT.accels(level, source))
+
+
+def claw_row(task: str, contents, level: str, source: str = "measured", world=None):
+    """claw_dynamic row (stack/checks/base_motion.claw_dynamic_row) of `contents` on task at `level`: the per-claw payload row on the base motion, SAME acceleration boxes as base_tip (BT.accels = the MEASURED base card)."""
+    if CS.is_set_world(world):
+        sv = CS.size_vertices(world)
+        return CS.worst_row([BM.claw_dynamic_row(BaseEnvelope(task, w), CS.contents_at(contents, w), BT.accels(level, source)) for _, w in sv], [l for l, _ in sv])
+    env = envelope(task) if world is None else BaseEnvelope(task, world)
+    return BM.claw_dynamic_row(env, contents, BT.accels(level, source))
 
 
 def mug_geom(task: str = "tray6_behind") -> BM.MugGeom:
@@ -234,7 +266,8 @@ def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measur
     note = plan_lift_note(wp)      # record only: the decision is unchanged
     for L in levels:
         r = {"base_tip": BTIP.tip_row(BT.mass_model(task, world), spec.contents, BT.polygons(task), BT.accels(L, source)),
-             "base_torque": torque_row(task, spec.contents, L, source, world)}
+             "base_torque": torque_row(task, spec.contents, L, source, world),
+             "claw_dynamic": claw_row(task, spec.contents, L, source, world)}
         if TK.task(task).kind == "tray":
             r["base_open_content"] = open_row(task, L, source, world=world)
         if note is not None:

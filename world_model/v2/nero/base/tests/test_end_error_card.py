@@ -85,7 +85,7 @@ def test_aggregate_box():
     recs = [_rec("C", "tucked", "L1", L, 0.001, -0.002, 0.1, stops=[_stop()]),
             _rec("G", "tucked", "L1", (("line", 0.2), ("turn", -30.0)), -0.004, 0.001, -0.3, U=["route_unfinished"]),
             _rec("G", "tucked", "L1", L, 0, 0, 0, st="sweep_refused"), _rec("R", "tucked", "L1", L, 0, 0, 0, st="error"),
-            _rec("C", "tucked", "L2", L, 0.001, 0.001, 0.1), _rec("G", "tucked", "L2", L, 0.0, 0.0, 0.0, U=["wheel_liftoff"]),
+            _rec("C", "tucked", "L2", L, 0.001, 0.001, 0.1), _rec("G", "tucked", "L2", L, 0.0, 0.0, 0.0, U=["collision"]),
             _rec("C", "pregrasp", "L1", L, 0.003, 0.0, 0.2)]
     end, unl = E.aggregate(recs)
     k = end["per"]["tucked/L1"]
@@ -94,13 +94,13 @@ def test_aggregate_box():
     assert k["signed"]["dx_m"] == [-0.004, 0.001] and k["covered"] == dict(n_segments_max=2, line_m_max=0.5, turn_deg_max=30.0)
     assert k["n_sweep_refused"] == {"G": 1} and k["n_error"] == {"R": 1}                              # counted, not in n
     assert set(k["by_family"]) == {"C", "G"} and k["by_family"]["C"]["n"] == 1
-    assert not end["per"]["tucked/L2"]["valid"]                                                      # wheel_liftoff invalidates the key
+    assert not end["per"]["tucked/L2"]["valid"]                                                      # a contact invalidates the key (wheel_liftoff does not since USER 11-22: test_path_dev.test_hover_is_not_a_failure_but_other_kinds_are)
     assert end["n_valid_keys"] == 2 and end["n"] == 3 and end["box"]["dx_m"] == [-0.004, 0.004] and end["tag"] == "MEASURED"
     u = unl["arms"]["tucked"]["per_level"]["L1"]
     assert u["n"] == 2 and u["n_stops"] == 1 and u["a_lin"] == 0.6 and u["alpha"] == 0.9 and u["a_lin_route"] == 0.3 and u["U_kinds"] == []
     assert "extra_overshoot_m" not in unl["arms"]["tucked"]["per_level"].get("L2", {})              # no stops there: no stop fields
     # no valid key: the top-level box is omitted
-    end2, _ = E.aggregate([_rec("C", "tucked", "L1", L, 0, 0, 0, U=["wheel_liftoff"])])
+    end2, _ = E.aggregate([_rec("C", "tucked", "L1", L, 0, 0, 0, U=["collision"])])
     assert "box" not in end2
 
 

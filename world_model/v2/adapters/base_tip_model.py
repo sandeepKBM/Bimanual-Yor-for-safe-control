@@ -25,8 +25,8 @@ from world_model.v2.nero.contents import objects as OB
 from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.checks.base_tip import Accel, MassModel, Polygon
 
-CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_G0b_2026-11-09/CARD.json"
-UNLOADED_CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_unloaded_2026-11-20/CARD.json"      # written by nero/base/end_error_card.py (owner installs it)
+CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_G0c_2026-11-22/CARD.json"
+UNLOADED_CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_unloaded_2026-11-22/CARD.json"      # written by nero/base/end_error_card.py (owner installs it)
 KINDS = ("line", "turn")
 BASE_TIP_SET_ALLOWANCE_M = 0.002    # ASSUMED (user 11-20): covers the measured max gap 1.704 mm, M4 n=200 x 8 worlds; subtracted from the SET base_tip margin (vertex minimum) only, never from the truth backend
 BASE_TIP_SET_ALLOWANCE_TAG = "ASSUMED (user 11-20): 2 mm covers the measured max gap 1.704 mm (worst vertex above the worst random member), M4 n=200 x 8 worlds; guarantee stays sampled"
@@ -144,7 +144,7 @@ def accels(level: str, source: str = "measured") -> dict:
         src = f"nero/base/smoke.LEVELS[{level}] (ASSUMED caps)"
         return dict(line=Accel(a_lin=a, source="command", src=src), turn=Accel(alpha=al, w=w, source="command", src=src))
     c = card()["levels"][level]
-    src = f"MEASURED {CARD.name}: max over n={c['n']} G0b runs ({c['filter']})"
+    src = f"MEASURED {CARD.name}: max over n={c['n']} G0 runs ({c['filter']})"
     return dict(line=Accel(a_lin=c["a_lin"], source="measured", src=src, n=c["n"]),
                 turn=Accel(alpha=c["alpha"], w=w, source="measured", src=src + "; w = command", n=c["n"]))
 

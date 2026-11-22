@@ -179,6 +179,7 @@ class _Run:
                 self.rec["geometry"].setdefault("binding_refusals", []).append(dict(i=self.plan_bud.used, kind=b.refusal["kind"], kinds=b.refusal["kinds"], items=_jsonable(b.refusal["items"])))
                 prompt, kind = PR.geo_rejection_prompt("binding", b.refusal["items"], prompt=prompt0, reply=text), "binding"
                 continue
+            GB.expand_parts(b, gs)                         # USER 11-22: each sim part of a multi-part entity is its own set entity (label 'n#k'), measured like a single entity
             self.gs, self.binding, self.reply = gs, b, res["reply"]
             self.readings, self.answers = [], []
             self.probed = set()
@@ -240,6 +241,8 @@ class _Run:
             else:
                 out = GPR.run_scene(self.m, self.d, self.world, self.gs, self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent)
             self.probed.add(ent)
+            parts = self.binding.report.get("parts", {})
+            self.probed.update(next(([n] + ls for n, ls in parts.items() if ent == n or ent in ls), [ent]))   # the parts of a multi-part entity are measured by the same probe
             for e, f, r in out:
                 row = dict(entity=e, field=f, value=_num(r.value), err=_num(r.err), guarantee=r.guarantee, probe=p.get("probe"))
                 new.append(row)

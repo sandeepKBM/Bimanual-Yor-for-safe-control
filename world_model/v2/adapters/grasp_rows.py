@@ -19,7 +19,7 @@ Base end-pose error box (USER 11-20): MEASURED, per `arms` option and per speed 
     (a U other than route_unfinished) or does not cover the plan's route (more segments / longer line / larger turn than any measured run) fails closed.  A card without "per" (test fixtures) = its top-level box.
 A missing / unreadable / malformed card makes every row FAIL CLOSED with reason "missing_card" (never an admission, never a default box).
 Labels (AGENTS.md bounds rule): the box = MEASURED (CARD); the sweeps and the hold report = MODEL (GJK on the compiled scene, nyu_hold.solve); the corner enumeration = sampled (n = 9, the nominal pose + 8 corners; the
-clearance is not proven between corners); the unloaded tip row = MODEL point-mass ZMP with the MEASURED acceleration box of the UNLOADED base card (nero/results/base_card_unloaded_2026-11-20/CARD.json,
+clearance is not proven between corners); the unloaded tip row = MODEL point-mass ZMP with the MEASURED acceleration box of the UNLOADED base card (nero/results/base_card_unloaded_2026-11-22/CARD.json,
 per `arms`, per level; max over n, sampled).  No card entry = the row is MISSING (fail closed); there is no substitute.
 """
 from __future__ import annotations
@@ -38,10 +38,10 @@ from world_model.v2.stack.planners import approach as AP
 from world_model.v2.stack.planners import base_route as BR
 from world_model.v2.stack.planners import closed_chain as CCP
 
-CARD = Path(__file__).resolve().parents[1] / "nero/results/base_end_error_2026-11-20/CARD.json"      # written by the owner when the end-pose error is measured
+CARD = Path(__file__).resolve().parents[1] / "nero/results/base_end_error_2026-11-22/CARD.json"      # written by the owner when the end-pose error is measured
 REASON_MISSING = "missing_card"
 N_CORNERS = 9             # documentation only (corners() reports len of its list); sampled enumeration: the nominal pose + the 8 corners of the (dx, dy, dyaw) box
-UNLOADED_TAG = "MEASURED: nero/results/base_card_unloaded_2026-11-20/CARD.json (per arms, per level; max over n runs and stops, sampled)"
+UNLOADED_TAG = "MEASURED: nero/results/base_card_unloaded_2026-11-22/CARD.json (per arms, per level; max over n runs and stops, sampled)"
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the card

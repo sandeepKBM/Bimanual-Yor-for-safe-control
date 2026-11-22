@@ -282,7 +282,8 @@ class BindKnob:
                 b = GB.bind_from_views(dict(entities=ents), self.views, self.gm)
                 if b.refusal is not None:
                     refused += 1
-                elif all(b.targets.get(n) == n for n in b.targets) and set(b.targets) == {e["name"] for e in ents}:
+                # exact = each entity binds its own sim entity, or (USER 11-22) all the true parts of its one assembly (geom_bind.exact_bind)
+                elif GB.exact_bind(b, {e["name"] for e in ents}):
                     ok += 1
                 else:
                     wrong += 1

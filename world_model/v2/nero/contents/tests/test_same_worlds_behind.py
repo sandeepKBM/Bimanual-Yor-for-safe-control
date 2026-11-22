@@ -40,9 +40,9 @@ def test_pick_level_rows_and_monotone_in_mass(task, bt):
     lv_hi, rows_hi = BE.pick_level(task, P.interval_spec(bt, hi, hi))
     for rows in (rows_lo, rows_hi):
         assert set(rows) == {"L1", "L2", "L3"}
-        names = {"base_tip", "base_torque"} | ({"base_open_content"} if task.startswith("tray") else set())
+        names = {"base_tip", "base_torque", "claw_dynamic"} | ({"base_open_content"} if task.startswith("tray") else set())
         assert all(set(r) == names for r in rows.values())
-        assert all(r.guarantee == "sampled" for rr in rows.values() for k, r in rr.items() if k in ("base_tip", "base_torque"))     # measured card = sampled
+        assert all(r.guarantee == "sampled" for rr in rows.values() for k, r in rr.items() if k in ("base_tip", "base_torque", "claw_dynamic"))     # measured card = sampled
     order = {None: 0, "L1": 1, "L2": 2, "L3": 3}
     assert order[lv_hi] <= order[lv_lo]                                  # a heavier contents set never gets a higher level
     best = lv_lo

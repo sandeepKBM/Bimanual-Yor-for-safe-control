@@ -1,0 +1,13 @@
+{
+ "tag": "MEASURED",
+ "statistic": "max over n (not a bound)",
+ "filter": "0.05 s moving average (10 steps) of the finite-differenced base-centre velocity, then differenced (smoke.G0Monitor.finalize); stop peaks use the same filter with the 22 poses before the branch prepended",
+ "runs_rule": "all driven runs kept (as G0b), incl. route_unfinished",
+ "noise_model": "none: deterministic sim (n = distinct (world, route, arms, level) runs; stops = counterfactual base_stop every 0.25 s branch of the C runs)",
+ "leaves_out": "hardware; loaded base; routes outside the families run; stops of G / R / C_open runs (no stops there)",
+ "arms": {},
+ "src": "nero/base/end_error_card.py (sha256 aacd47907d33da9f), out dir /common/home/ss5772/.tmp/claude-1905239669/-common-users-ss5772-bimanual/11ef0d6a-cd13-4f5b-ab60-b0fd2fa712c1/scratchpad/ldc",
+ "assumptions": {
+  "accel_box": "ASSUMED A5: a_lin = max(route peak, stop peak) (G0b had route peaks only); a_lin_route / a_lin_stop recorded separately"
+ }
+}
