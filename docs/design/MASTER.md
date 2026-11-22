@@ -1,10 +1,10 @@
 # MASTER — Bimanual YOR: cooperative safety + learned world model
 
-> Status (2026-11-05): SUPERSEDED by docs/paper/claims_2026-11-02.md (claims) and docs/paper/demos_2026-11-01.md (demos). HISTORY only.
+> Status: SUPERSEDED by docs/paper/claims_2026-11-02.md (claims) and docs/paper/demos_2026-11-01.md (demos). HISTORY only.
 
 Single source of truth for **what we are doing and why**. Supersedes the
 earlier `method.md` / `state_spaces.md` on any conflict (they predate the
-decisions below). Last updated: 2026-09-29 (see §1b status block — it supersedes conflicting lines in §2–§8).
+decisions below). The §1b status block supersedes conflicting lines in §2–§8.
 
 ---
 
@@ -12,7 +12,7 @@ decisions below). Last updated: 2026-09-29 (see §1b status block — it superse
 
 > **SUPERSEDED 2026-10-15 (user decision).** The learned world-model / latent-HJ thesis below is DROPPED. Direction since then:
 > classical planning + formal checkers + VLM proposals. The 10-15 framing (POMDP evaluation, shared-autonomy mode, novelty = checkers +
-> theorems, the 10-15 docx plan) is itself superseded: shared autonomy was dropped 11-04, and claims are in docs/paper/claims_2026-11-02.md.
+> theorems, the 10-15 docx plan) is itself superseded: shared autonomy is not part of the thesis, and claims are in docs/paper/claims_2026-11-02.md.
 > Kept below for history.
 
 Demonstrate **in sim** that a learned **world model (WM) enables learned HJ

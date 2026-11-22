@@ -39,10 +39,8 @@ correct, all isolations intact, 0 self-contacts at rest, full pick→place episo
 
 Remaining (low priority): arm ↔ balls (0/104) — balls live inside the cup, negligible.
 
-## The arm↔table fix (2026-09-14)
-Arm↔table was previously *deliberately* masked off (`sim_common` comment ~L234/641),
-with the analytic `table_plane_barrier` QP row as the only protection — so an arm could
-geometrically pass through the table legs/sides. Fix: `_patch_real_collision_geoms` now
+## Arm↔table collision
+The arm bits are enabled against the table: `_patch_real_collision_geoms`
 ORs the arm bits (`4|8`) into the **conaffinity of every table/floor/leg geom** (matched
 by geom name), so both arms' contype overlaps them. Applied ONLY to fixed world
 structure — never to cup/ball/cube — so the pinned-cup and welded-cube isolations are

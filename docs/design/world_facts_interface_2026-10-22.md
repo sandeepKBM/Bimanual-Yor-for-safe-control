@@ -34,8 +34,8 @@ or checkers.
 | pick/ | prop poses/masses (scene building), name keywords |
 
 ## Schema additions (additive, nothing renamed)
-- **Attachment as a fact**: `Relation("held_by", oid, "robot", status)` with status in {closing, held, releasing}; `ws.attached(oid)` replaces
-  `geom.cup_attached(sim)`. Producers: executor (weld/assist state, `Source.EXEC`), later VLM/perception.
+- **Attachment as a fact**: `Relation("held_by", oid, "robot", status)` with status in {closing, held, releasing}; the attachment query is
+  `ws.attached(oid)`. Producers: executor (weld/assist state, `Source.EXEC`), later VLM/perception.
 - **Object registry**: `ObjectState.kind` + `affordances` (graspable, support surface, payload) + skill list, so tamp stops hard-coding "tray"/"desk".
 - **Physical parameter sets with provenance**: mass and mu as intervals (`params`), `Source.PRIOR | TRUTH | VLM | PROBE`. C3 reads only these.
 - **People as objects**: `kind="person"`, position set, velocity estimate + error (`e_v`), staleness. Gatekeeper Belief people come from here.

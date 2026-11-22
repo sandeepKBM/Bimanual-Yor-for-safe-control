@@ -51,10 +51,8 @@ mid-training (dataset build alone took ~13 min; training on the real
 
 ## Submitting from a host with no local `sbatch` (westeros/arrakis)
 
-Use `scripts/offload/submit_via_slurm_gateway.sh <script.sbatch>` -- it now
-calls `sbatch` on the gateway host (`rlab1` by default) directly (fixed
-2026-09-06; it previously `bash`-ran the script on the login node, so
-nothing was ever enqueued -- see archive/hj_reachability/FLOQ_SETUP.md for the incident). It also
+Use `scripts/offload/submit_via_slurm_gateway.sh <script.sbatch>` -- 
+calls `sbatch` on the gateway host (`rlab1` by default) directly, so the job is enqueued (see archive/hj_reachability/FLOQ_SETUP.md for the incident that this design avoids). It also
 strips an unsupported `#SBATCH --cpus-per-task` line automatically (this
 cluster's `unlimited` partition rejects that flag).
 

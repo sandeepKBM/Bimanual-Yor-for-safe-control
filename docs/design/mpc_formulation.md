@@ -1,10 +1,10 @@
 # MPC formulation — linearization & cost (v7 / JointMPCv7)
 
-> Status (2026-11-05): SUPERSEDED: mpc7 / JointMPCv7 is DEFUNCT (AGENTS.md); the controller is FL-MPC in world_model/v2/flmpc/. HISTORY only.
+> Status: SUPERSEDED: mpc7 / JointMPCv7 is DEFUNCT (AGENTS.md); the controller is FL-MPC in world_model/v2/flmpc/. HISTORY only.
 
 Review doc for the cooperative MPC-HOCBF (`experiments/ab_smooth_vs_bangbang/mpc7.py`,
-`JointMPCv7`). Documents exactly how the (now true-dynamics) prediction enters
-the QP cost + constraints. Companion to `MASTER.md` §4/§4a. Last updated 2026-09-08.
+`JointMPCv7`). Documents exactly how the true-dynamics prediction enters
+the QP cost + constraints. Companion to `MASTER.md` §4/§4a.
 
 Symbols: `N_V = 6` joints/arm; `N_C` control blocks; `L` steps/block;
 `N_P = N_C·L` prediction steps; `Δt = 0.005 s`. Two arms: ego = cup-holding

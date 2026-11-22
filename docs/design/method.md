@@ -1,6 +1,6 @@
 # Smooth, Grasp-Aware Counter-Planning for Bimanual Manipulation
 
-> Status (2026-11-05): SUPERSEDED (Sept 2026 Piper-era method; superseded by MASTER.md, itself superseded by docs/paper/claims_2026-11-02.md). HISTORY only.
+> Status: SUPERSEDED (Sept 2026 Piper-era method). Current claims: docs/paper/claims_2026-11-02.md. HISTORY only.
 
 > **EMPIRICAL ARC (the paper spine, as of 2026-09-06, on the faithful proper-YOR 0.185 m geometry):**
 > 1. **Naive single-arm avoidance under an adversarial intruder → ALL fail.** On the real tight geometry, bang-bang, myopic HOCBF-QP, and geometric fabric *all* either collide or shed the grasp (v3, verified with a 0%-false-safe collision proxy). The collision-vs-grasp-retention trade-off is real and unsolved by reactive single-arm control.
@@ -9,7 +9,7 @@
 
 
 
-**Status:** design draft · **Last updated:** 2026-09-05 · **Owner:** ss5772
+**Status:** design draft · **Owner:** ss5772
 **Platform:** YOR dual AgileX Piper (2× 6-DoF + gripper), MuJoCo sim → hardware
 **One line:** Replace the jittery, last-moment, bang-bang collision-avoidance fallback of neural-HJ multi-arm planners with a *smooth, task-aligned, grasp-preserving* controller built from **MPC + High-Order CBFs + an HJ-reachability terminal safe set**, with grasp/closed-chain dynamics actually modeled.
 
