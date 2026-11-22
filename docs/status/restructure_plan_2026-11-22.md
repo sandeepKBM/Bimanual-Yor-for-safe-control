@@ -57,8 +57,8 @@ cdx-agent has been updated and restarted. On approval, the owner only copies thi
    The role-to-geom binding is checked; a mismatch refuses.
 2b. **Run recorder (Foxglove):** one recorder behind the `Episode` contract writes one `.mcap` file per sim run: scene boxes,
    robot link poses (frame transforms), base path planned vs driven, joint torques, base speed and acceleration against the
-   card bounds, claw force, checker row verdicts, flags, proposer requests and refusals, on one timeline. Opened in Foxglove.
-   Offline files only. Writer in `backends/`, files under `/common/users/ss5772/bimanual_data/results/`.
+   card bounds, claw force, checker row verdicts, flags, proposer requests and refusals, on one timeline. Opened in the free open-source
+   Foxglove Studio from GitHub (or its fork Lichtblick); no paid or cloud features. Offline files only. Writer in `backends/`, files under `/common/users/ss5772/bimanual_data/results/`.
 3. **Moves, bottom up:** `robots/nero_arm/` (config, ik + srs_ik as the one IK, gripper, nyu_gripper, urdf_fk, clearance),
    `robots/yor_base/` (swerve, drive, monitors), `control/` (flmpc), `checks/` (stack/checks + kinds), `backends/` (adapters
    physics rows), `envs/<task>/` (box_bookcase first: scene, task def from `stack/tasks.py`, geom binding, prompts, fixtures;
