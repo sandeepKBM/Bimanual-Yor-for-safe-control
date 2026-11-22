@@ -79,6 +79,26 @@ def test_resume_refused_without_nominal_end_pose():
     assert rec["interrupt"]["resume"]["done"] is False and len(rec["segments"]) == 1
 
 
+def test_resume_uses_the_drivers_actual_segment_index():
+    """USER 11-22: the executor's resume reads the driver's ACTUAL interrupted segment (the reference clock can lag the nominal timeline), not the nominal-time lookup."""
+    import types
+    ref = dict(route=[["line", -0.3], ["line", -0.3]], level="L2")
+    p_end = BR.route_end((0.0, 0.0, 0.0), BR.normalize_route(ref["route"]))
+    sg = Segment(mode="carry", t0=0.0, t1=3.0, meta=dict(base_ref=ref, end_pose=tuple(float(a) for a in p_end), phases=[("base_move", ref)]))
+    p_now = np.array([-0.1, 0.0, 0.0])                                   # landed 0.1 m into segment 0 (the nominal time tr = 0.5 s says segment 0 too)
+
+    def resume(idx):
+        ep = types.SimpleNamespace(base_stop_log=[dict(at_rest=True)], sb=types.SimpleNamespace(pose=lambda: p_now),
+                                   driver=types.SimpleNamespace(aborted_index=idx), world=None)
+        out = dict(resume_req=True)
+        EX._after_landing(ep, None, sg, 0, 0.5, dict(), out)
+        return out["resume"]
+    r_nom, r_act = resume(None), resume(1)                              # None -> the nominal-time lookup (segment 0); 1 -> the driver said segment 1
+    assert r_nom["done"] and r_act["done"]
+    assert abs(sum(v for k, v in r_nom["route"] if k == "line") - (-0.5)) < 1e-9          # rest of segment 0 (0.2 m) + segment 1 (0.3 m), driving back
+    assert r_nom["route"] != r_act["route"] and len(r_act["route"]) >= 1
+
+
 # 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
 # (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
 from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401

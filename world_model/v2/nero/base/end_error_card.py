@@ -708,7 +708,7 @@ def run_one(job, level, poses, setup=None) -> dict:
     if loaded:
         base = dict(base, variant=job["variant"], contents_kg=S["contents_kg"], contents_xy=S["contents_xy"], zc=S["zc"])
     return dict(base, status="ok", **pdev, start_plan=list(start_plan), start_sim=start_sim, end=end, end_plan=[float(a) for a in BR.route_end(start_plan, route)], err=end_error(start_plan, route, end),
-                err_drv=end_error(start_sim, route, end), T_s=float(r["T_s"]), U_kinds=sorted(ep.track["viol_all"] or {}), a_lin_route=nan(a_lin), alpha_route=nan(alpha),
+                err_drv=end_error(start_sim, route, end), T_s=float(r["T_s"]), T_nom_s=float(r["T_nom_s"]), n_seg_timeouts=len(r["timeouts"]), U_kinds=sorted(ep.track["viol_all"] or {}), a_lin_route=nan(a_lin), alpha_route=nan(alpha),
                 tilt_max_deg=state["tilt"], wheels_off_max=int(ep.bmon.max_off), slip_peak_mps=float(r.get("slip_peak_mps", 0.0)), sweep_min_dist_m=S.get("sweep_min_dist_m"),
                 stops=state["stops"], n_steps=len(state["series"]), wall_s=round(time.time() - t0, 1))
 

@@ -293,12 +293,19 @@ def trap_profile(dist, vmax, amax):
     return T, f
 
 
+POS_TOL_M = 0.02        # MEASURED (read from the) YOR source: YOR/robot/base.py:228-229 (BaseController defaults pos_tol, theta_tol)
+THETA_TOL_RAD = 0.03    # MEASURED (read from the) YOR source: YOR/robot/base.py:228-229 (BaseController defaults pos_tol, theta_tol)
+SEG_TIMEOUT_S = 2.0     # ASSUMED USER 11-22: wall-time cap of a route segment = T_seg + SEG_TIMEOUT_S (YOR's MOVE_TO has no timeout)
+
+
 class PathFollower:
     """turn_in_place(dyaw) / drive_line(dist, heading_rel) as closed-loop references on the sim pose.  step() returns the body twist."""
 
     def __init__(self, sb: SwerveBase):
         self.sb = sb
         self.kind = None
+        self.wall = 0.0                 # wall time since the segment started [s] (equals the reference clock `t`; kept separate so the cap does not depend on the clock law)
+        self.timed_out = False          # set by done() when the wall cap T + SEG_TIMEOUT_S ended the segment outside the YOR tolerance
 
     def turn_in_place(self, dyaw):
         L = self.sb.lim
@@ -332,6 +339,9 @@ class PathFollower:
 
     def step(self, dt):
         L, sb = self.sb.lim, self.sb
+        self.wall += dt
+        if self.t >= self.T:                                # the profile is over: P hold on the goal until within_tol() (or the wall cap)
+            return self.hold_twist(dt)
         p = sb.pose()
         s, v = self.f(self.t)
         if self.kind == "turn":
@@ -348,7 +358,7 @@ class PathFollower:
             vb = SwerveBase._rot(p[2]).T @ vw
             tw = np.array([vb[0], vb[1], L.kp_yaw * float(_wrap(self.p0[2] - p[2]))])
         g = sb.align_gate(tw) if L.gate_e1 > 0 else 1.0
-        self.t += dt                                       # (holding the clock while the steers align would overrun the caller's fixed route time budget)
+        self.t += dt                                       # USER 11-22: the clock is NOT scaled by the gate (scaling deadlocked the L2 stalls: twist*0.05 < v_hold, steers held); a lagging segment ends on the pose (done) or at its wall cap
         return self._limit(tw * g, dt)
 
     def _limit(self, tw, dt):
@@ -379,8 +389,19 @@ class PathFollower:
         tw = np.array([vb[0], vb[1], L.kp_yaw * float(_wrap(self.goal[2] - p[2]))])
         return self._limit(tw * (sb.align_gate(tw) if L.gate_e1 > 0 else 1.0), dt)
 
+    def within_tol(self):
+        """the YOR MOVE_TO end test: position error to the goal < POS_TOL_M and |yaw error| < THETA_TOL_RAD."""
+        e, ey = self.error()
+        return bool(e < POS_TOL_M and abs(ey) < THETA_TOL_RAD)
+
     def done(self):
-        return self.t >= self.T
+        """ends when the profile is over AND the pose is inside the YOR tolerance, or at the wall cap T + SEG_TIMEOUT_S (then `timed_out`, unless it is inside the tolerance)."""
+        if self.t >= self.T and self.within_tol():
+            return True
+        if self.wall >= self.T + SEG_TIMEOUT_S - 1e-9:
+            self.timed_out = True
+            return True
+        return False
 
     def error(self):
         p = self.sb.pose()

@@ -40,7 +40,7 @@ def test_trap_duration():
     assert abs(BR.trap_T(0.1, 0.25, 0.25) - 2 * math.sqrt(0.1 / 0.25)) < 1e-12                        # triangle
     lv = dict(L1=(0.25, 0.25, 0.5, 0.5))
     T = BR.route_duration(R1, "L1", lv)
-    assert abs(T - (BR.trap_T(0.5, .25, .25) * 2 + BR.trap_T(math.pi, .5, .5) + 3 * BR.GAP_S)) < 1e-9
+    assert abs(T - (BR.trap_T(0.5, .25, .25) * 2 + BR.trap_T(math.pi, .5, .5) + 3 * BR.GAP_S + 3 * BR.SEG_TIMEOUT_S)) < 1e-9      # 11-22: an upper bound (every segment may run to its wall cap)
 
 
 # ---- schema / prompt / mock ----------------------------------------------------------------------------------------------------------------

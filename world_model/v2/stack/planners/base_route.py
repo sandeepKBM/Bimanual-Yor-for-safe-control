@@ -230,6 +230,7 @@ def trap_T(dist, vmax, amax):
 from world_model.v2.stack.checks import base_stop as _BS          # pure (no physics): the stop rows own SHIFT_YAW_SCRUB_RAD (one definition) and the mirrored PRE_STEER_MAX_S
 
 SHIFT_YAW_SCRUB_RAD = _BS.SHIFT_YAW_SCRUB_RAD       # MEASURED scratchpad/swerve_shift/b.py, n=4, max over n (not a bound); see base_stop.py
+SEG_TIMEOUT_S = _BS.SEG_TIMEOUT_S       # ASSUMED USER 11-22 (one definition in base_stop; = nero/base/swerve.SEG_TIMEOUT_S, asserted in nero/base/drive.py)
 PRE_STEER_MAX_S = 1.0       # ASSUMED s: the driver's pre-steer phase before a shift = the base STANDS STILL while the steer modules turn (= nero/base/drive.PRE_STEER_MAX_S; the stack core cannot import nero: keep equal)
 
 
@@ -237,10 +238,11 @@ assert PRE_STEER_MAX_S == _BS.PRE_STEER_MAX_S, "PRE_STEER_MAX_S must be equal in
 
 
 def route_duration(route, level, levels, gap=GAP_S):
-    """seconds: every segment's profile at the level's (v, a) or (w, alpha), plus the rest gap after each; a shift also adds the driver's pre-steer REST phase at its MAX (PRE_STEER_MAX_S, no motion), so the
-    timeline is never shorter than what the driver runs (fail closed)."""
+    """seconds, an UPPER BOUND of what the driver runs (USER 11-22): every segment's profile at the level's (v, a) or (w, alpha) plus its wall cap SEG_TIMEOUT_S (the driver ends a segment inside the YOR
+    tolerance or at T_seg + SEG_TIMEOUT_S), plus the rest gap after each; a shift also adds the driver's pre-steer REST phase at its MAX (PRE_STEER_MAX_S, no motion), so the timeline is never shorter than
+    what the driver runs (fail closed).  The checker rows stay on the NOMINAL timeline (base_stop.segment_table); this is the horizon of the branch times."""
     v, a, w, al = levels[level]
-    return float(sum((trap_T(x, v, a) if k in ("line", "shift") else trap_T(math.radians(x), w, al)) + gap + (PRE_STEER_MAX_S if k == "shift" else 0.0) for k, x in route))
+    return float(sum((trap_T(x, v, a) if k in ("line", "shift") else trap_T(math.radians(x), w, al)) + SEG_TIMEOUT_S + gap + (PRE_STEER_MAX_S if k == "shift" else 0.0) for k, x in route))
 
 
 def rot(a):

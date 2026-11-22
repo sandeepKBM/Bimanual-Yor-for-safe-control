@@ -1037,7 +1037,7 @@ class CarryEpisode:
 
     def base_move(self, ref, branch=None):
         """run a base route while the arms hold their joint references (ASSUMED A4).  ref = {"route": [["line", d_m] | ["turn", deg] | ["shift", d_m: internal, left, yaw held], ...],
-        "level": "L1" | "L2" | "L3"}; line d along the robot's CURRENT +x, turn deg CCW.  branch(ep, t_rel) every 0.25 s.  -> record dict (drive.BaseDriver.run)."""
+        "level": "L1" | "L2" | "L3"}; line d along the robot's CURRENT +x, turn deg CCW.  branch(ep, t_rel) every 0.25 s, t_rel on the NOMINAL route timeline (11-22).  -> record dict (drive.BaseDriver.run: T_s = measured elapsed, T_nom_s = planned)."""
         if self.base != "swerve":
             raise ValueError("base_move needs CarryEpisode(base='swerve')")
         self.base_log = getattr(self, "base_log", [])
