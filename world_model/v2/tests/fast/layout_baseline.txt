@@ -560,6 +560,7 @@ nero/base/tests/test_drive.py
 nero/base/tests/test_end_error_card.py
 nero/base/tests/test_end_error_card_gate.py
 nero/base/tests/test_path_dev.py
+nero/base/tests/test_route_end.py
 nero/base/tests/test_swerve.py
 nero/base/tests/test_swerve_steer_limits.py
 nero/build_variant.py
@@ -3906,6 +3907,7 @@ stack/checks/cover.py
 stack/checks/coverage.py
 stack/checks/dynamic.py
 stack/checks/fixability.py
+stack/checks/kinds.py
 stack/checks/monitors.py
 stack/checks/motion.py
 stack/checks/open_content.py
@@ -4038,6 +4040,7 @@ stack/tests/test_coverage.py
 stack/tests/test_dependency_rules.py
 stack/tests/test_escalation_gate.py
 stack/tests/test_exact_torque_gate.py
+stack/tests/test_failure_modes.py
 stack/tests/test_geo_prompt_system.py
 stack/tests/test_geo_schema_gate.py
 stack/tests/test_geometry_gate.py
