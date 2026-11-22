@@ -20,6 +20,7 @@ checkpoints/
 ckpts/
 wandb/
 runs/
+!world_model/v2/runs/
 logdir/
 world_model/logdir/
 data/
