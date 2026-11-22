@@ -9,13 +9,14 @@ Move plan: `restructure_moves_2026-11-22.md`. Layout: the bimanual-layout skill 
 | B.0 | be00a6a | | `runs/goldens.py`: five fixed sim smokes, canonical JSON + sha256 |
 | P0 | 922e703 | relative imports (917 in 233 files) | absolute imports; nothing else changed |
 | core | d4265ac | | `core/_alias.py`: an old package path gives the same module objects as the new one |
-| 1 | 9747775, bd81fc0 | `flmpc/`, `qp_safety/` | `control/flmpc/`, `control/qp_safety/` |
+| 1 | 9747775, bd81fc0 | `flmpc/`, `qp_safety/` | `controllers/flmpc/`, `controllers/qp_safety/` (named `control/` until the rename below) |
 | 2 | c6fedca | `nero/{config,gjk_numba,clearance,urdf_fk,gripper,nyu_gripper,proxy,weldcontact,build_variant,urdf_to_mjcf}` | `robots/nero_arm/` |
 | 3 | 0e28870, 7596c60 | `nero/base/{swerve,monitors,drive}` | `robots/yor_base/` |
 | 4 | 1e0dafb | `stack/{state,registry}` | `core/` |
 | 5 | e67c073 | `stack/{outcome,theta,levelset}` | `checks/` |
 | 6 | 9825a8d | `stack/planners`, `stack/z3plan`, `stack/executor.py` | `planners/`, `planners/z3plan/`, `executor/executor.py` |
 | 7 | eda6ccf | `nero/{intrusion_test,variant_checks,verify_arm,arm_track_card,nullspace}`, `nero/base/end_error_card` | `runs/` |
+| rename | 9bb284b | `control/` | `controllers/` (USER: "rename to controllers/, keep going") |
 
 Every old path still imports (a shim: same module object, so `mock.patch` on the old name patches the real module), except
 `nero/intrusion_test.py`: pytest collects `*_test.py` files and the shim broke collection, so that path is gone
@@ -48,14 +49,12 @@ same objects under its old names. The two import-time asserts that the driver, r
 - Paths counted up from a file (`parents[n]`, `parent / "results"`) changed depth: `config.REPO`, `qp_safety.impl.REPO`,
   `base_route._card_file`, the flmpc bit-identical test, the run scripts' `nero/results` outputs.
 - `robot_facts.py` names each fact's source file; the gate reads the tag on that line. Its rows name the moved files.
+- The new folder `control/` shared the bare name `control` with the repo-root `control/` package (cup-demo stack). pytest puts
+  `world_model/v2` on `sys.path`, so under pytest `from control import realgrasp_flmpc` in `experiments/realtime/fast_barriers.py`
+  found the new folder, the import failed and `house/zono_rows/rows.py` fell back to `_fb = None` (`test_zono_rows` red). The
+  folder is `controllers/` now; `test_zono_rows` passes (4 passed).
 
 ## Needs a ruling (each blocks the moves listed)
-0. **The name `control` is taken twice**: the repo-root `control/` package (old cup-demo stack; imported by
-   `experiments/realtime/fast_barriers.py`, `control/realgrasp_flmpc.py`, `experiments/grasp_audit/*`) and the new
-   `world_model/v2/control/`. Options: (a) rename the new folder (e.g. `controllers/`); (b) rename the root package;
-   (c) make `world_model/` and `world_model/v2/` regular packages, so pytest stops putting `world_model/v2` on `sys.path`
-   (this also ends bare `nero` / `stack` / `house` imports resolving under pytest; every test module gets a new name).
-   Until then `test_zono_rows` is red.
 1. **`house/ocs/state.py` (state types) and `tray_rep/sets/ir.py` (the constraint IR, 788 lines, 41 importers).**
    `stack/types.py` re-exports the first; the first imports the second. Blocks: `stack/types.py`, `TaskDef` (needs
    `types.Bound`), `stack/checks/` and `stack/goal.py` (import `stack.tasks`), `stack/proposer` (reaches `house.lang.backend`),
@@ -86,13 +85,8 @@ Data and logs: `/common/users/ss5772/bimanual_data/test_runs/2026-11-22_restruct
 |---|---|
 | same exit code and counts | 238 |
 | red before, green after: `tests/fast/test_no_dated_paths.py` (the goldens path got its baseline entry) | 1 |
-| green before, red after: `house/zono_rows/tests/test_zono_rows.py` (ruling 0 below) | 1 |
+| green before, red after: `house/zono_rows/tests/test_zono_rows.py` (the `control` name clash; green after the rename) | 1 |
 | new, green: `tests/fast/test_alias.py` (4), `tests/sim/test_base_constants.py` (3) | 2 |
 | red on both sides with the same counts (58 failed, 4 collection errors, 4 no tests; 32 in house/) | 66 of the 238 |
 
 Not run: the 8 files that read `/data/local` on westeros (red on both sides on the node).
-
-`test_zono_rows`: under pytest, `world_model/v2` itself is on `sys.path` (it has no `__init__.py`), so a bare
-`import control` finds the new `world_model/v2/control/` before the repo-root `control/` (the cup-demo stack).
-`experiments/realtime/fast_barriers.py` does `from control import realgrasp_flmpc`; the import fails and `house/zono_rows/rows.py`
-falls back to `_fb = None`. Outside pytest the order depends on `sys.path`.
