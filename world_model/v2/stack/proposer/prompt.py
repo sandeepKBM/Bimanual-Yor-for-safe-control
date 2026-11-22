@@ -643,6 +643,10 @@ def _binding_lines(evidence):
         elif kind == "ambiguous":
             # binder: one sim object was won by more than one entity (across photos, or tied inside one photo)
             out.append(f"- {who or 'entities'}: {'their' if len(ents) > 1 else 'its'} boxes match the same object{where}, and more than one entity claims it")
+        elif kind == "support_mismatch":
+            # checker: the entity the crate stands on (bound to the sim `counter`) is not the entity with the start_support role.  Entity names only (the model's own); sim geoms never go to the model.
+            ce = [str(x) for x in (it.get("counter_entities") or [])]
+            out.append(f"- the start_support role is on {who or 'an entity'}, but the object the crate stands on is " + (f"entity {ce[0]!r}" if len(ce) == 1 else (f"one of the entities {ce}" if ce else "not matched by any entity")) + "; give the start_support role to the entity the crate stands on, and bind exactly one entity to it")
         elif kind == "role_entity":
             out.append(f"- {who or 'an entity'} (role {re.sub(r'[^A-Za-z0-9_]', '', str(role))}) is refused ({kword}){where}" if role else f"- {who or 'an entity'} is refused ({kword}){where}")
         else:                                              # unbound / role_unbound / anything else: the kind word is the binder's, the rest is whitelisted

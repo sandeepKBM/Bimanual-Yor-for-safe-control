@@ -196,8 +196,14 @@ class _Run:
                 self.compose_check()
             except Exception as e:
                 from world_model.v2.stack import geometry as GM
+                from world_model.v2.adapters import geom_world as GW
                 if not isinstance(e, GM.GeometryMissing):
                     raise
+                if isinstance(e, GW.BindingMismatch):       # USER 11-22: counter binding refused -> a "binding" rejection (structured), not geometry_missing
+                    item = e.refusal_item()
+                    self.rec["geometry"].setdefault("binding_refusals", []).append(dict(i=self.plan_bud.used, kind="support_mismatch", kinds=["support_mismatch"], items=_jsonable([item]), why=str(e)[:300]))
+                    prompt, kind = PR.geo_rejection_prompt("binding", [item], prompt=prompt0, reply=text), "binding"
+                    continue
                 miss = self.missing_pairs()
                 self.rec["geometry"].setdefault("geometry_missing", []).append(dict(i=self.plan_bud.used, fields=miss, why=str(e)[:200]))
                 if not miss:                        # an uncovered scene box: the message names sim geoms, which never go to the model: refuse

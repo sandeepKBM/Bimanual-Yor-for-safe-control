@@ -178,6 +178,38 @@ def start_support_entity(gw):
     raise ValueError(f"start support is ambiguous: candidates {cands} (name one 'counter' or pass entity_geom)")
 
 
+class BindingMismatch(GeometryMissing):
+    """BINDING error (USER 11-22 'Both'): the sim `counter` fields must come from the entity bound to the sim geom `counter`.  Raised when no non-carried entity (or more than one) is bound to
+    `counter`, or when the start_support role sits on a different entity.  Structured: role, entity (the role's entity or None), bound_geom (its geom), expected_geom, counter_entities."""
+
+    def __init__(self, why, role="start_support", entity=None, bound_geom=None, expected_geom="counter", counter_entities=()):
+        super().__init__(why)
+        self.role, self.entity, self.bound_geom, self.expected_geom = role, entity, bound_geom, expected_geom
+        self.counter_entities = list(counter_entities)
+
+    def refusal_item(self):
+        """one binder-style refusal item (kind 'support_mismatch') for the proposer's 'binding' rejection."""
+        return dict(refusal="support_mismatch", role=self.role, entity=self.entity, bound_geom=self.bound_geom, expected_geom=self.expected_geom, counter_entities=list(self.counter_entities))
+
+
+def counter_entity(gw):
+    """the entity whose readings fill the sim `counter` fields: the non-carried entity bound (geom_of) to the sim geom 'counter'.  BindingMismatch unless exactly one is, and unless the
+    start_support role (or, with no such role, start_support_entity's fallback choice) is that entity."""
+    bound = [n for n, e in gw.gs.entities.items() if "carried" not in e.roles and geom_of(gw, n) == "counter"]
+    try:
+        role_ent = start_support_entity(gw)
+    except ValueError:
+        role_ent = None
+    roled = gw.gs.entities_with_role("start_support")
+    if len(bound) != 1:
+        raise BindingMismatch(f"binding: {len(bound)} non-carried entities are bound to the sim geom 'counter': {bound} (need exactly one; start_support entity {role_ent!r} bound to {geom_of(gw, role_ent) if role_ent else None!r})",
+                              entity=role_ent, bound_geom=geom_of(gw, role_ent) if role_ent else None, counter_entities=bound)
+    if role_ent is not None and role_ent != bound[0] and (roled or role_ent):
+        raise BindingMismatch(f"binding: role 'start_support' is on entity {role_ent!r} (bound to {geom_of(gw, role_ent)!r}) but the entity bound to the sim geom 'counter' is {bound[0]!r}",
+                              entity=role_ent, bound_geom=geom_of(gw, role_ent), counter_entities=bound)
+    return bound[0]
+
+
 def geom_of(gw, name):
     if name in gw.entity_geom:
         return gw.entity_geom[name]
@@ -298,7 +330,7 @@ def _sim_world(gw, grown=False):
     m = _mid(gw, car)
     ob = (field_bounds(gw, car)["sx"][1], field_bounds(gw, car)["sy"][1], field_bounds(gw, car)["sz"][1]) if grown else (m["sx"], m["sy"], m["sz"])
     kw = dict(obj_xy=(m["cx"], m["cy"]), obj_yaw=float(m["yaw"]), box_outer=tuple(float(v) for v in ob), base_dpose=tuple(gw.base_dpose))
-    c = _mid(gw, start_support_entity(gw))
+    c = _mid(gw, counter_entity(gw))
     kw["counter_centre"] = (c["cx"], c["cy"], c["cz"])
     kw["counter_half"] = (c["sx"] / 2, c["sy"] / 2, c["sz"] / 2)
     kw.update(_goal_kw(gw, kw["obj_xy"], kw["box_outer"], kw["counter_centre"], kw["counter_half"]))
@@ -417,7 +449,7 @@ def supports(world):
 def supports_bounds(world):
     """BOUNDS: {"counter": dict(top=(lo, hi), outer=hull_box, inner=inner_box, yaw=(lo, hi)), goal key: same}.  top = [cz_lo + sz_lo/2, cz_hi + sz_hi/2]."""
     out = {}
-    for key, ent in (("counter", start_support_entity(world)), ("bookcase_l1" if BS.is_bookcase(world.base_world) else "counter2", goal_entity(world))):
+    for key, ent in (("counter", counter_entity(world)), ("bookcase_l1" if BS.is_bookcase(world.base_world) else "counter2", goal_entity(world))):
         b = field_bounds(world, ent)
         out[key] = dict(entity=ent, top=(b["cz"][0] + b["sz"][0] / 2, b["cz"][1] + b["sz"][1] / 2), outer=hull_box(world, ent), inner=inner_box(world, ent), yaw=b["yaw"])
     return out
@@ -580,7 +612,7 @@ def geo_bounds(world):
     goal with no `bookcase_mid` board (the roof height has no other source)."""
     gw = world
     goal_key = "bookcase_l1" if BS.is_bookcase(gw.base_world) else "counter2"
-    sup = {"counter": _sup_bounds(gw, start_support_entity(gw)), goal_key: _sup_bounds(gw, goal_entity(gw))}
+    sup = {"counter": _sup_bounds(gw, counter_entity(gw)), goal_key: _sup_bounds(gw, goal_entity(gw))}
     if goal_key == "bookcase_l1":
         mids = [n for n in gw.gs.entities if geom_of(gw, n) == "bookcase_mid"]
         if not mids:
