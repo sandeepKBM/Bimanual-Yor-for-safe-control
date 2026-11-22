@@ -74,3 +74,48 @@ def test_open_content_limits_and_turn_corner():
     assert r.margin == pytest.approx((lim["spill"] - ratio) * BM.G) and r.ok and r.guarantee == "proof"
     r2 = BM.open_content_base_row(mug, corners, {"line": Accel(a_lin=0.3 * BM.G, source="measured", n=3)})
     assert not r2.ok and r2.worst["term"] == "spill" and r2.guarantee == "sampled" and r2.n == 3
+
+
+class FakeClaw:
+    """claw_dynamic backend (no sim): Fz_L,R = m g / 2 +- (m g y_c + k a_y) / (2 g_y) with a_y = a_b[1] + 0.3 alpha - 0.2 w2 (affine in the base motion, like the real one); spread bound 0.5 (alpha + w2)."""
+    F_cap = 25.0
+
+    def __init__(self, yc=0.0, k=-0.5, gy=0.2):
+        self.yc, self.k, self.gy = yc, k, gy
+
+    def claw_fz(self, vertex, a_b, alpha, w2):
+        m = vertex[0]
+        d = (m * 9.81 * self.yc + self.k * (a_b[1] + 0.3 * alpha - 0.2 * w2)) / (2 * self.gy)
+        return {"left": 0.5 * m * 9.81 + d, "right": 0.5 * m * 9.81 - d}
+
+    def claw_spread(self, vertex, alpha, w2):
+        return 0.5 * (alpha + w2)
+
+
+CD = Contents(2.0, 2.0, np.zeros((1, 3)))
+ACC = {"line": Accel(a_lin=0.0, source="measured", n=4), "turn": Accel(alpha=0.0, w=0.0, source="measured", n=4)}
+
+
+def test_claw_dynamic_static_case_is_the_lever_split():
+    env = FakeClaw(yc=0.05)
+    r = BM.claw_dynamic_row(env, CD, ACC)
+    want = 2.0 * 9.81 * (0.2 + 0.05) / (2 * 0.2)                          # M g (g_y + y_c) / (2 g_y)
+    assert r.worst["Fz_N"] == pytest.approx(want, abs=1e-3) and r.worst["Fz_static_N"] == pytest.approx(want, abs=1e-3)   # Row.worst is rounded to 1 mN
+    assert r.ok and r.margin == pytest.approx(25.0 - want) and r.unit == "N" and r.guarantee == "sampled" and r.n == 4
+
+
+def test_claw_dynamic_monotone_in_acceleration_and_refuses_over_the_cap():
+    env = FakeClaw(yc=0.0)
+    prev, ok_seen, bad_seen = -1e9, False, False
+    for a in (0.0, 0.5, 1.0, 2.0, 4.0, 8.0):
+        r = BM.claw_dynamic_row(env, CD, {"line": Accel(a_lin=a, source="measured"), "turn": Accel(alpha=a, w=0.5 * a, source="measured")})
+        fz = r.worst["Fz_N"]
+        assert fz >= prev - 1e-12                                          # worst |Fz| never falls when the box grows
+        prev = fz
+        ok_seen |= r.ok
+        bad_seen |= not r.ok
+        assert r.ok == (fz <= env.F_cap) and r.margin == pytest.approx(env.F_cap - fz)
+    assert ok_seen and bad_seen                                            # the row passes at a = 0 and refuses at 8 (Fz_static 9.81 N + 0.5 * 8 / 0.4 + spread)
+    assert BM.claw_dynamic_row(FakeClaw(yc=0.0), Contents(5.0, 5.0, np.zeros((1, 3))), ACC).ok       # 5 kg centred: static 24.5 N < 25 N
+    heavy = BM.claw_dynamic_row(FakeClaw(yc=0.06), Contents(5.0, 5.0, np.zeros((1, 3))), ACC)
+    assert not heavy.ok and heavy.margin < 0 and "per-claw |Fz|" in heavy.why

@@ -17,7 +17,8 @@ Route families (the error box is for the PRE-GRASP move only; the carry route is
   Every route is swept first (the call BR.check_pre makes); a route below the clearance limit is `sweep_refused`, one outside the ranges `range_refused`: both are counted, not driven, not in n.
   One box per (arms, level) over all families; the per-family maxima are in the card for information only (`by_family`).
 
-Validity per key "arms/level": every driven run has U_kinds within OK_KINDS = {route_unfinished} (an end error is an observation).  Any other U kind (wheel_liftoff, a contact, ...) makes the
+Validity per key "arms/level": every driven run has U_kinds within OK_KINDS = {route_unfinished, wheel_liftoff} (an end error is an observation; USER 11-22: a back-wheel hover, one support edge off the floor with the base level, is not a failure;
+the card counts the hover runs per key as n_hover).  Any other U kind (claw_payload, a contact, ...) makes the
 key invalid: the box is not offered and grasp_rows fails closed for it.  Coverage: a plan route is covered iff its segment count and every |line| / |turn| are within the key's measured maxima.
 
 Labels (AGENTS.md bounds rule).  MEASURED: every number in the cards (deterministic sim, `noise_model` none; n = distinct (world, route, arms, level) runs; max over n, guarantee "sampled", NOT a bound).
@@ -34,6 +35,7 @@ CLI (python -m world_model.v2.nero.base.end_error_card ...):
   LOADED (11-21): `run --arms loaded --families T,R,G` drives the CARRY (CarryEpisode start="held", crate welded, lifted by the plan's zc, then the route at the level) on the open floor (robot + load
   translated by OPEN_DPOSE); one job = (E1 world, route, contents variant of LOADED_VARIANTS); keys "loaded:box_bookcase/<level>" with box, valid, covered, path_dev (R includes the load geoms).
   The payload feed-forward = the true contents mass (probe not modelled).  `aggregate --install-keys` ADDS keys absent from the installed card (never alters one).
+  aggregate --refilter (USER 11-22): re-apply the CURRENT admission filter (static claw row + claw_dynamic at the key's level) to the stored loaded records, no driving: a refused (variant, level) becomes not_admitted
   recheck    --out DIR [--k 3]                      re-run k stored records, print max |diff| (must be 0: deterministic sim)
   all        --out DIR --procs N [--limit K ...]    prep + run + aggregate (no install)
 """
@@ -77,7 +79,7 @@ ALL_ARMS, ALL_FAMILIES = ARMS + ("loaded",), FAMILIES + ("T",)    # "loaded" (11
 G_SAMPLE_LOADED, R_SAMPLE_LOADED, G_SAMPLE_SEED = 200, 200, 20261121   # ASSUMED (owner 11-21): the loaded G and R families are seeded subsamples of this many of their jobs ("sampled subset")
 LOADED_GRID_KG = (0.5, 2.5, 4.5)                        # ASSUMED grid inside the prior mass range 0.5..5.0 kg (TaskDef.prior); the heaviest end 5.0 is not driven (claw payload cap ~5.1 kg total)
 LOADED_VARIANTS = ("m0.5", "m2.5", "m4.5", "m4.5++", "m4.5--")   # kg at the COM centre; 4.5 kg also at the two diagonal horizontal corners (+hx, +hy), (-hx, -hy) of the prior COM box (ASSUMED sampled variants)
-OK_KINDS = frozenset({"route_unfinished"})
+OK_KINDS = frozenset({"route_unfinished", "wheel_liftoff"})   # USER 11-22: a back-wheel hover with a level base is not a failure
 RESULTS = Path(__file__).resolve().parents[1] / "results"
 END_CARD = RESULTS / "base_end_error_2026-11-20/CARD.json"           # = adapters/grasp_rows.CARD
 UNLOADED_CARD = RESULTS / "base_card_unloaded_2026-11-20/CARD.json"  # = adapters/base_tip_model.UNLOADED_CARD
@@ -355,7 +357,7 @@ def aggregate(records, card_dir=None) -> tuple:
             if not allr:
                 continue
             U = sorted({u for r in R for u in r["U_kinds"]})
-            e = dict(n=len(R), valid=bool(R) and set(U) <= OK_KINDS, U_kinds=U, n_sweep_refused=cnt("sweep_refused"), n_range_refused=cnt("range_refused"), n_error=cnt("error"),
+            e = dict(n=len(R), valid=bool(R) and set(U) <= OK_KINDS, U_kinds=U, n_hover=sum(1 for r in R if "wheel_liftoff" in r["U_kinds"]), n_sweep_refused=cnt("sweep_refused"), n_range_refused=cnt("range_refused"), n_error=cnt("error"),
                      n_approach_refused=cnt("approach_refused"))
             if arms == "loaded":                                                  # population = the drives the checker admits (owner 11-21): not_admitted jobs were not driven
                 NA = [r for r in allr if r.get("status") == "not_admitted"]
@@ -572,11 +574,13 @@ def _contents_spec(world):
 
 
 def admission(world, zc=None, level=None) -> dict | None:
-    """the admission FILTER of a loaded variant (owner 11-21: the claw payload row only).  Claw payload: MODEL static two-claw lever split of the held crate (claws at +-world.grasp_y on the y axis): per-claw
-    Fz = M g (gy +- yc) / (2 gy), M = box_mass + contents_kg, yc = contents_kg * contents_y / M; refused iff max Fz > F_cap = (E.PAYLOAD_KG - gripper subtree mass) g (the cap carry.py's strict_claw U uses).
+    """the admission FILTER of a loaded variant (owner 11-21: the claw payload row; USER 11-22: plus the same row on the base motion of `level`).  1) claw_payload: MODEL static two-claw lever split of the held crate
+    (claws at +-world.grasp_y on the y axis): per-claw Fz = M g (gy +- yc) / (2 gy), M = box_mass + contents_kg, yc = contents_kg * contents_y / M; refused iff max Fz > F_cap = (E.PAYLOAD_KG - gripper subtree mass) g
+    (the cap carry.py's strict_claw U uses).  2) level not None: claw_dynamic (adapters/base_envelope.claw_row = stack/checks/base_motion.claw_dynamic_row, the row pick_level checks in production) on the variant as a
+    point (c, c), the SAME MEASURED base-card acceleration boxes as base_tip at `level`; refused iff max per-claw |Fz| over the box > F_cap.
     This is NOT the planner's static_cell torque_payload row: that row needs a planned carry path, and the planner refuses every compiled start pose for the carry (arm vs counter at the start pose,
-    the nominal route from the offset start sweeps the bookcase), so it cannot be evaluated here; the arm-torque part of it is not checked.  The base tip rows are NOT part of this filter (tip_info records them).  zc / level are unused
-    (kept for the call signature).  -> None when admitted, else dict(row="claw_payload", margin [N], why)."""
+    the nominal route from the offset start sweeps the bookcase), so it cannot be evaluated here; the arm-torque part of it is not checked.  The base tip rows are NOT part of this filter (tip_info records them).  zc is unused
+    (kept for the call signature).  -> None when admitted, else dict(row="claw_payload" | "claw_dynamic", margin [N], why)."""
     kg, xy = float(world.contents_kg), tuple(float(v) for v in world.contents_xy)
     kp = ("static", kg, xy, tuple(world.base_dpose), tuple(world.box_outer))
     if kp not in _ADM:
@@ -586,7 +590,14 @@ def admission(world, zc=None, level=None) -> dict | None:
         Fmax = M * g * (gy + abs(yc)) / (2 * gy)
         Fcap = float(BSW._episode(world).F_cap)
         _ADM[kp] = None if Fmax <= Fcap else dict(row="claw_payload", margin=float(Fcap - Fmax), why=f"per-claw static load {Fmax:.1f} N > cap {Fcap:.1f} N (M {M:.2f} kg, COM y {yc * 1e3:.1f} mm, MODEL lever split)")
-    return _ADM[kp]
+    if _ADM[kp] is not None or level is None:
+        return _ADM[kp]
+    kd = ("dynamic", level, kg, xy, tuple(world.base_dpose), tuple(world.box_outer))
+    if kd not in _ADM:
+        from world_model.v2.adapters import base_envelope as BE
+        r = BE.claw_row(TASK, _contents_spec(world).contents, level, "measured", world)
+        _ADM[kd] = None if r.ok else dict(row="claw_dynamic", margin=float(r.margin), why=f"{r.why} at {level} (MODEL, MEASURED base card accel box)")
+    return _ADM[kd]
 
 
 def tip_info(world, level) -> dict:
@@ -657,8 +668,8 @@ def run_one(job, level, poses, setup=None) -> dict:
     if loaded:
         tip = tip_info(world, level)                          # recorded, not a filter
         base = dict(base, tip=tip)
-        adm = admission(world)
-        if adm is not None:                                   # the claw payload row refuses: not driven, not in the key's box / path_dev / validity
+        adm = admission(world, level=level)
+        if adm is not None:                                   # the claw payload / claw_dynamic row refuses: not driven, not in the key's box / path_dev / validity
             return dict(base, status="not_admitted", variant=job["variant"], contents_kg=S["contents_kg"], contents_xy=S["contents_xy"], **adm)
     if loaded:        # claws on the tabs, both welds on, payload feed-forward = the TRUE contents mass (the probe's reading is not modelled), strict per-claw payload row as same_worlds
         ep = CR.CarryEpisode(world, base="swerve", goal_support=TK.task(TASK).goal_support, start="held", m_hat=float(world.contents_kg), fric_comp=True, weld_solref=CC.WELD_STIFF, strict_claw=True)
@@ -774,10 +785,40 @@ def position_check(records) -> dict:
     return dict(n_pairs=n, max_abs_diff=d, gate="1e-6 m / 1e-4 deg")
 
 
-def write_cards(out, end_path=None, unloaded_path=None):
-    """aggregate every out/runs/*.json -> out/CARD_end_error.json, out/CARD_unloaded.json, out/runs.jsonl; with paths also the installed cards."""
+def refilter_records(records) -> list:
+    """USER 11-22 pure post-processing (no driving): apply the CURRENT admission filter (static claw row + claw_dynamic at the record's level) to stored loaded records.  A driven (status "ok") loaded record whose
+    (world, base offset, variant, level) the filter refuses becomes a "not_admitted" record (row / margin / why of the filter, `refiltered` = True, the drive's numbers dropped); a not_admitted record stays.
+    The world of a record = the E1 world with the variant's contents and the compiled base offset of its job (loaded_jobs: the job id keys the offset).  Other records are returned unchanged."""
+    _lazy()
+    jobs_ = {j["job_id"]: j for j in loaded_jobs(("T", "R", "G"), LEVELS, g_sample=0, r_sample=0)}
+    wc = {}
+    out = []
+    for r in records:
+        if r.get("arms") != "loaded" or r.get("status") != "ok":
+            out.append(r)
+            continue
+        j = jobs_[r["job_id"]]
+        k = (j["world"], tuple(j["wcell"]), j["variant"])
+        if k not in wc:
+            w0 = SM.behind_world(TASK, j["world"])[1]
+            kg, xy = loaded_contents(w0, j["variant"])
+            wc[k] = dataclasses.replace(w0, contents_kg=kg, contents_xy=xy, base_dpose=tuple(float(v) for v in j["wcell"]))
+        adm = admission(wc[k], level=r["level"])
+        if adm is None:
+            out.append(r)
+        else:
+            keep = {x: r[x] for x in ("job_id", "family", "world", "cell", "route", "arms", "pose_key", "level", "open", "tip", "variant", "contents_kg", "contents_xy") if x in r}
+            out.append(dict(keep, status="not_admitted", refiltered=True, **adm))
+    return out
+
+
+def write_cards(out, end_path=None, unloaded_path=None, refilter=False):
+    """aggregate every out/runs/*.json -> out/CARD_end_error.json, out/CARD_unloaded.json, out/runs.jsonl; with paths also the installed cards.  refilter: apply the current admission filter to the stored loaded
+    records first (refilter_records; the run files are not changed)."""
     out = Path(out)
     recs = load_records(out)
+    if refilter:
+        recs = refilter_records(recs)
     end, unl = aggregate(recs, card_dir=rel_dir(out))
     src = f"nero/base/end_error_card.py (sha256 {hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]}), out dir {rel_dir(out)}"
     end.update(src=src, position_check=position_check(recs), n_records=len(recs),
@@ -881,6 +922,7 @@ def main(argv=None):
     ap.add_argument("--install", action="store_true")
     ap.add_argument("--install-keys", action="store_true", help="aggregate, then ADD the per-keys absent from the installed END_CARD (the loaded keys); existing keys are never altered")
     ap.add_argument("--install-path-dev", action="store_true", help="aggregate, then merge only the per-key path_dev into the installed END_CARD (other fields untouched; error boxes must match)")
+    ap.add_argument("--refilter", action="store_true", help="aggregate: apply the CURRENT admission filter (static claw row + claw_dynamic at the level) to the stored loaded records (no driving; run files unchanged)")
     ap.add_argument("--k", type=int, default=3)
     a = ap.parse_args(argv)
     out = Path(a.out)
@@ -890,7 +932,7 @@ def main(argv=None):
     elif a.cmd in ("run", "all"):
         measure(out, a.procs, fam, arms, lv, a.limit, None if a.g_sample is None else (a.g_sample or 10 ** 9), None if a.r_sample is None else (a.r_sample or 10 ** 9))
     if a.cmd in ("aggregate", "all"):
-        end, unl = write_cards(out, END_CARD if a.install else None, UNLOADED_CARD if a.install else None)
+        end, unl = write_cards(out, END_CARD if a.install else None, UNLOADED_CARD if a.install else None, refilter=a.refilter)
         print_table(end, unl)
         if a.install_path_dev:
             print("install_path_dev:", install_path_dev(out))

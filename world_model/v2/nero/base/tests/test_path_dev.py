@@ -231,3 +231,36 @@ def test_base_tilt_deg_ignores_yaw_with_horizontal_body_z():
     c, s = np.cos(np.radians(3.0)), np.sin(np.radians(3.0))
     Rx = np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]])
     assert abs(E.base_tilt_deg(R0, Rx @ Rz @ R0) - 3.0) < 1e-6                         # a real 3 deg roll about a world axis is read as 3 deg
+
+
+def test_hover_is_not_a_failure_but_other_kinds_are():
+    """USER 11-22: wheel_liftoff (a back-wheel hover, base level) keeps the key valid and is counted (n_hover); claw_payload / a contact still invalidates."""
+    assert E.OK_KINDS == frozenset({"route_unfinished", "wheel_liftoff"})
+    hov = _rec("loaded", "L1", 0.02)
+    hov["U_kinds"] = ["route_unfinished", "wheel_liftoff"]
+    ok = _rec("loaded", "L1", 0.03)
+    end, _ = E.aggregate([hov, ok], card_dir="d")
+    e = end["per"]["loaded:box_bookcase/L1"]
+    assert e["valid"] and e["n_hover"] == 1 and e["U_kinds"] == ["route_unfinished", "wheel_liftoff"] and "tip_recorded" in e
+    bad = _rec("loaded", "L1", 0.03)
+    bad["U_kinds"] = ["wheel_liftoff", "claw_payload"]
+    e2 = E.aggregate([hov, bad], card_dir="d")[0]["per"]["loaded:box_bookcase/L1"]
+    assert not e2["valid"] and e2["n_hover"] == 2 and "claw_payload" in e2["U_kinds"]
+    col = _rec("tucked", "L1")
+    col["U_kinds"] = ["wheel_liftoff", "collision"]
+    assert not E.aggregate([col], card_dir="d")[0]["per"]["tucked/L1"]["valid"]
+
+
+def test_admission_adds_claw_dynamic_at_the_level():
+    """USER 11-22: admission(world, level=L) = static claw row AND claw_dynamic at L; level=None = the static row only (unchanged); a statically refused variant keeps row claw_payload."""
+    import dataclasses
+    E._lazy()
+    LW = E.loaded_worlds()
+    w0 = E.SM.behind_world(E.TASK, LW[2][0])[1]
+    mk = lambda kg, xy: dataclasses.replace(w0, contents_kg=kg, contents_xy=xy, base_dpose=tuple(float(v) for v in LW[2][1]))
+    hx, hy = E.loaded_contents(w0, "m4.5++")[1]
+    assert E.admission(mk(4.5, (hx, hy)), level="L1")["row"] == "claw_payload"
+    assert E.admission(mk(0.5, (0.0, 0.0)), level="L1") is None and E.admission(mk(2.5, (0.0, 0.0)), level="L1") is None
+    d = E.admission(mk(4.5, (0.0, 0.0)), level="L1")
+    assert E.admission(mk(4.5, (0.0, 0.0))) is None                                    # static row alone passes (23.3 N)
+    assert d is not None and d["row"] == "claw_dynamic" and d["margin"] < 0 and "MEASURED base card" in d["why"]

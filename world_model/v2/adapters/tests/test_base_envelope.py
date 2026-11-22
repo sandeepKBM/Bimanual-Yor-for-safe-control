@@ -85,3 +85,41 @@ def test_rows_on_g0b_heavy_box():
     wb = SM.task_world("box", SM.heaviest_seed(task="box")[1])
     rb = BE.torque_row("box_behind", BT.true_contents("box_behind", wb), "L1", "measured", world=wb)
     assert not rb.ok and rb.worst["binding"] == "claw_Fz" and 1.0 - rb.margin == pytest.approx(1.18, abs=0.06)
+
+
+def _zero_accs():
+    from world_model.v2.stack.checks.base_tip import Accel
+    return {"line": Accel(a_lin=0.0, source="measured", n=1), "turn": Accel(alpha=0.0, w=0.0, source="measured", n=1)}
+
+
+def test_claw_dynamic_static_equals_lever_split_and_is_monotone_in_level():
+    """USER 11-22: claw_dynamic at a = 0 is the static two-claw lever split M g (g_y + |y_c|) / (2 g_y) (claws at the EE grasp sites); the margin never rises from L1 to L3 (the measured boxes grow)."""
+    env = BE.envelope(TASK)
+    P = np.array([[0.0, 0.0, 0.055]])
+    cont = OB.Contents(3.0, 3.0, P)
+    r0 = BM.claw_dynamic_row(env, cont, _zero_accs())
+    pl, pr = env.p_claw["left"], env.p_claw["right"]
+    gy = 0.5 * np.linalg.norm((pl - pr)[:2])
+    u = (pl - pr)[:2] / (2 * gy)
+    pc = env.Ro @ P[0] + env.o
+    M = env.m_e + 3.0
+    yc = float((env.m_e * (env.p_e - env.o)[:2] + 3.0 * (pc - env.o)[:2]).dot(u) / M + (env.o[:2] - 0.5 * (pl + pr)[:2]).dot(u))
+    assert r0.worst["Fz_N"] == pytest.approx(M * OB.G * (gy + abs(yc)) / (2 * gy), abs=1e-3) and r0.worst["Fz_N"] == pytest.approx(r0.worst["Fz_static_N"], abs=1e-3)
+    m = [BE.claw_row(TASK, cont, L, "measured").margin for L in ("L1", "L2", "L3")]
+    assert m[0] >= m[1] >= m[2] and m[0] <= r0.margin + 1e-12
+
+
+def test_pick_level_names_claw_dynamic_for_a_4p5_kg_centre_load():
+    """production pin (USER 11-22): pick_level carries a claw_dynamic row per level; a 4.5 kg centre reading (static 23.3 N per claw vs the 25.0 N cap) is refused on it at the level where it exceeds the cap
+    (a lighter level or None), with the margin and the row name in the evidence."""
+    cont = OB.Contents(4.5, 4.5, np.array([[0.0, 0.0, 0.055]]))
+    spec = type("S", (), {"contents": cont})()
+    lvl, rows = BE.pick_level(TASK, spec, ("L1", "L2", "L3"), "measured")
+    assert all("claw_dynamic" in rows[L] for L in rows)
+    refused = [L for L in rows if not rows[L]["claw_dynamic"].ok]
+    assert refused, "4.5 kg centre must exceed the cap at some level"
+    assert lvl is None or (lvl < min(refused) and all(x.ok for x in rows[lvl].values()))
+    r = rows[refused[0]]["claw_dynamic"]
+    assert r.margin < 0 and "per-claw |Fz|" in r.why and r.worst["Fz_N"] > r.worst["F_cap_N"]
+    light = BE.pick_level(TASK, type("S", (), {"contents": OB.Contents(0.5, 0.5, np.array([[0.0, 0.0, 0.055]]))})(), ("L1", "L2", "L3"), "measured")[1]
+    assert all(light[L]["claw_dynamic"].ok for L in light)
