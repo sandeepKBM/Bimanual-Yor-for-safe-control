@@ -51,7 +51,44 @@ RULES = {
     "nero_contents_transitive": "nero/contents must not reach flmpc/teleop through other modules (flmpc.basic, the basic tracker skill, is the only allowed flmpc entry)",
     "agentchord_nero_no_contents": "agentchord_probe/nero must not import nero/contents internals (ALLOW table)",
     "probe_method_single_writer": "only nero/contents/probe.py may assign PROBE_METHOD",
+    "layer_order": "new top folders (layout_rules.json layers) import only same-or-lower layers; unmapped legacy trees are violations",
 }
+
+# ---- layer_order (USER 11-22 restructure plan): layers come from the shared layout rules
+LAYOUT_RULES_FILE = V2 / "tests" / "fast" / "layout_rules.json"
+LAYERS: list[list[str]] = json.loads(LAYOUT_RULES_FILE.read_text())["layers"]
+LAYER_INDEX = {folder: i for i, group in enumerate(LAYERS) for folder in group}
+NEW_TOP = set(LAYER_INDEX)
+# legacy module-path prefix (below world_model.v2) -> new folder; owner proposal 11-22, pending user review
+LEGACY_LAYER = {
+    **{p: "robots" for p in (
+        "nero.config", "nero.ik", "nero.gripper", "nero.nyu_gripper", "nero.urdf_fk", "nero.clearance", "nero.gjk_numba",
+        "nero.proxy", "nero.nullspace", "nero.weldcontact", "nero.base.swerve", "nero.base.drive", "nero.base.monitors",
+        "stack.kin")},
+    **{p: "control" for p in ("flmpc", "qp_safety")},
+    **{p: "checks" for p in ("stack.checks", "stack.types", "stack.goal", "stack.state", "stack.outcome", "stack.registry",
+                             "stack.theta")},
+    **{p: "backends" for p in ("adapters", "nero.adapters")},
+    **{p: "envs" for p in ("nero.contents", "nero.pan", "nero.democ", "nero.base.scene", "nero.base.geom_prior",
+                           "stack.tasks", "stack.universes")},
+    "stack": "planners",                  # all other stack modules (longest prefix wins)
+    **{p: "runs" for p in (
+        "eval", "nero.results", "nero.base.smoke", "nero.base.end_error_card", "nero.coffee_run", "nero.hold_test",
+        "nero.intrusion_test", "nero.verify_arm", "nero.build_variant", "nero.urdf_to_mjcf", "nero.arm_track_card")},
+}
+
+
+def layer_of(mod: str):
+    """Layer index of a world_model.v2 module, or None (unmapped legacy tree)."""
+    rel = mod[len(PKG) + 1:]
+    parts = rel.split(".")
+    if parts[0] in NEW_TOP:
+        return LAYER_INDEX[parts[0]]
+    best = None
+    for pre, folder in LEGACY_LAYER.items():
+        if (rel == pre or rel.startswith(pre + ".")) and (best is None or len(pre) > len(best[0])):
+            best = (pre, folder)
+    return LAYER_INDEX[best[1]] if best else None
 
 
 def in_robot_model(mod: str) -> bool:
@@ -196,6 +233,12 @@ def violations() -> list[dict]:
             add("nero_contents_no_forbidden", e, f"{sb} -> {db}")
         if sb == "agentchord_nero" and db == "nero_contents" and e.dst not in ALLOW_AGENTCHORD_NERO_TO_CONTENTS:
             add("agentchord_nero_no_contents", e, f"{sb} -> {db}")
+        if e.file.split("/")[0] in NEW_TOP and e.dst.startswith(PKG + "."):
+            li, di = LAYER_INDEX[e.file.split("/")[0]], layer_of(e.dst)
+            if di is None:
+                add("layer_order", e, "unmapped legacy tree")
+            elif di > li:
+                add("layer_order", e, f"layer {li} imports higher layer {di}")
 
     # transitive: <bucket> -> (module outside it) -> ... -> flmpc/teleop
     graph: dict[str, list[Edge]] = defaultdict(list)
