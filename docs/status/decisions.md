@@ -22,6 +22,7 @@ full. What is built and tested: `docs/status/current_state_2026-11-17.md`. Rulin
 
 | Date | Ruling | Status | Code / record |
 |---|---|---|---|
+| 2026-11-22 | **Foxglove run recorder after B.2** (USER: "yes add it after B.2, foxglove approved okay"): one recorder behind the Episode contract writes an `.mcap` per sim run for Foxglove. | ruled; planned | `restructure_plan_2026-11-22.md` B.2b |
 | 2026-11-22 | **Overnight scope** (USER: "Part B through the moves"): after the binding check lands, Part B runs through B.3 (goldens, config and results registry, contracts, package moves bottom up), one package per commit, each gated on identical goldens. | ruled; running | restructure plan Part B |
 | 2026-11-22 | **Kept worktrees** (USER: "Rescue, keep safeteleop"): agent-a29726f, c-queries, contents-armside2, g9, int3, lc, agent-a251560b, agent-a3fdac2a: diff and untracked files saved to `bimanual_data/worktree_rescue_2026-11-22/<name>/` with a checksum manifest; the user removes the folders. Branches with unmerged commits stay. safeteleop-beta stays a worktree. | ruled; running | |
 | 2026-11-22 | **Start-support binding check** (USER: "Both"): the sim `counter` fields come from the entity bound to the sim geom `counter`; the checker refuses with a binding error when no entity is bound to `counter` or when the start_support role sits on a different object. | ruled; building | `adapters/geom_world.py` |
