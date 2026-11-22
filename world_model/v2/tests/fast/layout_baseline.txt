@@ -650,7 +650,6 @@ nero/gjk_numba.py
 nero/gripper.py
 nero/hold_test.py
 nero/ik.py
-nero/intrusion_test.py
 nero/nullspace.py
 nero/nyu_gripper.py
 nero/pan/__init__.py
