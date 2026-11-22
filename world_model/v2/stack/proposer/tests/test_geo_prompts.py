@@ -284,7 +284,7 @@ def test_mock_contents_outside_B():
     m = _mock("contents_outside_B")
     gs = _gs_set()
     plain = json.loads(m.ask(PR.user_prompt(TASK, PR.geo_facts(TASK, gs, None)))["texts"][0])
-    assert plain["probes"] == [] and not any(p["id"] == "PH1" for p in plain["phenomena"])
+    assert plain["probes"] == [] and not any("PH1" in f["depends_on"] for f in plain["failure_modes"])
     first = json.loads(m.ask(PR.geo_round_prompt(TASK, gs, [], []))["texts"][0])
     assert first["probes"] == []
     ev = dict(trigger="T2", readings=[], failing_rows=[])

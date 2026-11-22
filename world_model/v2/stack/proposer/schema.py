@@ -1,6 +1,8 @@
 """stack/proposer/schema.py -- the JSON the proposer model must return, its skill vocabulary and a STRICT validator.  SIMULATION ONLY.   (11-05)
 
-SCHEMA v2 (11-09, probe-selection build spec; default): the reply is {phenomena, probes, steps, recoveries, fallback} -- the model NAMES the hidden-contents phenomena
+SCHEMA v3 (USER 11-22; default): the reply is {failure_modes, probes, steps, recoveries, fallback}; each failure mode has a fixed `kind` (stack/checks/kinds.py KINDS or "no_row"), `depends_on` (PH ids
+of skills/catalog.PHENOMENA, geometry fields or "none") and one handle {probe | choice | recovery | accept}; phenomena_of() gives the v2 `phenomena` list from it (kept in the plan dict). v2 replies still validate.
+SCHEMA v2 (11-09, probe-selection build spec): the reply is {phenomena, probes, steps, recoveries, fallback} -- the model NAMES the hidden-contents phenomena
 (skills/catalog.py PH1..PH8 or "NEW") with a handle each ({"measure": skill id} | {"unmeasurable": reason}) and lists the probes to run, in order; it states NO number about the contents
 (no belief, no covers; 11-08: the skills supply the numbers). 
 
@@ -44,13 +46,19 @@ from world_model.v2.stack.types import SkillCall
 V2_KEYS = ("phenomena", "probes", "steps", "recoveries", "fallback")           # schema v2 (11-09): the model names phenomena and probes, no number about the contents
 
 
-def reply_keys():
+V3_KEYS = ("failure_modes", "probes", "steps", "recoveries", "fallback")        # schema v3 (USER 11-22): the model names failure modes (fixed kinds); the PH ids are `depends_on` values
+
+
+def reply_keys(plan=None):
+    """the reply keys of the format of `plan` (a plan dict with failure_modes = v3, else v2); no plan = the current format (v3)."""
+    if plan is None or (isinstance(plan, dict) and "failure_modes" in plan):
+        return V3_KEYS
     return V2_KEYS
 
 
 def reply_of(plan):
-    """the reply-format part of a plan dict (propose() output): only the keys of the current format."""
-    d = {k: plan[k] for k in reply_keys() if k in plan}
+    """the reply-format part of a plan dict (propose() output): only the keys of the format of that plan (v3 when it has failure_modes, else v2: old records replay)."""
+    d = {k: plan[k] for k in reply_keys(plan) if k in plan}
     if isinstance(d.get("probes"), list):                     # a plan dict (TaskPlan.to_dict) lists probe skill ids; the reply format is [{"skill": id}] (11-09: the round trip was missing)
         d["probes"] = [{"skill": q} if isinstance(q, str) else q for q in d["probes"]]
     return d
@@ -203,9 +211,15 @@ class TaskPlan:
     proposer: dict = field(default_factory=dict)     # model, reasoning level, caveats (bounds rule 9); filled by propose()
     phenomena: list = field(default_factory=list)    # v2: [{id, why, handle: {measure: skill} | {unmeasurable: reason}, name? (NEW)}]
     probes: list = field(default_factory=list)       # v2: skill ids in the order the model wants them run
-    schema: str = "v1"                               # "v1" (belief) | "v2" (phenomena / probes)
+    schema: str = "v1"                               # "v1" (belief) | "v2" (phenomena / probes) | "v3" (failure_modes; `phenomena` = phenomena_of(failure_modes))
+    failure_modes: list = field(default_factory=list)  # v3: [{id, kind, steps, why, depends_on, handle, name?}]
 
     def to_dict(self):
+        if self.schema == "v3":                      # `phenomena` is derived (phenomena_of) so every v2 reader of plan_dict["phenomena"] works unchanged
+            return dict(status="ok", task=self.task, failure_modes=self.failure_modes, phenomena=self.phenomena, probes=self.probes,
+                        steps=[dict(skill=s.call.skill, args=s.call.args, why=s.why) for s in self.steps],
+                        recoveries={str(i): [dict(skill=r.skill, args=r.args) for r in s.recoveries] for i, s in enumerate(self.steps) if s.recoveries},
+                        fallback=[dict(skill=r.skill, args=r.args) for r in self.fallback])
         if self.schema == "v2":
             return dict(status="ok", task=self.task, phenomena=self.phenomena, probes=self.probes,
                         steps=[dict(skill=s.call.skill, args=s.call.args, why=s.why) for s in self.steps],
@@ -274,8 +288,38 @@ def _keys(d, required, optional, what, errs):
 
 def validate(d, task, supports=("counter", "shelf")):
     """strict validation of the parsed reply `d` for `task` -> TaskPlan, or raises PlanRejected('schema') listing EVERY problem found.  supports = the support names
-    of the scene (place(support) must name one).  Schema v2 (phenomena / probes, no belief)."""
-    return validate_v2(d, task, supports)
+    of the scene (place(support) must name one).  Schema v3 (failure_modes / probes, no belief) for a reply with `failure_modes` or with no `phenomena`; a reply with `phenomena` and
+    no `failure_modes` is a v2 reply (old records and caches replay)."""
+    if isinstance(d, dict) and "phenomena" in d and "failure_modes" not in d:
+        return validate_v2(d, task, supports)
+    return validate_v3(d, task, supports)
+
+
+def validate_v3(d, task, supports=("counter", "shelf")):
+    """schema v3 (USER 11-22): failure_modes + probes + steps + recoveries + fallback.  NO number about the contents; numbers only in step args (the `steps` index lists of the
+    failure modes are the one exception).  Every problem is listed; nothing is repaired."""
+    if task not in TASKS:
+        raise PlanRejected("schema", f"unknown task {task!r}")
+    errs = []
+    if isinstance(d, dict) and "belief" in d:
+        errs.append("belief: not part of this format (no contents numbers from the model: name failure modes and probes instead)")
+    if not _keys({k: v for k, v in d.items() if k != "belief"} if isinstance(d, dict) else d, V3_KEYS, (), "reply", errs):
+        raise PlanRejected("schema", errs)
+    n_steps = len(d["steps"]) if isinstance(d["steps"], list) else 0
+    rec_keys = set(d["recoveries"]) if isinstance(d["recoveries"], dict) else set()
+    fms, probes = _failure_modes_probes(d["failure_modes"], d["probes"], errs, n_steps=n_steps, recovery_ids=rec_keys)
+    steps, fbl = _plan_parts(d, task, supports, {}, False, errs)
+    for sec in ("probes", "recoveries", "fallback"):
+        errs += [f"{sec}: a number ({x!r}) at {w}; numbers are allowed only in step args" for w, x in _numbers(d[sec], sec)]
+    if isinstance(d["failure_modes"], list):
+        errs += [f"failure_modes: a number ({x!r}) at {w}; numbers are allowed only in step args and in the step indices of a failure mode"
+                 for w, x in _numbers([{k: v for k, v in e.items() if k != "steps"} if isinstance(e, dict) else e for e in d["failure_modes"]], "failure_modes")]
+    if errs:
+        raise PlanRejected("schema", errs)
+    tp = TaskPlan(task, {}, steps, [r for r in fbl if r is not None])
+    tp.failure_modes, tp.probes, tp.schema = fms, probes, "v3"
+    tp.phenomena = phenomena_of(fms)
+    return tp
 
 
 def validate_v2(d, task, supports=("counter", "shelf")):
@@ -394,6 +438,161 @@ def _phenomena_probes(raw_ph, raw_pr, errs):
     if len(probes) == len(raw_pr):
         errs += CAT.order_errors(probes)
     return phen, probes
+
+
+HANDLE_KEYS = ("probe", "choice", "recovery", "accept")
+
+
+def _geometry_field(v):
+    """a geometry field name (stack/geometry.py FIELDS: cx cy cz sx sy sz yaw), bare or as "<entity>.<field>"."""
+    from world_model.v2.stack import geometry as GM
+    return isinstance(v, str) and v.split(".")[-1] in GM.FIELDS and (v in GM.FIELDS or (v.count(".") == 1 and bool(v.split(".")[0])))
+
+
+def _failure_modes_probes(raw_fm, raw_pr, errs, n_steps=None, recovery_ids=None):
+    """validate the `failure_modes` and `probes` sections (schema v3) -> (list of normalized failure-mode dicts, probe skill ids).  n_steps / recovery_ids (the step count and the
+    keys of `recoveries`) are given by validate_v3; None = those two checks are skipped."""
+    from world_model.v2.stack.checks import kinds as KD
+    from world_model.v2.stack.skills import catalog as CAT
+    fms, ids, measured = [], set(), {}
+    if not isinstance(raw_fm, list):
+        errs.append("failure_modes: must be a list")
+        raw_fm = []
+    for i, e in enumerate(raw_fm):
+        w = f"failure_modes[{i}]"
+        if not isinstance(e, dict):
+            errs.append(f"{w}: must be an object, got {type(e).__name__}")
+            continue
+        if not _keys(e, ("id", "kind", "steps", "why", "depends_on", "handle"), ("name",), w, errs):
+            continue
+        n0 = len(errs)
+        fid, kind = e["id"], e["kind"]
+        if not (isinstance(fid, str) and fid.strip()):
+            errs.append(f"{w}.id: must be a non-empty string")
+        elif fid in ids:
+            errs.append(f"{w}.id: duplicate id {fid!r}")
+        else:
+            ids.add(fid)
+        if not (isinstance(kind, str) and kind in KD.kind_ids()):
+            errs.append(f"{w}.kind: unknown kind {kind!r}; have {list(KD.kind_ids())}")
+        st = e["steps"]
+        if st != "all":
+            if not (isinstance(st, list) and st and all(isinstance(x, int) and not isinstance(x, bool) for x in st)):
+                errs.append(f"{w}.steps: must be \"all\" or a non-empty list of step indices")
+            elif len(set(st)) != len(st):
+                errs.append(f"{w}.steps: duplicate step index")
+            elif n_steps is not None and not all(0 <= x < n_steps for x in st):
+                errs.append(f"{w}.steps: index outside 0..{n_steps - 1}")
+        if not _text_ok(e["why"]):
+            errs.append(f"{w}.why: must be a non-empty string of at most {MAX_WHY} characters")
+        dep = e["depends_on"]
+        phs = []
+        if not (isinstance(dep, list) and dep):
+            errs.append(f"{w}.depends_on: must be a non-empty list")
+            dep = []
+        for v in dep:
+            if v == "none":
+                if len(dep) != 1:
+                    errs.append(f"{w}.depends_on: \"none\" must be the only value")
+            elif v == CAT.NEW:
+                phs.append(v)
+            elif isinstance(v, str) and v in CAT.PHENOMENA:
+                phs.append(v)
+            elif _geometry_field(v):
+                pass
+            else:
+                errs.append(f"{w}.depends_on: unknown value {v!r}; have {sorted(CAT.PHENOMENA)}, \"none\" or a geometry field name")
+        if len({json.dumps(v) for v in dep}) != len(dep):
+            errs.append(f"{w}.depends_on: duplicate value")
+        needs_name = kind == KD.NO_ROW or CAT.NEW in dep
+        if needs_name and "name" not in e:
+            errs.append(f"{w}.name: required for kind {KD.NO_ROW!r} and for depends_on {CAT.NEW!r}")
+        elif "name" in e:
+            if not needs_name:
+                errs.append(f"{w}.name: only for kind {KD.NO_ROW!r} or depends_on {CAT.NEW!r}")
+            elif not _text_ok(e["name"]):
+                errs.append(f"{w}.name: must be a non-empty string of at most {MAX_WHY} characters")
+        h = e["handle"]
+        hn = None
+        if _keys(h, (), HANDLE_KEYS, f"{w}.handle", errs):
+            if len(h) != 1:
+                errs.append(f"{w}.handle: must have exactly one of {list(HANDLE_KEYS)}, got {sorted(h)}")
+            else:
+                hn, hv = next(iter(h.items()))
+                if hn == "probe":
+                    s = CAT.SKILLS.get(hv) if isinstance(hv, str) else None
+                    if s is None:
+                        errs.append(f"{w}.handle.probe: unknown skill {hv!r}; have the built skills {sorted(CAT.built())}")
+                    elif s.status != "built":
+                        errs.append(f"{w}.handle.probe: skill {hv!r} is not built (design only); have {sorted(CAT.built())}")
+                    elif not any(p in s.measures for p in phs):
+                        errs.append(f"{w}.handle.probe: skill {hv!r} does not measure any of depends_on {list(dep)} (it measures {list(s.measures)})")
+                    else:
+                        measured.setdefault(hv, []).append(fid)
+                elif hn == "recovery":
+                    if not (isinstance(hv, str) and hv.strip()):
+                        errs.append(f"{w}.handle.recovery: must be a recovery id (a key of recoveries)")
+                    elif recovery_ids is not None and hv not in recovery_ids:
+                        errs.append(f"{w}.handle.recovery: {hv!r} is not a key of recoveries; have {sorted(recovery_ids)}")
+                elif not _text_ok(hv):
+                    errs.append(f"{w}.handle.{hn}: must be a non-empty string of at most {MAX_WHY} characters")
+        if len(errs) == n0:
+            out = dict(id=fid, kind=kind, steps=list(st) if isinstance(st, list) else st, why=_st(e["why"]), depends_on=list(dep),
+                       handle={hn: (_st(h[hn]) if isinstance(h[hn], str) else h[hn])})
+            if "name" in e:
+                out["name"] = _st(e["name"])
+            fms.append(out)
+    probes = []
+    if not isinstance(raw_pr, list):
+        errs.append("probes: must be a list")
+        raw_pr = []
+    for i, q in enumerate(raw_pr):
+        w = f"probes[{i}]"
+        if not _keys(q, ("skill",), (), w, errs):
+            continue
+        sk = q["skill"]
+        if not (isinstance(sk, str) and sk in CAT.SKILLS and CAT.SKILLS[sk].status == "built"):
+            errs.append(f"{w}.skill: {sk!r} is not a built measuring skill; have {sorted(CAT.built())}")
+            continue
+        if sk in probes:
+            errs.append(f"{w}.skill: {sk!r} listed twice")
+            continue
+        probes.append(sk)
+        if sk not in measured:
+            errs.append(f"{w}.skill: {sk!r} is in probes but no failure mode names it in handle.probe")
+    for sk, fids in measured.items():
+        if sk not in probes:
+            errs.append(f"probes: skill {sk!r} is the handle of {fids} but is not in probes")
+    if len(probes) == len(raw_pr):
+        errs += CAT.order_errors(probes)
+    return fms, probes
+
+
+def phenomena_of(failure_modes):
+    """the v2 `phenomena` list of a validated v3 `failure_modes` list: [{id, why, handle: {measure: skill} | {unmeasurable: text}, name? (NEW)}], in first-seen order of the PH ids
+    over the entries' depends_on.  A PH id gets `measure` when an entry that depends on it has the handle {probe: skill} and the skill measures that id (skills/catalog); otherwise
+    `unmeasurable` (text = the accept reason or the choice text of the entry, else its why).  "none" and geometry field names give no phenomenon.  A NEW id gives one entry per name."""
+    from world_model.v2.stack.skills import catalog as CAT
+    out, ix = [], {}
+    for e in failure_modes or []:
+        h = e.get("handle") or {}
+        for v in e.get("depends_on") or []:
+            if not (v == CAT.NEW or v in CAT.PHENOMENA):
+                continue
+            key = (v, e.get("name")) if v == CAT.NEW else v
+            sk = h.get("probe")
+            meas = sk is not None and v in getattr(CAT.SKILLS.get(sk), "measures", ())
+            if meas:
+                hh = dict(measure=sk)
+            else:
+                hh = dict(unmeasurable=h.get("accept") or h.get("choice") or e["why"])
+            ent = dict(id=v, why=e["why"], handle=hh, **({"name": e["name"]} if v == CAT.NEW else {}))
+            if key not in ix:
+                ix[key] = len(out)
+                out.append(ent)
+            elif meas and "measure" not in out[ix[key]]["handle"]:
+                out[ix[key]] = ent
+    return out
 
 
 def _plan_parts(d, task, supports, belief, with_covers, errs):
@@ -579,6 +778,10 @@ def _canon_plan(d):
     if "phenomena" in d:
         out["phenomena"] = sorted([dict(id=ph.get("id"), handle=({"measure": h["measure"]} if "measure" in (h := ph.get("handle") or {}) else {"unmeasurable": True}))
                                    for ph in d["phenomena"]], key=lambda x: json.dumps(x, sort_keys=True))
+    if "failure_modes" in d:
+        out["failure_modes"] = sorted([dict(kind=f.get("kind"), steps=f.get("steps"), depends_on=f.get("depends_on"), name=f.get("name"),
+                                            handle={k: (v if k in ("probe", "recovery") else True) for k, v in (f.get("handle") or {}).items()})
+                                       for f in d["failure_modes"]], key=lambda x: json.dumps(x, sort_keys=True))
     if "probes" in d:
         out["probes"] = [q.get("skill") if isinstance(q, dict) else q for q in d["probes"]]
     return out

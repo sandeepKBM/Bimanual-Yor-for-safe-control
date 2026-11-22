@@ -161,8 +161,9 @@ def scene_facts(task, world=None):
                          "Both claws are rigidly welded to the object at its handles/tabs for the whole motion (ASSUMED: grasping is not part of this task).  The object stays level."),
                   vocabulary=S.vocabulary(tuple(sp["supports"]), base=behind, grasp=grasped))
     from world_model.v2.stack.skills import catalog as CAT
+    from world_model.v2.stack.checks import kinds as KD
     c = CAT.cards(task)
-    return dict(common, phenomena=c["phenomena"], measuring_skills=c["skills"], skill_cards=CAT.skill_cards(task, ("step", "recovery")))
+    return dict(common, failure_kinds=KD.card(), phenomena=c["phenomena"], measuring_skills=c["skills"], skill_cards=CAT.skill_cards(task, ("step", "recovery")))
 
 
 SYSTEM_V2 = """You are the high-level planner of a two-arm robot (two 7-DoF NERO arms) in a simulation. You write the plan; a separate low-level planner turns it into joint motions and a checker verifies it before anything moves. You never control joints.
@@ -190,9 +191,9 @@ Rules:
 9. Unknown skills, unknown phenomenon ids, extra keys, missing keys or numbers outside the ranges make the whole reply invalid; it is then rejected, not repaired."""
 
 
-PROMPT_VERSION = "v3"          # recorded with every proposer call (propose.py _record); v2 = SYSTEM_V2 + the vocabulary-only skill text of 11-09..11-19
+PROMPT_VERSION = "v3fm"        # recorded with every proposer call (propose.py _record); "v3" = SYSTEM_V3_PHENOMENA (phenomena reply, 11-20..11-22); v2 = SYSTEM_V2 + the vocabulary-only skill text of 11-09..11-19
 
-SYSTEM_V3 = f"""You are the high-level planner of a two-arm robot in a simulation. You write the plan; a separate low-level planner turns it into joint motions and a checker verifies it before anything moves. You never control joints. The robot card and the skill cards in the request state what the robot is, what each skill does physically, its inputs, what it changes, its limits and what it cannot do.
+SYSTEM_V3_PHENOMENA = f"""You are the high-level planner of a two-arm robot in a simulation. You write the plan; a separate low-level planner turns it into joint motions and a checker verifies it before anything moves. You never control joints. The robot card and the skill cards in the request state what the robot is, what each skill does physically, its inputs, what it changes, its limits and what it cannot do.
 
 The object holds hidden contents. You name the physical effects (phenomena) of the hidden contents that matter for the task and say how each is handled: measured by one of the robot's measuring skills, or not measurable. The measuring skills produce the numbers; the checker uses them.
 
@@ -215,6 +216,32 @@ A reply is valid only if all of the following hold:
 7. The plan is rejected if its object ends farther from the task goal than the goal tolerance, or not on the named support.
 8. The reply has no speed or acceleration field: the checker admits or slows the plan.
 9. An unknown skill, an unknown phenomenon id, an extra key, a missing key or a number outside its range makes the reply invalid; it is rejected, not repaired."""
+
+SYSTEM_V3 = f"""You are the high-level planner of a two-arm robot in a simulation. You write the plan; a separate low-level planner turns it into joint motions and a checker verifies it before anything moves. You never control joints. The robot card, the failure kinds and the skill cards in the request state what the robot is, what each skill does physically, its inputs, what it changes, its limits and what it cannot do.
+
+You name the ways this plan can fail (failure modes). Each failure mode has one kind from the failure kinds of the request (one physical failure, decided by one checker row), the steps it applies to, the physical cause, what it depends on, and how it is handled. The object holds hidden contents; the phenomena on the cards are effects of those contents, and a failure mode lists the ones it depends on. The measuring skills produce the numbers; the checker uses them.
+
+Return ONE JSON object and nothing else (no prose outside it, no code fence needed). Format:
+{{"failure_modes": [{{"id": "<f1, f2, ...>", "kind": "<kind from the failure kinds, or no_row>", "steps": [<step indices> or "all"], "why": "<one short sentence: the physical cause>",
+                    "depends_on": ["<phenomenon id from the cards>" | "<geometry field name>" | "none"], "handle": {{<exactly one handle>}}}},
+                   {{"id": "...", "kind": "no_row", "name": "<short name>", "steps": [...], "why": "...", "depends_on": [...], "handle": {{...}}}}],
+ "probes": [{{"skill": "<measuring skill id>"}}, ...],
+ "steps": [{{"skill": "<name>", "args": {{...}}, "why": "<one short sentence>"}}, ...],
+ "recoveries": {{"<step index>": [{{"skill": "<recovery skill>", "args": {{}}}}, ...], ...}},
+ "fallback": [{{"skill": "<recovery skill>", "args": {{}}}}, ...]}}
+A handle is exactly one of {{"probe": <measuring skill id>}}, {{"choice": <text naming the plan field that addresses it>}}, {{"recovery": <a key of recoveries>}} or {{"accept": <reason>}}.
+
+A reply is valid only if all of the following hold:
+1. failure_modes: each id appears once; each kind is a kind of the request or "no_row", and "no_row" (a failure no kind covers) has a "name". steps is "all" or a list of indices into steps. depends_on lists phenomenon ids from the cards, geometry field names, or "none" alone; "NEW" (an effect not on the cards) is allowed only with a "name".
+2. A handle {{"probe": id}} names a built measuring skill whose card says it measures at least one phenomenon id in depends_on. A handle {{"recovery": id}} names a key of recoveries.
+3. probes: each measuring skill appears once, in the order it runs; every skill in probes is the probe handle of at least one failure mode and every skill used as a probe handle is in probes. The checker may skip a probe that its own limits do not allow.
+4. A number appears only in the arguments of steps and in the step indices of failure_modes; there is no number about the contents anywhere else.
+5. steps: at most {S.MAX_STEPS} steps; each skill is a step skill of the skill cards and each argument is inside the range on its card; all lengths are metres in the world frame. The last step is release, exactly one place comes directly before it, and there is at most one base_move.
+6. recoveries: every motion step (lift, move, place, base_move) has at least one recovery skill from the recovery cards; the keys are the 0-based step indices as strings; only the first recovery listed for a step is executed. Recoveries take no "covers" field.
+7. fallback: 1 to 3 recovery skills, run if the whole plan is not admitted (nothing has moved yet; the object is on its start support).
+8. The plan is rejected if its object ends farther from the task goal than the goal tolerance, or not on the named support.
+9. The reply has no speed or acceleration field: the checker admits or slows the plan.
+10. An unknown skill, an unknown kind or phenomenon id, an extra key, a missing key or a number outside its range makes the reply invalid; it is rejected, not repaired."""
 
 
 SYSTEM_V3_GRASP = (SYSTEM_V3
@@ -256,7 +283,7 @@ def reask_prompt(task, plan_dict, evidence, facts=None, world=None):
             f"SCENE FACTS (JSON):\n{json.dumps(f, sort_keys=True)}\n\n"
             "YOUR PREVIOUS PLAN (JSON):\n" + json.dumps(S.reply_of(plan_dict), sort_keys=True) + "\n\n"
             + reask_evidence_block(evidence) + "\n"
-            "Return a COMPLETE new plan in the same JSON format (phenomena, probes, steps, recoveries, fallback). " + RETURN_MARK)
+            "Return a COMPLETE new plan in the same JSON format (failure_modes, probes, steps, recoveries, fallback). " + RETURN_MARK)
 
 
 REASK_MARK = "RULE 2 RE-ASK"          # the mock proposer keys on it (mock.py)
@@ -414,15 +441,17 @@ def geo_plan_prompt(task, gs):
     plan format of the system prompt refers to them), and the ask for the plan in the existing plan schema."""
     _geo_check_task(task)
     from world_model.v2.stack.skills import catalog as CAT
+    from world_model.v2.stack.checks import kinds as KD
     c = CAT.cards(task)
     return (f"TASK_ID: {task}\nTASK: {geo_task_spec(task)}\n\n"
             "ROBOT CARD (JSON):\n" + json.dumps(robot_limits(), sort_keys=True) + "\n\n"
+            "FAILURE KINDS (JSON):\n" + json.dumps(KD.card(), sort_keys=True) + "\n\n"
             "PHENOMENON CARDS (JSON):\n" + json.dumps(c["phenomena"], sort_keys=True) + "\n\n"
             "MEASURING SKILL CARDS (JSON):\n" + json.dumps(c["skills"], sort_keys=True) + "\n\n"
             "STEP AND RECOVERY CARDS (JSON):\n" + json.dumps(CAT.skill_cards(task, ("step", "recovery")), sort_keys=True) + "\n\n"
             "GEOMETRY STRUCTURE (JSON; 'set' = what the probes and the robot model established; a field with status 'missing' or 'contradiction' is unusable by the checker):\n"
             + json.dumps(gs.codex_view(), sort_keys=True) + "\n\n"
-            "Give the plan in the plan format of the system prompt (phenomena, probes, steps, recoveries, fallback). " + RETURN_MARK)
+            "Give the plan in the plan format of the system prompt (failure_modes, probes, steps, recoveries, fallback). " + RETURN_MARK)
 
 
 # ----------------------------------------------------------------------------------------------------------------------- run-time call-back (USER 11-20, D3)
@@ -443,7 +472,7 @@ def callback_prompt(task, plan_dict, state, evidence, facts=None, adopt_step=Non
             "ROBOT STATE AT SEND TIME (JSON):\n" + json.dumps(_scrub(dict(state or {})), sort_keys=True, default=str) + "\n\n"
             "EVIDENCE (JSON):\n" + json.dumps(ev, sort_keys=True, default=str) + "\n\n"
             f"ADOPT STEP: {adopt}\n\n"
-            "Return a COMPLETE plan, to be started from rest, in the same JSON format (phenomena, probes, steps, recoveries, fallback). Return the JSON object now.")
+            "Return a COMPLETE plan, to be started from rest, in the same JSON format (failure_modes, probes, steps, recoveries, fallback). Return the JSON object now.")
 
 
 # ----------------------------------------------------------------------------------------------------------------------- geometry mode over a MEASURED SET (G3, 11-20)
@@ -496,7 +525,7 @@ def canonical_plan(plan, gs):
             changed = True
     if changed and "plan_id" in new:
         new["plan_id_model"] = new["plan_id"]
-        body = {k: new[k] for k in ("status", "task", "phenomena", "probes", "steps", "recoveries", "fallback") if k in new}
+        body = {k: new[k] for k in ("status", "task", "failure_modes", "phenomena", "probes", "steps", "recoveries", "fallback") if k in new}
         new["plan_id"] = S.plan_id(body)
     return new
 
@@ -515,10 +544,11 @@ def geo_facts(task, gs, answers=None):
     _geo_check_task(task)
     from world_model.v2.stack.skills import catalog as CAT
     sup = _support_names(gs)
+    from world_model.v2.stack.checks import kinds as KD
     c = CAT.cards(task)
     td = dict(task=task, instruction=geo_task_spec(task), supports=list(sup["all"]), goal_support=sup["goal"], start_support=sup["start"], goal_tol_m=GOAL_TOL_M)
     return dict(task=td, robot=robot_limits(), frame=_GEO_FRAME, grasp=_GEO_GRASP, vocabulary=S.vocabulary(tuple(sup["all"]), base=True, grasp=True),
-                phenomena=c["phenomena"], measuring_skills=c["skills"], skill_cards=CAT.skill_cards(task, ("step", "recovery")),
+                failure_kinds=KD.card(), phenomena=c["phenomena"], measuring_skills=c["skills"], skill_cards=CAT.skill_cards(task, ("step", "recovery")),
                 geometry=gs.codex_view(), query_answers=_GS.query_answers_block(answers))
 
 
@@ -561,7 +591,7 @@ def geo_round_prompt(task, gs, readings, answers):
     ab = _GS.query_answers_block(answers)
     if ab:
         parts.append(ab)
-    parts.append("Reply with ONE JSON object, either (a) the plan, in the plan format of the system prompt (phenomena, probes, steps, recoveries, fallback), or (b) a request for more "
+    parts.append("Reply with ONE JSON object, either (a) the plan, in the plan format of the system prompt (failure_modes, probes, steps, recoveries, fallback), or (b) a request for more "
                  'geometry: {"probes": [{"probe": <probe id>, "entity": <entity name>}, ...], "queries": [{"skill": <query id>, "args": {...}}, ...], "why": str} with at most '
                  f"{_GS.MAX_QUERIES_PER_ROUND} queries; at most {_GS.MAX_GEO_ROUNDS} such rounds are allowed and each costs one request. " + RETURN_MARK)
     return "\n\n".join(parts)
