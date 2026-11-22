@@ -89,4 +89,6 @@ Data and logs: `/common/users/ss5772/bimanual_data/test_runs/2026-11-22_restruct
 | new, green: `tests/fast/test_alias.py` (4), `tests/sim/test_base_constants.py` (3) | 2 |
 | red on both sides with the same counts (58 failed, 4 collection errors, 4 no tests; 32 in house/) | 66 of the 238 |
 
-Not run: the 8 files that read `/data/local` on westeros (red on both sides on the node).
+The 9 files that read `/data/local` (red on both sides on the node) ran on westeros (osmesa), be00a6a against 014cf13:
+the same result on both sides for all 9 (6 green; `agentchord_probe/nero/tests/test_{behind,nero_port}.py` and
+`vlm/ftdata/tests/test_ftdata.py` skip their only test on both). Logs: `.../2026-11-22_restructure/local/`.
