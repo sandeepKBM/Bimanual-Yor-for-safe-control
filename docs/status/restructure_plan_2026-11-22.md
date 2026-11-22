@@ -60,7 +60,7 @@ cdx-agent has been updated and restarted. On approval, the owner only copies thi
    card bounds, claw force, checker row verdicts, flags, proposer requests and refusals, on one timeline. Opened in the free open-source
    Foxglove Studio from GitHub (or its fork Lichtblick); no paid or cloud features. Offline files only. Writer in `backends/`, files under `/common/users/ss5772/bimanual_data/results/`.
 3. **Moves, bottom up:** `robots/nero_arm/` (config, ik + srs_ik as the one IK, gripper, nyu_gripper, urdf_fk, clearance),
-   `robots/yor_base/` (swerve, drive, monitors), `control/` (flmpc), `checks/` (stack/checks + kinds), `backends/` (adapters
+   `robots/yor_base/` (swerve, drive, monitors), `controllers/` (flmpc), `checks/` (stack/checks + kinds), `backends/` (adapters
    physics rows), `envs/<task>/` (box_bookcase first: scene, task def from `stack/tasks.py`, geom binding, prompts, fixtures;
    then tray6, box, pan, democ, coffee), `proposer/`, `planners/`, `executor/`, `runs/` (sweeps, card measurements, smoke
    harness, run3_geo, demo_runner). Breaking the adapters <-> nero/contents cycle is the main work: shared pieces move down.
@@ -70,7 +70,7 @@ cdx-agent has been updated and restarted. On approval, the owner only copies thi
 6. **Docs:** AGENTS.md and docs/README to the new layout; drop DRAFT from the bimanual-layout skill; trim stale docs.
 
 ## Part C: retire L1-L3 (after Part B; design rulings needed first)
-- `control/base_mpc.py`: acceleration-planning MPC on the base (x, y, yaw double integrator, rate 200 Hz like the arms), with
+- `controllers/base_mpc.py`: acceleration-planning MPC on the base (x, y, yaw double integrator, rate 200 Hz like the arms), with
   the steer alignment as a constraint and an acceleration bound a_max(state, contents set) = min over the constraint rows.
 - Needed inverses: torque, claw_dynamic and open_content rows give a_max in closed form (tip already has `a_tip`).
 - The checker certifies the bound function over the prior box (sampled or proof, named), not the MPC; one MEASURED card of

@@ -5,7 +5,7 @@
     "robots/__init__.py",
     "robots/nero_arm/",
     "robots/yor_base/",
-    "control/",
+    "controllers/",
     "checks/",
     "backends/",
     "envs/",
@@ -29,7 +29,7 @@
     },
     {
       "prefix": "nero/base/",
-      "hint": "YOR base code goes to robots/yor_base/; a base controller to control/"
+      "hint": "YOR base code goes to robots/yor_base/; a base controller to controllers/"
     },
     {
       "prefix": "nero/",
@@ -49,7 +49,7 @@
     },
     {
       "prefix": "flmpc/",
-      "hint": "a controller goes to control/"
+      "hint": "a controller goes to controllers/"
     },
     {
       "prefix": "",
@@ -64,7 +64,7 @@
       "robots"
     ],
     [
-      "control"
+      "controllers"
     ],
     [
       "checks"

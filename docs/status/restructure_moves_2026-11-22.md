@@ -24,8 +24,8 @@ At the end of the night: the full cluster suite against the 11-22 swfix3 list.
 ## Waves (bottom-up where the imports allow; each line is one commit)
 | Wave | Old | New | Blocker to fix first |
 |---|---|---|---|
-| 1 | `flmpc/` | `control/flmpc/` | none |
-| 1 | `qp_safety/` | `control/qp_safety/` | none |
+| 1 | `flmpc/` | `controllers/flmpc/` | none |
+| 1 | `qp_safety/` | `controllers/qp_safety/` | none |
 | 2 | `nero/{config,gripper,nyu_gripper,urdf_fk,clearance,gjk_numba,proxy,nullspace,weldcontact,build_variant,urdf_to_mjcf}` and `stack/kin/` | `robots/nero_arm/` | none known |
 | 2 | `nero/ik.py`, `nero/adapters.py` | `robots/nero_arm/`, `backends/` | lazy import of `testbeds.b_tray_ball.tray_env` (tray path): leave until the testbeds move |
 | 3 | `nero/base/{swerve,monitors,drive}` | `robots/yor_base/` | `drive.py` imports `stack.checks.base_stop` for `PRE_STEER_MAX_S`: the constant moves to `robots/yor_base/` and base_stop imports it |

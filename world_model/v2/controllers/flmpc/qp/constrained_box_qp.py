@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from world_model.v2.control.flmpc.qp.box_qp import solve_box_qp
+from world_model.v2.controllers.flmpc.qp.box_qp import solve_box_qp
 
 # OPTIONAL compiled hot path (2026-08-26). The Numba kernels reproduce the
 # pure-Python dual-ascent below OPERATION-FOR-OPERATION (byte-identical results,
@@ -42,7 +42,7 @@ from world_model.v2.control.flmpc.qp.box_qp import solve_box_qp
 # absent: this import is guarded and the numpy path below is the fallback. Set
 # USE_NUMBA = False to force the numpy path (used by the equivalence tests).
 try:  # pragma: no cover - exercised only where numba is installed
-    from world_model.v2.control.flmpc.qp import _box_qp_numba as _nb
+    from world_model.v2.controllers.flmpc.qp import _box_qp_numba as _nb
 
     USE_NUMBA = True
 except Exception:  # numba not installed / failed to import

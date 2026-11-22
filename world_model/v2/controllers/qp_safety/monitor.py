@@ -1,4 +1,4 @@
-"""control/qp_safety/monitor.py -- READ-ONLY constraint-violation monitor for FL-MPC (SIMULATION ONLY). Never changes a command.
+"""controllers/qp_safety/monitor.py -- READ-ONLY constraint-violation monitor for FL-MPC (SIMULATION ONLY). Never changes a command.
 
 StepMonitor.attach(fl) wraps fl.step on the INSTANCE (works for FLMPC and RTFLMPC) and records per call:
   ok (the controller's feasible flag), fallback level (RTFLMPC.last_fallback; py: 0 if ok else 'n/a'),
@@ -106,9 +106,9 @@ class QPRecorder:
     @classmethod
     def install(cls, sc=None):
         if sc is None:
-            from world_model.v2.control.qp_safety.impl import _paths
+            from world_model.v2.controllers.qp_safety.impl import _paths
             _paths()
-            from world_model.v2.control.flmpc import mpc_fl
+            from world_model.v2.controllers.flmpc import mpc_fl
             sc = mpc_fl.sc                 # 2026-11-03: FL-MPC's QP now lives in flmpc._sc (was sim_common)
         if getattr(sc.solve_constrained_box_qp, "_qp_recorder", False):
             return cls

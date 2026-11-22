@@ -4,7 +4,7 @@ DT / tau_max_vec (TAU_MAX = 100 is the Piper-class YOR default, NOT the NERO lim
 import numpy as np
 import mujoco
 
-from world_model.v2.control.flmpc.qp.constrained_box_qp import solve_constrained_box_qp  # noqa: F401  (sim_common re-exported it from controller_core)
+from world_model.v2.controllers.flmpc.qp.constrained_box_qp import solve_constrained_box_qp  # noqa: F401  (sim_common re-exported it from controller_core)
 
 DT = 0.005              # = model timestep (scenes/scene_yor_canonical.xml uses 0.005); control runs at the physics rate
 TAU_MAX = 100.0         # [Nm] MODEL: UNMODIFIED YOR GitHub model, piper URDF effort=100 == MJCF piper-class forcerange +-100

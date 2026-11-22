@@ -97,7 +97,7 @@ class Ctl:
     """Thin driver around the unmodified FLMPC: holds q_hold for both arms, applies qfrc_applied."""
 
     def __init__(self, C, dt_ctrl=None):
-        from world_model.v2.control.flmpc import mpc_fl  # 2026-11-03: package (was sys.path `import mpc_fl`)
+        from world_model.v2.controllers.flmpc import mpc_fl  # 2026-11-03: package (was sys.path `import mpc_fl`)
         import sim_common as sc
         self.sc, self.m = sc, C.m
         self.lj, self.lq, self.ld = sc.joint_addrs(C.m, sc.LEFT_ARM_JOINTS)
@@ -107,7 +107,7 @@ class Ctl:
             kw["DT"] = dt_ctrl
         # FL-MPC implementation: 'py' (mpc_fl.FLMPC, default, unchanged) or 'rt' (RTFLMPC, exact Goldfarb-Idnani QP) via
         # env BIMANUAL_FLMPC_IMPL; the read-only monitor records feasible/fallback/table-row violations (qp_stats()).
-        from world_model.v2.control.qp_safety import QPRecorder, StepMonitor, make_flmpc
+        from world_model.v2.controllers.qp_safety import QPRecorder, StepMonitor, make_flmpc
         self.fl = make_flmpc(C.m, **kw)
         self.qpmon = StepMonitor.attach(self.fl)
         if self.fl.impl == "py":
@@ -132,7 +132,7 @@ class Ctl:
 
     def qp_stats(self):
         """Read-only solver/constraint report: this controller's StepMonitor (+ the process-wide py-path QPRecorder)."""
-        from world_model.v2.control.qp_safety import QPRecorder
+        from world_model.v2.controllers.qp_safety import QPRecorder
         out = self.qpmon.summary()
         if self.fl.impl == "py":
             out["py_qp"] = QPRecorder.summary()
@@ -248,7 +248,7 @@ def acc2(C_house_kw, n_states=6, seed=0):
         "composed_tray_weld_g981": dict(with_tray=True, gravity=B.CANON_GRAVITY),
         "composed_notray_house_g98": dict(with_tray=False, gravity=None),
     }
-    from world_model.v2.control.flmpc import mpc_fl  # 2026-11-03: package (was sys.path `import mpc_fl`)
+    from world_model.v2.controllers.flmpc import mpc_fl  # 2026-11-03: package (was sys.path `import mpc_fl`)
     rng = np.random.default_rng(seed)
     _, clq, cld = sc.joint_addrs(canon, sc.LEFT_ARM_JOINTS)
     _, crq, crd = sc.joint_addrs(canon, sc.RIGHT_ARM_JOINTS)

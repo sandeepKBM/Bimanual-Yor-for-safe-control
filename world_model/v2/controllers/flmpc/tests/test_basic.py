@@ -5,8 +5,8 @@ import pytest
 
 from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import config as C
-from world_model.v2.control.flmpc.basic import FLMPCBasic
-from world_model.v2.control.flmpc import mpc_fl
+from world_model.v2.controllers.flmpc.basic import FLMPCBasic
+from world_model.v2.controllers.flmpc import mpc_fl
 
 
 def _setup(hold, **kw):
@@ -26,7 +26,7 @@ def test_no_removed_rows_and_no_fallback(hold, monkeypatch):
     seen = {}
     orig = mpc_fl._assemble_fl
 
-    import world_model.v2.control.flmpc.basic as B
+    import world_model.v2.controllers.flmpc.basic as B
 
     def spy(*a, **k):
         out = orig(*a, **k)

@@ -1,8 +1,8 @@
-"""qp_safety tests (SIMULATION / synthetic only).  python -m pytest -q world_model/v2/control/qp_safety/tests"""
+"""qp_safety tests (SIMULATION / synthetic only).  python -m pytest -q world_model/v2/controllers/qp_safety/tests"""
 import numpy as np
 
-from world_model.v2.control.qp_safety import QPRecorder, StepMonitor, make_flmpc
-from world_model.v2.control.qp_safety.impl import _paths
+from world_model.v2.controllers.qp_safety import QPRecorder, StepMonitor, make_flmpc
+from world_model.v2.controllers.qp_safety.impl import _paths
 
 
 def _near_parallel_qp(seed=0, n=12, m=30, spread=1e-2):

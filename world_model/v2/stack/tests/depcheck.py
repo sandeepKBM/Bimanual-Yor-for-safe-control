@@ -65,7 +65,7 @@ LEGACY_LAYER = {
         "nero.config", "nero.ik", "nero.gripper", "nero.nyu_gripper", "nero.urdf_fk", "nero.clearance", "nero.gjk_numba",
         "nero.proxy", "nero.nullspace", "nero.weldcontact", "nero.base.swerve", "nero.base.drive", "nero.base.monitors",
         "stack.kin")},
-    **{p: "control" for p in ("flmpc", "qp_safety")},
+    **{p: "controllers" for p in ("flmpc", "qp_safety")},
     **{p: "checks" for p in ("stack.checks", "stack.types", "stack.goal", "stack.state", "stack.outcome", "stack.registry",
                              "stack.theta")},
     **{p: "backends" for p in ("adapters", "nero.adapters")},
@@ -97,8 +97,8 @@ def in_robot_model(mod: str) -> bool:
 
 # ---------------------------------------------------------------- buckets
 MOVED_PREFIX = {                                     # new-layout path -> old path, for the bucket rules above
-    ("control", "flmpc"): ("flmpc",),
-    ("control", "qp_safety"): ("qp_safety",),
+    ("controllers", "flmpc"): ("flmpc",),
+    ("controllers", "qp_safety"): ("qp_safety",),
     ("robots", "nero_arm"): ("nero",),
     ("robots", "yor_base"): ("nero", "base"),
     ("core", "state"): ("stack", "state"),

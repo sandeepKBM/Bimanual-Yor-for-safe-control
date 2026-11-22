@@ -1,4 +1,4 @@
-"""control/qp_safety/impl.py -- pick the FL-MPC implementation (SIMULATION ONLY).
+"""controllers/qp_safety/impl.py -- pick the FL-MPC implementation (SIMULATION ONLY).
 
     py  mpc_fl.FLMPC      dual-coordinate-ascent QP (4 sweeps, no final residual check: 'feasible' is NOT a certificate)
     rt  rt_flmpc.RTFLMPC  same ctor / step(...) signature incl. table_rows; Goldfarb-Idnani exact QP, capped
@@ -42,7 +42,7 @@ def make_flmpc(model, impl: str | None = None, **kw):
         import rt_flmpc
         fl = rt_flmpc.RTFLMPC(model, **kw)
     else:
-        from world_model.v2.control.flmpc import mpc_fl  # 2026-11-03: package (was sys.path `import mpc_fl`)
+        from world_model.v2.controllers.flmpc import mpc_fl  # 2026-11-03: package (was sys.path `import mpc_fl`)
         fl = mpc_fl.FLMPC(model, **kw)
     fl.impl = impl
     return fl
