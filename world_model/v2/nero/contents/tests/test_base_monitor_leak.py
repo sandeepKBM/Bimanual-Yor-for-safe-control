@@ -4,7 +4,7 @@ Finding: NO.  snapshot() stores off_floor / max_off / flagged / flagged_ever and
 import numpy as np
 
 from world_model.v2.nero.contents import carry as CR, scenes as SC
-from world_model.v2.nero.base import monitors as MON
+from world_model.v2.robots.yor_base import monitors as MON
 
 
 def test_counters_restored_by_snapshot_restore():

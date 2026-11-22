@@ -1,4 +1,4 @@
-"""qp_safety/impl.py -- pick the FL-MPC implementation (SIMULATION ONLY).
+"""control/qp_safety/impl.py -- pick the FL-MPC implementation (SIMULATION ONLY).
 
     py  mpc_fl.FLMPC      dual-coordinate-ascent QP (4 sweeps, no final residual check: 'feasible' is NOT a certificate)
     rt  rt_flmpc.RTFLMPC  same ctor / step(...) signature incl. table_rows; Goldfarb-Idnani exact QP, capped

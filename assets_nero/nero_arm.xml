@@ -24,18 +24,18 @@
     <material name="nero_dark" rgba="0.18 0.18 0.2 1" />
     <material name="nero_light" rgba="0.82 0.83 0.85 1" />
     <material name="nero_grip" rgba="0.35 0.36 0.4 1" />
-    <mesh name="nero_base_link" file="/common/users/ss5772/bimanual/assets_nero/nero/meshes/base_link.stl" maxhullvert="64" />
-    <mesh name="nero_link1" file="/common/users/ss5772/bimanual/assets_nero/nero/meshes/link1.stl" maxhullvert="64" />
-    <mesh name="nero_link2" file="/common/users/ss5772/bimanual/assets_nero/nero/meshes/link2.stl" maxhullvert="64" />
-    <mesh name="nero_link3" file="/common/users/ss5772/bimanual/assets_nero/nero/meshes/link3.stl" maxhullvert="64" />
-    <mesh name="nero_link4" file="/common/users/ss5772/bimanual/assets_nero/nero/meshes/link4.stl" maxhullvert="64" />
-    <mesh name="nero_link5" file="/common/users/ss5772/bimanual/assets_nero/nero/meshes/link5.stl" maxhullvert="64" />
-    <mesh name="nero_link6" file="/common/users/ss5772/bimanual/assets_nero/nero/meshes/link6.stl" maxhullvert="64" />
-    <mesh name="nero_link7" file="/common/users/ss5772/bimanual/assets_nero/nero/meshes/link7.stl" maxhullvert="64" />
-    <mesh name="nero_flange" file="/common/users/ss5772/bimanual/assets_nero/nero/meshes/flange.stl" maxhullvert="64" />
-    <mesh name="nero_gripper_base" file="/common/users/ss5772/bimanual/assets_nero/agx_gripper/meshes/gripper_base.stl" maxhullvert="64" />
-    <mesh name="nero_gripper_link1" file="/common/users/ss5772/bimanual/assets_nero/agx_gripper/meshes/gripper_link1.stl" maxhullvert="64" />
-    <mesh name="nero_gripper_link2" file="/common/users/ss5772/bimanual/assets_nero/agx_gripper/meshes/gripper_link2.stl" maxhullvert="64" />
+    <mesh name="nero_base_link" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/nero/meshes/base_link.stl" maxhullvert="64" />
+    <mesh name="nero_link1" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/nero/meshes/link1.stl" maxhullvert="64" />
+    <mesh name="nero_link2" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/nero/meshes/link2.stl" maxhullvert="64" />
+    <mesh name="nero_link3" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/nero/meshes/link3.stl" maxhullvert="64" />
+    <mesh name="nero_link4" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/nero/meshes/link4.stl" maxhullvert="64" />
+    <mesh name="nero_link5" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/nero/meshes/link5.stl" maxhullvert="64" />
+    <mesh name="nero_link6" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/nero/meshes/link6.stl" maxhullvert="64" />
+    <mesh name="nero_link7" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/nero/meshes/link7.stl" maxhullvert="64" />
+    <mesh name="nero_flange" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/nero/meshes/flange.stl" maxhullvert="64" />
+    <mesh name="nero_gripper_base" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/agx_gripper/meshes/gripper_base.stl" maxhullvert="64" />
+    <mesh name="nero_gripper_link1" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/agx_gripper/meshes/gripper_link1.stl" maxhullvert="64" />
+    <mesh name="nero_gripper_link2" file="/common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/assets_nero/agx_gripper/meshes/gripper_link2.stl" maxhullvert="64" />
   </asset>
   <worldbody>
     <light pos="0 0 2.0" directional="true" />

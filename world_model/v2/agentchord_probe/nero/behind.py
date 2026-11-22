@@ -307,7 +307,9 @@ def _plan_edge(env, L, R):
 # ------------------------------------------------------------------------------------------------------------------ stepping
 def _run_base(env, ref, monitors):
     """one base route at the cell cap with THEIR monitors every MON_PERIOD_S.  -> (record dict, hit | None).  On a hit: driver state emptied, the base decelerates at the cap."""
-    from world_model.v2.nero.base import drive as DR, monitors as MON, smoke as SM
+    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.robots.yor_base import drive as DR
+    from world_model.v2.robots.yor_base import monitors as MON
     ep = env.ep
     sb, drv = ep.sb, ep.driver
     sb.lim = SM.level_limits(ref["level"])

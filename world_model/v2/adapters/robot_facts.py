@@ -55,7 +55,7 @@ def _probe():
 
 
 def _swerve():
-    from world_model.v2.nero.base import swerve as SW
+    from world_model.v2.robots.yor_base import swerve as SW
     return SW
 
 
@@ -149,18 +149,18 @@ FACTS = [
     ("base_level_L1", _level("L1"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "nero/base/smoke.py:LEVELS"),
     ("base_level_L2", _level("L2"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "nero/base/smoke.py:LEVELS"),
     ("base_level_L3", _level("L3"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "nero/base/smoke.py:LEVELS"),
-    ("base_steer_rate_max_rad_s", _limits("steer_rate_max"), "rad/s", "ASSUMED", "nero/base/swerve.py:steer_rate_max"),
-    ("base_yor_max_vel", lambda: [float(x) for x in _swerve().YOR_MAX_VEL], "m/s, m/s, rad/s", "MEASURED", "nero/base/swerve.py:YOR_MAX_VEL"),
-    ("base_yor_max_accel", lambda: [float(x) for x in _swerve().YOR_MAX_ACCEL], "m/s^2, m/s^2, rad/s^2", "MEASURED", "nero/base/swerve.py:YOR_MAX_ACCEL"),
+    ("base_steer_rate_max_rad_s", _limits("steer_rate_max"), "rad/s", "ASSUMED", "robots/yor_base/swerve.py:steer_rate_max"),
+    ("base_yor_max_vel", lambda: [float(x) for x in _swerve().YOR_MAX_VEL], "m/s, m/s, rad/s", "MEASURED", "robots/yor_base/swerve.py:YOR_MAX_VEL"),
+    ("base_yor_max_accel", lambda: [float(x) for x in _swerve().YOR_MAX_ACCEL], "m/s^2, m/s^2, rad/s^2", "MEASURED", "robots/yor_base/swerve.py:YOR_MAX_ACCEL"),
     ("base_measured_peak_accel_by_level", _base_peaks, "m/s^2, rad/s^2", "MEASURED", "nero/results/base_card_G0c_2026-11-22/CARD.json:levels"),
     # ---- base route format
     ("base_route_max_segments", lambda: _br().MAX_SEGMENTS, "-", "ASSUMED", "stack/planners/base_route.py:MAX_SEGMENTS"),
     ("base_route_max_line_m", lambda: _br().MAX_LINE_M, "m", "ASSUMED", "stack/planners/base_route.py:MAX_LINE_M"),
     ("base_route_max_turn_deg", lambda: _br().MAX_TURN_DEG, "deg", "ASSUMED", "stack/planners/base_route.py:MAX_TURN_DEG"),
     ("base_route_rest_gap_s", lambda: _br().GAP_S, "s", "ASSUMED", "stack/planners/base_route.py:GAP_S"),
-    ("base_segment_pos_tol_m", lambda: _swerve().POS_TOL_M, "m", "MEASURED", "nero/base/swerve.py:POS_TOL_M"),
-    ("base_segment_theta_tol_rad", lambda: _swerve().THETA_TOL_RAD, "rad", "MEASURED", "nero/base/swerve.py:THETA_TOL_RAD"),
-    ("base_segment_timeout_s", lambda: _swerve().SEG_TIMEOUT_S, "s", "ASSUMED", "nero/base/swerve.py:SEG_TIMEOUT_S"),
+    ("base_segment_pos_tol_m", lambda: _swerve().POS_TOL_M, "m", "MEASURED", "robots/yor_base/swerve.py:POS_TOL_M"),
+    ("base_segment_theta_tol_rad", lambda: _swerve().THETA_TOL_RAD, "rad", "MEASURED", "robots/yor_base/swerve.py:THETA_TOL_RAD"),
+    ("base_segment_timeout_s", lambda: _swerve().SEG_TIMEOUT_S, "s", "ASSUMED", "robots/yor_base/swerve.py:SEG_TIMEOUT_S"),
     # ---- arm-step ranges and planner / recovery constants
     ("step_lift_dz_m", _step_range("lift", "dz"), "m", "ASSUMED", "stack/proposer/schema.py:STEP_SKILLS"),
     ("step_move_dx_m", _step_range("move", "dx"), "m", "ASSUMED", "stack/proposer/schema.py:STEP_SKILLS"),

@@ -380,7 +380,10 @@ class CarryEpisode:
 
     def _init_base(self):
         """swerve base: controller, driver (step hook), U-flag monitors; goal support top (MODEL: scene.support_tops_behind)."""
-        from world_model.v2.nero.base import scene as BS, swerve as SW, drive as DR, monitors as MON
+        from world_model.v2.nero.base import scene as BS
+        from world_model.v2.robots.yor_base import drive as DR
+        from world_model.v2.robots.yor_base import monitors as MON
+        from world_model.v2.robots.yor_base import swerve as SW
         m = self.m
         self.sb = SW.SwerveBase(m, self.d)
         self.driver = DR.BaseDriver(self, self.sb)

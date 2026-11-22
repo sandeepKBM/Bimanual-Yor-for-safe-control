@@ -2,7 +2,9 @@
 import numpy as np
 import pytest
 
-from world_model.v2.nero.base import drive as DR, monitors as MON, scene as BS, smoke as SM
+from world_model.v2.nero.base import scene as BS, smoke as SM
+from world_model.v2.robots.yor_base import drive as DR
+from world_model.v2.robots.yor_base import monitors as MON
 
 
 def test_route_segments_deg_to_rad_and_validation():
@@ -41,6 +43,6 @@ def test_support_tops_behind_mirrors_the_counter():
 def test_drive_run_returns_err_m_with_legacy_err_mm():
     """F3/EV3 (11-13): BaseDriver.run still returns `err_mm` (holds METRES, legacy name) and now also `err_m` (same value)."""
     import inspect
-    from world_model.v2.nero.base import drive
+    from world_model.v2.robots.yor_base import drive
     src = inspect.getsource(drive.BaseDriver.run)
     assert "err_mm=e_m, err_m=e_m" in src

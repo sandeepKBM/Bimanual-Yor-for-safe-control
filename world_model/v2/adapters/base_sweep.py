@@ -34,7 +34,7 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.nero.base import scene as BS
 from world_model.v2.nero.base import smoke as SM
-from world_model.v2.nero.base import swerve as SW
+from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN          # 5 mm, ASSUMED (clearance.py)
 from world_model.v2.nero.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin

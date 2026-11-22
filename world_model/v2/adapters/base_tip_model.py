@@ -19,7 +19,7 @@ import mujoco
 
 from world_model.v2.adapters import contents_specs as CS
 from world_model.v2.nero.base import scene as BS
-from world_model.v2.nero.base import swerve as SW
+from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.nero.contents import carry as CA
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.stack import tasks as TK

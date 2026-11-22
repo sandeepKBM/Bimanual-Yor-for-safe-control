@@ -21,8 +21,8 @@ from world_model.v2.nero.pan import scene as PS
 from world_model.v2.nero.contents import carry as CA
 from world_model.v2.nero.contents import probe as PR
 from world_model.v2.nero.base import scene as BS
-from world_model.v2.nero.base import swerve as SW
-from world_model.v2.nero.base import drive as DR
+from world_model.v2.robots.yor_base import swerve as SW
+from world_model.v2.robots.yor_base import drive as DR
 
 DT = 0.005
 
@@ -36,7 +36,7 @@ LEVELS = SW.LEVELS                 # the G0 speed levels (table and tags in swer
 #   base_world_contact MODEL: a base/torso geom (robot, not an arm) penetrates a world geom other than the floor
 #   load_world_contact MODEL: the carried object or a mug penetrates a world geom (after the lift, nothing may touch it during the route)
 #   route_unfinished   ASSUMED tolerance: base end pose after the last rest gap off the nominal end of the route by more than ROUTE_TOL_M / ROUTE_TOL_DEG
-from world_model.v2.nero.base.monitors import BaseMonitors, EDGES, LIFTOFF_STEPS, ROUTE_TOL_M, ROUTE_TOL_DEG   # 11-09: the base U flags live in monitors.py (same values)
+from world_model.v2.robots.yor_base.monitors import BaseMonitors, EDGES, LIFTOFF_STEPS, ROUTE_TOL_M, ROUTE_TOL_DEG   # 11-09: the base U flags live in monitors.py (same values)
 
 
 level_limits = SW.level_limits

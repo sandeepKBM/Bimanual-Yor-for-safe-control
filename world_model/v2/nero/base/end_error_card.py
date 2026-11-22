@@ -412,7 +412,8 @@ def _lazy():
     import mujoco as MJ
     from world_model.v2.robots.nero_arm import clearance as CL
     from world_model.v2.nero.contents import carry_cert as CC
-    from world_model.v2.nero.base import smoke as SM, drive as DR
+    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.robots.yor_base import drive as DR
     from world_model.v2.nero.contents import carry as CR
     from world_model.v2.stack import executor as EX, tasks as TK
     from world_model.v2.stack.planners import approach as AP, closed_chain as CCP
