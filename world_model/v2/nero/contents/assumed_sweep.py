@@ -654,7 +654,8 @@ def w_bind(p, ctx):
                         r["refused"] += 1
                         kd = r["kinds"]
                         kd[b.refusal["kind"]] = kd.get(b.refusal["kind"], 0) + 1
-                    elif all(b.targets.get(n) == n for n in b.targets) and set(b.targets) == {e["name"] for e in ents}:
+                    # exact = each entity binds its own sim entity, or (USER 11-22) all the true parts of its one assembly (geom_bind.exact_bind)
+                    elif GB.exact_bind(b, {e["name"] for e in ents}):
                         r["ok"] += 1
                     else:
                         r["wrong"] += 1
