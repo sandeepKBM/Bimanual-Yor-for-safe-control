@@ -22,6 +22,9 @@ full. What is built and tested: `docs/status/current_state_2026-11-17.md`. Rulin
 
 | Date | Ruling | Status | Code / record |
 |---|---|---|---|
+| 11-22 | **Binding: one model box may cover several sim parts of ONE rigid assembly** (option c). A box over parts of different assemblies is still a split. | ruled; not yet in code | `adapters/geom_bind.py` split rule (L172-175); live Run 3 w0-6 refusals, SP/bind_diag/REPORT.md |
+| 11-22 | **The claw row includes the base acceleration of the speed level**; a heavy reading gets a slower level or a refusal before the drive. Rerun Run 3 after both changes. | ruled; agent building (worktree lc) | `nero/base/end_error_card.py:574`, pick_level rows |
+| 11-22 | **A back-wheel hover (one support edge off the floor, the base level) is NOT a failure.** wheel_liftoff stops invalidating a base-error key; it is recorded. Other U kinds (claw_payload, collisions, drops, tilt, tau_sat) still invalidate. | ruled; not yet in code | `nero/base/end_error_card.py:80` OK_KINDS; loaded card `base_end_error_loaded_2026-11-21` |
 | 11-21 | **Claw-vs-mug clearance kept at 5 mm**; the default tray hold refuses (best 3.0 mm, left finger1 vs cup5); welded-behind tests moved to box_behind; the tray refusal is pinned; a clearing tray grasp is the planner's job (S12-2: tray6_behind into GRASP_TASKS). | in force | `nero/clearance.py` (cup category); `stack/tests/test_tray_default_refuses.py` |
 | 11-21 | **Binder FULL_FRAC = 0.9** (ASSUMED, accepted): the smallest model box holding >= 90 % of an entity's visible pixels wins, else the smallest box holding >= BIND_FRAC. | in force | `adapters/geom_bind.py:26` |
 | 11-21 | **Before Run 3**: perception audit (file:line), moved-start 26 um cause (gate not loosened), ASSUMED table with sweeps on held-out worlds (not 0-49); safety bounds from measured distributions go to the user before code. | open | scratchpad plan PRE_RUN3_PLAN.md |
