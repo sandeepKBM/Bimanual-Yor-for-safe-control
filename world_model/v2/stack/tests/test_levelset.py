@@ -1,7 +1,7 @@
 """levelset: analytic checks (disc, half-plane, L-shape non-star-shaped, 1-D), evals vs grid, determinism.  Pure numpy."""
 import numpy as np
 
-from world_model.v2.stack import levelset as LS
+from world_model.v2.checks import levelset as LS
 
 BOX2 = [(0.0, 1.0), (0.0, 1.0)]
 

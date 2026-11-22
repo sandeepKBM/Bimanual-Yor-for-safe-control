@@ -103,6 +103,9 @@ MOVED_PREFIX = {                                     # new-layout path -> old pa
     ("robots", "yor_base"): ("nero", "base"),
     ("core", "state"): ("stack", "state"),
     ("core", "registry"): ("stack", "registry"),
+    ("checks", "outcome"): ("stack", "outcome"),
+    ("checks", "theta"): ("stack", "theta"),
+    ("checks", "levelset"): ("stack", "levelset"),
 }
 
 

@@ -42,7 +42,7 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")
 
 import numpy as np  # noqa: E402
 
-from world_model.v2.stack import levelset as LS  # noqa: E402
+from world_model.v2.checks import levelset as LS  # noqa: E402
 
 TASK = "box_bookcase"
 SCHEMA = "levelset_maps/1"

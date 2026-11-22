@@ -18,7 +18,7 @@ from __future__ import annotations
 import dataclasses
 import math
 
-from world_model.v2.stack import theta as TH
+from world_model.v2.checks import theta as TH
 from world_model.v2.stack.checks import payload as PAY
 from world_model.v2.stack.checks.row import Row, combine
 

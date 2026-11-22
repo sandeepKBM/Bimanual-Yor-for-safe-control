@@ -37,7 +37,7 @@ import numpy as np
 
 from world_model.v2.adapters import rule1_contents as RC
 from world_model.v2.nero.contents import carry_cert as CC
-from world_model.v2.stack import theta as TH
+from world_model.v2.checks import theta as TH
 from world_model.v2.stack import types as TY
 from world_model.v2.stack.checks import admit as AD
 from world_model.v2.stack.checks import open_content as OCN

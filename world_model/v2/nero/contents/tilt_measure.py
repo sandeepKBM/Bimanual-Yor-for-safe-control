@@ -197,7 +197,7 @@ class _PointSet:
         return self._gs.entities_with_role(role)
 
     def box_hull(self, name):
-        from world_model.v2.stack.theta import Interval
+        from world_model.v2.checks.theta import Interval
         return {f: Interval(float(v), float(v)) for f, v in self.vals[name].items()}
 
 

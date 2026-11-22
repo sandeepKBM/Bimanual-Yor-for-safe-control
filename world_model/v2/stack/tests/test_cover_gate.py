@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from world_model.v2.stack import theta as TH
+from world_model.v2.checks import theta as TH
 from world_model.v2.stack.checks import cover as COV
 
 

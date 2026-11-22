@@ -14,7 +14,7 @@ import math
 
 import numpy as np
 
-from world_model.v2.stack.theta import Interval, ReadingSpec, RecoveryProgram, ThetaSet, Cell, bin_sets, covers_readings, reading_range
+from world_model.v2.checks.theta import Interval, ReadingSpec, RecoveryProgram, ThetaSet, Cell, bin_sets, covers_readings, reading_range
 
 FIELDS = ("m", "cx", "cy")
 

@@ -17,7 +17,7 @@ import json
 import math
 from dataclasses import dataclass, field as dc_field
 
-from world_model.v2.stack.theta import Interval
+from world_model.v2.checks.theta import Interval
 
 FIELDS = ("cx", "cy", "cz", "sx", "sy", "sz", "yaw")     # m, m, m (box centre height), m, m, m (full sizes), rad about +z
 KINDS = ("object", "support", "obstacle")

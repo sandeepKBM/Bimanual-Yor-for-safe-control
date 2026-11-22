@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from world_model.v2.stack import theta as TH
+from world_model.v2.checks import theta as TH
 from world_model.v2.stack.checks import rule1 as R1
 from world_model.v2.stack.checks.row import Row
 

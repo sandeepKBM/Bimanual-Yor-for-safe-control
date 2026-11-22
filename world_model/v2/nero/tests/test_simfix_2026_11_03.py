@@ -135,7 +135,8 @@ def test_carry_cert_counts_pre_hold_viol():
 
 def test_one_success_rule_goal_and_pre_hold():
     """R1 (USER 11-09): success = finished AND goal (AgentChord's terms); a U entry (incl. pre-hold) lowers safe_success only."""
-    from world_model.v2.stack import goal as GL, outcome as OC
+    from world_model.v2.stack import goal as GL
+    from world_model.v2.checks import outcome as OC
     from world_model.v2.stack.checks.row import Row
     g = GL.Goal("box", tuple(GL.GoalTerm(q, b) for q, b in __import__("world_model.v2.stack.tasks", fromlist=["x"]).task("box").goal_terms))
     def goal(xy, z, tilt=0.0):

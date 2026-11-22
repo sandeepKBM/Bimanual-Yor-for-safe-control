@@ -88,7 +88,7 @@ def main(argv=None):
 
 def summarize(recs):
     from collections import Counter
-    from world_model.v2.stack import outcome as OC
+    from world_model.v2.checks import outcome as OC
     return dict(n=len(recs), outcomes=dict(Counter(r["outcome"] for r in recs)),
                 rejections=dict(Counter(x["status"] for r in recs for x in r.get("rejections", []))),
                 tally=OC.tally(recs), monitors_fired=sum(len(r.get("monitors_fired", [])) for r in recs),

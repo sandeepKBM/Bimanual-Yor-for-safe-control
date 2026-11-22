@@ -19,7 +19,7 @@ import time
 from world_model.v2.adapters import rule1_contents as RC
 from world_model.v2.nero.contents import probe as P
 from world_model.v2.adapters import rule4_contents as R4C
-from world_model.v2.stack import theta as TH
+from world_model.v2.checks import theta as TH
 from world_model.v2.stack.checks import rule4 as R4
 from world_model.v2.stack.proposer import escalate as ES
 

@@ -8,7 +8,8 @@ import numpy as np
 
 from world_model.v2.adapters import base_sweep as BSW
 from world_model.v2.adapters.state_carry import from_carry
-from world_model.v2.stack import goal as GL, outcome as OC
+from world_model.v2.stack import goal as GL
+from world_model.v2.checks import outcome as OC
 from world_model.v2.stack.checks.row import Row, missing
 
 

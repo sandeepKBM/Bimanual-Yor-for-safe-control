@@ -26,7 +26,7 @@ import numpy as np
 
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import scenes as SC
-from world_model.v2.stack import theta as TH
+from world_model.v2.checks import theta as TH
 from world_model.v2.stack.types import SIDES, BimanualPlan
 
 
@@ -528,7 +528,7 @@ def _attach(sg, rc):
     """a copy of the segment whose meta carries the certificate (rule1 / program_phases / recoveries / fallback_phases / admission / theta_0 / read_spec)."""
     if rc is None or not rc.get("admitted") or rc.get("program_spec") is None:
         return sg
-    from world_model.v2.stack.theta import Admission
+    from world_model.v2.checks.theta import Admission
     meta = dict(sg.meta)
     meta["rule1"] = {k: rc.get(k) for k in ("step", "seg", "program", "guarantee", "executable", "plan_key", "cell")}
     meta["program_phases"] = [("program", rc["program_spec"])]
@@ -580,7 +580,7 @@ def _lookahead_record(ep, rt, plan, certs, pix, th_new, rec, handles):
     Appends to rec["lookahead"]; logs _event(kind="future_uncovered", step=j) for the first uncovered step; with handles["escalate"] and rt["where"] != "family" calls
     handles["escalate"].notify("future_uncovered", t_sim, ctx).  Never changes the run: any error is recorded, not raised.  -> the lookahead list ([] on error)."""
     from world_model.v2.stack.checks import cover as COV
-    from world_model.v2.stack.theta import Admission
+    from world_model.v2.checks.theta import Admission
     t_sim = float(ep.k) * CR.DT
     try:
         adms = {}

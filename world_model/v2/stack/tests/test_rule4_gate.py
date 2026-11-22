@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from world_model.v2.stack import theta as TH
+from world_model.v2.checks import theta as TH
 from world_model.v2.stack.checks import rule4 as R4
 from world_model.v2.stack.checks.row import Row
 

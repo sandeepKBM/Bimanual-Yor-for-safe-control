@@ -1,4 +1,4 @@
-"""stack/theta.py: set ops vs a dense-grid oracle, JSON round trips, reading ranges, bins, coverage.  No sim."""
+"""checks/theta.py: set ops vs a dense-grid oracle, JSON round trips, reading ranges, bins, coverage.  No sim."""
 import itertools
 import json
 import math
@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.stack.theta import (Admission, Cell, Interval, ReadingSpec, RecoveryProgram, ThetaSet, bin_sets, covers_readings,
+from world_model.v2.checks.theta import (Admission, Cell, Interval, ReadingSpec, RecoveryProgram, ThetaSet, bin_sets, covers_readings,
                                         reading_range)
 from world_model.v2.stack.types import Bound, ThetaBox
 
