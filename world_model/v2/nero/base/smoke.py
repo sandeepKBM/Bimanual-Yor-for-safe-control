@@ -22,6 +22,7 @@ from ..contents import carry as CA
 from ..contents import probe as PR
 from . import scene as BS
 from . import swerve as SW
+from . import drive as DR
 
 DT = 0.005
 
@@ -73,63 +74,24 @@ def make_ep(world, base="swerve", second_table=True, strict_claw=True, hold_q=No
     return ep
 
 
-class BaseDrive:
-    """step hook: drives the swerve base from a PathFollower while the carry controller holds the arms; records per-step peaks."""
+class BaseDrive(DR.BaseDriver):
+    """step hook: drives the swerve base (drive.BaseDriver: the one route sequencer, 11-22) while the carry controller holds the arms; records per-step peaks."""
 
     def __init__(self, ep, sb):
-        self.ep, self.sb, self.pf = ep, sb, None
-        self.active = False
-        self.reset()
-        ep.step_hooks.append(self)
+        super().__init__(ep, sb)
+        self.n = 0
 
     def pf_zero(self):
         return SW.PathFollower(self.sb)._limit(np.zeros(3), DT)
 
     def reset(self):
-        self.queue, self.pf, self.gap_left, self.seg_err = [], None, 0.0, []
-        self.seg_idx, self.seg_kind = -1, ""
+        super().reset()
         self.peak = dict(Fz_left=0.0, Fz_right=0.0, slip=0.0, tau_ratio=0.0, bad=set())
         self.n = 0
 
-    def start_route(self, route, gap=0.5):
-        """route = [("line", dist) | ("turn", dyaw), ...]; a rest `gap` [s] after each segment.  Returns the total duration [s]."""
-        self.queue, self.gap, self.gap_left, self.pf, self.seg_err, self.last, self._pend = list(route), gap, 0.0, None, [], None, False
-        T = 0.0
-        for kind, a in route:
-            T += (SW.trap_profile(a, self.sb.lim.v_max, self.sb.lim.a_max)[0] if kind == "line" else SW.trap_profile(a, self.sb.lim.w_max, self.sb.lim.alpha_max)[0]) + gap
-        self.active = True
-        return T
-
-    def _advance(self):
-        if self.pf is not None and self.pf.done():
-            self.last, self.pf, self.gap_left, self._pend = self.pf, None, self.gap, True
-        if self.pf is None and self.gap_left <= 0.0 and getattr(self, "_pend", False):
-            self.seg_err.append(self.last.error())          # segment error AFTER the rest gap (P hold on the segment's goal)
-            self._pend = False
-        if self.pf is None and self.gap_left <= 0.0 and self.queue:
-            kind, a = self.queue.pop(0)
-            self.seg_idx, self.seg_kind = self.seg_idx + 1, kind
-            self.pf = SW.PathFollower(self.sb)
-            (self.pf.drive_line if kind == "line" else self.pf.turn_in_place)(a)
-
-    def phase(self):
-        """route phase label for the G0 monitor: seg<i>_<kind> while a segment runs, rest<i> in the gap after it."""
-        if not self.active or self.seg_idx < 0:
-            return "pre" if self.active else "post"
-        return f"seg{self.seg_idx}_{self.seg_kind}" if self.pf is not None else f"rest{self.seg_idx}"
-
     def __call__(self, ep):
         m, d = ep.m, ep.d
-        if self.active:
-            self._advance()
-            if self.pf is not None:
-                tw = self.pf.step(DT)
-            else:
-                self.gap_left -= DT
-                tw = self.last.hold_twist(DT) if getattr(self, "last", None) is not None else self.pf_zero()      # rest gap: P on the last goal
-            self.sb.apply(tw, DT)
-        else:
-            self.sb.stop()
+        super().__call__(ep)
         pk = self.peak
         for s in C.SIDES:
             F, _ = ep.claw_wrench(s)
@@ -333,13 +295,16 @@ def smoke_noload(dz=0.02):
         q_ref = {s: d.qpos[ep.addr[s]].copy() for s in C.SIDES}
         pa = sb.pose()
         drv.reset(); ep.reset_track()
-        T = drv.start_route(route) if route else 5.0
-        if not route:
+        if route:
+            drv.start_route(route)
+            T = drv.drive_until_done(ep) - DR.END_SETTLE_S         # elapsed until the route is finished (YOR-tolerance end, USER 11-22); t_total adds the 0.5 s settle as before
+        else:
+            T = 5.0
             drv.active = False
-        ep.run_phases([("hold", T + 0.5)])
+            ep.run_phases([("hold", T + 0.5)])
         drv.active = False
         pb = sb.pose()
-        r = dict(t_total=T + 0.5, end_pose=pb.round(4).tolist(), start_pose=pa.round(4).tolist(),
+        r = dict(t_total=T + 0.5, seg_timeouts=list(drv.timeouts) if route else [], end_pose=pb.round(4).tolist(), start_pose=pa.round(4).tolist(),
                  moved_mm=1e3 * float(np.linalg.norm(pb[:2] - pa[:2])), dyaw_deg=float(np.degrees(pb[2] - pa[2])),
                  peak_slip_mps=drv.peak["slip"], contacts=sorted(drv.peak["bad"]), arm_q_dev_rad=arm_dev(ep, q_ref),
                  tau_ratio_max=ep.track["tau_ratio"])
@@ -372,10 +337,10 @@ def run_loaded(world, base="swerve", turn=True, T_lift=1.0, dz=0.02, level="L1",
         mon = G0Monitor(ep, sb, drv, world, video=video)
         mon.start()
     if sb is not None and turn:
-        T = drv.start_route([("line", -BS.RETREAT_M), ("turn", np.pi), ("line", BS.ADVANCE_M)])
-        ep.run_phases([("hold", T + 0.5)])
+        drv.start_route([("line", -BS.RETREAT_M), ("turn", np.pi), ("line", BS.ADVANCE_M)])
+        T = drv.drive_until_done(ep) - DR.END_SETTLE_S
         drv.active = False
-        out.update(T=T, seg_pos_err_mm=[1e3 * e[0] for e in drv.seg_err], seg_yaw_err_deg=[float(np.degrees(e[1])) for e in drv.seg_err])
+        out.update(T=T, seg_pos_err_mm=[1e3 * e[0] for e in drv.seg_err], seg_yaw_err_deg=[float(np.degrees(e[1])) for e in drv.seg_err], seg_timeouts=list(drv.timeouts), T_nom=drv.T_nom)
     else:
         ep.run_phases([("hold", 2.0)])
     tr = ep.track

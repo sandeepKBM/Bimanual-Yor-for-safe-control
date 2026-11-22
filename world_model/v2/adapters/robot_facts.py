@@ -158,6 +158,9 @@ FACTS = [
     ("base_route_max_line_m", lambda: _br().MAX_LINE_M, "m", "ASSUMED", "stack/planners/base_route.py:MAX_LINE_M"),
     ("base_route_max_turn_deg", lambda: _br().MAX_TURN_DEG, "deg", "ASSUMED", "stack/planners/base_route.py:MAX_TURN_DEG"),
     ("base_route_rest_gap_s", lambda: _br().GAP_S, "s", "ASSUMED", "stack/planners/base_route.py:GAP_S"),
+    ("base_segment_pos_tol_m", lambda: _swerve().POS_TOL_M, "m", "MEASURED", "nero/base/swerve.py:POS_TOL_M"),
+    ("base_segment_theta_tol_rad", lambda: _swerve().THETA_TOL_RAD, "rad", "MEASURED", "nero/base/swerve.py:THETA_TOL_RAD"),
+    ("base_segment_timeout_s", lambda: _swerve().SEG_TIMEOUT_S, "s", "ASSUMED", "nero/base/swerve.py:SEG_TIMEOUT_S"),
     # ---- arm-step ranges and planner / recovery constants
     ("step_lift_dz_m", _step_range("lift", "dz"), "m", "ASSUMED", "stack/proposer/schema.py:STEP_SKILLS"),
     ("step_move_dx_m", _step_range("move", "dx"), "m", "ASSUMED", "stack/proposer/schema.py:STEP_SKILLS"),

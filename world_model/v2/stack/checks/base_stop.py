@@ -30,6 +30,7 @@ import math
 from world_model.v2.stack.checks.row import Row, missing
 
 BASE_STOP_MAX_S = 4.0        # ASSUMED s: the recovery's timeout (= CarryEpisode.BASE_STOP_MAX_S = closed_chain.BASE_STOP_MAX_S)
+SEG_TIMEOUT_S = 2.0         # ASSUMED USER 11-22 (= base_route.SEG_TIMEOUT_S = nero/base/swerve.SEG_TIMEOUT_S): the driver's wall cap per segment beyond its profile time; the stop rows stay on the NOMINAL timeline
 PRE_STEER_MAX_S = 1.0        # ASSUMED s (= base_route.PRE_STEER_MAX_S = nero/base/drive.PRE_STEER_MAX_S)
 SHIFT_YAW_SCRUB_RAD = math.radians(0.722)   # MEASURED scratchpad/swerve_shift/b.py (sim, base_move shift +0.02 / +0.10 m at L1 / L2, after the steer pre-align), n=4, max |yaw change| over n (not a bound): the yaw the
                                             # steer scrub + shift leave; the continuation sweep applies it as a yaw corner (+-, ramped over each shift piece, kept through the later pieces) on top of the card's extra_yaw_rad

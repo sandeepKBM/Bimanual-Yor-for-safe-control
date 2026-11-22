@@ -964,7 +964,9 @@ def _after_landing(ep, plan, sg, ix, tr, spec, out):
         planned = BR.normalize_route(sg.meta["base_ref"]["route"])
         lv = sg.meta["base_ref"].get("level", "L1")
         segs = BS.segment_table(planned, BR.default_backend().levels()[lv], BR.GAP_S)
-        i_seg = BS.interrupted_index(segs, float(tr))
+        i_seg = getattr(getattr(ep, "driver", None), "aborted_index", None)       # USER 11-22: the ACTUAL segment the base was in (the driver's clock can lag the nominal timeline)
+        if i_seg is None:
+            i_seg = BS.interrupted_index(segs, float(tr))
         route = BR.remaining_route(BR.route_start(p_end, planned), planned, i_seg, p_now)
         rinfo = dict(route=[list(r) for r in route], from_pose=[float(a) for a in p_now], to_pose=[float(a) for a in p_end])
         if not route:
