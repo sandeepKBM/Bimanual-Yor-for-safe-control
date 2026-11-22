@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from world_model.v2.stack import registry as R
+from world_model.v2.core import registry as R
 from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.skills import catalog as CAT
 from world_model.v2.stack.types import Bound

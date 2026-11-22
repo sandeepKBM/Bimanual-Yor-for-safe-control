@@ -101,6 +101,8 @@ MOVED_PREFIX = {                                     # new-layout path -> old pa
     ("control", "qp_safety"): ("qp_safety",),
     ("robots", "nero_arm"): ("nero",),
     ("robots", "yor_base"): ("nero", "base"),
+    ("core", "state"): ("stack", "state"),
+    ("core", "registry"): ("stack", "registry"),
 }
 
 

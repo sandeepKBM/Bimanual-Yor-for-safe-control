@@ -40,7 +40,7 @@ def safe_name(world_id: str) -> str:
 
 
 def _universe(spec):
-    from world_model.v2.stack import registry
+    from world_model.v2.core import registry
     return registry.get("universes", spec.universe)(**spec.universe_kwargs)
 
 

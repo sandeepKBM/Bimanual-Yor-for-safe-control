@@ -6,7 +6,7 @@ it is unknown (success None), not True.  Same for a task whose U or R table is e
 from __future__ import annotations
 
 from world_model.v2.stack.checks.row import Row, bound_dict, bound_margin, inside
-from world_model.v2.stack.state import StepState, has, read
+from world_model.v2.core.state import StepState, has, read
 from world_model.v2.stack.tasks import TaskDef
 
 

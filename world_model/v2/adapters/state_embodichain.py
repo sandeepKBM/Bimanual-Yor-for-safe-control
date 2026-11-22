@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import math
 
-from world_model.v2.stack.state import EndState
+from world_model.v2.core.state import EndState
 
 
 def from_embodichain(detail: dict, tray_tilt_deg: float | None = None, finished=None) -> EndState:

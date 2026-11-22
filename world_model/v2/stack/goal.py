@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.checks.row import Row, bound_dict, bound_margin, inside
-from world_model.v2.stack.state import StepState, has, read
+from world_model.v2.core.state import StepState, has, read
 from world_model.v2.stack.types import Bound
 
 

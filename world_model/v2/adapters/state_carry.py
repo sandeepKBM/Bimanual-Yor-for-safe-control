@@ -8,7 +8,7 @@ import mujoco
 import numpy as np
 
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.state import EndState
+from world_model.v2.core.state import EndState
 
 
 DT = 0.005          # = nero/contents/carry.DT (adapters/tests/test_state_readers.py checks it); not imported: carry reaches flmpc (dependency rules)

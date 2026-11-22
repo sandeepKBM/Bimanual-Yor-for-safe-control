@@ -9,7 +9,7 @@ import numpy as np
 from world_model.v2.nero.pan import observe_pose as O
 from world_model.v2.nero.pan import segments as S
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.state import EndState
+from world_model.v2.core.state import EndState
 
 _T = TK.task("pan_lift")          # the pan tasks share U / R / reader thresholds
 

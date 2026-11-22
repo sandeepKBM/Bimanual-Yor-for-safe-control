@@ -109,7 +109,7 @@ class ContentsUniverse:
                         u_tilt_cup_deg=Bound(0, CR.U_TILT_CUP, "ASSUMED", "carry.U_TILT_CUP (unsafe set U)", "deg")))]
 
     def producers(self, mode: str = "truth"):
-        from world_model.v2.stack import registry
+        from world_model.v2.core import registry
         if mode != "truth":
             raise NotImplementedError(f"contents producers: only 'truth' exists (no perception in the carry sim); got {mode!r}")
         return [registry.get("producers", "truth")()]

@@ -5,7 +5,7 @@ import pytest
 from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.nero.pan.handle_grasp import FINGER_OPEN
 from world_model.v2.nero.pan.theta import THETA
-from world_model.v2.stack import registry as R
+from world_model.v2.core import registry as R
 from world_model.v2.stack.skills import pregrasp as PG
 from world_model.v2.stack.types import SkillCall, Universe
 from world_model.v2.stack.universes.pot import PotUniverse
