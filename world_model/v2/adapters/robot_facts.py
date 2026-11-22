@@ -146,9 +146,9 @@ FACTS = [
     ("claw_handle_thickness_m", lambda: _cfg().HANDLE_T, "m", "ASSUMED", "robots/nero_arm/config.py:HANDLE_T"),
     ("claw_grasp_clearance_per_side_m", lambda: _nyu().GRASP_CLEARANCE_M, "m", "ASSUMED", "robots/nero_arm/nyu_gripper.py:GRASP_CLEARANCE_M"),
     # ---- swerve base (four steered, driven wheel modules)
-    ("base_level_L1", _level("L1"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "nero/base/smoke.py:LEVELS"),
-    ("base_level_L2", _level("L2"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "nero/base/smoke.py:LEVELS"),
-    ("base_level_L3", _level("L3"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "nero/base/smoke.py:LEVELS"),
+    ("base_level_L1", _level("L1"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "robots/yor_base/swerve.py:LEVELS"),
+    ("base_level_L2", _level("L2"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "robots/yor_base/swerve.py:LEVELS"),
+    ("base_level_L3", _level("L3"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "robots/yor_base/swerve.py:LEVELS"),
     ("base_steer_rate_max_rad_s", _limits("steer_rate_max"), "rad/s", "ASSUMED", "robots/yor_base/swerve.py:steer_rate_max"),
     ("base_yor_max_vel", lambda: [float(x) for x in _swerve().YOR_MAX_VEL], "m/s, m/s, rad/s", "MEASURED", "robots/yor_base/swerve.py:YOR_MAX_VEL"),
     ("base_yor_max_accel", lambda: [float(x) for x in _swerve().YOR_MAX_ACCEL], "m/s^2, m/s^2, rad/s^2", "MEASURED", "robots/yor_base/swerve.py:YOR_MAX_ACCEL"),
