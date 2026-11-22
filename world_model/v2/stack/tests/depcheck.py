@@ -109,6 +109,12 @@ MOVED_PREFIX = {                                     # new-layout path -> old pa
     ("planners", "z3plan"): ("stack", "z3plan"),
     ("planners",): ("stack", "planners"),
     ("executor", "executor"): ("stack", "executor"),
+    ("runs", "intrusion_test"): ("nero", "intrusion_test"),
+    ("runs", "variant_checks"): ("nero", "variant_checks"),
+    ("runs", "verify_arm"): ("nero", "verify_arm"),
+    ("runs", "arm_track_card"): ("nero", "arm_track_card"),
+    ("runs", "nullspace"): ("nero", "nullspace"),
+    ("runs", "end_error_card"): ("nero", "base", "end_error_card"),
 }
 
 

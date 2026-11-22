@@ -115,7 +115,7 @@ def apply_synthetic_cards(d):
     from world_model.v2.adapters import geom_world as GW
     from world_model.v2.planners import base_route as BR
     from world_model.v2.stack.tests import synthetic_card as SC
-    from world_model.v2.nero import arm_track_card as ATC
+    from world_model.v2.runs import arm_track_card as ATC
     p = d / "SYNTHETIC_CARD.json"
     p.write_text(json.dumps(SC.synthetic_card()))
     BR.END_CARD = str(p)

@@ -14,7 +14,7 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.nero import ik as IK
-from world_model.v2.nero.nullspace import rotvec_err
+from world_model.v2.runs.nullspace import rotvec_err
 from world_model.v2.nero.democ import scene as S
 
 FINGER_OPEN = 0.8           # opening fraction at pre-grasp (earlier form: 40 mm of 50 mm per-finger travel)

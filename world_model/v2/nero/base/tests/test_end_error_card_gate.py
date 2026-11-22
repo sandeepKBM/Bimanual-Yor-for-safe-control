@@ -9,7 +9,7 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.nero.base import end_error_card as E
+from world_model.v2.runs import end_error_card as E
 
 
 def _job(stops):

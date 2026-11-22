@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from world_model.v2.nero import arm_track_card as ATC
+from world_model.v2.runs import arm_track_card as ATC
 from world_model.v2.stack.tests.synthetic_card import synthetic_arm_track_card  # noqa: F401  SYNTHETIC TEST FIXTURE (margin 0): the plumbing test needs world 2 to compile
 
 

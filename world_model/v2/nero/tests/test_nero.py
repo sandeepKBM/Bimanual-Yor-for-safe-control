@@ -6,7 +6,7 @@ import mujoco
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
 from world_model.v2.nero import ik as IK
-from world_model.v2.nero import verify_arm as V
+from world_model.v2.runs import verify_arm as V
 from world_model.v2.robots.nero_arm import proxy as P
 from world_model.v2.robots.nero_arm import urdf_to_mjcf as X
 
@@ -98,7 +98,7 @@ def test_flmpc_nv7_static_hold_1s():
 
 
 def test_nullspace_keeps_hand_pose(hold):
-    from world_model.v2.nero import nullspace as N
+    from world_model.v2.runs import nullspace as N
     m, d, info = hold
     sm = N.SelfMotion(m, "left", info["hold_q"]["left"])
     path = sm.branch(+1, max_shift=0.06)
@@ -109,7 +109,7 @@ def test_nullspace_keeps_hand_pose(hold):
 
 
 def test_proxy_conservative_vs_hull_distance():
-    from world_model.v2.nero import variant_checks as VC
+    from world_model.v2.runs import variant_checks as VC
     m = A.compose_scene(with_tray=False)
     d = mujoco.MjData(m)
     info = IK.set_hold_state(A.compose_scene(), mujoco.MjData(A.compose_scene()))

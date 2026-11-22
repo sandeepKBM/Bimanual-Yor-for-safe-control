@@ -43,7 +43,7 @@ from world_model.v2.nero.base import scene as BS
 from world_model.v2.nero.base import smoke as SM
 from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN
-from world_model.v2.nero.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin
+from world_model.v2.runs.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin
 ARM_TRACK_PAIR_MARGIN = _arm_track_travel_pair_margin()   # as base_sweep (read by stack/planners/approach.py)
 from world_model.v2.nero.pan import scene as PS
 

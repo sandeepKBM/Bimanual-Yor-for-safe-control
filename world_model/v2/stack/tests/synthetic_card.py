@@ -57,7 +57,7 @@ def synthetic_arm_track_card_dict(dev_m=ARM_DEV_M) -> dict:
 def synthetic_arm_track_card_module(tmp_path_factory):
     """module-scoped: ATC.ARM_TRACK_CARD, and the import-time copies base_sweep / geom_world.ARM_TRACK_PAIR_MARGIN (read by the approach planner), point at the synthetic card."""
     from world_model.v2.adapters import base_sweep as BSW, geom_world as GW
-    from world_model.v2.nero import arm_track_card as ATC
+    from world_model.v2.runs import arm_track_card as ATC
     p = tmp_path_factory.mktemp("synthetic_arm_track") / "SYNTHETIC_ARM_TRACK_CARD.json"
     p.write_text(json.dumps(synthetic_arm_track_card_dict()))
     with pytest.MonkeyPatch.context() as mp:
@@ -72,7 +72,7 @@ def synthetic_arm_track_card_module(tmp_path_factory):
 def synthetic_arm_track_card(monkeypatch, tmp_path):
     """function-scoped twin of `synthetic_arm_track_card_module` (for a single test in a file that also pins the production card)."""
     from world_model.v2.adapters import base_sweep as BSW, geom_world as GW
-    from world_model.v2.nero import arm_track_card as ATC
+    from world_model.v2.runs import arm_track_card as ATC
     p = tmp_path / "SYNTHETIC_ARM_TRACK_CARD.json"
     p.write_text(json.dumps(synthetic_arm_track_card_dict()))
     monkeypatch.setattr(ATC, "ARM_TRACK_CARD", p)

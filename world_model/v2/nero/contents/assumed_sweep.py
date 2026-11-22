@@ -988,7 +988,7 @@ def _load_classes(a):
 
 def _e1_worlds():
     try:
-        from world_model.v2.nero.base import end_error_card as EC
+        from world_model.v2.runs import end_error_card as EC
         return tuple(EC.BASE_MOVE_WORLDS)
     except Exception:
         return (5, 6, 22, 24, 29, 31, 41)

@@ -37,7 +37,7 @@ from world_model.v2.nero.base import smoke as SM
 from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN          # 5 mm, ASSUMED (clearance.py)
-from world_model.v2.nero.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin
+from world_model.v2.runs.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin
 ARM_TRACK_PAIR_MARGIN = _arm_track_travel_pair_margin()   # MEASURED nero/results/arm_track_2026-11-21/CARD.json (per arm geom, travel leg, max over n); None until installed; read by stack/planners/approach.py
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.nero.contents import scenes as SC

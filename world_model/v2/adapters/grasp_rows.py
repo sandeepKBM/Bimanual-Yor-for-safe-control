@@ -251,7 +251,7 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
     be = backend or CCP._BASE_BACKEND or BR.default_backend()
     from world_model.v2.nero.contents import nyu_hold as NH
     clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
-    from world_model.v2.nero import arm_track_card as ATC
+    from world_model.v2.runs import arm_track_card as ATC
     if arm_margin is not None:                                       # explicit scalar margins per leg (tests; the measurement sweep that PRODUCES the card runs with zeros)
         mrg, atc_src, atc_why = dict(arm_margin), "explicit arm_margin (not a card)", ""
         fns = {leg: ATC.const_pair_margin(mrg.get(leg, mrg.get("all", 0.0))) for leg in ATC.LEGS}
