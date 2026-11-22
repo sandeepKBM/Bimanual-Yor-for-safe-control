@@ -1,6 +1,5 @@
 {
-  "_doc": "One source for the bimanual file layout (USER 11-22, DRAFT folder names). Read by the layout hook (.claude/hooks/layout_guard.py), tests/fast/test_layout.py and stack/tests/depcheck.py (layer_order). Paths are relative to world_model/v2/. Rename a folder here and in the bimanual-layout skill only.",
-  "status": "DRAFT",
+  "_doc": "One source for the bimanual file layout. Read by the layout hook (.claude/hooks/layout_guard.py), tests/fast/test_layout.py and stack/tests/depcheck.py (layer_order). Paths are relative to world_model/v2/. To rename a folder, change it here and in the bimanual-layout skill.",
   "allowed_prefixes": [
     "core/",
     "robots/__init__.py",
@@ -20,24 +19,69 @@
     "tests/cluster/"
   ],
   "deny_hints": [
-    {"prefix": "nero/results/", "hint": "a measured card or a run output goes to /common/users/ss5772/bimanual_data/results/<name>_<YYYY-MM-DD>/, read through the config"},
-    {"prefix": "nero/contents/", "hint": "task code goes to envs/<task>/; a pure row to checks/; its physics to backends/"},
-    {"prefix": "nero/base/", "hint": "YOR base code goes to robots/yor_base/; a base controller to control/"},
-    {"prefix": "nero/", "hint": "NERO arm / NYU gripper code goes to robots/nero_arm/"},
-    {"prefix": "adapters/", "hint": "the physics behind a row goes to backends/"},
-    {"prefix": "stack/checks/", "hint": "a pure checker row goes to checks/"},
-    {"prefix": "stack/", "hint": "proposer/, planners/, executor/, core/ (interfaces) or envs/<task>/ (task facts)"},
-    {"prefix": "flmpc/", "hint": "a controller goes to control/"},
-    {"prefix": "", "hint": "see the bimanual-layout skill table; if no row fits, ask the user"}
+    {
+      "prefix": "nero/results/",
+      "hint": "a measured card or a run output goes to /common/users/ss5772/bimanual_data/results/<name>_<YYYY-MM-DD>/, read through the config"
+    },
+    {
+      "prefix": "nero/contents/",
+      "hint": "task code goes to envs/<task>/; a pure row to checks/; its physics to backends/"
+    },
+    {
+      "prefix": "nero/base/",
+      "hint": "YOR base code goes to robots/yor_base/; a base controller to control/"
+    },
+    {
+      "prefix": "nero/",
+      "hint": "NERO arm / NYU gripper code goes to robots/nero_arm/"
+    },
+    {
+      "prefix": "adapters/",
+      "hint": "the physics behind a row goes to backends/"
+    },
+    {
+      "prefix": "stack/checks/",
+      "hint": "a pure checker row goes to checks/"
+    },
+    {
+      "prefix": "stack/",
+      "hint": "proposer/, planners/, executor/, core/ (interfaces) or envs/<task>/ (task facts)"
+    },
+    {
+      "prefix": "flmpc/",
+      "hint": "a controller goes to control/"
+    },
+    {
+      "prefix": "",
+      "hint": "see the bimanual-layout skill table; if no row fits, ask the user"
+    }
   ],
   "layers": [
-    ["core"],
-    ["robots"],
-    ["control"],
-    ["checks"],
-    ["backends"],
-    ["envs"],
-    ["proposer", "planners", "executor"],
-    ["runs"]
+    [
+      "core"
+    ],
+    [
+      "robots"
+    ],
+    [
+      "control"
+    ],
+    [
+      "checks"
+    ],
+    [
+      "backends"
+    ],
+    [
+      "envs"
+    ],
+    [
+      "proposer",
+      "planners",
+      "executor"
+    ],
+    [
+      "runs"
+    ]
   ]
 }
