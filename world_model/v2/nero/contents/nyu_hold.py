@@ -387,7 +387,7 @@ def solve(world=None, n_sol=12, seeds=80, verbose=False, shift=None, grasp=None,
                 tcp=tgt)
 
 
-from world_model.v2.stack.planners.closed_chain import PlanRefused      # noqa: E402  (a refusal for behind_job / the planners: outcome refused_planner)
+from world_model.v2.planners.closed_chain import PlanRefused      # noqa: E402  (a refusal for behind_job / the planners: outcome refused_planner)
 
 
 class GraspUnreachable(PlanRefused):

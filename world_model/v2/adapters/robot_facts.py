@@ -35,17 +35,17 @@ def _grip():
 
 
 def _cc():
-    from world_model.v2.stack.planners import closed_chain as CC
+    from world_model.v2.planners import closed_chain as CC
     return CC
 
 
 def _appr():
-    from world_model.v2.stack.planners import approach as AP
+    from world_model.v2.planners import approach as AP
     return AP
 
 
 def _br():
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     return BR
 
 
@@ -132,9 +132,9 @@ FACTS = [
     ("arm_payload_kg_per_arm", lambda: _cfg().MANUAL["payload_kg"], "kg", DATASHEET, "robots/nero_arm/config.py:MANUAL"),
     ("arm_reach_m", lambda: _cfg().MANUAL["reach_m"], "m", DATASHEET, "robots/nero_arm/config.py:MANUAL"),
     ("arm_joint_torque_limit_Nm", lambda: [round(float(x), 2) for x in _cfg().tau_limit()], "Nm", "MODEL", "robots/nero_arm/config.py:TAU_MJCF_NM"),
-    ("arm_plan_joint_accel_limit_rad_s2", lambda: _cc().QDD_MAX, "rad/s^2", "ASSUMED", "stack/planners/closed_chain.py:QDD_MAX"),
-    ("arm_plan_accel_ramp_s", lambda: _cc().RAMP_T_S, "s", "ASSUMED", "stack/planners/closed_chain.py:RAMP_T_S"),
-    ("lift_end_lateral_offset_range_m", lambda: [float(min(_cc().DY_GRID)), float(max(_cc().DY_GRID))], "m", "ASSUMED", "stack/planners/closed_chain.py:DY_GRID"),
+    ("arm_plan_joint_accel_limit_rad_s2", lambda: _cc().QDD_MAX, "rad/s^2", "ASSUMED", "planners/closed_chain.py:QDD_MAX"),
+    ("arm_plan_accel_ramp_s", lambda: _cc().RAMP_T_S, "s", "ASSUMED", "planners/closed_chain.py:RAMP_T_S"),
+    ("lift_end_lateral_offset_range_m", lambda: [float(min(_cc().DY_GRID)), float(max(_cc().DY_GRID))], "m", "ASSUMED", "planners/closed_chain.py:DY_GRID"),
     # ---- claws (the NYU gripper, one per arm)
     ("claw_nut_force_N", lambda: _cfg().NUT_FORCE_N, "N", "MODEL", "robots/nero_arm/config.py:NUT_FORCE_N"),
     ("claw_nut_travel_m", lambda: _nyu().NUT_TRAVEL_M, "m", "MODEL", "robots/nero_arm/nyu_gripper.py:NUT_TRAVEL_M"),
@@ -154,10 +154,10 @@ FACTS = [
     ("base_yor_max_accel", lambda: [float(x) for x in _swerve().YOR_MAX_ACCEL], "m/s^2, m/s^2, rad/s^2", "MEASURED", "robots/yor_base/swerve.py:YOR_MAX_ACCEL"),
     ("base_measured_peak_accel_by_level", _base_peaks, "m/s^2, rad/s^2", "MEASURED", "nero/results/base_card_G0c_2026-11-22/CARD.json:levels"),
     # ---- base route format
-    ("base_route_max_segments", lambda: _br().MAX_SEGMENTS, "-", "ASSUMED", "stack/planners/base_route.py:MAX_SEGMENTS"),
-    ("base_route_max_line_m", lambda: _br().MAX_LINE_M, "m", "ASSUMED", "stack/planners/base_route.py:MAX_LINE_M"),
-    ("base_route_max_turn_deg", lambda: _br().MAX_TURN_DEG, "deg", "ASSUMED", "stack/planners/base_route.py:MAX_TURN_DEG"),
-    ("base_route_rest_gap_s", lambda: _br().GAP_S, "s", "ASSUMED", "stack/planners/base_route.py:GAP_S"),
+    ("base_route_max_segments", lambda: _br().MAX_SEGMENTS, "-", "ASSUMED", "planners/base_route.py:MAX_SEGMENTS"),
+    ("base_route_max_line_m", lambda: _br().MAX_LINE_M, "m", "ASSUMED", "planners/base_route.py:MAX_LINE_M"),
+    ("base_route_max_turn_deg", lambda: _br().MAX_TURN_DEG, "deg", "ASSUMED", "planners/base_route.py:MAX_TURN_DEG"),
+    ("base_route_rest_gap_s", lambda: _br().GAP_S, "s", "ASSUMED", "planners/base_route.py:GAP_S"),
     ("base_segment_pos_tol_m", lambda: _swerve().POS_TOL_M, "m", "MEASURED", "robots/yor_base/swerve.py:POS_TOL_M"),
     ("base_segment_theta_tol_rad", lambda: _swerve().THETA_TOL_RAD, "rad", "MEASURED", "robots/yor_base/swerve.py:THETA_TOL_RAD"),
     ("base_segment_timeout_s", lambda: _swerve().SEG_TIMEOUT_S, "s", "ASSUMED", "robots/yor_base/swerve.py:SEG_TIMEOUT_S"),
@@ -169,11 +169,11 @@ FACTS = [
     ("step_min_motion_m", lambda: _compile().MIN_MOVE_M, "m", "ASSUMED", "stack/proposer/compile.py:MIN_MOVE_M"),
     ("step_min_height_above_start_support_m", lambda: _compile().MIN_CLEAR_M, "m", "ASSUMED", "stack/proposer/compile.py:MIN_CLEAR_M"),
     ("grasp_pitch_range_deg", lambda: _schema().GRASP_PITCH_DEG, "deg", "ASSUMED", "stack/proposer/schema.py:GRASP_PITCH_DEG"),
-    ("grasp_standoff_m", lambda: _appr().STANDOFF_M, "m", "ASSUMED", "stack/planners/approach.py:STANDOFF_M"),
-    ("grasp_close_time_s", lambda: _appr().CLOSE_T_S, "s", "ASSUMED", "stack/planners/approach.py:CLOSE_T_S"),
+    ("grasp_standoff_m", lambda: _appr().STANDOFF_M, "m", "ASSUMED", "planners/approach.py:STANDOFF_M"),
+    ("grasp_close_time_s", lambda: _appr().CLOSE_T_S, "s", "ASSUMED", "planners/approach.py:CLOSE_T_S"),
     ("recovery_stop_time_s", lambda: _types().STOP_T_S, "s", "ASSUMED", "stack/types.py:STOP_T_S"),
     ("recovery_object_accel_m_s2", lambda: _carry().A_BACKUP, "m/s^2", "ASSUMED", "nero/contents/carry.py:A_BACKUP"),
-    ("release_retreat_m", lambda: _cc().RETREAT_M, "m", "ASSUMED", "stack/planners/closed_chain.py:RETREAT_M"),
+    ("release_retreat_m", lambda: _cc().RETREAT_M, "m", "ASSUMED", "planners/closed_chain.py:RETREAT_M"),
     # ---- weigh probe (claw_guard; nero/contents/probe.py)
     ("probe_torque_noise_Nm", lambda: _probe().TAU_NOISE, "Nm", "ASSUMED", "nero/contents/probe.py:TAU_NOISE"),
     ("probe_height_step_m", lambda: _probe().DZ, "m", "ASSUMED", "nero/contents/probe.py:DZ"),

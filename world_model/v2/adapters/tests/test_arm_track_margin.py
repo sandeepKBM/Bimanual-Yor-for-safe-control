@@ -106,9 +106,9 @@ def test_production_card_world2_grasp_approach_refuses(monkeypatch):
     import dataclasses
     from world_model.v2.adapters import base_sweep as BSW
     from world_model.v2.nero.base import smoke as SM
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     assert ATC.ARM_TRACK_CARD.name == "CARD.json" and "arm_track_2026-11-21" in str(ATC.ARM_TRACK_CARD) and BSW.ARM_TRACK_PAIR_MARGIN is not None
-    from world_model.v2.stack.planners import approach as AP
+    from world_model.v2.planners import approach as AP
     for mod, name in ((AP, "_APPROACH"), (CCP, "_GEO"), (CCP, "_PLANS")):      # the memos are keyed on the inputs, not on the margin: a world-2 entry made under the synthetic card must not be read
         monkeypatch.setattr(mod, name, {})
     w2 = SM.behind_world("box_bookcase", 2)[1]

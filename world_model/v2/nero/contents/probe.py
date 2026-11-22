@@ -181,7 +181,7 @@ def _rest_envelope_c(task, planner, world=None):
     spec = interval_spec(task, *prior_contents(task))
     caps = json.loads(TH.CAP_FILE.read_text())
     if planner == "closed_chain":
-        from world_model.v2.stack.planners import closed_chain as CCP
+        from world_model.v2.planners import closed_chain as CCP
         offs, _, cap = CCP.static_path(task, None, world)
     else:
         offs, _ = CC.path_offsets(task)

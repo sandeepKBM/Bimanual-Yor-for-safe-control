@@ -55,7 +55,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from world_model.v2.stack.planners import base_route as BR
+from world_model.v2.planners import base_route as BR
 
 TASK = "box_bookcase"
 BASE_MOVE_WORLDS = (5, 6, 22, 24, 29, 31, 41)        # the base-move worlds whose pre-grasp plan compiled in the 11-20 approach scan (scanB)
@@ -415,8 +415,9 @@ def _lazy():
     from world_model.v2.nero.base import smoke as SM
     from world_model.v2.robots.yor_base import drive as DR
     from world_model.v2.nero.contents import carry as CR
-    from world_model.v2.stack import executor as EX, tasks as TK
-    from world_model.v2.stack.planners import approach as AP, closed_chain as CCP
+    from world_model.v2.stack import tasks as TK
+    from world_model.v2.executor import executor as EX
+    from world_model.v2.planners import approach as AP, closed_chain as CCP
     from world_model.v2.adapters import base_sweep as BSW
 
 

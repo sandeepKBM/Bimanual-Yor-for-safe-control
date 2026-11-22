@@ -1,4 +1,4 @@
-"""stack/planners/closed_chain.py -- ClosedChainPlanner for the contents carry tasks (box, tray2/4/6).  SIMULATION ONLY.   (stack plan step 4, 11-05)
+"""planners/closed_chain.py -- ClosedChainPlanner for the contents carry tasks (box, tray2/4/6).  SIMULATION ONLY.   (stack plan step 4, 11-05)
 
 Plan once, then track (planner decisions D1-D7, 11-03):  object path from the TASK GOAL -> both claws by analytic SRS IK (stack/kin/srs_ik.py), the arm
 angle psi and the IK branch chosen per path sample by a DP for joint-limit margin and continuity -> TOPP-RA timing -> the joint references (q, qd, qdd at
@@ -37,7 +37,7 @@ import numpy as np
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.kin.srs_ik import SRSArm
-from world_model.v2.stack.planners import base_route as BR
+from world_model.v2.planners import base_route as BR
 from world_model.v2.stack import types as TY
 from world_model.v2.stack.types import SIDES, BimanualPlan, Segment, SkillCall, TaskSpec
 
@@ -1091,7 +1091,7 @@ def geometry_for(inp: PlanInputs):
         if inp.wp is not None and inp.wp.base:                   # base route: swept clearance, height over counter 2, table-2 reach info (base_route.check; raises PlanRefused)
             g.info = dict(g.info, base=BR.check(inp.world, inp.task_name, inp.wp, g, CLEAR_M[inp.task], backend=_BASE_BACKEND))
         if inp.wp is not None and inp.wp.grasp:                  # 11-20 B3: the approach to the grasp (clearance of the arm legs) and the pre-grasp base_move sweep; raise PlanRefused
-            from world_model.v2.stack.planners import approach as AP
+            from world_model.v2.planners import approach as AP
             ap = AP.approach_for(inp)
             g.info = dict(g.info, approach=ap.info)
             if inp.wp.pre_base:
@@ -1197,7 +1197,7 @@ class ClosedChainPlanner:
         cc = plan_for(inp, a)
         segs, t = [], 0.0
         if inp.wp is not None and inp.wp.grasp:                          # 11-20 B3: [pre-grasp base_move (mode "approach")] -> grasp (mode "grasp") -> the carry segments
-            from world_model.v2.stack.planners import approach as AP
+            from world_model.v2.planners import approach as AP
             ap = AP.approach_for(inp)
             if inp.wp.pre_base:
                 sg0 = _pre_base_segment(inp, ap, args.get("level_pre"), t)
@@ -1279,7 +1279,7 @@ def _grasp_segment(inp, ap, t0):
     legs.append(ap.final)
     for pc in legs:
         phases.append(("jpath", {s: pc.q[s] for s in SIDES}, pc.T))
-    from world_model.v2.stack.planners import approach as AP
+    from world_model.v2.planners import approach as AP
     phases += [("claw", 0.0, AP.CLOSE_T_S), ("weld", True), ("hold", 0.3)]
     T_legs = sum(pc.T for pc in legs)
     fin = {s: (ap.q_hold[s].copy(), np.zeros(7), np.zeros(7)) for s in SIDES}
@@ -1413,7 +1413,7 @@ def accel_records(task, a, wp=None, world=None):
 
 
 def main(argv=None):
-    """python -m world_model.v2.stack.planners.closed_chain --tasks box,tray6 [--a 0.5]: plan (fills the on-disk cache) and print the per-segment numbers."""
+    """python -m world_model.v2.planners.closed_chain --tasks box,tray6 [--a 0.5]: plan (fills the on-disk cache) and print the per-segment numbers."""
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--tasks", default="box,tray6")

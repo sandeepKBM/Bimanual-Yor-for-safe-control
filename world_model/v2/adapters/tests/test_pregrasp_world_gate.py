@@ -17,9 +17,9 @@ import pytest
 from world_model.v2.adapters import base_sweep as BSW
 from world_model.v2.nero.base import smoke as SM
 from world_model.v2.nero.contents import scenes as SC
-from world_model.v2.stack.planners import approach as AP
-from world_model.v2.stack.planners import base_route as BR
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import approach as AP
+from world_model.v2.planners import base_route as BR
+from world_model.v2.planners import closed_chain as CCP
 
 TASK = "box_bookcase"
 ROUTE = (("line", 0.05),)                # base offset (0.05, 0, 0): used by the pose / key tests

@@ -90,7 +90,7 @@ def guarded(fn, *a, **k):
 # ------------------------------------------------------------------------------------------------- 1. contents admission
 def admission():
     from world_model.v2.nero.contents import carry as CR, carry_cert as CC, probe as P
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     out = dict(planners=list(PLANNERS), tasks=list(TASKS), cells={}, support_row={}, c_admit_max={})
     for task in TASKS:
         cs = CC.cells(task)
@@ -121,7 +121,7 @@ def admission():
 def probe_admission():
     import types
     from world_model.v2.nero.contents import envelope as E, probe as P
-    from world_model.v2.stack.planners import closed_chain as CCP  # noqa: F401 (import side effects as in the probe)
+    from world_model.v2.planners import closed_chain as CCP  # noqa: F401 (import side effects as in the probe)
     out = dict(consts=dict(U_ADMIT=E.U_ADMIT, A_NOM=E.A_NOM, O_MAX=P.O_MAX), rung_torque_u={}, admissible={}, interval={})
     old = os.environ.get("BIMANUAL_PLANNER")
     try:

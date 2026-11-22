@@ -2,7 +2,7 @@
 (11-21 regression: the in-episode compile (tilt_measure / carry run_segments) asked for `loaded:box/L1`, a key no card has)."""
 from types import SimpleNamespace
 
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import closed_chain as CCP
 
 
 def test_inputs_from_episode_passes_full_task_name(monkeypatch):

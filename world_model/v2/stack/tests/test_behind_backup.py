@@ -1,7 +1,7 @@
 """11-13 F1: stored backup of a move AFTER the base move (table-behind): the phase list and the retreat('start') guard.  Pure (no MuJoCo)."""
 import pytest
 
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import closed_chain as CCP
 
 R1 = (("line", -0.5), ("turn", 180.0), ("line", 0.5))
 NAMES = ("s0_lift", "s1_move", "s2_place")

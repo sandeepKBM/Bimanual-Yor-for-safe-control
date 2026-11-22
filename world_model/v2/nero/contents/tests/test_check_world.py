@@ -22,7 +22,7 @@ from world_model.v2.nero.contents import probe_select as PS
 from world_model.v2.nero.contents import runtime_rules as RR
 from world_model.v2.nero.contents import same_worlds as SW
 from world_model.v2.nero.contents.tests.test_probe_select import EPS, Contradict, LowerBound
-from world_model.v2.stack.planners import base_route as BR
+from world_model.v2.planners import base_route as BR
 from world_model.v2.stack.proposer import prompt as PR
 from world_model.v2.stack.proposer.tests import test_geo_prompts as TG
 from world_model.v2.stack.tests import test_set_keys as TS

@@ -56,13 +56,13 @@ def test_old_scenes_untouched_and_bookcase_scene_has_its_geoms():
 
 @pytest.fixture(scope="module")
 def wp():
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     return CCP.default_waypoint(TASK, CS.build_world(TASK))
 
 
 @pytest.fixture(scope="module")
 def plan(wp):
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     return CCP.plan_for(CCP._nominal_inputs(TASK, wp), 0.5)
 
 

@@ -58,7 +58,7 @@ def test_aggregate_card():
 def test_grasp_settle_skips_a_refused_cell(monkeypatch):
     """a cell whose pre-grasp records do not admit is recorded as skipped with the refusing row, never executed"""
     from world_model.v2.adapters import grasp_rows as GR
-    from world_model.v2.stack import executor as EX
+    from world_model.v2.executor import executor as EX
     rec = dict(seg="grasp", admitted=False, refusal="grasp_approach: approach leg to_pre at base error [0, 0, 3]: a vs b at -15.4 mm", rows=[dict(name="grasp_approach", ok=False, margin=-0.02, n=9, why="x", worst=dict(corner=[0, 0, 3]))])
     monkeypatch.setattr(AS, "plan_of", lambda i, classes, mc: ("W", dict(cls="base_move", cell=[0.05, 0, 0], route=[], arms="tucked"), object()))
     monkeypatch.setattr(GR, "pre_records", lambda *a, **k: [rec])
@@ -139,7 +139,7 @@ def test_cells_of_scans_after_the_class_cell_and_caps(tmp_path):
 def test_grasp_settle_nominal_admission_and_cell_k(monkeypatch):
     """--admit-box nominal reaches pre_records as the zero box; --cells all: cell k beyond the compiling cells of the world is a skipped record, never executed"""
     from world_model.v2.adapters import grasp_rows as GR
-    from world_model.v2.stack import executor as EX
+    from world_model.v2.executor import executor as EX
     import world_model.v2.nero.base.smoke as SM
     seen = {}
     rec = dict(seg="grasp", admitted=False, refusal="x", rows=[])

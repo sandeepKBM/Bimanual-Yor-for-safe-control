@@ -1,4 +1,4 @@
-"""stack/planners/scripted.py -- ScriptedPlanner: the LEGACY contents-carry plan (carry.PLANS fixed TCP deltas) as a types.BimanualPlan.
+"""planners/scripted.py -- ScriptedPlanner: the LEGACY contents-carry plan (carry.PLANS fixed TCP deltas) as a types.BimanualPlan.
 SIMULATION ONLY.  Extracted 2026-11-03 from nero/contents/carry.py CarryEpisode (step 1 of the stack plan); no behaviour change.
 
 Segment.meta carries exactly what CarryEpisode.segment_phases / backup_phases returned:

@@ -45,7 +45,7 @@ import time
 
 import numpy as np
 
-from world_model.v2.stack.z3plan.types import Domain, Learned, OracleResult, PlanVals, ReadingModel, Theta, plan_key
+from world_model.v2.planners.z3plan.types import Domain, Learned, OracleResult, PlanVals, ReadingModel, Theta, plan_key
 
 TASKS = ("box",)
 A_GRID = (0.05, 0.1, 0.25, 0.5)                # m/s^2, ASSUMED: A_MIN .. A_NOM of checks/admit; 0.1 / 0.25 / 0.5 are the measured tilt levels
@@ -79,7 +79,7 @@ def _scene(task, world=None):
 
 def default_vals(task="box", world=None) -> dict:
     """the default plan as knob values: lift to z_c = max(goal top, start top) + CLEAR_M - start top (closed_chain.object_path), goal offset GOAL_DXY (offset 0), a = A_NOM, stored backup."""
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     _require(task)
     w, tops = _scene(task, world)
     t0 = tops["counter"]["top"]
@@ -157,7 +157,7 @@ def to_waypoint(task, vals, world=None, scene=None):
     """vals -> closed_chain.WaypointPlan: s0_lift (0,0,zc) -> s1_move (goal dx + place_dx, goal dy + place_dy, 0) -> s2_place (lower onto the shelf), set_down backups (= the default backups).
     Compile rules: compile_errors() (lift dz and move dx, dy inside the schema ranges; every motion >= MIN_MOVE_M; horizontal motion >= MIN_CLEAR_M above the start support;
     place: object centre over the shelf, lowering >= MIN_MOVE_M).  -> PlanNotBuildable(reasons) otherwise."""
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     _require(task)
     errs = compile_errors(task, vals, world, scene)
     if errs:
@@ -216,7 +216,7 @@ class Oracle:
 
     # -------------------------------------------------------------- helpers
     def _inputs(self, wp):
-        from world_model.v2.stack.planners import closed_chain as CCP
+        from world_model.v2.planners import closed_chain as CCP
         if self.world is None:
             return CCP._nominal_inputs(self.task, wp)
         from world_model.v2.stack.proposer import compile as CMP
@@ -252,7 +252,7 @@ class Oracle:
 
     # -------------------------------------------------------------- the stages
     def _run(self, vals, theta: Theta) -> OracleResult:
-        from world_model.v2.stack.planners import closed_chain as CCP
+        from world_model.v2.planners import closed_chain as CCP
         t0 = time.time()
         res = OracleResult(ok=False)
         rows, wall = [], {}

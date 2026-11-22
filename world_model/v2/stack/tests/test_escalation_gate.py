@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from world_model.v2.stack import executor as EX
+from world_model.v2.executor import executor as EX
 from world_model.v2.checks import theta as TH
 from world_model.v2.stack.proposer import escalate as ES
 from world_model.v2.stack.proposer import mock as MK

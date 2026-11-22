@@ -3915,10 +3915,6 @@ stack/kin/validate_srs.py
 stack/levelset.py
 stack/outcome.py
 stack/planners/__init__.py
-stack/planners/approach.py
-stack/planners/base_route.py
-stack/planners/closed_chain.py
-stack/planners/scripted.py
 stack/probing.py
 stack/producers.py
 stack/proposer/__init__.py
@@ -4064,10 +4060,6 @@ stack/universes/contents.py
 stack/universes/democ.py
 stack/universes/pot.py
 stack/z3plan/__init__.py
-stack/z3plan/encode.py
-stack/z3plan/loop.py
-stack/z3plan/probe_split.py
-stack/z3plan/types.py
 testbeds/__init__.py
 testbeds/a_loose_items/README.md
 testbeds/a_loose_items/__init__.py

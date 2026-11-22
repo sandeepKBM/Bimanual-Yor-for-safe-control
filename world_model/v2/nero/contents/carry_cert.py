@@ -101,7 +101,7 @@ def support_row(task, spec, contents, world, disp=None):
     o_ref = TH.o_ref(world)                        # 11-19: the run world's object reference point (the nominal one at the nominal world)
     if td is not None and td.base:                 # table-behind task (11-09): the goal support (counter2) of the swerve scene; dest = the goal xy (MODEL: scene.place_pose_xy)
         from world_model.v2.nero.base import scene as BS
-        from world_model.v2.stack.planners import base_route as BR
+        from world_model.v2.planners import base_route as BR
         be = BR.default_backend()
         sup = be.supports(world)[td.goal_support]
         dest = np.array([*be.goal(world)["goal_xy"], o_ref[2]], float)
@@ -158,8 +158,8 @@ def _static_path_memo(task, wp, world):
     the memoized refusal re-raises a PlanRefused with the same message and info.  A hit returns deep copies (callers must not share mutable arrays)."""
     import copy
 
-    from world_model.v2.stack.planners import base_route as BR
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import base_route as BR
+    from world_model.v2.planners import closed_chain as CCP
     be = CCP._BASE_BACKEND or BR.default_backend()
     k = (str(task), None if world is None else repr(world), wp, getattr(be, "__name__", repr(be)), id(CCP._BASE_BACKEND))
     hit = _STATIC_PATH_MEMO.get(k)
@@ -186,7 +186,7 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
     planner = "closed_chain" if wp is not None else CR.resolve_planner(planner)
     caps = json.loads(TH.CAP_FILE.read_text())
     if planner == "closed_chain":
-        from world_model.v2.stack.planners import closed_chain as CCP
+        from world_model.v2.planners import closed_chain as CCP
         try:
             offs, per_seg, cap, disp = _static_path_memo(task, wp, world)
         except CCP.PlanRefused as e:
@@ -369,7 +369,7 @@ def cell_accel(task, a, planner=None):
     if a is None:
         return None
     if CR.resolve_planner(planner) == "closed_chain":
-        from world_model.v2.stack.planners import closed_chain as CCP
+        from world_model.v2.planners import closed_chain as CCP
         return CCP.accel_records(task, a)
     return {seg: CR.commanded_accel(float(np.linalg.norm(dl)), a) for seg, dl in CR.plan_moves(plan_key(task))}
 

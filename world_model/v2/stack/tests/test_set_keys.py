@@ -20,8 +20,8 @@ import pytest
 
 from world_model.v2.adapters import geom_world as GW
 from world_model.v2.stack import geometry as G
-from world_model.v2.stack.planners import base_route as BR
-from world_model.v2.stack.planners import closed_chain as CC
+from world_model.v2.planners import base_route as BR
+from world_model.v2.planners import closed_chain as CC
 
 TASK = "box_bookcase"
 
@@ -174,7 +174,7 @@ def test_obj_static_reads_point(base_world, monkeypatch):
 
 
 def test_hold_open_frac_reads_point(base_world, monkeypatch):
-    from world_model.v2.stack.planners import approach as AP
+    from world_model.v2.planners import approach as AP
     seen = {}
     NH = AP.importlib.import_module("world_model.v2.nero.contents.nyu_hold")
     monkeypatch.setattr(NH, "hold_opening", lambda *a, **kw: seen.update(kw) or dict(frac=0.5))

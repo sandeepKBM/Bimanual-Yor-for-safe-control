@@ -31,7 +31,7 @@ def test_carry_thresholds():
 
 def test_plans_and_goal_dxy():
     from world_model.v2.nero.contents import carry as CR
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     for n in ("tray2", "tray6", "box", "pot"):
         t = TK.task(n)
         assert [(s, tuple(d)) for s, d in CR.plan_moves(t.kind if t.kind != "tray" else "tray")] == [(s, tuple(d)) for s, d in t.moves]
@@ -145,7 +145,7 @@ def _same_dict_shape(new, old):
 def _closed_chain_path(task):
     """the closed_chain planner's PLANNED path (samples, planned joint configurations, goal offset) as admit's PathSamples.  Lives in the test: an adapter
     importing stack.planners.closed_chain would reach the forbidden layers (dependency rule); the step-2 caller passes the path in."""
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     offs, per_seg, cap = CCP.static_path(task, None)
     return AD.PathSamples(offs, per_seg, cap, np.asarray(CCP.goal_offset(task, None), float))
 

@@ -33,7 +33,7 @@ def task_spec(task, world=None):
     if is_set_world(world):                                   # G3 11-20: a measured set (adapters/geom_world.GeomWorld): the spec is read from the set backend, never from a sim world
         return geo_set_spec(task, world)
     from world_model.v2.nero.contents import objects as OB, scenes as SC
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     from world_model.v2.stack import tasks as TK
     if str(task) == "box_bookcase":
         return _task_spec_bookcase(task, world)
@@ -76,7 +76,7 @@ def _task_spec_behind(task, world=None):
     (counter2), world frame.  Two counters with their world extents (MODEL: nero/base/scene mirror), the base start pose.  Skill facts (what base_move does, what the planner refuses) are in the skill cards, not here.  NO contents prior and no sanity ranges (user 11-08: skills supply numbers, the model names phenomena)."""
     from world_model.v2.nero.contents import objects as OB, scenes as SC
     from world_model.v2.stack import tasks as TK
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     td = TK.task(str(task))
     be = BR.default_backend()
     w = world if world is not None else be.world_default(task)
@@ -114,7 +114,7 @@ def _task_spec_bookcase(task, world=None):
     prompt already lists the skills and their limits).  Images (torso camera) are attached by the caller (nero/contents/plan_images.py)."""
     from world_model.v2.nero.contents import objects as OB, scenes as SC
     from world_model.v2.stack import tasks as TK
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     td = TK.task(str(task))
     be = BR.default_backend()
     w = world if world is not None else be.world_default(task)
@@ -556,7 +556,7 @@ def geo_set_spec(task, world):
     """task_spec of a set world (what compile reads): supports (point), goal xy, start xy, goal support, tolerance, from the SET BACKEND (BR.default_backend() must be adapters/geom_world,
     i.e. inside BR.use_backend).  PlanRejected("compile") otherwise (fail closed: the truth backend would answer for the wrong world).  GeometryMissing propagates (a field without a reading)."""
     from world_model.v2.stack import tasks as TK
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     _geo_check_task(task)
     be = BR.default_backend()
     if getattr(be, "__name__", "").rsplit(".", 1)[-1] != "geom_world":

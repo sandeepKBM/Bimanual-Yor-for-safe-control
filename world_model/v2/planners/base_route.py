@@ -1,4 +1,4 @@
-"""stack/planners/base_route.py -- plan checks of a base route (table-behind D1, 11-09).  PURE: no physics import; the MuJoCo side is a backend
+"""planners/base_route.py -- plan checks of a base route (table-behind D1, 11-09).  PURE: no physics import; the MuJoCo side is a backend
 (world_model/v2/adapters/base_sweep.py, resolved by default_backend(); the stack core never imports adapters / nero).   SIMULATION ONLY.
 
 A route = 1..MAX_SEGMENTS segments ("line", d metres along the robot's CURRENT +x) | ("turn", deg CCW) about the base rotation centre c (in place).
@@ -83,14 +83,14 @@ def z_under_worst(be, world, off_z, goal_key):
 
 
 def _refuse(msg, **info):
-    from world_model.v2.stack.planners.closed_chain import PlanRefused
+    from world_model.v2.planners.closed_chain import PlanRefused
     raise PlanRefused(msg, **info)
 
 
 def _card_file(rel_or_path):
     from pathlib import Path
     p = Path(rel_or_path)
-    return p if p.is_absolute() else Path(__file__).resolve().parents[2] / p
+    return p if p.is_absolute() else Path(__file__).resolve().parents[1] / p
 
 
 def _read_card(path):

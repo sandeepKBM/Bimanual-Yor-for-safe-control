@@ -15,7 +15,7 @@ import pytest
 from world_model.v2.nero.contents import geom_loop as GL
 from world_model.v2.nero.contents import run3_geo as R3
 from world_model.v2.nero.contents.tests.test_geom_loop_gate import aimed_motion
-from world_model.v2.stack.planners import base_route as BR
+from world_model.v2.planners import base_route as BR
 from world_model.v2.stack.proposer import mock as MK
 
 _NUM = re.compile(r"-?\d+\.\d+|-?\d+e-?\d+")

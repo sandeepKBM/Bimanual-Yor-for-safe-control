@@ -45,7 +45,7 @@ def measure(world_i, out, level):
         os.environ[k] = "1"
     os.environ.setdefault("BIMANUAL_PLANNER", "closed_chain")
     from world_model.v2.nero.contents import carry as CR, probe as P, behind_job as BJ
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     from world_model.v2.stack.proposer import compile as PC
     levels = BR.default_backend().levels()
     task = "box_bookcase"

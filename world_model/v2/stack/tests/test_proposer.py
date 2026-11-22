@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.nero.contents import scenes as SC
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.stack.proposer import compile as PC
 from world_model.v2.stack.proposer import mock as MK
 from world_model.v2.stack.proposer import propose as PP

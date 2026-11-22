@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.nero.contents import carry as CR
-from world_model.v2.stack import executor as EX
+from world_model.v2.executor import executor as EX
 
 DT = CR.DT
 T_STOP = 0.3
@@ -124,8 +124,8 @@ def test_one_stop_time_source_is_read_at_call_time(monkeypatch):
     from world_model.v2.adapters import rule1_contents as RC
     from world_model.v2.adapters import rule4_contents as R4
     from world_model.v2.stack import types as TY
-    from world_model.v2.stack.planners import closed_chain as CCP
-    from world_model.v2.stack.planners import scripted as SP
+    from world_model.v2.planners import closed_chain as CCP
+    from world_model.v2.planners import scripted as SP
     assert TY.STOP_T_S == 0.3
     monkeypatch.setattr(TY, "STOP_T_S", 0.45)
     for seg in ("lift", "carry", "place"):

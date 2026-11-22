@@ -11,7 +11,7 @@ import pathlib
 
 import pytest
 
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.stack.proposer import compile as PC, schema as S
 
 TASK = "box_bookcase"

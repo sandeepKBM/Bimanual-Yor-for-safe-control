@@ -279,8 +279,8 @@ def _plan_dict(w, pre_route, arms):
     """the proposer's plan for world `w` (copy of adapters/tests/test_pregrasp_world_gate._plan_dict): [base_move(pre_route, arms)] -> grasp -> lift -> base_move -> insert -> place -> release."""
     import numpy as np
     from world_model.v2.adapters import base_sweep as BSW
-    from world_model.v2.stack.planners import base_route as BR
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import base_route as BR
+    from world_model.v2.planners import closed_chain as CCP
     from world_model.v2.stack.proposer import mock as MK
     wpl = CCP.planning_world_route(w, pre_route) if pre_route is not None else w
     _, dwp = CCP.default_waypoint_form(TASK, wpl)
@@ -413,7 +413,7 @@ def cells_of(i, cl, max_cells, cap, cache_dir=None, compile_fn=None, cells_fn=No
 
 def w_grasp_settle(p, ctx):
     from world_model.v2.nero.contents import carry as CR
-    from world_model.v2.stack import executor as EX
+    from world_model.v2.executor import executor as EX
     from world_model.v2.stack import tasks as TK
     k = p.get("cell_k")
     if k is None:

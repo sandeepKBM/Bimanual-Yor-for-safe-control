@@ -5,8 +5,8 @@ import pytest
 
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import scenes as SC
-from world_model.v2.stack.planners import closed_chain as CC
-from world_model.v2.stack.planners.scripted import ScriptedPlanner
+from world_model.v2.planners import closed_chain as CC
+from world_model.v2.planners.scripted import ScriptedPlanner
 from world_model.v2.stack.types import SIDES, SkillCall
 
 A = 0.5            # object acceleration cap used in the tests (envelope.A_NOM, ASSUMED)
@@ -138,7 +138,7 @@ def test_default_path_unchanged(monkeypatch):
         CR.resolve_planner("nope")
     ep = CR.CarryEpisode(SC.TrayWorld(n_cups=2))
     assert ep.planner == "scripted" and ep.cc is None
-    from world_model.v2.stack.planners import scripted as SP
+    from world_model.v2.planners import scripted as SP
     for seg in CR.SEGS:
         assert ep.segment_phases(seg) == SP.segment_phases("tray", seg, ep.a_plan)[0]
         assert ep.backup_phases(seg) == SP.backup_phases(seg)
@@ -163,7 +163,7 @@ def _old_key(inp):
     import hashlib
     import json
     from world_model.v2.stack import tasks as TK
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     w = inp.world
     tops = SC.support_tops(w)
     d = dict(task=inp.task, obj_xy=list(w.obj_xy), tops={k: dict(top=v["top"], x=list(v["x"]), y=list(v["y"])) for k, v in tops.items()},

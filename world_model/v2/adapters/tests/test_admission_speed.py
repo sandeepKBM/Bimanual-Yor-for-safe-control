@@ -12,7 +12,7 @@ import pytest
 
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.nero.contents import tilt_measure as TM
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import closed_chain as CCP
 
 
 @pytest.fixture(autouse=True)
@@ -118,7 +118,7 @@ def test_default_procs_is_min_n_knob(monkeypatch, tmp_path):
 def test_approach_for_refusal_memo(monkeypatch):
     """approach.approach_for: a refused approach is computed once and stored in _APPROACH as a RefusedMemo; later calls re-raise an equal PlanRefused (message and info);
     a success is computed once too; clearing _APPROACH clears both (owner a1 11-22)."""
-    from world_model.v2.stack.planners import approach as AP
+    from world_model.v2.planners import approach as AP
     monkeypatch.setattr(AP, "_APPROACH", {})
     monkeypatch.setattr(AP, "tucked_q", lambda: None)
     n = []

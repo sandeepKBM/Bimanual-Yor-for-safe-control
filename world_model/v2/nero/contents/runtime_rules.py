@@ -112,7 +112,7 @@ def landed_state(ep) -> dict:
 def _is_start(c, ld) -> "str | None":
     """None when the landing equals the start the planning world (the pipeline's closures, compile's task_spec) is built for; else the reason it does not."""
     from world_model.v2.nero.contents import probe_select as PS
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     w = PS.check_world(c)
     if PS.geo_mode(c):                                     # G5 leak fix: the start point of the SET (GeomWorld.point(): interval midpoints), never the truth world's obj_xy
         ox, oy = (float(v) for v in BR.default_backend().object_box(w)["xy"][:2])
@@ -150,7 +150,7 @@ def replan_from_rest(c, ep, pend=None, run_state=None, cum=None) -> dict:
         return out
     why = _is_start(c, ld)
     if why is None and ld["base_pose"] is not None:
-        from world_model.v2.stack.planners import base_route as BR
+        from world_model.v2.planners import base_route as BR
         p0 = np.asarray(BR.default_backend().start_pose(PS.check_world(c)), float)
         p1 = np.asarray(ld["base_pose"], float)
         if float(np.hypot(*(p1[:2] - p0[:2]))) > START_TOL_M or abs(float(p1[2] - p0[2])) > START_TOL_RAD:
@@ -197,7 +197,7 @@ def replan_from_rest(c, ep, pend=None, run_state=None, cum=None) -> dict:
     ep.wp, ep.cc = wp_now, None
     dec = w.decision
     ep.set_belief(0.5 * (dec["contents"][0] + dec["contents"][1]), a_plan=dec["a_admit"])
-    from world_model.v2.stack.planners.closed_chain import ClosedChainPlanner
+    from world_model.v2.planners.closed_chain import ClosedChainPlanner
     from world_model.v2.stack.types import SkillCall
     plan = ClosedChainPlanner().plan(None, SkillCall("carry_task", dict(task=ep.task, a_plan=ep.a_plan)), SimpleNamespace(episode=ep))
     key0 = next((k for k in getattr(ep, "stored", {}) if str(k).startswith("start_")), None)

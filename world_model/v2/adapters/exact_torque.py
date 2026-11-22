@@ -49,7 +49,7 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.stack.checks import payload as PAY
 from world_model.v2.stack.checks.row import Row
-from world_model.v2.stack.planners import closed_chain as CC
+from world_model.v2.planners import closed_chain as CC
 
 SIDES = ("left", "right")
 G_VEC = np.array([0.0, 0.0, -OB.G])

@@ -278,7 +278,7 @@ def _oracle_plan(task, world_i, goal_support=None):
     import importlib
     import math
     import numpy as np
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     be = importlib.import_module("world_model.v2.adapters.base_sweep")
     smoke = importlib.import_module("world_model.v2.nero.base.smoke")
     w0 = smoke.behind_world(task, int(world_i))[1]
@@ -287,7 +287,7 @@ def _oracle_plan(task, world_i, goal_support=None):
     d = fixture_plan_v2(task, "fixture", goal_support)
     steps = d["steps"]
     carry = next(st for st in steps if st["skill"] == "base_move")
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     p0 = be.start_pose(wp)
     with BR.use_backend(be):                                                       # the loop runs under the SET backend: the oracle plans on the truth backend
         _form, dwp = CCP.default_waypoint_form(task, wp)                               # the TRUTH planner's default plan of this world (lift dz, base route, insert delta): the oracle copies its aim

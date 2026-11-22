@@ -164,7 +164,7 @@ def test_heavy_box_near_miss_refuted_by_tilt_row(tmp_path, monkeypatch):
     """11-18 (finding 8, USER 11-17 "Checker uses measured tilt"): box 2.5-3.0 kg, a = 0.5, closed_chain default plan.  (An untilted row admitted it, owner run 11-18, margin +2.1 mm; that row is removed.)  With the per-plan tilt MEASURED (n = 20 ASSUMED, sim only) the row refutes it on obj_world (owner run 11-18: lift, shelf|box_lid,
     -5.4 mm at t = 0.365 s).  Sampled guarantee (the tilt cover is a max over n)."""
     from world_model.v2.adapters import collision_rows as RCOL
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     from world_model.v2.nero.contents import tilt_measure as TM
     monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")
     cell, a = (2.5, 3.0), 0.5

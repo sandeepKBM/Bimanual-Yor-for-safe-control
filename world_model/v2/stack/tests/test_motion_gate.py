@@ -71,7 +71,7 @@ def test_rot_angle_and_closed_chain():
 
 @pytest.fixture(scope="module")
 def plans():
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     return {task: CCP.plan_for(CCP._nominal_inputs(task, None), 0.5) for task in ("box", "tray4", "box_behind")}
 
 

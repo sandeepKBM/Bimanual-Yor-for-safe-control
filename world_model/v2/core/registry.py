@@ -23,8 +23,8 @@ MEASURE = {                        # measuring skills of the probe-selection bui
     "watch_item": None,
 }
 PLANNERS = {
-    "scripted": "world_model.v2.stack.planners.scripted:ScriptedPlanner",
-    "closed_chain": "world_model.v2.stack.planners.closed_chain:ClosedChainPlanner",
+    "scripted": "world_model.v2.planners.scripted:ScriptedPlanner",
+    "closed_chain": "world_model.v2.planners.closed_chain:ClosedChainPlanner",
 }
 PRODUCERS = {
     "truth": "world_model.v2.stack.producers:ContentsTruthProducer",

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from world_model.v2.nero.contents import geom_loop as GL
-from world_model.v2.stack.planners import base_route as BR
+from world_model.v2.planners import base_route as BR
 from world_model.v2.stack.proposer import mock as MK
 
 TASK = "box_bookcase"

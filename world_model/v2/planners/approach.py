@@ -1,4 +1,4 @@
-"""stack/planners/approach.py -- the approach to the grasp: arm pose while the base drives before the grasp, pre-grasp pose, collision-free joint paths.  SIMULATION ONLY.   (11-20 plan series B3, approach planner)
+"""planners/approach.py -- the approach to the grasp: arm pose while the base drives before the grasp, pre-grasp pose, collision-free joint paths.  SIMULATION ONLY.   (11-20 plan series B3, approach planner)
 
     plan_approach(inp, q_travel, standoff_m) -> Approach      (raises closed_chain.PlanRefused, reason "approach_*")
     approach_for(inp)                         -> Approach      (cached; q_travel = TUCKED_Q, standoff = the longest of STANDOFF_LIST_M that clears, Approach.standoff_m; what closed_chain.geometry_for / plan use)
@@ -47,8 +47,8 @@ import math
 
 import numpy as np
 
-from world_model.v2.stack.planners import base_route as BR
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import base_route as BR
+from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.stack.types import SIDES
 
 STANDOFF_LIST_M = (0.05, 0.035, 0.02)   # ASSUMED (user 11-20): pre-grasp stand-off candidates [m], tried in this order, the LONGEST that clears wins (plan_approach_list)

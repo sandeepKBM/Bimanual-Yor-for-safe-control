@@ -174,7 +174,7 @@ def test_unloaded_tip_reads_unloaded_card_only(monkeypatch):
         raise AssertionError("the loaded base card was read for an unloaded move")
     monkeypatch.setattr(BT, "card", boom)
     monkeypatch.setattr(BT, "accels", boom)
-    from world_model.v2.stack.planners import approach as AP
+    from world_model.v2.planners import approach as AP
     row = GR._tip_unloaded("box_bookcase", AP.tucked_q(), "L1", "tucked")
     assert row.name == "pre_base_tip_unloaded" and row.guarantee != "missing"
 

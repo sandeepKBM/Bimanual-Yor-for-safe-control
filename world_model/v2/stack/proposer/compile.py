@@ -28,8 +28,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from world_model.v2.stack.planners import base_route as BR
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import base_route as BR
+from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.stack.proposer import prompt as PR
 from world_model.v2.stack.proposer import schema as S
 

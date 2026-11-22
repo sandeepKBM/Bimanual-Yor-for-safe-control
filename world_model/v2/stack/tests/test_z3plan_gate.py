@@ -14,9 +14,9 @@ import itertools
 
 import numpy as np
 
-from world_model.v2.stack.z3plan.types import Domain, Theta, Learned, OracleResult, ReadingModel
-from world_model.v2.stack.z3plan import loop as L
-from world_model.v2.stack.z3plan import probe_split as PS
+from world_model.v2.planners.z3plan.types import Domain, Theta, Learned, OracleResult, ReadingModel
+from world_model.v2.planners.z3plan import loop as L
+from world_model.v2.planners.z3plan import probe_split as PS
 
 DOMS = (Domain("zc", tuple(np.round(np.arange(0.06, 0.21, 0.02), 3))), Domain("dx", (-0.01, -0.005, 0.0, 0.005, 0.01)),
         Domain("a", (0.05, 0.1, 0.25, 0.5)), Domain("recovery", ("stored_backup", "read_then_retrace")))

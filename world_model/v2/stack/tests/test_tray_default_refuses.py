@@ -2,7 +2,7 @@
 Pins the refusal and its evidence.  SIMULATION ONLY, CPU, no network.  Tests that need a welded behind task use box_behind."""
 import pytest
 
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import closed_chain as CCP
 
 CLEAR_MIN_M = 0.005          # nero/clearance.py cup category (user 11-21)
 

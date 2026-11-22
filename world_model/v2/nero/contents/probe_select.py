@@ -188,7 +188,7 @@ def planned_path_rows(task, wp, a, theta, level=None, plan_id="", tilt_dir=None,
     -> [row dict]; ok False or guarantee "missing" refuses.  Raises nothing for a row failure (a crashed row is a MISSING row)."""
     from world_model.v2.adapters import collision_rows as RCOL, motion_rows as MR
     from world_model.v2.stack.checks import collision as K, tilt as TL
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     rows = []
     try:
         plan = CCP.plan_for(CCP._nominal_inputs(task, wp) if world is None else CCP.inputs_for_world(task, world, wp), float(a))      # world: the run world (geometry)
@@ -775,7 +775,7 @@ def run_world(c: Ctx):
     if c.check_world is None:
         return _run_world(c)
     import importlib
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     if hasattr(c.ep, "check_world"):
         c.ep.check_world = c.check_world                                 # CarryEpisode.plan_inputs() reads the set too
     with BR.use_backend(importlib.import_module("world_model.v2.adapters.geom_world")):

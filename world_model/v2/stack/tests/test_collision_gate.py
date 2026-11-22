@@ -45,7 +45,7 @@ CASES = [("box", "place"), ("tray4", "lift"), ("box_behind", "s2_place")]
 
 @pytest.fixture(scope="module")
 def plans():
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     return {task: CCP.plan_for(CCP._nominal_inputs(task, None), 0.5) for task in {c[0] for c in CASES}}
 
 

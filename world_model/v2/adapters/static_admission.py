@@ -27,7 +27,7 @@ def support_top(task: str, world) -> dict:
     """the destination support top {top, x, y} of the task's world (legacy: shelf for the box, counter for trays/pot, counter2 of the swerve scene for table-behind)."""
     t = TK.task(task)
     if t.base:
-        from world_model.v2.stack.planners import base_route as BR
+        from world_model.v2.planners import base_route as BR
         return BR.default_backend().supports(world)[t.goal_support]
     return SC.support_tops(world)[t.goal_support]
 
@@ -38,7 +38,7 @@ def plan_end_xy(task: str, world, wp):
     waypoint plan or it has no base move."""
     if wp is None or not getattr(wp, "base", None):
         return None
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     be = BR.default_backend()
     p0 = be.start_pose(world)
     after, route, _lv = wp.base[0]
@@ -52,7 +52,7 @@ def plan_end_xy(task: str, world, wp):
 def support_geo_for(world, goal):
     """the support geometry of the goal landing + `bounds` when the backend has them (a set backend: the support row is then the minimum over every member, checks/support.py); the truth backend
     adds nothing (same pattern as rule1_contents.Ctx.support_geo)."""
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     be = BR.default_backend()
     geo = be.support_geo(world, goal)
     fb = getattr(be, "support_geo_bounds", None)
@@ -143,7 +143,7 @@ def static_cell_set(task: str, cell, gw, spec, path: AD.PathSamples, planner: st
     import contextlib
 
     from world_model.v2.adapters import geom_world as GW
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     cont = spec.contents
     mem = CS.vertex_corner_members(task, float(cont.m_lo), float(cont.m_hi), gw)
     ctx = contextlib.nullcontext() if BR.default_backend() is GW else BR.use_backend(GW)

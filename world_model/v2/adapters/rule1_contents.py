@@ -274,7 +274,7 @@ class Ctx:
         self.backend = _SharedBackend(task=task)
         self.inp = None
         if self.planner == "closed_chain":
-            from world_model.v2.stack.planners import closed_chain as CCP
+            from world_model.v2.planners import closed_chain as CCP
             self.CCP = CCP
             self.inp = CCP._nominal_inputs(task, wp) if world is None else CCP.inputs_for_world(task, world, wp)      # wp: a WaypointPlan in place of the task default (z3 oracle); None = the default plan; world: the RUN world (geometry)
             self.world = self.inp.world
@@ -313,7 +313,7 @@ class Ctx:
     def backup(self, seg):
         if self.planner == "closed_chain":
             return self.CCP.backup_phases_for(seg, self.wp)
-        from world_model.v2.stack.planners import scripted as SP
+        from world_model.v2.planners import scripted as SP
         return SP.backup_phases(seg)
 
     def _stop_T(self, seg):
@@ -503,7 +503,7 @@ class Ctx:
 
     # ------------------------------------------------------------------ geometry of the landings
     def _be(self):
-        from world_model.v2.stack.planners import base_route as BR
+        from world_model.v2.planners import base_route as BR
         return BR.default_backend()
 
     def start_support(self):
@@ -516,7 +516,7 @@ class Ctx:
         """(support top dict, dest xy) of the plan's goal, as stack/adapters/static_admission does."""
         o = np.asarray(PE.o_ref(_point(self.world)), float)
         if self.td.base:
-            from world_model.v2.stack.planners import base_route as BR
+            from world_model.v2.planners import base_route as BR
             be = BR.default_backend()
             return be.supports(self.world)[self.td.goal_support], np.asarray(be.goal(self.world)["goal_xy"], float)
         return SC.support_tops(self.world)[self.td.goal_support], o[:2] + np.asarray(model.disp, float)[:2]
@@ -525,7 +525,7 @@ class Ctx:
         """the oriented goal support / object yaw / drawn footprint for the support row (table-behind: geometry backend); None otherwise."""
         if not self.td.base:
             return None
-        from world_model.v2.stack.planners import base_route as BR
+        from world_model.v2.planners import base_route as BR
         be = BR.default_backend()
         g = be.support_geo(self.world, self.td.goal_support)
         f = getattr(be, "support_geo_bounds", None)
@@ -1093,7 +1093,7 @@ def _worst_sweep(results: list) -> dict:
 
 def _sweep_job(a):
     """pool worker: one BR.check_continuation (world, geo, prev, pose, rem); the backend is the default one of the worker."""
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     world, geo, prev, pose, rem = a
     return BR.check_continuation(world, geo, prev, pose, rem, backend=BR.default_backend())
 
@@ -1106,7 +1106,7 @@ def base_stop_record(ctx: Ctx, model: PathModel, theta_t: TH.ThetaSet, ix: int, 
     cover it.  card = base_stop_card(level=, task=) (None: read the file; no usable card -> the rows that need it are MISSING).
     base_stop.next_step is MISSING here; run_cell fills it from the later steps' records (link_base_next).  -> dict to merge into the step record."""
     from world_model.v2.adapters import base_envelope as BE
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     after, route, lv0 = ctx.wp.base[0]
     route = tuple(route)
     lv = level or lv0 or ctx.CCP.BASE_LEVEL_DEFAULT
@@ -1214,7 +1214,7 @@ def _base_rec(model, lv, times, rows, card, prev) -> dict:
                landings={"base_stop_finish": "set_down:goal"}, card=card, hold_pose_after=prev)
     if ok:
         asm = [dict(name="base_stop_card", value=card, tag="MEASURED", src=str(BASE_STOP_CARD)),
-               dict(name="executable", value=True, tag="MODEL", src="stack/executor.py phase base_stop, stored backup [base_stop, hold] (closed_chain._base_segment); resume = remaining_route (USER 11-17)"),
+               dict(name="executable", value=True, tag="MODEL", src="executor/executor.py phase base_stop, stored backup [base_stop, hold] (closed_chain._base_segment); resume = remaining_route (USER 11-17)"),
                dict(name="guarantee", value=g, tag="MODEL", src="weakest row, capped at sampled"),
                dict(name="branch_dt", value=R1.BRANCH_DT, tag="ASSUMED", src="R1.branch_times: 0.25 s grid; triggers between grid points not checked (each moving segment's decel start is added analytically)")]
         rec.update(admitted=True, executable=True, program="base_stop_finish", admission=dict(recovery="base_stop_finish", rows=d, assumptions=asm, fallback_ok_on=None))
@@ -1292,7 +1292,7 @@ def run_cell(task, cell, out: pathlib.Path, n_sampled=0, procs=1, planner=None, 
                 specs = {p.name: ctx.program_spec(model, seg, p, per.get(p.name, []), theta_t) for p in progs}
                 # 11-17: the executor runs the stored backup AND the reading program (stack/executor.py ("program", spec): stop, read, bin retrace)
                 ex = adm.recovery == "stored_backup" or bool(specs[adm.recovery].get("executable"))
-                adm.assumptions.append(dict(name="executable", value=ex, tag="MODEL", src="stack/executor.py runs the stored backup and the reading program"))
+                adm.assumptions.append(dict(name="executable", value=ex, tag="MODEL", src="executor/executor.py runs the stored backup and the reading program"))
                 rspec = ctx.read_spec(model)[0]
                 rec.update(executable=ex, admitted=True, program=adm.recovery, admission=adm.to_json(), guarantee=next(a["value"] for a in adm.assumptions if a["name"] == "guarantee"),
                            program_spec=specs[adm.recovery], programs_spec=specs, fallback_spec=(None if fb is None else specs.get(fb.name)), plan_key=ctx.plan_key(model),
@@ -1300,7 +1300,7 @@ def run_cell(task, cell, out: pathlib.Path, n_sampled=0, procs=1, planner=None, 
                 if not ex:
                     # 11-17: a step admitted ONLY by a program the executor cannot run is not admitted
                     nx = Row("not_executable", False, margin=None, unit="", guarantee="refuted", worst=dict(program=adm.recovery),
-                             assumptions=dict(model="stack/executor.py cannot run this program (no closed_chain retrace)"),
+                             assumptions=dict(model="executor/executor.py cannot run this program (no closed_chain retrace)"),
                              why="admitted only by a program the executor cannot run")
                     rec.update(admitted=False, refusal="admitted only by a program the executor cannot run yet", rows=[R1.row_to_dict(nx)], guarantee="refuted", refusal_tag="NOT_FIXABLE:not_executable")
             else:

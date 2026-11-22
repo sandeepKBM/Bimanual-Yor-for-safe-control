@@ -295,7 +295,7 @@ class CarryEpisode:
         from world_model.v2.nero.contents import nyu_hold as NH
         if start == "free":                                    # 11-20 B4: no hold solve (the grasp may be unreachable at the scene base pose); arms at the travel pose, claws open
             if hold_q is None:
-                from world_model.v2.stack.planners import approach as AP
+                from world_model.v2.planners import approach as AP
                 hold_q = AP.tucked_q()
             hq = {s: np.asarray(hold_q[s], float) for s in SIDES}
         else:
@@ -542,7 +542,7 @@ class CarryEpisode:
         self._vprev = {b: np.zeros(3) for b in self.cups}
         self.q0 = {s: np.asarray(hq[s], float).copy() for s in SIDES}
         if world_plan is None and self.wp is not None and getattr(self.wp, "grasp", ()):
-            from world_model.v2.stack.planners import closed_chain as CCP
+            from world_model.v2.planners import closed_chain as CCP
             world_plan = CCP.planning_world(self.world_run, self.wp)
         self.world_plan = world_plan if world_plan is not None else self.world_run
 
@@ -557,7 +557,7 @@ class CarryEpisode:
     def plan_inputs(self):
         """closed_chain.PlanInputs of a plan with a grasp step: the PLANNING world (base at the pre-grasp end pose) and the hold pose of the planned grasp, exactly what compile / Rule 1 key on
         (inputs_for_world).  Independent of the arms' present pose (before the grasp they are at the travel pose)."""
-        from world_model.v2.stack.planners import closed_chain as CCP
+        from world_model.v2.planners import closed_chain as CCP
         return CCP.inputs_for_world(self.task_name(), self.world_run if self.check_world is None else self.check_world, self.wp)
 
     def tcp_error(self, q_hold):
@@ -1006,7 +1006,7 @@ class CarryEpisode:
     def run_phases(self, phases, branch=None):
         """phases: ("move", delta, T) both claws | ("to", key, T) both claws back to stored pose `key` | ("hold", T) | ("stop", T)
         | ("weld", on) | ("retreat", r, T).  branch(ep, t_rel) -> called every 0.25 s inside a move (snapshot hooks)."""
-        from world_model.v2.stack import executor as EX      # the loop lives in stack/executor.py (11-03, one copy)
+        from world_model.v2.executor import executor as EX      # the loop lives in stack/executor.py (11-03, one copy)
         EX.run_phases(self, phases, branch)
 
     def _trim(self, s, t):
@@ -1111,18 +1111,18 @@ class CarryEpisode:
 
     def closed_chain(self):
         """the closed_chain plan for this episode's world / hold pose / a_plan (cached per process and on disk); raises PlanRefused if unreachable."""
-        from world_model.v2.stack.planners import closed_chain as CCP
+        from world_model.v2.planners import closed_chain as CCP
         self.cc = CCP.plan_for_episode(self)               # a grasp plan: inputs_from_episode -> self.plan_inputs()
         return self.cc
 
     def segment_phases(self, seg):
         if self.planner == "closed_chain":
-            from world_model.v2.stack.planners import closed_chain as CCP
+            from world_model.v2.planners import closed_chain as CCP
             cc = self.closed_chain()
             if seg != "release":
                 self.last_accel = cc.accel_record(seg)
             return CCP.phases_for(seg)
-        from world_model.v2.stack.planners import scripted as SP      # the legacy plan lives in stack/planners/scripted.py (11-03)
+        from world_model.v2.planners import scripted as SP      # the legacy plan lives in stack/planners/scripted.py (11-03)
         ph, acc = SP.segment_phases(self.task, seg, self.a_plan)
         if seg != "release":
             self.last_accel = acc                                       # 11-03 item 10: recorded next to a_plan
@@ -1130,9 +1130,9 @@ class CarryEpisode:
 
     def backup_phases(self, seg):
         if self.planner == "closed_chain":
-            from world_model.v2.stack.planners import closed_chain as CCP
+            from world_model.v2.planners import closed_chain as CCP
             return CCP.backup_phases_for(seg, self.wp)
-        from world_model.v2.stack.planners import scripted as SP
+        from world_model.v2.planners import scripted as SP
         return SP.backup_phases(seg)
 
     def store(self, seg):
@@ -1170,14 +1170,14 @@ def run_segments(ep, rec, branch_backups=True, t0=None, interrupt=None, certs=No
     certs / handles (11-17, default None = the stored backups, no Rule 3 / 4): see stack/executor.run_segments (certs {step index: Rule 1 record}, handles {rule4, theta_0 ...}).
     part (11-20 B4): "all" (default, today's behaviour) | "pre" (only the pre-grasp base move + the grasp: segments of mode approach / grasp) | "carry" (every segment after them; the step indices of
     certs stay the plan's, executor step0).  A plan without a grasp step has no pre segments: "pre" runs nothing, "carry" = "all"."""
-    from world_model.v2.stack import executor as EX
-    from world_model.v2.stack.planners.scripted import ScriptedPlanner
+    from world_model.v2.executor import executor as EX
+    from world_model.v2.planners.scripted import ScriptedPlanner
     from world_model.v2.stack.types import SkillCall
     if part not in ("all", "pre", "carry"):
         raise ValueError(f"part must be all | pre | carry, got {part!r}")
     if getattr(ep, "planner", "scripted") == "closed_chain":
         from types import SimpleNamespace
-        from world_model.v2.stack.planners.closed_chain import ClosedChainPlanner
+        from world_model.v2.planners.closed_chain import ClosedChainPlanner
         plan = ClosedChainPlanner().plan(None, SkillCall("carry_task", dict(task=ep.task, a_plan=ep.a_plan)), SimpleNamespace(episode=ep))
         rec.setdefault("planner", dict(name="closed_chain", **{k: plan.provenance[k] for k in ("key", "summary")},
                                        **({"wp": ep.wp.key_data()} if getattr(ep, "wp", None) is not None else {})))

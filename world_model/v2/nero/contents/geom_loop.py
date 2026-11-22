@@ -539,7 +539,7 @@ def _map_run(rec, run, ctx_plan_bud):
 
 def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
     """one world of the geometry-mode run (see the module doc).  Never raises."""
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     from world_model.v2.stack.proposer import prompt as PR
     t0 = time.time()
     from world_model.v2.nero.pan import llm as LLM
@@ -597,7 +597,7 @@ def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
 
 def _go(r: _Run, rec):
     """the phases in order; fills rec."""
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     from world_model.v2.stack.proposer import prompt as PR
     t = {}
     t0 = time.time()

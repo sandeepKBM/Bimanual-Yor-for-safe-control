@@ -1,2 +1,4 @@
-"""stack/z3plan -- Z3 picks the plan, an injected oracle (physics checkers) answers, each answer becomes a Z3 constraint.
-PURE: z3, numpy, stdlib only.  SIMULATION ONLY.  See types.py for the oracle interface."""
+"""Moved to world_model.v2.planners.z3plan; old names resolve to the same modules."""
+from world_model.v2.core._alias import alias_package
+
+alias_package(__name__, "world_model.v2.planners.z3plan")

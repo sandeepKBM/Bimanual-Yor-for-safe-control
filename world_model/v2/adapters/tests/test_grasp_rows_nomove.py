@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 
 from world_model.v2.adapters import grasp_rows as GR
-from world_model.v2.stack.planners import approach as AP
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import approach as AP
+from world_model.v2.planners import closed_chain as CCP
 
 HUGE = dict(dx_m=[-5.0, 5.0], dy_m=[-5.0, 5.0], dyaw_deg=[-90.0, 90.0])
 

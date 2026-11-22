@@ -16,8 +16,8 @@ def job(arg):
     if VARIANTS[var] is not None:
         carry.PATH_MARGIN_MIN = VARIANTS[var]
     from world_model.v2.adapters import z3_oracle_contents as ZO
-    from world_model.v2.stack.z3plan import loop as L
-    from world_model.v2.stack.z3plan.types import Theta
+    from world_model.v2.planners.z3plan import loop as L
+    from world_model.v2.planners.z3plan.types import Theta
     th = Theta(*cell)
     orc = ZO.make_oracle("box", work_dir=str(OUT / "work" / f"{var}_{cell[0]}-{cell[1]}"))
     t0 = time.time()

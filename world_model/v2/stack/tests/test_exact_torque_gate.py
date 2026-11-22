@@ -17,7 +17,7 @@ TASKS = ("box", "tray4")
 
 @pytest.fixture(scope="module")
 def setup():
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     from world_model.v2.adapters import contents_specs as CS
     out = {}
     for task in TASKS:

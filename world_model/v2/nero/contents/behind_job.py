@@ -87,7 +87,7 @@ def _record_extras(rec, ep):
 def _job_error(task, i, seed, e, ep=None):
     """a planner refusal (closed_chain.PlanRefused: the plan or its route fails the checks) is a REFUSAL record (refused_by "planner", with the reason), not an error.  The refusal comes from the
     plan build (plan_for), which can run after the probe phase but before the carry / base route start: no plan step was executed (sim; arms at the hold pose, base at its start).  Anything else: outcome "error"."""
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     import traceback
     if isinstance(e, CCP.PlanRefused):
         steps = getattr(ep, "k", 0) if ep is not None else 0

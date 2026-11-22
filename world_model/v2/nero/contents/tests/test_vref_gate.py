@@ -8,7 +8,7 @@ import numpy as np
 
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
-from world_model.v2.stack.planners.closed_chain import ClosedChainPlanner
+from world_model.v2.planners.closed_chain import ClosedChainPlanner
 from world_model.v2.stack.types import SkillCall
 
 

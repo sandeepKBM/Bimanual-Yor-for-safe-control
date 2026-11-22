@@ -301,7 +301,7 @@ class RotTrack:
         names = list(cc.pieces)
         wp = getattr(cc.inp, "wp", None)
         if wp is not None and getattr(wp, "base", None) and names.index(name) >= wp.base[0][0]:
-            from world_model.v2.stack.planners import base_route as BR
+            from world_model.v2.planners import base_route as BR
             b = cc.geo.info["base"]
             c0, ce = np.array(b["start_pose"][:2], float), np.array(b["end_pose"][:2], float)
             dl = float(b["end_pose"][2] - b["start_pose"][2])
@@ -448,7 +448,7 @@ def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=None, 
         with mp.get_context("spawn").Pool(int(procs), maxtasksperchild=3) as pool:
             rows = list(pool.imap_unordered(_plan_episode, jobs))
     else:
-        from world_model.v2.stack.planners import base_route as BR
+        from world_model.v2.planners import base_route as BR
         with BR.use_backend(None):          # records/physics (11-21): the n carries are TRUE-world episodes (compile + sim); a set override from run_world (geom mode) must not reach them
             rows = [_plan_episode(j) for j in jobs]
     rows.sort(key=lambda r: r["i"])

@@ -721,7 +721,7 @@ def _grasp_errors(args, what):
 
 def _route_errors(route, what):
     """strict check of a base_move route: a list of 1..4 objects {"line": metres} | {"turn": degrees}, inside the ASSUMED outer ranges."""
-    from world_model.v2.stack.planners import base_route as BR
+    from world_model.v2.planners import base_route as BR
     if not isinstance(route, list) or not route:
         return [f"{what}: must be a non-empty list of {{\"line\": m}} / {{\"turn\": deg}} objects"]
     errs, ok = [], True

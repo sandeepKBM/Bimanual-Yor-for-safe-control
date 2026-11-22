@@ -18,8 +18,8 @@ def job(arg):
     if VARIANTS[var] is not None:
         carry.PATH_MARGIN_MIN = VARIANTS[var]
     from world_model.v2.adapters import z3_oracle_contents as ZO
-    from world_model.v2.stack.z3plan import loop as L
-    from world_model.v2.stack.z3plan.types import Theta
+    from world_model.v2.planners.z3plan import loop as L
+    from world_model.v2.planners.z3plan.types import Theta
     th = Theta(*cell)
     for sub in ("", "_recheck"):   # owner fix 11-16: the oracle mkdtemp()s inside work_dir at stage d (Rule 1) and does not create it
         (OUT / "work_v2" / f"{var}_{cell[0]}-{cell[1]}{sub}").mkdir(parents=True, exist_ok=True)

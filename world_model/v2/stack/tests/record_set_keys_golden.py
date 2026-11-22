@@ -14,7 +14,7 @@ PREBASE_WORLDS = (5, 6)
 
 
 def _key(fn):
-    from world_model.v2.stack.planners import closed_chain as CC
+    from world_model.v2.planners import closed_chain as CC
     try:
         return fn().key()
     except CC.PlanRefused as e:
@@ -24,7 +24,7 @@ def _key(fn):
 def compute():
     """-> dict(truth, worlds, prebase) of the current host (the same keys the golden test compares)."""
     from world_model.v2.nero.base import smoke as SM
-    from world_model.v2.stack.planners import closed_chain as CC
+    from world_model.v2.planners import closed_chain as CC
     wp = dataclasses.replace(CC.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=(((("line", 0.05),), "L1", "tucked"),))
     return dict(truth={"nominal:" + t: _key(lambda t=t: CC._nominal_inputs(t)) for t in TASKS},
                 worlds={str(i): _key(lambda i=i: CC.inputs_for_world(TASK, SM.behind_world(TASK, i)[1])) for i in WORLDS},

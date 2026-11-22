@@ -103,13 +103,13 @@
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/executor.py",
+  "importer": "executor/executor.py",
   "imported": "world_model.v2.nero.contents.carry",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/planners/scripted.py",
+  "importer": "planners/scripted.py",
   "imported": "world_model.v2.nero.contents.carry",
   "reason": "pre-unification 11-09; remove in switch step"
  },

@@ -106,6 +106,9 @@ MOVED_PREFIX = {                                     # new-layout path -> old pa
     ("checks", "outcome"): ("stack", "outcome"),
     ("checks", "theta"): ("stack", "theta"),
     ("checks", "levelset"): ("stack", "levelset"),
+    ("planners", "z3plan"): ("stack", "z3plan"),
+    ("planners",): ("stack", "planners"),
+    ("executor", "executor"): ("stack", "executor"),
 }
 
 

@@ -47,7 +47,7 @@ for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_
 
 TAG = "ASSUMED (break-even, not measured)"
 M_CARRY = "world_model.v2.nero.contents.carry"
-M_CC = "world_model.v2.stack.planners.closed_chain"
+M_CC = "world_model.v2.planners.closed_chain"
 M_RC = "world_model.v2.adapters.rule1_contents"
 M_R4 = "world_model.v2.adapters.rule4_contents"
 M_TYPES = "world_model.v2.stack.types"
@@ -266,7 +266,7 @@ def _rows_json(rows):
 
 def _static_rows(task, cell):
     from world_model.v2.adapters import z3_oracle_contents as Z
-    from world_model.v2.stack.z3plan.types import Theta
+    from world_model.v2.planners.z3plan.types import Theta
     orc = Z.make_oracle(task, all_stages=True)
     vals = Z.default_vals(task)
     res = orc(vals, Theta(float(cell[0]), float(cell[1])))

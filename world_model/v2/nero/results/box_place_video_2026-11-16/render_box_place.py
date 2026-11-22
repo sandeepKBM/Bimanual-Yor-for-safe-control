@@ -33,7 +33,7 @@ from world_model.v2.robots.nero_arm import config as CFG
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.stack import types as TY
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import closed_chain as CCP
 
 VW, VH, PW = 640, 400, 660          # view size, panel width
 K_FRAME = 7                          # control steps per frame (DT 5 ms -> 28.6 fps = real time)

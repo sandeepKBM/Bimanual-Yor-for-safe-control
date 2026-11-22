@@ -69,7 +69,7 @@ def test_zero_cover_is_untilted():
 
 
 def test_no_measurement_is_missing():
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     plan = CCP.plan_for(CCP._nominal_inputs("box", None), 0.5)
     r = RCOL.collision_rows(plan)
     assert not r.ok and r.guarantee == "missing", (r.ok, r.guarantee, r.why)

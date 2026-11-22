@@ -1,6 +1,6 @@
 """Stage 0 (Z3 plan): is torque utilisation non-decreasing in the acceleration a?  box, closed_chain default path, every cell, every segment."""
 import json, numpy as np
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.adapters import payload_envelope as PE
 from world_model.v2.stack.checks import payload as PAY
 from world_model.v2.nero.contents import carry_cert as CC, probe as P

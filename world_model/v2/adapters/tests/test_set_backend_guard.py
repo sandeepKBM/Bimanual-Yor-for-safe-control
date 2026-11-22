@@ -8,7 +8,7 @@ from world_model.v2.adapters import base_sweep as BSW
 from world_model.v2.adapters import outcome_carry as OCM
 from world_model.v2.nero.base import smoke as SM
 from world_model.v2.stack import goal as GL
-from world_model.v2.stack.planners import base_route as BR
+from world_model.v2.planners import base_route as BR
 
 GW = importlib.import_module("world_model.v2.adapters.geom_world")
 TASK = "box_behind"

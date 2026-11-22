@@ -29,8 +29,8 @@ from world_model.v2.adapters.tests import test_geom_probe_fill_gate as FG
 from world_model.v2.stack import geometry as G
 from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.checks import support as SUP
-from world_model.v2.stack.planners import base_route as BR
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import base_route as BR
+from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.stack.proposer import compile as CMP
 
 pytestmark = pytest.mark.skipif(FG.STUDY is None, reason="scene-study runs/ not found")
@@ -379,7 +379,7 @@ def test_default_route_compiles_with_cold_cache(tmp_path):
     from world_model.v2.stack.tests.synthetic_card import synthetic_card      # SYNTHETIC TEST FIXTURE: the loaded key of box_behind is not valid in the production card (missing_card)
     card = tmp_path / "SYNTHETIC_CARD.json"
     card.write_text(json.dumps(synthetic_card()))
-    code = ("from world_model.v2.stack.planners import closed_chain as CCP, base_route as BR\n"
+    code = ("from world_model.v2.planners import closed_chain as CCP, base_route as BR\n"
             f"BR.END_CARD = {str(card)!r}\n"
             "inp = CCP._nominal_inputs('box_behind')\n"
             "print('OK', inp.task_name, BR.default_backend().__name__)\n")

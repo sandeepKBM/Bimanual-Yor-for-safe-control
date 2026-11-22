@@ -10,7 +10,7 @@ import pathlib
 import pytest
 
 from world_model.v2.adapters import rule1_contents as RC
-from world_model.v2.stack.planners import closed_chain as CCP
+from world_model.v2.planners import closed_chain as CCP
 
 
 PLAN = pathlib.Path(__file__).resolve().parents[2] / "nero" / "results" / "bookcase_codex_2026-11-16" / "run2" / "plans" / "box_bookcase.json"

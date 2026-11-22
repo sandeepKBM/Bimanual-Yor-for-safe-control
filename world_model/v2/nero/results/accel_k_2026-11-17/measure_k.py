@@ -199,8 +199,8 @@ def run_episode(job):
     import numpy as np
     from types import SimpleNamespace
     from world_model.v2.nero.contents import carry as CR, carry_cert as CC
-    from world_model.v2.stack import executor as EX
-    from world_model.v2.stack.planners.closed_chain import ClosedChainPlanner
+    from world_model.v2.executor import executor as EX
+    from world_model.v2.planners.closed_chain import ClosedChainPlanner
     from world_model.v2.stack.types import SkillCall
     task, cell, a, seed = job["task"], tuple(job["cell"]), float(job["a"]), int(job["seed"])
     rec_out = dict(task=task, cell=list(cell), a=a, i=job["i"], seed=seed)

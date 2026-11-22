@@ -316,7 +316,7 @@ def test_missing_field_refuses():
 def test_measure_plan_small_run(tmp_path):
     """measure_plan on members of G: n = N_TILT carries per method (two plan ids), same seeds and members.  Plan = the default carry plan of the box_bookcase planning point (closed_chain)."""
     from world_model.v2.nero.contents import tilt_measure as TM
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.planners import closed_chain as CCP
     gw = _gw(M5_WORLD)
     wp = CCP.default_waypoint(TASK, GW.point_world(gw))          # the plan of the set's planning point (midpoint); world 1's point world does not compile (grasp approach / SRS limit), world 2's does
     wp_note = f"default_waypoint of the planning point of study world {M5_WORLD}"
@@ -356,7 +356,7 @@ def main(argv=None):
     t0 = time.time()
     if a.mode == "m5":
         from world_model.v2.nero.contents import tilt_measure as TM
-        from world_model.v2.stack.planners import closed_chain as CCP
+        from world_model.v2.planners import closed_chain as CCP
         gw = _gw(a.world)
         wp = CCP.default_waypoint(TASK, GW.point_world(gw))
         tabs = {}
