@@ -12,9 +12,9 @@ import dataclasses
 import mujoco
 import numpy as np
 
-from world_model.v2.house.ocs.state import Belief, Kind, ObjectState, Producer, RobotState, Source, WorldState
-from world_model.v2.tray_rep.sets.ir import BoxShape, Pose
-from world_model.v2.stack.types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec, SIDES
+from world_model.v2.core.object_state import Belief, Kind, ObjectState, Producer, RobotState, Source, WorldState
+from world_model.v2.core.ir import BoxShape, Pose
+from world_model.v2.core.types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec, SIDES
 
 SETS = ("nominal", "corners", "random", "all")
 _PROP = "proposed by agent C 2026-11-03, needs user OK"

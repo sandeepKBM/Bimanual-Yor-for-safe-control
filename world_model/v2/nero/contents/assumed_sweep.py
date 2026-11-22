@@ -573,7 +573,7 @@ def _natural_bounds(i):
 
 def w_redraw(p, ctx):
     from world_model.v2.nero.contents import tilt_measure as TM
-    from world_model.v2.stack import geometry as G
+    from world_model.v2.core import geometry as G
     from world_model.v2.adapters import geom_world as GW
     i, n = p["world"], int(p.get("n_draws", 200))
     bnd, truth, hw = _natural_bounds(i)

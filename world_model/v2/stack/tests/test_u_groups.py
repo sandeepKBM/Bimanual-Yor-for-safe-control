@@ -1,5 +1,5 @@
-"""stack/u_groups.py: the U-kind groups, the nominal-kind reader and the stored-recovery counters (11-12 Stage 0a; recording only)."""
-from world_model.v2.stack import u_groups as UG
+"""runs/u_groups.py: the U-kind groups, the nominal-kind reader and the stored-recovery counters (11-12 Stage 0a; recording only)."""
+from world_model.v2.runs import u_groups as UG
 
 
 def test_group_mapping_and_other():

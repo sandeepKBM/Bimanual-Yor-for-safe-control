@@ -26,7 +26,7 @@ import time
 import numpy as np
 import pytest
 
-from world_model.v2.stack import geometry as G
+from world_model.v2.core import geometry as G
 from world_model.v2.adapters import geom_world as GW
 from world_model.v2.adapters.base_tip_model import BASE_TIP_SET_ALLOWANCE_M as BT_ALLOW      # ASSUMED (user 11-20) 2 mm, base_tip set rows only
 

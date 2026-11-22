@@ -8,7 +8,7 @@ import time
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import ir
+from world_model.v2.core import ir
 from world_model.v2.constraints import common as C, ir_ext
 from world_model.v2.constraints.tasks import t1_tray, t2_cup, t3_stack, t4_bibox, t5_door, t6_pour
 
@@ -77,8 +77,8 @@ def probes(S2, S4, S5, S6, rng):
             n0 += (mj[o] == 0.0 and abs(g[o]) > 1e-6)
     res["mj_geomDistance_zero_but_not_touching"] = [n0, n]
     # (5) door: either side of an obstacle -> Or
-    from world_model.v2.tray_rep.sets.ir import Region, Entity, BoxShape
-    from world_model.v2.tray_rep.sets.zono import Polytope
+    from world_model.v2.core.ir import Region, Entity, BoxShape
+    from world_model.v2.core.zono import Polytope
     from world_model.v2.constraints.common import ent
     left = ent("left", Region(Polytope(np.array([[0, 1.0, 0]]), np.array([-0.1]))))
     right = ent("right", Region(Polytope(np.array([[0, -1.0, 0]]), np.array([-0.1]))))

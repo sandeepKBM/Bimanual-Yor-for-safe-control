@@ -34,7 +34,7 @@ def proposals_from_sim_seg(sim, cam=None, width=960, height=540, min_px=350, max
     import mujoco
     from world_model.v2.house import phase1 as P1
     from world_model.v2.house.zed_demo import perceive as PC
-    from world_model.v2.tray_rep.sets.zono import Zonotope
+    from world_model.v2.core.zono import Zonotope
     m = sim.m
     d = mujoco.MjData(m)
     d.qpos[:], d.qvel[:] = sim.d.qpos, sim.d.qvel

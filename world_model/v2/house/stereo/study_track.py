@@ -17,8 +17,8 @@ from pathlib import Path
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets.ir import Pose
-from world_model.v2.house.ocs.state import WorldState, RobotState, Kind
+from world_model.v2.core.ir import Pose
+from world_model.v2.core.object_state import WorldState, RobotState, Kind
 from world_model.v2.house.ocs import util as U
 from world_model.v2.house.people_track import camera as CAM
 from world_model.v2.house.stereo.cfg import StereoCfg

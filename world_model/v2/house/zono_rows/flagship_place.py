@@ -39,7 +39,7 @@ def obstacle_zonos(result):
 def payload_points(payload, max_per_zono=48):
     """hull vertices of the robot's own payload zonotopes [(name, c, G)] -> (K,3) world points."""
     from scipy.spatial import ConvexHull
-    from world_model.v2.tray_rep.sets.zono import Zonotope
+    from world_model.v2.core.zono import Zonotope
     from world_model.v2.house.zed_demo import perceive as PC
     out = []
     for _n, c, G in payload:

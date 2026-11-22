@@ -57,7 +57,7 @@ def test_producer_flags_truth_pose():
     uni = ContentsUniverse(["tray2"])
     w = uni.worlds("cert", n=1)[0]
     sim = uni.build(w)
-    from world_model.v2.stack.types import WorldState
+    from world_model.v2.core.types import WorldState
     ws = WorldState(0.0, None)
     uni.producers("truth")[0].update(ws, sim, 0.0)
     assert ws.privileged() == ["obj.pose"]

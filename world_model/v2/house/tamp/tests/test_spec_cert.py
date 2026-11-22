@@ -223,7 +223,7 @@ def test_zonotope_walls_vs_grid_walls_on_random_trajectories(world, capsys):
 
 def test_zonotope_wall_atom_on_a_synthetic_wall(world):
     """a single zonotope slab 0.5 m ahead of the robot: the Clear margin equals the geometric gap - d_wall - (sweep + dock terms)."""
-    from world_model.v2.tray_rep.sets.zono import Zonotope
+    from world_model.v2.core.zono import Zonotope
     pose = (2.0, 4.0, 0.0)
     slab = Zonotope.from_box([pose[0] + 0.577 + 0.5, 3.0, 0.15], [pose[0] + 0.577 + 0.6, 5.0, 1.15])       # 0.5 m in front of the footprint's front edge (x = 0.5770901)
     sp = SD.default_spec(world, [], walls="zono", zonos=[slab])

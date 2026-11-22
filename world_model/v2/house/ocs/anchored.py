@@ -29,10 +29,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets.ir import Pose, Unc, ZonoShape
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core.ir import Pose, Unc, ZonoShape
+from world_model.v2.core.zono import Zonotope
 
-from world_model.v2.house.ocs.state import Source, Kind, Belief, ObjectState, Relation, WorldState, Producer
+from world_model.v2.core.object_state import Source, Kind, Belief, ObjectState, Relation, WorldState, Producer
 from world_model.v2.house.ocs import util as U, dynamics as D
 
 EYE3 = np.eye(3)

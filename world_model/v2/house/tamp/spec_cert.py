@@ -32,9 +32,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import ir
-from world_model.v2.tray_rep.sets.ir import Ball, BoxShape, Entity, Pose, Point, Unc, ZonoShape, prism_xy
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core import ir
+from world_model.v2.core.ir import Ball, BoxShape, Entity, Pose, Point, Unc, ZonoShape, prism_xy
+from world_model.v2.core.zono import Zonotope
 
 from world_model.v2.house.gatekeeper import checks as CK
 from world_model.v2.house.gatekeeper.traj import Traj

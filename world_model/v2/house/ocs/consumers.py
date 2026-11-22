@@ -14,12 +14,12 @@ import math
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import ir as IR
+from world_model.v2.core import ir as IR
 from world_model.v2.tray_rep.sets import tray_spec as TS
-from world_model.v2.tray_rep.sets.ir import Pose, Unc, Entity, Point, prism_xy
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core.ir import Pose, Unc, Entity, Point, prism_xy
+from world_model.v2.core.zono import Zonotope
 
-from world_model.v2.house.ocs.state import Kind, WorldState, FreeSpace, ObjectState
+from world_model.v2.core.object_state import Kind, WorldState, FreeSpace, ObjectState
 from world_model.v2.house.ocs import util as U
 
 

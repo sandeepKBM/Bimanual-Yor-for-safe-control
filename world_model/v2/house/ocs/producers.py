@@ -27,10 +27,10 @@ from pathlib import Path
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets.ir import Pose, Unc, BoxShape, ZonoShape
-from world_model.v2.tray_rep.sets.zono import Zonotope, ellipsoid_outer
+from world_model.v2.core.ir import Pose, Unc, BoxShape, ZonoShape
+from world_model.v2.core.zono import Zonotope, ellipsoid_outer
 
-from world_model.v2.house.ocs.state import Source, Kind, Belief, ObjectState, RobotState, FreeSpace, Relation, WorldState, Producer
+from world_model.v2.core.object_state import Source, Kind, Belief, ObjectState, RobotState, FreeSpace, Relation, WorldState, Producer
 from world_model.v2.house.ocs import util as U
 
 TICK = 0.02

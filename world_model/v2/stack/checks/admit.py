@@ -21,7 +21,7 @@ from world_model.v2.stack.checks import payload as PAY
 from world_model.v2.stack.checks import support as SUP
 from world_model.v2.stack.checks.row import Row, combine, missing
 from world_model.v2.stack.tasks import TaskDef
-from world_model.v2.stack.types import Verdict
+from world_model.v2.core.types import Verdict
 
 A_NOM = 0.5        # m/s^2, ASSUMED nominal peak acceleration (nero/contents/envelope.py A_NOM; adapter test asserts equality)
 A_MIN = 0.05       # m/s^2, ASSUMED: slower than this = refuse (the task stalls)  (carry_cert.A_MIN)

@@ -10,9 +10,9 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from world_model.v2.tray_rep.sets import ir
-from world_model.v2.tray_rep.sets.ir import BoxShape, Region
-from world_model.v2.tray_rep.sets.zono import Polytope
+from world_model.v2.core import ir
+from world_model.v2.core.ir import BoxShape, Region
+from world_model.v2.core.zono import Polytope
 from world_model.v2.constraints import ir_ext
 from world_model.v2.constraints import geom_ref
 from world_model.v2.constraints.common import PoseState, Task, ent

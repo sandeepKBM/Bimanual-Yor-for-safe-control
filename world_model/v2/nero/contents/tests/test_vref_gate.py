@@ -9,7 +9,7 @@ import numpy as np
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.planners.closed_chain import ClosedChainPlanner
-from world_model.v2.stack.types import SkillCall
+from world_model.v2.core.types import SkillCall
 
 
 def _ep(monkeypatch):

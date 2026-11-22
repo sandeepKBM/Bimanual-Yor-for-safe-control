@@ -5,8 +5,8 @@ import math
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets.ir import Pose, Unc
-from world_model.v2.tray_rep.sets.zono import Zonotope, sphere_outer
+from world_model.v2.core.ir import Pose, Unc
+from world_model.v2.core.zono import Zonotope, sphere_outer
 from world_model.v2.tray_rep.sets.tray_spec import quat_to_R   # noqa: F401  (re-export)
 
 PERSON_R, PERSON_H = 0.22, 1.7          # torso capsule radius / height (teleop.scene.PERSON_R; height = the capsule's visible extent)

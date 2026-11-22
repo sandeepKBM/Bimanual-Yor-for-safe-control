@@ -136,7 +136,7 @@ def test_probe_group_restricts_to_the_assembly():
     assert set(GPR.probe_group("bookcase_mid")) == set(GPR.BOOK_ALL) and "counter" not in GPR.probe_group("bookcase_top")
     assert GPR.probe_group("crate") == ("crate", "counter") == GPR.probe_group("counter")
     assert GPR.probe_group("pan_table") == ("pan_table",)
-    from world_model.v2.stack import geometry as G
+    from world_model.v2.core import geometry as G
     gs = G.GeometrySet()
     gs.add_entity("box", "object", ["carried"])
     with pytest.raises(ValueError):

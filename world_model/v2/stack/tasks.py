@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field, replace
 
-from world_model.v2.stack.types import Bound
+from world_model.v2.core.types import Bound
 
 INF = math.inf
 

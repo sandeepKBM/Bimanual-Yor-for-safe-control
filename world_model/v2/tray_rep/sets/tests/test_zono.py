@@ -4,7 +4,7 @@ import itertools
 import numpy as np
 import pytest
 
-from world_model.v2.tray_rep.sets.zono import (Zonotope, Polytope, sphere_outer, ball_outer, ellipsoid_outer, sd_origin)
+from world_model.v2.core.zono import (Zonotope, Polytope, sphere_outer, ball_outer, ellipsoid_outer, sd_origin)
 
 RNG = np.random.default_rng(0)
 

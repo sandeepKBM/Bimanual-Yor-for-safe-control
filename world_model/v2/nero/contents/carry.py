@@ -1172,7 +1172,7 @@ def run_segments(ep, rec, branch_backups=True, t0=None, interrupt=None, certs=No
     certs stay the plan's, executor step0).  A plan without a grasp step has no pre segments: "pre" runs nothing, "carry" = "all"."""
     from world_model.v2.executor import executor as EX
     from world_model.v2.planners.scripted import ScriptedPlanner
-    from world_model.v2.stack.types import SkillCall
+    from world_model.v2.core.types import SkillCall
     if part not in ("all", "pre", "carry"):
         raise ValueError(f"part must be all | pre | carry, got {part!r}")
     if getattr(ep, "planner", "scripted") == "closed_chain":

@@ -13,9 +13,9 @@ import dataclasses
 import mujoco
 import numpy as np
 
-from world_model.v2.house.ocs.state import Belief, Kind, ObjectState, Producer, RobotState, Source, WorldState
-from world_model.v2.tray_rep.sets.ir import BoxShape, Pose
-from world_model.v2.stack.types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec, SIDES
+from world_model.v2.core.object_state import Belief, Kind, ObjectState, Producer, RobotState, Source, WorldState
+from world_model.v2.core.ir import BoxShape, Pose
+from world_model.v2.core.types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec, SIDES
 
 SETS = ("nominal", "corners", "random", "all")
 # ASSUMED (11-04, the code author's pick, needs user OK): the nominal point.  Each value sits inside its THETA range: unscaled friction (1.0), the puck
@@ -178,7 +178,7 @@ class PotUniverse:
         return PG.handle_features(sim.handles["params"])
 
     def pregrasp_call(self, sim: Sim, constraints: dict | None = None):
-        from world_model.v2.stack.types import SkillCall
+        from world_model.v2.core.types import SkillCall
         sides = SIDES if self.obj == "pot" else ("left",)
         feats = self.grasp_features(sim)
         return SkillCall("pregrasp", dict(obj=self.object_id(), features=feats, constraints=dict(constraints or {})), tuple(sides))

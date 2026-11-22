@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.house.ocs import fp_live as FL, anchored as AN, producers as P, util as U
-from world_model.v2.house.ocs.state import Kind, WorldState, RobotState
+from world_model.v2.core.object_state import Kind, WorldState, RobotState
 
 
 class FakeTruth:

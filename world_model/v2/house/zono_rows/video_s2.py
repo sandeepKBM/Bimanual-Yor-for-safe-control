@@ -32,7 +32,7 @@ def main():
     a = ap.parse_args()
     import cv2
     from world_model.v2.house.zed_demo import rig as Z, execute as EX, perceive as PC
-    from world_model.v2.tray_rep.sets.zono import Zonotope
+    from world_model.v2.core.zono import Zonotope
     frames = pickle.load(open(OUT / f"s2_frames{a.tag}.pkl", "rb"))
     allres = json.loads((OUT / f"s2_results{a.tag}.json").read_text())
     res = allres["with_rows"]

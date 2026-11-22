@@ -40,7 +40,7 @@ import numpy as np
 import numba as nb
 
 from world_model.v2.tray_rep import common as K          # noqa: F401  thread pins, sys.path
-from world_model.v2.tray_rep.sets.zono import Zonotope, ellipsoid_outer
+from world_model.v2.core.zono import Zonotope, ellipsoid_outer
 
 G = 9.81
 DT = 0.02

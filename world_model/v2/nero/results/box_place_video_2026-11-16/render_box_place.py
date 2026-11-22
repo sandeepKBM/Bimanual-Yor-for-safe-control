@@ -32,7 +32,7 @@ from world_model.v2.adapters import rule1_contents as RC
 from world_model.v2.robots.nero_arm import config as CFG
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
-from world_model.v2.stack import types as TY
+from world_model.v2.core import types as TY
 from world_model.v2.planners import closed_chain as CCP
 
 VW, VH, PW = 640, 400, 660          # view size, panel width

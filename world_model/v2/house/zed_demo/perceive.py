@@ -17,7 +17,7 @@ from scipy.spatial import cKDTree, ConvexHull
 from world_model.v2.perception_zono import segment as SEG
 from world_model.v2.perception_zono.fit import fit_hull_zono, fit_box
 from world_model.v2.perception_zono.zonoutil import ZUnion
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core.zono import Zonotope
 from world_model.v2.house.zed_demo import stereo as ST
 
 UNSEEN_DEPTH = 0.08        # m  ASSUMED depth of an object behind its visible front surface (occlusion extrusion, along the viewing direction)

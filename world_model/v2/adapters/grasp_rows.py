@@ -272,7 +272,7 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
     p_nom = tuple(be.start_pose(wpl))
     cs = corners(base_box)
     g = wp.grasp[0]
-    from world_model.v2.stack import types as TY
+    from world_model.v2.core import types as TY
     grasp = TY.GraspSpec(str(g[0]), None if g[1] is None else int(g[1]), float(g[2]))
 
     def samples(pc):                                                 # the planner's timed leg, thinned to <= JP_STEP_RAD joint steps

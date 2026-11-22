@@ -69,7 +69,7 @@ def test_compare_with_grid_counts_false_safe_and_false_unsafe():
     occ[:, int((3.0 - x0) / res):int((3.1 - x0) / res)] = True
     from scipy import ndimage
     grid = OccGrid(res, x0, y0, occ, ndimage.distance_transform_edt(~occ) * res)
-    from world_model.v2.tray_rep.sets.zono import Zonotope
+    from world_model.v2.core.zono import Zonotope
     zon_ok = [Zonotope.from_box([3.0, 0.0, 0.15], [3.1, 10.0, 1.15])]            # perceives the wall
     zon_missing = [Zonotope.from_box([3.0, 8.0, 0.15], [3.1, 10.0, 1.15])]       # only the far part: the wall near y = 5 is NOT perceived
     poses = np.array([[3.0 - 0.5770901 - 0.30, 5.0, 0.0], [3.0 - 0.5770901 - 0.05, 5.0, 0.0], [3.0 - 0.5770901 + 0.05, 5.0, 0.0]])    # 0.30 m, 0.05 m, -0.05 m (colliding)

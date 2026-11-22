@@ -128,7 +128,7 @@ NET_ZERO = (("line", -0.05), ("line", 0.05))        # the mock `pregrasp` varian
 
 
 def _plan_segments(w, wp):
-    from world_model.v2.stack.types import SkillCall
+    from world_model.v2.core.types import SkillCall
     inp = CCP.inputs_for_world(TASK, w, wp)
     return inp, CCP.ClosedChainPlanner().plan(None, SkillCall("plan", {"task": TASK, "a_plan": 0.5}), inputs=inp)
 

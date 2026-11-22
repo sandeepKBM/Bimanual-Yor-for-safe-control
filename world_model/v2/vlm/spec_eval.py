@@ -20,8 +20,8 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
-from world_model.v2.tray_rep.sets import ir  # noqa: E402
-from world_model.v2.tray_rep.sets.ir import Entity, Pose, Point, BoxShape, prism_xy  # noqa: E402
+from world_model.v2.core import ir  # noqa: E402
+from world_model.v2.core.ir import Entity, Pose, Point, BoxShape, prism_xy  # noqa: E402
 from world_model.v2.tray_rep.sets.tray_spec import TRAY_SPEC_FULL  # noqa: E402
 
 HX, HY, TT = 0.15, 0.10, 0.003

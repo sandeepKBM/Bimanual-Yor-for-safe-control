@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import math
 
-from world_model.v2.stack import geometry as GM
+from world_model.v2.core import geometry as GM
 
 QUERY_SKILLS = ("arm_room", "reach_room", "grasp_room", "path_clear")
 MAX_QUERIES_PER_ROUND = 4  # ASSUMED (owner default 11-20)

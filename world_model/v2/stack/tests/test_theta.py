@@ -8,7 +8,7 @@ import pytest
 
 from world_model.v2.checks.theta import (Admission, Cell, Interval, ReadingSpec, RecoveryProgram, ThetaSet, bin_sets, covers_readings,
                                         reading_range)
-from world_model.v2.stack.types import Bound, ThetaBox
+from world_model.v2.core.types import Bound, ThetaBox
 
 F = ("a", "b", "c")
 

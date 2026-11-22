@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets.ir import BoxShape, Point
-from world_model.v2.tray_rep.sets.zono import Zonotope
-from world_model.v2.tray_rep.sets.ir import Unc
+from world_model.v2.core.ir import BoxShape, Point
+from world_model.v2.core.zono import Zonotope
+from world_model.v2.core.ir import Unc
 from world_model.v2.constraints import ir_ext
 from world_model.v2.constraints.common import PoseState, Task, ent, min_rot
 

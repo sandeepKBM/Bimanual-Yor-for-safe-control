@@ -247,8 +247,8 @@ def _skill_pregrasp(m, d, p, pos0, R0, aim, Rz, sides, cl, wc=None, which="handl
     evaluated with the pan at its planned post-push pose (pos shifted by `push_shift`, the lid rides along).  -> {side: dict(q, margin, cand, ...)};
     raises RuntimeError (like find_pregrasp) when nothing passes."""
     from world_model.v2.stack.skills import pregrasp as PG
-    from world_model.v2.stack.types import Sim, SkillCall, WorldState, RobotState, ObjectState, Kind, Source, WorldSpec
-    from world_model.v2.tray_rep.sets.ir import BoxShape, Pose as IPose
+    from world_model.v2.core.types import Sim, SkillCall, WorldState, RobotState, ObjectState, Kind, Source, WorldSpec
+    from world_model.v2.core.ir import BoxShape, Pose as IPose
     if which == "rim":
         feats = PG.rim_features(p, STACK_H, APPROACH_IN, CV.ASSUMED_COVERED["lid_t"])
     else:

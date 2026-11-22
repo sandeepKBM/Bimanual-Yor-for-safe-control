@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 from world_model.v2.house.lang import backend as BE, grounding as GR, authoring as AU, prior as PR, session as SE, hooks as HK
-from world_model.v2.tray_rep.sets import ir as IR, tray_spec as TS
+from world_model.v2.tray_rep.sets import tray_spec as TS
+from world_model.v2.core import ir as IR
 
 PKL = "/data/local/ss5772/molmospaces/flagship/perception/perception_desk.pkl"
 needs_pkl = pytest.mark.skipif(not os.path.exists(PKL), reason="saved flagship perception result not available")
@@ -235,7 +236,7 @@ def test_clearance_result_inflates_only_named_and_does_not_mutate():
     out, added = HK.clearance_result(res, {0: 0.10, 1: 0.01})
     assert added == {0: pytest.approx(0.08)}                                 # d=0.01 is below the rows' own margin: unchanged
     assert out["zonos"][0]["Zi"]["G"].shape == (3, 6) and out["zonos"][1] is res["zonos"][1] and res["zonos"][0]["Zi"]["G"].shape == (3, 3)
-    from world_model.v2.tray_rep.sets.zono import Zonotope
+    from world_model.v2.core.zono import Zonotope
     Z = Zonotope(out["zonos"][0]["Zi"]["c"], out["zonos"][0]["Zi"]["G"])
     lo, hi = Z.interval_hull()
     assert hi[0] == pytest.approx(0.1 + 0.08)

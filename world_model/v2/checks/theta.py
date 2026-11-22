@@ -16,41 +16,13 @@ from typing import Any
 
 import numpy as np
 
-from world_model.v2.stack.types import Source, ThetaBox
+from world_model.v2.core.interval import Interval  # noqa: F401  (re-export)
+from world_model.v2.core.types import Source, ThetaBox
 
 TOL = 1e-12                      # ASSUMED numerical tolerance: box sides below this are measure-zero slivers and are dropped
 SOURCES = ("prior", "vlm_B", "probe", "vlm_outside_B")
 NOISE_TAGS = ("MEASURED", "MODEL", "ASSUMED")
 _TRUTH_NAMES = ("truth", str(Source.TRUTH.value).lower())   # stack/producers.py names its sim-truth producer "truth"; Source.TRUTH = "truth"
-
-
-# ----------------------------------------------------------------------------------------------------------------------- interval
-@dataclass(frozen=True)
-class Interval:
-    lo: float
-    hi: float
-
-    def __post_init__(self):
-        if not (self.lo <= self.hi):            # also rejects NaN
-            raise ValueError(f"empty/invalid interval [{self.lo}, {self.hi}]")
-
-    @property
-    def width(self) -> float:
-        return self.hi - self.lo
-
-    def contains(self, x: float) -> bool:
-        return self.lo <= x <= self.hi
-
-    def intersect(self, o: "Interval") -> "Interval | None":
-        lo, hi = max(self.lo, o.lo), min(self.hi, o.hi)
-        return Interval(lo, hi) if lo <= hi else None
-
-    def to_json(self) -> list:
-        return [self.lo, self.hi]
-
-    @staticmethod
-    def from_json(d) -> "Interval":
-        return Interval(float(d[0]), float(d[1]))
 
 
 # ----------------------------------------------------------------------------------------------------------------------- cell

@@ -123,7 +123,7 @@ def test_one_stop_time_source_is_read_at_call_time(monkeypatch):
     """STOP_T_S (stack/types.py, ASSUMED 0.3 s) is the one source: a patch reaches both planners' backup programs, Rule 1 and Rule 4 (the sweep relies on it)."""
     from world_model.v2.adapters import rule1_contents as RC
     from world_model.v2.adapters import rule4_contents as R4
-    from world_model.v2.stack import types as TY
+    from world_model.v2.core import types as TY
     from world_model.v2.planners import closed_chain as CCP
     from world_model.v2.planners import scripted as SP
     assert TY.STOP_T_S == 0.3

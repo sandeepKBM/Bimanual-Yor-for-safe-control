@@ -19,7 +19,7 @@ import re
 import numpy as np
 import pytest
 
-from world_model.v2.stack import geometry as GM
+from world_model.v2.core import geometry as GM
 from world_model.v2.stack.proposer import geo_schema as GS
 from world_model.v2.stack.proposer import mock as MK
 from world_model.v2.stack.proposer import propose as PP

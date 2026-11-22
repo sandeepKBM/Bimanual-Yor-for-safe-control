@@ -6,9 +6,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import ir as IR, tray_spec as TS, reach as RE
-from world_model.v2.tray_rep.sets.ir import Pose, Unc, BoxShape, ZonoShape, Point
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.tray_rep.sets import tray_spec as TS, reach as RE
+from world_model.v2.core import ir as IR
+from world_model.v2.core.ir import Pose, Unc, BoxShape, ZonoShape, Point
+from world_model.v2.core.zono import Zonotope
 
 from world_model.v2.house.ocs import (Source, Kind, Belief, ObjectState, RobotState, WorldState)
 from world_model.v2.house.ocs import util as U, consumers as C, dynamics as D, producers as P

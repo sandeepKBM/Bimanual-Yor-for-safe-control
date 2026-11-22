@@ -24,9 +24,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import ir as IR, tray_spec as TS
-from world_model.v2.tray_rep.sets.ir import Entity, Pose, Point, BoxShape, ZonoShape, prism_xy
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.tray_rep.sets import tray_spec as TS
+from world_model.v2.core import ir as IR
+from world_model.v2.core.ir import Entity, Pose, Point, BoxShape, ZonoShape, prism_xy
+from world_model.v2.core.zono import Zonotope
 from world_model.v2.testbeds.b_tray_ball.tray_env import HX, HY
 from world_model.v2.vlm import prompts as VP
 from world_model.v2.vlm.spec_eval import extract_json, atoms

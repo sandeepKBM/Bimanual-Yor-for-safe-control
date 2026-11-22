@@ -14,7 +14,7 @@ import math
 
 import numpy as np
 
-from world_model.v2.stack import geometry as G
+from world_model.v2.core import geometry as G
 
 PROBES = ("measure_box", "measure_support")
 EXTRA_FIELDS = ("top_z",)          # study-table keys that are not Reading fields (they are not written into a GeometrySet)

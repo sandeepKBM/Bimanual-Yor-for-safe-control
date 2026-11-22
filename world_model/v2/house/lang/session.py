@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import ir as IR
+from world_model.v2.core import ir as IR
 
 from world_model.v2.house.lang import authoring as AU, grounding as GR, prior as PR
 

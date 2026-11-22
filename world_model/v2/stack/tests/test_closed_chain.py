@@ -7,7 +7,7 @@ from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.planners import closed_chain as CC
 from world_model.v2.planners.scripted import ScriptedPlanner
-from world_model.v2.stack.types import SIDES, SkillCall
+from world_model.v2.core.types import SIDES, SkillCall
 
 A = 0.5            # object acceleration cap used in the tests (envelope.A_NOM, ASSUMED)
 

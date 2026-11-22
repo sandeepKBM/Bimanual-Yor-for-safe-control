@@ -7,7 +7,7 @@ case of the second kind: start_support on the big table (bound to `pan_table`), 
 import pytest
 
 from world_model.v2.adapters import geom_world as GW
-from world_model.v2.stack import geometry as G
+from world_model.v2.core import geometry as G
 
 TASK = "box_bookcase"
 PAD = dict(cx=0.33, cy=-0.22, cz=0.79, sx=0.40, sy=0.30, sz=0.06, yaw=0.0)

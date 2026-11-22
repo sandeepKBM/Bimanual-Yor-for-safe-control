@@ -39,7 +39,7 @@ from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.nero.contents import thresholds as THR
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack import types as TY
+from world_model.v2.core import types as TY
 from world_model.v2.checks import theta as TH
 from world_model.v2.stack.checks import admit as AD
 from world_model.v2.stack.checks import collision as KC

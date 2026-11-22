@@ -75,7 +75,7 @@ def _compile():
 
 
 def _types():
-    from world_model.v2.stack import types as TY
+    from world_model.v2.core import types as TY
     return TY
 
 
@@ -171,7 +171,7 @@ FACTS = [
     ("grasp_pitch_range_deg", lambda: _schema().GRASP_PITCH_DEG, "deg", "ASSUMED", "stack/proposer/schema.py:GRASP_PITCH_DEG"),
     ("grasp_standoff_m", lambda: _appr().STANDOFF_M, "m", "ASSUMED", "planners/approach.py:STANDOFF_M"),
     ("grasp_close_time_s", lambda: _appr().CLOSE_T_S, "s", "ASSUMED", "planners/approach.py:CLOSE_T_S"),
-    ("recovery_stop_time_s", lambda: _types().STOP_T_S, "s", "ASSUMED", "stack/types.py:STOP_T_S"),
+    ("recovery_stop_time_s", lambda: _types().STOP_T_S, "s", "ASSUMED", "core/types.py:STOP_T_S"),
     ("recovery_object_accel_m_s2", lambda: _carry().A_BACKUP, "m/s^2", "ASSUMED", "nero/contents/carry.py:A_BACKUP"),
     ("release_retreat_m", lambda: _cc().RETREAT_M, "m", "ASSUMED", "planners/closed_chain.py:RETREAT_M"),
     # ---- weigh probe (claw_guard; nero/contents/probe.py)

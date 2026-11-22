@@ -4,7 +4,7 @@ import time
 import numpy as np
 import pytest
 
-from world_model.v2.stack.types import SkillCall
+from world_model.v2.core.types import SkillCall
 from world_model.v2.stack.skills import pregrasp as PG
 from world_model.v2.stack.universes.democ import DemoCUniverse
 

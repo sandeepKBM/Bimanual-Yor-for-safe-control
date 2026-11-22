@@ -6,8 +6,8 @@ from __future__ import annotations
 import numpy as np
 
 from world_model.v2.testbeds.b_tray_ball.tray_env import HX, HY, sdf_rect
-from world_model.v2.tray_rep.sets import ir
-from world_model.v2.tray_rep.sets.ir import Point, prism_xy
+from world_model.v2.core import ir
+from world_model.v2.core.ir import Point, prism_xy
 from world_model.v2.constraints import ir_ext
 from world_model.v2.constraints.common import PoseState, Task, ent, min_rot
 

@@ -11,7 +11,7 @@ import os
 import numpy as np
 
 from world_model.v2.testbeds.c_block_tower import tower_env as T
-from world_model.v2.tray_rep.sets.ir import BoxShape, Point
+from world_model.v2.core.ir import BoxShape, Point
 from world_model.v2.constraints import ir_ext
 from world_model.v2.constraints.common import PoseState, Task, ent
 from world_model.v2.constraints.tasks.t2_cup import quat_R
@@ -154,7 +154,7 @@ def env_gap(states):
             dxy = P[i, :2] - P[i - 1, :2]
             e.append(min(CFG.half[0] - abs(dxy[0]), CFG.half[1] - abs(dxy[1])))
         sup = {"and": [SPEC_CENTRE["and"][i] for i in range(N)]}
-        m = __import__("world_model.v2.tray_rep.sets.ir", fromlist=["x"]).margin(ir_ext.from_dict(sup, build_ents(), {}), s)
+        m = __import__("world_model.v2.core.ir", fromlist=["x"]).margin(ir_ext.from_dict(sup, build_ents(), {}), s)
         gaps.append(abs(m - min(e)))
     return dict(max_abs_gap_vs_env_support=float(max(gaps)))
 

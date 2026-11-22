@@ -13,7 +13,7 @@ import mujoco
 from world_model.v2.house.zono_rows import zono_hrep as ZH
 from world_model.v2.house.zono_rows import rows as R
 from world_model.v2.perception_zono.zonoutil import halfspaces
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core.zono import Zonotope
 
 sc = R.sc
 

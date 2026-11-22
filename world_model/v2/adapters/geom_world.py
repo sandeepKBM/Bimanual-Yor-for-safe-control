@@ -37,7 +37,7 @@ from dataclasses import asdict, dataclass, field, replace
 import numpy as np
 import mujoco
 
-from world_model.v2.stack.geometry import GeometryMissing, FIELDS   # noqa: F401  (GeometryMissing re-exported)
+from world_model.v2.core.geometry import GeometryMissing, FIELDS   # noqa: F401  (GeometryMissing re-exported)
 from world_model.v2.adapters import base_sweep as BSW
 from world_model.v2.nero.base import scene as BS
 from world_model.v2.nero.base import smoke as SM

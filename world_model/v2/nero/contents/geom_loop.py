@@ -195,7 +195,7 @@ class _Run:
             try:
                 self.compose_check()
             except Exception as e:
-                from world_model.v2.stack import geometry as GM
+                from world_model.v2.core import geometry as GM
                 from world_model.v2.adapters import geom_world as GW
                 if not isinstance(e, GM.GeometryMissing):
                     raise
@@ -213,7 +213,7 @@ class _Run:
             return
 
     def missing_pairs(self):
-        from world_model.v2.stack.geometry import FIELDS
+        from world_model.v2.core.geometry import FIELDS
         return [(n, f) for n, e in self.gs.entities.items() for f in FIELDS if e.fields[f].status != "ok"]
 
     def build_gw(self):
@@ -260,7 +260,7 @@ class _Run:
         """TEST-ONLY (GeoCfg.exact_readings): run_scene on a scratch copy of the set (which fields / entities a probe would give), then write the TRUE value of each (entity, field) with half-width 0 into the real set."""
         import copy
         from world_model.v2.adapters import geom_probe_run as GPR
-        from world_model.v2.stack import geometry as G
+        from world_model.v2.core import geometry as G
         if EXACT_TRUTH is None:
             raise RuntimeError("exact_readings needs geom_loop.EXACT_TRUTH (a TEST-ONLY hook (m, d, sim_name) -> dict of the 7 true fields) set by the caller; the loop source never reads the truth")
         scratch = GPR.run_scene(self.m, self.d, self.world, copy.deepcopy(self.gs), self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent)
@@ -347,7 +347,7 @@ class _Run:
     def geo_check(self, plan):
         """compile on the SET (the backend override must be active) + the pre-grasp rows; raises schema.PlanRejected.  -> CompiledPlan.  The plan carries the MODEL's support names (canonical_plan maps them)."""
         from world_model.v2.adapters import grasp_rows as GR
-        from world_model.v2.stack import geometry as GM
+        from world_model.v2.core import geometry as GM
         from world_model.v2.stack.proposer import compile as PC, prompt as PR, schema as S
         try:
             cp = PC.compile_plan(PR.canonical_plan(plan, self.gs), self.task, world=self.gw, level="L1")

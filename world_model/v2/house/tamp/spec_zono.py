@@ -29,8 +29,8 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 
-from world_model.v2.tray_rep.sets import ir
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core import ir
+from world_model.v2.core.zono import Zonotope
 
 from world_model.v2.house.teleop import geom as GM
 from world_model.v2.house.tamp import spec_cert as SC

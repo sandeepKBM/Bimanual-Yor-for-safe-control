@@ -11,7 +11,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from world_model.v2.stack.types import Bound, Verdict
+from world_model.v2.core.types import Bound, Verdict
 
 ORDER = ("refuted", "missing", "sampled", "proof")      # weakest first
 KINDS = ORDER + ("runtime",)

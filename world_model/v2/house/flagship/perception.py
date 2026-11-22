@@ -50,7 +50,7 @@ def zono_pack(Z):
 
 
 def zono_unpack(d):
-    from world_model.v2.tray_rep.sets.zono import Zonotope
+    from world_model.v2.core.zono import Zonotope
     return Zonotope(d["c"], d["G"])
 
 
@@ -192,7 +192,7 @@ class Twin:
 
     def payload_at(self, base_xy, lift=0.0, extra=(0.0, 0.0)):
         """payload translated to base position base_xy (+extra), arms/tray raised by `lift` (same yaw as the build pose)."""
-        from world_model.v2.tray_rep.sets.zono import Zonotope
+        from world_model.v2.core.zono import Zonotope
         out = []
         t = np.array([base_xy[0] - self.base0[0] + extra[0], base_xy[1] - self.base0[1] + extra[1], 0.0])
         for n, Z in self.payload:
@@ -275,7 +275,7 @@ class Twin:
     # ------------------------------------------------------------------------------------------------ desk plan
     def _payload_now(self, corr=None):
         """payload zonotopes at the current base pose; with corr (est frame): at the ESTIMATED base position, rotated by the heading error about it."""
-        from world_model.v2.tray_rep.sets.zono import Zonotope
+        from world_model.v2.core.zono import Zonotope
         base_now = np.array(self.d.mocap_pos[0][:2])
         if corr is None:
             return self.payload_at(base_now)

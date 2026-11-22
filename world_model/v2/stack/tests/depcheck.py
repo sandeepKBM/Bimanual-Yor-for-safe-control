@@ -103,6 +103,12 @@ MOVED_PREFIX = {                                     # new-layout path -> old pa
     ("robots", "yor_base"): ("nero", "base"),
     ("core", "state"): ("stack", "state"),
     ("core", "registry"): ("stack", "registry"),
+    ("core", "types"): ("stack", "types"),
+    ("core", "geometry"): ("stack", "geometry"),
+    ("core", "interval"): ("stack", "theta"),
+    ("core", "object_state"): ("house", "ocs", "state"),
+    ("core", "ir"): ("tray_rep", "sets", "ir"),
+    ("core", "zono"): ("tray_rep", "sets", "zono"),
     ("checks", "outcome"): ("stack", "outcome"),
     ("checks", "theta"): ("stack", "theta"),
     ("checks", "levelset"): ("stack", "levelset"),
@@ -115,6 +121,7 @@ MOVED_PREFIX = {                                     # new-layout path -> old pa
     ("runs", "arm_track_card"): ("nero", "arm_track_card"),
     ("runs", "nullspace"): ("nero", "nullspace"),
     ("runs", "end_error_card"): ("nero", "base", "end_error_card"),
+    ("runs", "u_groups"): ("stack", "u_groups"),
 }
 
 

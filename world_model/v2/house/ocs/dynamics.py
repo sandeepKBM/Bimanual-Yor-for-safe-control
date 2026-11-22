@@ -26,10 +26,10 @@ from typing import Callable
 import numpy as np
 
 from world_model.v2.tray_rep.sets import reach as RE
-from world_model.v2.tray_rep.sets.ir import Pose, Unc
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core.ir import Pose, Unc
+from world_model.v2.core.zono import Zonotope
 
-from world_model.v2.house.ocs.state import Kind, ObjectState, RobotState, WorldState, Belief
+from world_model.v2.core.object_state import Kind, ObjectState, RobotState, WorldState, Belief
 from world_model.v2.house.ocs import util as U
 
 G_ACC = 9.81

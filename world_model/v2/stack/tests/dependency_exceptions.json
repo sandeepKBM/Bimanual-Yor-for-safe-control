@@ -116,7 +116,7 @@
  {
   "rule": "stack_engine_no_episode",
   "importer": "stack/producers.py",
-  "imported": "world_model.v2.house.ocs.state",
+  "imported": "world_model.v2.core.object_state",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
@@ -169,8 +169,8 @@
  },
  {
   "rule": "stack_pure_no_outside",
-  "importer": "stack/types.py",
-  "imported": "world_model.v2.house.ocs.state",
+  "importer": "core/types.py",
+  "imported": "world_model.v2.core.object_state",
   "reason": "pre-unification 11-09; remove in switch step"
  }
 ]

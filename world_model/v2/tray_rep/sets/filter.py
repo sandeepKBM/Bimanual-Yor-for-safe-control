@@ -26,7 +26,8 @@ import numpy as np
 from world_model.v2.tray_rep import common as K          # noqa: F401
 from world_model.v2.tray_rep import env as E
 from world_model.v2.tray_rep.bridge.filters import Filter, project_box
-from world_model.v2.tray_rep.sets import ir, qp
+from world_model.v2.tray_rep.sets import qp
+from world_model.v2.core import ir
 from world_model.v2.tray_rep.sets import reach as RC
 from world_model.v2.tray_rep.sets import tray_spec as TS
 from world_model.v2.tray_rep.sets.estimate import BallKF

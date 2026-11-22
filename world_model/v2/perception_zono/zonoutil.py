@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.optimize import lsq_linear
 
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core.zono import Zonotope
 
 
 def halfspaces(Z: Zonotope, tol=1e-9):
@@ -102,7 +102,7 @@ class ZUnion:
 
     def inflate(self, r):
         """Minkowski sum with a cube of half-side r (outer approximation of the r-ball dilation): add 3 box generators."""
-        from world_model.v2.tray_rep.sets.zono import Zonotope as Z
+        from world_model.v2.core.zono import Zonotope as Z
         return ZUnion([Z(z.c, np.concatenate([z.G, np.eye(3) * r], 1)) for z in self.zs])
 
 

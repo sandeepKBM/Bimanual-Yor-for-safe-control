@@ -50,7 +50,7 @@ M_CARRY = "world_model.v2.nero.contents.carry"
 M_CC = "world_model.v2.planners.closed_chain"
 M_RC = "world_model.v2.adapters.rule1_contents"
 M_R4 = "world_model.v2.adapters.rule4_contents"
-M_TYPES = "world_model.v2.stack.types"
+M_TYPES = "world_model.v2.core.types"
 M_PROBE = "world_model.v2.nero.contents.probe"
 M_ADMIT = "world_model.v2.stack.checks.admit"
 M_CERT = "world_model.v2.nero.contents.carry_cert"
@@ -133,7 +133,7 @@ KNOBS = {
     "STOP_T_S": dict(
         aliases=[("attr", M_TYPES, "STOP_T_S")], grid=[0.15, 0.2, 0.25, 0.3, 0.4, 0.5], lenient=0, rows=["rule1["], level="static", unit="s",
         justify="the stop time the real arms track at the stop deceleration (measured stop distance / tracking vs commanded Hermite stop; constant deceleration v / T)",
-        consumers="stack/types.STOP_T_S read at call time by closed_chain.backup_phases_for, planners/scripted.backup_phases, rule1_contents (Ctx._stop_T, MotionRef.stop_T), rule4_contents._stop_t0; "
+        consumers="core/types.STOP_T_S read at call time by closed_chain.backup_phases_for, planners/scripted.backup_phases, rule1_contents (Ctx._stop_T, MotionRef.stop_T), rule4_contents._stop_t0; "
                   "the executor stop phase lasts the phase's T (finish rule: a stop in the last T s of a move lets it finish)",
         note="trade-off: a shorter T = a larger deceleration v / T (torque rows) but a shorter overshoot 0.5 v T; both directions searched by |change|. Level static = the Rule 1 rows of the oracle (stage d); the Rule 4 transfer rows: STOP_T_S_R4"),
     "STOP_T_S_R4": dict(

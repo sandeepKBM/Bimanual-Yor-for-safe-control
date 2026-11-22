@@ -3,7 +3,7 @@ import dataclasses
 
 import pytest
 
-from world_model.v2.stack.types import GraspSpec
+from world_model.v2.core.types import GraspSpec
 
 
 def test_default():

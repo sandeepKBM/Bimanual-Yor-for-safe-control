@@ -15,7 +15,7 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.stack import geometry as G
+from world_model.v2.core import geometry as G
 
 
 def _rd(v, e, src="MEASURED", probe="measure_box"):

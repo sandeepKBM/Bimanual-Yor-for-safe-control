@@ -7,7 +7,7 @@ from world_model.v2.nero.pan.handle_grasp import FINGER_OPEN
 from world_model.v2.nero.pan.theta import THETA
 from world_model.v2.core import registry as R
 from world_model.v2.stack.skills import pregrasp as PG
-from world_model.v2.stack.types import SkillCall, Universe
+from world_model.v2.core.types import SkillCall, Universe
 from world_model.v2.stack.universes.pot import PotUniverse
 
 # one search per handle, coarse: the best cells of the 11-04 smoke (pot nominal), refine 1 round

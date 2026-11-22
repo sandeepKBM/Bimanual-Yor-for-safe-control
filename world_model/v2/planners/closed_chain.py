@@ -38,8 +38,8 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.kin.srs_ik import SRSArm
 from world_model.v2.planners import base_route as BR
-from world_model.v2.stack import types as TY
-from world_model.v2.stack.types import SIDES, BimanualPlan, Segment, SkillCall, TaskSpec
+from world_model.v2.core import types as TY
+from world_model.v2.core.types import SIDES, BimanualPlan, Segment, SkillCall, TaskSpec
 
 NAME = "closed_chain"
 DT = 0.005                                  # control period [s] (= carry.DT)

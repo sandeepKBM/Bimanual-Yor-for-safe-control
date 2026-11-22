@@ -12,7 +12,7 @@ from world_model.v2.house.gatekeeper import GKConfig
 from world_model.v2.house.gatekeeper import belief as BL
 from world_model.v2.house.gatekeeper.tests.test_gatekeeper import FakeSim
 from world_model.v2.house.ocs import producers as PR
-from world_model.v2.house.ocs.state import WorldState, Source
+from world_model.v2.core.object_state import WorldState, Source
 
 CFG = SH.ShieldCfg()
 DOCKS = ((1.0, 2.0), (3.5, 4.0))

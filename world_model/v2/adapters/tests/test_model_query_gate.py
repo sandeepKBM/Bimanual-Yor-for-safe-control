@@ -5,7 +5,7 @@ import pytest
 from world_model.v2.adapters import base_sweep as B, model_query as MQ
 from world_model.v2.nero.base import smoke as SM
 from world_model.v2.nero.contents import nyu_hold as NH
-from world_model.v2.stack.geometry import GeometryMissing
+from world_model.v2.core.geometry import GeometryMissing
 
 TASK = "box_bookcase"
 _W = {}

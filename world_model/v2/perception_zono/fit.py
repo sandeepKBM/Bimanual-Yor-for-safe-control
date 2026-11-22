@@ -19,7 +19,7 @@ import numpy as np
 from scipy.optimize import linprog
 from scipy.spatial import ConvexHull
 
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core.zono import Zonotope
 from world_model.v2.perception_zono.zonoutil import volume
 
 

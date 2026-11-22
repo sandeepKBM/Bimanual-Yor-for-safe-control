@@ -22,9 +22,9 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import least_squares
 
-from world_model.v2.tray_rep.sets.ir import Pose, Unc, BoxShape, ZonoShape
-from world_model.v2.tray_rep.sets.zono import Zonotope
-from world_model.v2.house.ocs.state import Source, Kind, Belief, ObjectState, Relation, Producer
+from world_model.v2.core.ir import Pose, Unc, BoxShape, ZonoShape
+from world_model.v2.core.zono import Zonotope
+from world_model.v2.core.object_state import Source, Kind, Belief, ObjectState, Relation, Producer
 from world_model.v2.house.ocs import util as U
 from world_model.v2.house.stereo.cfg import StereoCfg, head_axes
 

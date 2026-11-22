@@ -425,7 +425,7 @@ GEO_REPLY_FORMAT = (
 
 def geo_first_prompt(task):
     """the full text of the first geometry-mode prompt (deterministic; no scene number, no structure content: an empty structure)."""
-    from world_model.v2.stack import geometry as GM
+    from world_model.v2.core import geometry as GM
     from world_model.v2.stack.skills import catalog as CAT
     parts = [f"TASK_ID: {task}", f"TASK: {geo_task_spec(task)}", GEO_PHOTOS,
              "ROBOT CARD (JSON):\n" + json.dumps(robot_limits(), sort_keys=True),
@@ -479,7 +479,7 @@ def callback_prompt(task, plan_dict, state, evidence, facts=None, adopt_step=Non
 # Nothing below reads a sim world or a true scene number.  The model sees: the goal in words, its OWN entity names, the sets the probes and the robot model established
 # (stack/geometry.py codex_view), the model-query answers, the robot / skill cards.  The checker works on the canonical support names ("counter", "bookcase_l1"); canonical_plan
 # translates the model's names to them before compile.
-from world_model.v2.stack import geometry as _GM                  # noqa: E402,F401  (pure)
+from world_model.v2.core import geometry as _GM                  # noqa: E402,F401  (pure)
 from world_model.v2.stack.proposer import geo_schema as _GS        # noqa: E402  (pure)
 
 GEO_ROUND_MARK = "GEOMETRY ROUND:"                 # a round prompt carries this line (the mock keys on it)

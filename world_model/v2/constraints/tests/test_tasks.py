@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from world_model.v2.tray_rep.sets import ir
+from world_model.v2.core import ir
 from world_model.v2.constraints import common as C, ir_ext, geom_ref
 from world_model.v2.constraints.tasks import t1_tray, t2_cup, t3_stack, t4_bibox, t5_door, t6_pour
 

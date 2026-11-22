@@ -23,7 +23,7 @@ import os
 import numpy as np
 import pytest
 
-from world_model.v2.stack import geometry as G
+from world_model.v2.core import geometry as G
 from world_model.v2.adapters import geom_world as GW
 
 HERE = os.path.dirname(os.path.abspath(__file__))

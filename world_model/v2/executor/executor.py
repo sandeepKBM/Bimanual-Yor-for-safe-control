@@ -27,7 +27,7 @@ import numpy as np
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.checks import theta as TH
-from world_model.v2.stack.types import SIDES, BimanualPlan
+from world_model.v2.core.types import SIDES, BimanualPlan
 
 
 # ---- 11-20 series B4: the grasp as an executed step

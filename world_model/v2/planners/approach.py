@@ -49,7 +49,7 @@ import numpy as np
 
 from world_model.v2.planners import base_route as BR
 from world_model.v2.planners import closed_chain as CCP
-from world_model.v2.stack.types import SIDES
+from world_model.v2.core.types import SIDES
 
 STANDOFF_LIST_M = (0.05, 0.035, 0.02)   # ASSUMED (user 11-20): pre-grasp stand-off candidates [m], tried in this order, the LONGEST that clears wins (plan_approach_list)
 STANDOFF_M = STANDOFF_LIST_M[0]          # ASSUMED (user 11-20): the first (longest) candidate; the name other code reads.  The chosen one is Approach.standoff_m

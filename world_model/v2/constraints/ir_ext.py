@@ -32,10 +32,10 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.spatial import ConvexHull
 
-from world_model.v2.tray_rep.sets import ir
-from world_model.v2.tray_rep.sets.ir import (Entity, Pose, Unc, Shape, Region, Node, NotConvex, Inside, Clear, And,
+from world_model.v2.core import ir
+from world_model.v2.core.ir import (Entity, Pose, Unc, Shape, Region, Node, NotConvex, Inside, Clear, And,
                                               _rel, _t, _bat, shrink)
-from world_model.v2.tray_rep.sets.zono import Zonotope, Polytope, sd_origin
+from world_model.v2.core.zono import Zonotope, Polytope, sd_origin
 
 
 # ====================================================================================== shapes

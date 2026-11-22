@@ -11,8 +11,8 @@ import numpy as np
 
 from world_model.v2.bead_rep import bead_env as B
 from world_model.v2.data import contents as C
-from world_model.v2.tray_rep.sets import ir
-from world_model.v2.tray_rep.sets.ir import Point
+from world_model.v2.core import ir
+from world_model.v2.core.ir import Point
 from world_model.v2.constraints import ir_ext
 from world_model.v2.constraints.common import PoseState, Task, ent, min_rot
 
@@ -140,8 +140,8 @@ def toy(s, rng):
 def v0_proxies(states):
     """what v0 alone can do: the cup volume as an H-rep Region -- (a) 16-gon prism (circumscribed) + caps, (b) the inscribed square.
     Margin = Polytope slack (non-orthogonal). Sign agreement with the env's out_mask (the true spill predicate) and with the exact cylinder SDF."""
-    from world_model.v2.tray_rep.sets.ir import Region
-    from world_model.v2.tray_rep.sets.zono import Polytope
+    from world_model.v2.core.ir import Region
+    from world_model.v2.core.zono import Polytope
     out = {}
     ang = (np.arange(16) + 0.5) * 2 * np.pi / 16
     N16 = np.concatenate([np.stack([np.cos(ang), np.sin(ang), 0 * ang], 1), [[0, 0, 1.0], [0, 0, -1.0]]])

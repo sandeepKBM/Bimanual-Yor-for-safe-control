@@ -41,7 +41,7 @@ import json
 import math
 from dataclasses import dataclass, field
 
-from world_model.v2.stack.types import SkillCall
+from world_model.v2.core.types import SkillCall
 
 V2_KEYS = ("phenomena", "probes", "steps", "recoveries", "fallback")           # schema v2 (11-09): the model names phenomena and probes, no number about the contents
 
@@ -445,7 +445,7 @@ HANDLE_KEYS = ("probe", "choice", "recovery", "accept")
 
 def _geometry_field(v):
     """a geometry field name (stack/geometry.py FIELDS: cx cy cz sx sy sz yaw), bare or as "<entity>.<field>"."""
-    from world_model.v2.stack import geometry as GM
+    from world_model.v2.core import geometry as GM
     return isinstance(v, str) and v.split(".")[-1] in GM.FIELDS and (v in GM.FIELDS or (v.count(".") == 1 and bool(v.split(".")[0])))
 
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from world_model.v2.stack.types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec
+from world_model.v2.core.types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec
 
 TASKS = ("tray2", "tray4", "tray6", "box")
 SETS = ("cert", "corners")

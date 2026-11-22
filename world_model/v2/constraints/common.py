@@ -16,8 +16,8 @@ from typing import Callable
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import ir
-from world_model.v2.tray_rep.sets.ir import Entity, Pose, Unc
+from world_model.v2.core import ir
+from world_model.v2.core.ir import Entity, Pose, Unc
 from world_model.v2.constraints import ir_ext
 
 

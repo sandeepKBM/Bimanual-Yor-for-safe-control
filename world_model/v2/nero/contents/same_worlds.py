@@ -38,7 +38,8 @@ import os
 import pathlib
 import time
 
-from world_model.v2.stack import tasks as TK, u_groups as UG
+from world_model.v2.stack import tasks as TK
+from world_model.v2.runs import u_groups as UG
 from world_model.v2.checks import outcome as OC
 
 CALIB = None          # default: probe.default_calib() = the CALIB of the active probe method (claw_guard: the repo copy)

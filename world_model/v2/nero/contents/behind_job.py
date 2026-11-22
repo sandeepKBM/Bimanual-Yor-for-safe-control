@@ -25,7 +25,8 @@ import numpy as np
 from world_model.v2.adapters import base_envelope as BE, outcome_carry as OCC
 from world_model.v2.nero.base import smoke as SM
 from world_model.v2.nero.contents import carry as CR, carry_cert as CC, probe as P
-from world_model.v2.stack import tasks as TK, u_groups as UG
+from world_model.v2.stack import tasks as TK
+from world_model.v2.runs import u_groups as UG
 from world_model.v2.stack.proposer import compile as PC, schema as S
 
 BASE_FLAGS = ("wheel_liftoff", "base_world_contact", "load_world_contact", "route_unfinished")      # nero/base/monitors.py + drive.py (as agentchord_probe.nero.behind)

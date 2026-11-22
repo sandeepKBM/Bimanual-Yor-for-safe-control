@@ -5,9 +5,9 @@ import numpy as np
 import pytest
 from scipy.optimize import minimize
 
-from world_model.v2.tray_rep.sets import ir
-from world_model.v2.tray_rep.sets.ir import Entity, Pose, Unc, Point, Ball, BoxShape, Sphere, prism_xy
-from world_model.v2.tray_rep.sets.zono import Zonotope, sd_origin
+from world_model.v2.core import ir
+from world_model.v2.core.ir import Entity, Pose, Unc, Point, Ball, BoxShape, Sphere, prism_xy
+from world_model.v2.core.zono import Zonotope, sd_origin
 
 
 class S:

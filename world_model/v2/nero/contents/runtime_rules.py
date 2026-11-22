@@ -198,7 +198,7 @@ def replan_from_rest(c, ep, pend=None, run_state=None, cum=None) -> dict:
     dec = w.decision
     ep.set_belief(0.5 * (dec["contents"][0] + dec["contents"][1]), a_plan=dec["a_admit"])
     from world_model.v2.planners.closed_chain import ClosedChainPlanner
-    from world_model.v2.stack.types import SkillCall
+    from world_model.v2.core.types import SkillCall
     plan = ClosedChainPlanner().plan(None, SkillCall("carry_task", dict(task=ep.task, a_plan=ep.a_plan)), SimpleNamespace(episode=ep))
     key0 = next((k for k in getattr(ep, "stored", {}) if str(k).startswith("start_")), None)
     if key0 is None:

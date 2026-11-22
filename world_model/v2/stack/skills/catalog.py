@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.checks import payload as PAY
 from world_model.v2.stack.checks import probe_rung as PRG
-from world_model.v2.stack.types import Bound
+from world_model.v2.core.types import Bound
 
 INF = math.inf
 NEW = "NEW"                       # the id an LLM gives to a phenomenon outside the catalog

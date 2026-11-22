@@ -3,9 +3,9 @@ and the OBJECT-AGNOSTIC demo: a 2-box stack spec that uses support() and inside(
 import numpy as np
 import pytest
 
-from world_model.v2.tray_rep.sets import ir
-from world_model.v2.tray_rep.sets.ir import (Entity, Pose, Unc, Point, Sphere, BoxShape, Region, prism_xy, shrink)
-from world_model.v2.tray_rep.sets.zono import Zonotope, Polytope
+from world_model.v2.core import ir
+from world_model.v2.core.ir import (Entity, Pose, Unc, Point, Sphere, BoxShape, Region, prism_xy, shrink)
+from world_model.v2.core.zono import Zonotope, Polytope
 from world_model.v2.tray_rep.sets import tray_spec as TS
 
 

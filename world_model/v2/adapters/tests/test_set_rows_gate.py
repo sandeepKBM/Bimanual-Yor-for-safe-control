@@ -26,7 +26,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.adapters.tests import test_geom_probe_fill_gate as FG
-from world_model.v2.stack import geometry as G
+from world_model.v2.core import geometry as G
 from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.checks import support as SUP
 from world_model.v2.planners import base_route as BR

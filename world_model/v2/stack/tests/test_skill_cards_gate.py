@@ -142,7 +142,7 @@ def test_prompt_has_no_scene_number(i):
     """the geometry-mode prompts (first round with the cards, second round with an empty structure) carry no number taken from world i's truth
     (support tops and extents, bookcase board extents, crate size and start, goal xy, base start pose), in any of 4 / 3 / 2 decimals or %g, outside the card blocks."""
     from world_model.v2.adapters.tests.test_geo_prompt_gate import _forms, _scene_numbers
-    from world_model.v2.stack import geometry as GM
+    from world_model.v2.core import geometry as GM
     raw = [PR.geo_first_prompt("box_bookcase"), PR.geo_plan_prompt("box_bookcase", GM.GeometrySet())]
     texts = [_without_cards(t) for t in raw]
     assert all(len(a) < len(b) for a, b in zip(texts, raw)), "the card blocks were not found in the prompts (the strip would test nothing)"

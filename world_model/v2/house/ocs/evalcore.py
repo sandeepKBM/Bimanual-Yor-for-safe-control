@@ -10,10 +10,10 @@ import time
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import ir as IR
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core import ir as IR
+from world_model.v2.core.zono import Zonotope
 
-from world_model.v2.house.ocs.state import Kind, Source, WorldState
+from world_model.v2.core.object_state import Kind, Source, WorldState
 from world_model.v2.house.ocs import util as U, consumers as C, dynamics as D, producers as P
 from world_model.v2.house.ocs.views import Recording
 

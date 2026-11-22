@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
-from world_model.v2.tray_rep.sets import ir
+from world_model.v2.core import ir
 
 from world_model.v2.house.tamp import spec_cert as SC
 from world_model.v2.house.tamp.plan_cert import world_people

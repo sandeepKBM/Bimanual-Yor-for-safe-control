@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.adapters import geom_world as GW
-from world_model.v2.stack import geometry as G
+from world_model.v2.core import geometry as G
 from world_model.v2.planners import base_route as BR
 from world_model.v2.planners import closed_chain as CC
 

@@ -44,7 +44,7 @@ import numpy as np
 import numba as nb
 
 from world_model.v2.tray_rep import common as K          # noqa: F401
-from world_model.v2.tray_rep.sets import ir
+from world_model.v2.core import ir
 from world_model.v2.tray_rep.sets import reach as RC
 from world_model.v2.tray_rep.sets import tray_spec as TS
 from world_model.v2.tray_rep.boed import policy as PO

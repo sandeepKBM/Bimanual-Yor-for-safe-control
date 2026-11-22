@@ -19,9 +19,9 @@ import numpy as np
 
 from world_model.v2.tray_rep import common as K          # noqa: F401
 from world_model.v2.testbeds.b_tray_ball.tray_env import HX, HY, M_LO, M_HI
-from world_model.v2.tray_rep.sets import ir
-from world_model.v2.tray_rep.sets.ir import Entity, Pose, Unc, Point, Sphere, prism_xy
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core import ir
+from world_model.v2.core.ir import Entity, Pose, Unc, Point, Sphere, prism_xy
+from world_model.v2.core.zono import Zonotope
 
 R_BALL = 0.03
 

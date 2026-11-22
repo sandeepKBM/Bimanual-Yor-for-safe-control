@@ -8,6 +8,8 @@
     "controllers/",
     "checks/",
     "backends/",
+    "perception/",
+    "vlm_service/",
     "envs/",
     "proposer/",
     "planners/",
@@ -70,7 +72,9 @@
       "checks"
     ],
     [
-      "backends"
+      "backends",
+      "perception",
+      "vlm_service"
     ],
     [
       "envs"

@@ -4,7 +4,7 @@ import pytest
 
 from world_model.v2.perception_zono import geometry as G, sensing as S, segment as SG, fit as F, zonoutil as ZU
 from world_model.v2.perception_zono.score import Truth, score_fit
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core.zono import Zonotope
 
 RNG = np.random.default_rng(0)
 

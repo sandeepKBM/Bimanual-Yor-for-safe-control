@@ -145,8 +145,8 @@ CUP_FREE_MARGIN = 1e3      # cup not on the robot: cup row inactive (a_cup_max h
 cup_attached = GM.cup_attached     # shared rule (teleop/geom.py), also used by the Shield
 
 
-from world_model.v2.house.ocs.state import WorldState, RobotState
-from world_model.v2.tray_rep.sets.ir import Pose
+from world_model.v2.core.object_state import WorldState, RobotState
+from world_model.v2.core.ir import Pose
 @dataclass
 class RobotInfo:
     """what the belief needs from the ROBOT itself (proprioception / limits / map -- not world facts): pose estimate, controller-frame pose estimate,

@@ -16,7 +16,7 @@ from world_model.v2.stack.checks import support as SUP
 from world_model.v2.stack.checks import tilt as TL
 from world_model.v2.stack.checks.row import Row, bound_margin, combine, inside, missing
 from world_model.v2.core.state import EndState, StepState
-from world_model.v2.stack.types import Bound
+from world_model.v2.core.types import Bound
 
 
 class FakeContents:
@@ -267,7 +267,7 @@ def test_plan_shape_failed_row_has_no_positive_margin():
 
 def test_verdict_guarantee_literal_has_missing():
     from typing import get_args
-    from world_model.v2.stack.types import Guarantee
+    from world_model.v2.core.types import Guarantee
     assert "missing" in get_args(Guarantee)
 
 

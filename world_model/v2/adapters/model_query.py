@@ -25,7 +25,7 @@ from __future__ import annotations
 import dataclasses
 import math
 
-from world_model.v2.stack.geometry import GeometryMissing
+from world_model.v2.core.geometry import GeometryMissing
 
 MAX_ABS_M = 10.0          # ASSUMED: sanity range of an x / y argument [m] (not a physical bound; catches unit slips such as mm)
 MAX_ABS_PITCH_DEG = 180.0  # ASSUMED: sanity range of pitch_deg

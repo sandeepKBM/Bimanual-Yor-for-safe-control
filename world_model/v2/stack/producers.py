@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from world_model.v2.house.ocs.state import Belief, Kind, ObjectState, Producer, Relation, RobotState, Source, WorldState
-from world_model.v2.tray_rep.sets.ir import BoxShape, Pose
+from world_model.v2.core.object_state import Belief, Kind, ObjectState, Producer, Relation, RobotState, Source, WorldState
+from world_model.v2.core.ir import BoxShape, Pose
 
 SIDES = ("left", "right")
 

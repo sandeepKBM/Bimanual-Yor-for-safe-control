@@ -1,7 +1,7 @@
 """ScriptedPlanner: plan structure only (no MuJoCo)."""
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.planners.scripted import ScriptedPlanner
-from world_model.v2.stack.types import Planner, SkillCall
+from world_model.v2.core.types import Planner, SkillCall
 
 
 def test_tray2_four_segments_legacy():

@@ -209,9 +209,9 @@ class StereoOCS:
 
 def _add_prior_cup(ws, t):
     """before the first cup sighting the shield still needs a cup: the engineering prior (cup at the nominal tray position, upright, wide set)."""
-    from world_model.v2.tray_rep.sets.ir import Pose, Unc, ZonoShape
-    from world_model.v2.tray_rep.sets.zono import Zonotope
-    from world_model.v2.house.ocs.state import Source, Kind, ObjectState
+    from world_model.v2.core.ir import Pose, Unc, ZonoShape
+    from world_model.v2.core.zono import Zonotope
+    from world_model.v2.core.object_state import Source, Kind, ObjectState
     from world_model.v2.house.ocs import util as U
     if "cup" in ws.objects:
         return

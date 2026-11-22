@@ -43,7 +43,7 @@ import mujoco
 import numpy as np
 
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack import u_groups as _UG
+from world_model.v2.runs import u_groups as _UG
 
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC

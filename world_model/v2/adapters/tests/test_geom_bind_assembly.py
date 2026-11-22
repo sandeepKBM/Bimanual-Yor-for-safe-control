@@ -107,7 +107,7 @@ def test_assembly_ids_from_the_compiled_model(bookcase_model):
 
 # ------------------------------------------------------------------------------------------------------------------------------ per-part readings (no GL: measure_scene stubbed)
 def _gs_for(names_kinds):
-    from world_model.v2.stack import geometry as G
+    from world_model.v2.core import geometry as G
     gs = G.GeometrySet()
     for n, k, roles in names_kinds:
         gs.add_entity(n, k, roles)
@@ -116,7 +116,7 @@ def _gs_for(names_kinds):
 
 def test_multi_part_entity_gets_readings_and_intervals_for_all_parts(monkeypatch):
     from world_model.v2.adapters import geom_probe_run as GPR
-    from world_model.v2.stack import geometry as G
+    from world_model.v2.core import geometry as G
     b = _bind([CRATE, COUNTER, TABLE, BOARD, MID])
     gs = _gs_for([("box", "object", ["carried"]), ("counter", "support", ["start_support"]), ("table", "support", []), ("lower_board", "support", ["goal_support"]), ("mid", "support", [])])
     added = GB.expand_parts(b, gs)

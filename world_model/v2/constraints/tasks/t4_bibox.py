@@ -14,7 +14,7 @@ import os
 import mujoco
 import numpy as np
 
-from world_model.v2.tray_rep.sets.ir import BoxShape, Point
+from world_model.v2.core.ir import BoxShape, Point
 from world_model.v2.constraints import ir_ext
 from world_model.v2.constraints import geom_ref
 from world_model.v2.constraints.common import PoseState, Task, ent
@@ -111,7 +111,7 @@ def build():
 
 def between_ref(s):
     """pads share one orientation: hull = pad_L (+) segment(0, pR - pL); point-in-zonotope margin by generator-pair facets."""
-    from world_model.v2.tray_rep.sets.zono import Zonotope
+    from world_model.v2.core.zono import Zonotope
     Rp, pL = s.poses["pad_L"]
     pR = s.poses["pad_R"][1]
     G = np.concatenate([Rp @ np.diag(PAD_H), ((pR - pL) / 2)[:, None]], 1)

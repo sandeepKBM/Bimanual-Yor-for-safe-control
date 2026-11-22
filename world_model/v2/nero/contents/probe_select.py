@@ -47,7 +47,7 @@ from typing import Callable
 import numpy as np
 
 from world_model.v2.adapters import outcome_carry as OCC, skills_contents as SK
-from world_model.v2.stack import u_groups as _UG
+from world_model.v2.runs import u_groups as _UG
 from world_model.v2.nero.contents import carry as CR, probe as P
 from world_model.v2.stack import probing as PB
 from world_model.v2.stack.checks import fixability as FX

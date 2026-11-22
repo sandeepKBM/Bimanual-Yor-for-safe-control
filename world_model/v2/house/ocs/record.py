@@ -23,7 +23,7 @@ os.environ.setdefault("BIMANUAL_TELEOP_FAST", "1")
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets.zono import Zonotope
+from world_model.v2.core.zono import Zonotope
 
 OUT = Path(os.environ.get("OCS_OUT", "/data/local/ss5772/molmospaces/ocs"))
 TICK = 0.02
