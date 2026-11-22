@@ -137,7 +137,7 @@ def job(args):
     task, i, gd = args
     t0 = time.time()
     try:
-        from world_model.v2.nero.base import smoke as SM
+        from world_model.v2.envs.table_behind import worlds as SM
         g = GL.GeoCfg(**gd)
         _, world = SM.behind_world(task, i)
         rec = GL.run_world_geo(task, i, world, g)

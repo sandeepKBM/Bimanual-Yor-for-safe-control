@@ -251,7 +251,7 @@ def test_incomplete_bounds_make_the_support_row_missing():
 
 def test_truth_backend_is_degenerate_and_bitwise_unchanged():
     from world_model.v2.adapters import base_sweep as BSW
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.nero.contents import scenes as SC
     for w in (0, 1, 2):
         _, tw = SM.behind_world(TASK, w)

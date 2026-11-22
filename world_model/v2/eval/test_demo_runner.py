@@ -12,7 +12,7 @@ from world_model.v2.eval import demo_runner as DR
 
 # ------------------------------------------------------------------------------------------------------------------------------ worlds
 def test_explicit_world_equals_existing_world():
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     seed, w = SM.behind_world("box_behind", 2)
     spec = dict(id="x", task="box_behind", contents_kg=w.contents_kg, contents_xy=list(w.contents_xy))
     seed2, w2 = DR.build_world(spec)

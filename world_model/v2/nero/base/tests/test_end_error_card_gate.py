@@ -17,7 +17,7 @@ def _job(stops):
 
 
 def test_constants_match_the_sim():
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import base_episode as SM
     from world_model.v2.robots.yor_base import drive as DR
     from world_model.v2.nero.contents import carry as CR
     assert E.DT == CR.DT == DR.DT and E.STOP_STRIDE_S == DR.BRANCH_PERIOD_S and E.ACC_SMOOTH == SM.G0Monitor.SMOOTH

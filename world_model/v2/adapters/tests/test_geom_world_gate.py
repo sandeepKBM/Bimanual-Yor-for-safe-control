@@ -195,7 +195,7 @@ def test_start_support_rule():
 
 def test_midpoint_matches_truth_backend_shape():
     from world_model.v2.adapters import base_sweep as BSW
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     rec = next(r for r in RECS if r["noise"] == "clean" and r["world"] == 1)
     gw = _gw(rec)
     _, tw = SM.behind_world(TASK, rec["world"])             # the truth world: the ORACLE of the comparison only
@@ -255,7 +255,7 @@ def test_no_truth_leak(monkeypatch):
     import dataclasses
     from world_model.v2.adapters import contents_specs as CS
     from world_model.v2.nero.base import geom_prior as GPR
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     rec = next(r for r in RECS if r["noise"] == "zed2i_lab" and r["world"] == 3 and r["seed"] == 1)
     nominal = CS.build_world(TASK)
     decoy = dataclasses.replace(nominal, obj_xy=(9.0, 9.0), obj_yaw=0.7, box_outer=(0.9, 0.9, 0.9), counter_centre=(5.0, 5.0, 2.0), counter_half=(0.1, 0.1, 0.1),

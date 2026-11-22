@@ -63,7 +63,7 @@ def job(args):
         eps_lo, eps_free, eps_src = _eps(method, calib_over, provisional)
         if wset == "behind":
             from world_model.v2.adapters import base_envelope as BE
-            from world_model.v2.nero.base import smoke as SM
+            from world_model.v2.envs.table_behind import worlds as SM
             from world_model.v2.nero.contents import behind_job as BJ, forced_admit as FA
             from world_model.v2.stack import tasks as TK
             bt = BJ.base_task(task)

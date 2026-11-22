@@ -137,7 +137,7 @@ class StaticMap:
         from world_model.v2.stack.checks import payload as PAY
         from world_model.v2.stack.proposer import compile as PC
         from world_model.v2.stack.proposer import mock as MK
-        from world_model.v2.nero.base import smoke as SM
+        from world_model.v2.envs.table_behind import worlds as SM
         from world_model.v2.nero.contents import behind_job as BJ
         from world_model.v2.nero.contents import carry_cert as CC
         from world_model.v2.nero.contents import probe as P

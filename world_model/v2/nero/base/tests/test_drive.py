@@ -2,7 +2,8 @@
 import numpy as np
 import pytest
 
-from world_model.v2.nero.base import scene as BS, smoke as SM
+from world_model.v2.nero.base import scene as BS
+from world_model.v2.envs.table_behind import base_episode as SM
 from world_model.v2.robots.yor_base import drive as DR
 from world_model.v2.robots.yor_base import monitors as MON
 

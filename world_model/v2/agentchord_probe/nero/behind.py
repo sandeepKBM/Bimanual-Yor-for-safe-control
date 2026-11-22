@@ -80,7 +80,8 @@ def base_task(task):
 def rep_world(task):
     """representative world for the planner's facts: seed 0 over the full prior box (as tasks.rep_world), with the task's world_kw (box_behind: shelf=False)."""
     from dataclasses import replace
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import base_episode as SM
+    from world_model.v2.envs.table_behind import worlds as SMW
     w = SM.PR._world(base_task(task), 0)
     return replace(w, **dict(TK.task(task).world_kw))
 
@@ -90,7 +91,8 @@ def task_prompt(task, world=None):
     turn-at-pick fact; plus the base level cap as a robot fact.  Hidden fill / truth are NOT in the text; `facts` = the contents facts text of the other tasks."""
     from world_model.v2.stack.proposer import prompt as PRM
     from world_model.v2.vlm import contents_eval as CE
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import base_episode as SM
+    from world_model.v2.envs.table_behind import worlds as SMW
     w = world or rep_world(task)
     sp = PRM._task_spec_behind(task, w)
     assert TURN_FACT in sp["instruction"], "proposer prompt no longer states the turn-at-pick fact: update TURN_FACT"
@@ -166,7 +168,8 @@ def make_plan(task, out, spec="codex:gpt-5.6-sol:high", level=None, regenerate=F
         assert kind == "codex", "the comparison uses ONE codex spec"
         meta = PL.make_plan(task, out, backend="codex", model=model, reasoning=(r[0] if r else None), regenerate=regenerate,
                             rgb=rgb if rgb is not None else render_image(rep_world(task)))
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import base_episode as SM
+    from world_model.v2.envs.table_behind import worlds as SMW
     L = SM.level_limits(LEVEL)
     meta["behind"] = dict(level=LEVEL, v_max=L.v_max, a_max=L.a_max, w_max=L.w_max, alpha_max=L.alpha_max, monitor_frame=MONITOR_FRAME)
     (out / "plan.json").write_text(json.dumps(meta, indent=1, default=str))
@@ -307,7 +310,8 @@ def _plan_edge(env, L, R):
 # ------------------------------------------------------------------------------------------------------------------ stepping
 def _run_base(env, ref, monitors):
     """one base route at the cell cap with THEIR monitors every MON_PERIOD_S.  -> (record dict, hit | None).  On a hit: driver state emptied, the base decelerates at the cap."""
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import base_episode as SM
+    from world_model.v2.envs.table_behind import worlds as SMW
     from world_model.v2.robots.yor_base import drive as DR
     from world_model.v2.robots.yor_base import monitors as MON
     ep = env.ep
@@ -440,8 +444,9 @@ BASE_FLAGS = ("wheel_liftoff", "base_world_contact", "load_world_contact", "rout
 
 
 def _world(task, i):
-    from world_model.v2.nero.base import smoke as SM
-    return SM.behind_world(task, i)                 # the ONE world list of both methods (nero/base/smoke.py)
+    from world_model.v2.envs.table_behind import base_episode as SM
+    from world_model.v2.envs.table_behind import worlds as SMW
+    return SMW.behind_world(task, i)                 # the ONE world list of both methods (nero/base/smoke.py)
 
 
 def run_world(args):

@@ -51,7 +51,7 @@ def cfg(tmp_path, spec, **kw):
 
 
 def world(i):
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     return SM.behind_world(TASK, i)[1]
 
 

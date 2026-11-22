@@ -33,7 +33,7 @@ def result(tmp_path_factory):
     tp = tmp_path_factory.mktemp("carry")
     os.environ["BIMANUAL_NO_NETWORK"] = "1"
     os.environ["BIMANUAL_PLAN_CACHE"] = str(tp / "plancache")
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.nero.contents import geom_probe as GP
     GL.EXACT_TRUTH = GP.true_box                                              # TEST-ONLY hook (the loop source never reads the truth)
     g = GL.GeoCfg(spec="mock:geo:oracle", cache_dir=tp / "llm_cache", out_dir=tp, noise="clean", noise_seed=1002, exact_readings=True)
@@ -86,7 +86,7 @@ def test_world2_reaches_carry(result):
 
 def test_exact_readings_never_in_prompts(result):
     """no number within 1e-4 of a true scene number in any prompt after the first, unless it is a set bound / reading / query answer shown to the model (the helper of test_run3_geo)."""
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.nero.contents import box_score as BSC, geom_probe as GP
     tp, rec, _ = result
     _, w = SM.behind_world(TASK, 2)

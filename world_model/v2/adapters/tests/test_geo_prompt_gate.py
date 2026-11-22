@@ -23,7 +23,8 @@ TASK = "box_bookcase"
 
 def _scene_numbers(i):
     import mujoco
-    from world_model.v2.nero.base import scene as BS, smoke as SM
+    from world_model.v2.nero.base import scene as BS
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.nero.contents import scenes as SC
     _, w = SM.behind_world(TASK, i)
     m = BS.build_spec(w).compile()

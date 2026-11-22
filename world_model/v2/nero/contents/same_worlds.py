@@ -73,7 +73,7 @@ def _job(args):
     from world_model.v2.nero.contents import probe as P, baseline_ungated as BU, carry_cert as CC
     behind = bool(TK.task(task).base)                 # table-behind task (swerve base): its own world list (smoke.behind_world) and per-world job
     if behind:
-        from world_model.v2.nero.base import smoke as SM
+        from world_model.v2.envs.table_behind import worlds as SM
         seed = SM.behind_world(task, i)[0]
     else:
         seed = P._seed("e2e", task, i)

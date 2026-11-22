@@ -23,7 +23,7 @@ def _key(fn):
 
 def compute():
     """-> dict(truth, worlds, prebase) of the current host (the same keys the golden test compares)."""
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.planners import closed_chain as CC
     wp = dataclasses.replace(CC.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=(((("line", 0.05),), "L1", "tucked"),))
     return dict(truth={"nominal:" + t: _key(lambda t=t: CC._nominal_inputs(t)) for t in TASKS},

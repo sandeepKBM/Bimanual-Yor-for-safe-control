@@ -408,11 +408,12 @@ def aggregate(records, card_dir=None) -> tuple:
 # ------------------------------------------------------------------------------------------------------------------------------ physics
 def _lazy():
     """heavy imports (mujoco, the scene)."""
-    global SM, DR, CR, EX, AP, CCP, BSW, TK, CL, CC, MJ
+    global SM, SMW, DR, CR, EX, AP, CCP, BSW, TK, CL, CC, MJ
     import mujoco as MJ
     from world_model.v2.robots.nero_arm import clearance as CL
     from world_model.v2.nero.contents import carry_cert as CC
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import base_episode as SM
+    from world_model.v2.envs.table_behind import worlds as SMW
     from world_model.v2.robots.yor_base import drive as DR
     from world_model.v2.nero.contents import carry as CR
     from world_model.v2.stack import tasks as TK
@@ -455,7 +456,7 @@ def _prep_one(a):
     k, world_i, cell = a
     _lazy()
     os.environ["BIMANUAL_NO_NETWORK"] = "1"
-    w = SM.behind_world(TASK, world_i)[1]
+    w = SMW.behind_world(TASK, world_i)[1]
     route = cell_route(w, cell)
     try:
         wp = dataclasses.replace(CCP.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=((route, "L1", "pregrasp"),))
@@ -495,7 +496,7 @@ def _np_q(q):
 def _setup(job, poses) -> dict:
     """world, route, arm pose, claw opening, phases prefix and the sweep filter of a job (level independent)."""
     _lazy()
-    w_scene = SM.behind_world(TASK, job["world"])[1]
+    w_scene = SMW.behind_world(TASK, job["world"])[1]
     if job["arms"] == "loaded":
         return _setup_loaded(job, w_scene)
     world = dataclasses.replace(w_scene, base_dpose=OPEN_DPOSE) if job["open"] else w_scene
@@ -802,7 +803,7 @@ def refilter_records(records) -> list:
         j = jobs_[r["job_id"]]
         k = (j["world"], tuple(j["wcell"]), j["variant"])
         if k not in wc:
-            w0 = SM.behind_world(TASK, j["world"])[1]
+            w0 = SMW.behind_world(TASK, j["world"])[1]
             kg, xy = loaded_contents(w0, j["variant"])
             wc[k] = dataclasses.replace(w0, contents_kg=kg, contents_xy=xy, base_dpose=tuple(float(v) for v in j["wcell"]))
         adm = admission(wc[k], level=r["level"])

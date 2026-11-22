@@ -41,7 +41,7 @@ def test_grasp_rows_margin_read_and_missing_card(tmp_path, synthetic_arm_track_c
     from world_model.v2.adapters import grasp_rows as GR
     from world_model.v2.adapters.tests import test_grasp_rows_gate as G
     from world_model.v2.adapters.tests import test_pregrasp_world_gate as T
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     w2 = SM.behind_world(G.TASK, 2)[1]
     cp = T._compile(w2, T.NET_ZERO, "pregrasp")
     z = dict(travel=0.0, final=0.0, all=0.0)
@@ -81,7 +81,7 @@ def test_sweep_pair_margin_is_subtracted_per_pair():
     """base_sweep.sweep subtracts pair_margin(first geom name) from each pair's distance: a margin of d on the arm geoms lowers min_dist by exactly the worst pair's margin"""
     from world_model.v2.adapters import base_sweep as BSW
     from world_model.v2.adapters.tests import test_grasp_rows_gate as G
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     w2 = SM.behind_world(G.TASK, 2)[1]
     poses = [(0, *BSW.start_pose(w2))]
     r0 = BSW.sweep(w2, poses)
@@ -105,7 +105,7 @@ def test_production_card_world2_grasp_approach_refuses(monkeypatch):
     Pins the real consequence of the installed card; plumbing tests use the SYNTHETIC arm-track card (stack/tests/synthetic_card.py) and do not assert this."""
     import dataclasses
     from world_model.v2.adapters import base_sweep as BSW
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.planners import closed_chain as CCP
     assert ATC.ARM_TRACK_CARD.name == "CARD.json" and "arm_track_2026-11-21" in str(ATC.ARM_TRACK_CARD) and BSW.ARM_TRACK_PAIR_MARGIN is not None
     from world_model.v2.planners import approach as AP

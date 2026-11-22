@@ -11,7 +11,7 @@ import pytest
 
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.robots.nero_arm import config as C
-from world_model.v2.nero.base import smoke as SM
+from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.nero.contents import grasp_search as GS, nyu_hold as NH, scenes as SC
 
 REF = pathlib.Path("/common/users/ss5772/downloads/bimanual/2026-11-20_grasp_alternatives/02_per_world_json")

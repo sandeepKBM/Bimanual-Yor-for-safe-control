@@ -85,7 +85,7 @@ def job(args):
         from world_model.v2.nero.contents import same_worlds as SW
         SW._init_worker()                                                   # strict_claw=True on every CarryEpisode (as the source run)
         from world_model.v2.adapters import base_envelope as BE, outcome_carry as OCC
-        from world_model.v2.nero.base import smoke as SM
+        from world_model.v2.envs.table_behind import worlds as SM
         from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC, probe as P
         from world_model.v2.stack import tasks as TK
         from world_model.v2.stack.proposer import compile as PC

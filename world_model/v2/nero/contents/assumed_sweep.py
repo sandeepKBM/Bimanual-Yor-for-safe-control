@@ -308,7 +308,7 @@ def compile_world(w, pre_route=None, arms="tucked", level="L1"):
 
 def classify_world(i, max_cells=30, arms=None):
     """-> dict(world, cls: default_ok | base_move | none, cell, route, arms, n_tried, why_default, wall_s).  The default grasp first; else the first compiling base offset of the grid (tucked arms: the only valid card)."""
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.stack.proposer import mock as MK
     arms = arms or MK.ORACLE_PRE_ARMS
     t0 = time.time()
@@ -334,7 +334,7 @@ def classify_world(i, max_cells=30, arms=None):
 
 def plan_of(i, classes, max_cells=30):
     """-> (world, class record, CompiledPlan | None) from the classes file entry of world i (classified on the fly when absent)."""
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     cl = (classes or {}).get(str(i)) or classify_world(i, max_cells)
     w = SM.behind_world(TASK, i)[1]
     if cl["cls"] == "none":
@@ -390,7 +390,7 @@ def cells_of(i, cl, max_cells, cap, cache_dir=None, compile_fn=None, cells_fn=No
         except (OSError, ValueError):
             pass
     try:
-        from world_model.v2.nero.base import smoke as SM
+        from world_model.v2.envs.table_behind import worlds as SM
         w = SM.behind_world(TASK, i)[1]
         grid = (cells_fn or _cells)(max_cells)
         out = [list(cl["cell"])]
@@ -419,7 +419,7 @@ def w_grasp_settle(p, ctx):
     if k is None:
         w, cl, cp = plan_of(p["world"], p.get("classes"), p.get("max_cells", 30))
     else:                                                            # --cells all: the k-th compiling cell of a base_move world
-        from world_model.v2.nero.base import smoke as SM
+        from world_model.v2.envs.table_behind import worlds as SM
         cl = (p.get("classes") or {}).get(str(p["world"])) or classify_world(p["world"], p.get("max_cells", 30))
         w = SM.behind_world(TASK, p["world"])[1]
         cells = cells_of(p["world"], cl, p.get("max_cells", 30), int(p.get("max_cells_per_world", 4)), p.get("cells_cache"))
@@ -685,7 +685,7 @@ def _patch_more(mode):
 
 
 def w_plan_now(p, ctx):
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.nero.contents import geo_box_fixtures as GF
     from world_model.v2.nero.contents import geom_loop as GL
     from world_model.v2.stack.proposer import mock as MK
@@ -1027,7 +1027,7 @@ def build_box_error_model(rows_path=STEP10_ROWS, out_path=BOX_MODEL, spec="claud
     bookcase_l1_floor -> goal_support) + `_all` (every element incl. table / bookcase); a pool below min_pool pairs falls back to `_all`.  missing_view_rate = share of truth-visible photos with no reply
     box (of the matched entity); missing_entity_rate = share of worlds where the element was matched to no entity.  Written to `out_path` with n, the stat and the noise model (none: one reply per
     world, one model run each; leaves out other proposers, other photos, prompt versions)."""
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.nero.contents import box_score as BSC
     rows = [json.loads(l) for l in Path(rows_path).read_text().splitlines() if l.strip()]
     rows = [r for r in rows if r.get("spec") == spec and r.get("status") == "ok"]

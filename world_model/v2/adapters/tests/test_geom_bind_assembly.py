@@ -72,7 +72,7 @@ def test_goal_support_role_with_no_box_still_refused():
 @pytest.fixture(scope="module")
 def bookcase_model():
     os.environ.setdefault("MUJOCO_GL", "osmesa")
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.nero.contents import box_score as BSC
     _, world = SM.behind_world("box_bookcase", 1)
     m, d = BSC._settled(world)

@@ -42,7 +42,8 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.ik import ArmIK
 from world_model.v2.nero.democ import kin as K
 from world_model.v2.nero.contents import nyu_hold as NH, scenes as SC
-from world_model.v2.nero.base import smoke as SM, geom_prior as GP
+from world_model.v2.nero.base import geom_prior as GP
+from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.stack.kin.srs_ik import SRSArm
 
 TASKS = ("box_bookcase", "tray6_behind")

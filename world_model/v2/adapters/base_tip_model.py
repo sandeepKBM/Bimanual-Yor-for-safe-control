@@ -5,7 +5,7 @@
                           The contents (mugs + fill, the box block) are NOT in it: the check adds them per contents vertex.
   polygons()              MODEL: inner wheel contact rectangle per segment kind.  Contact point = steer pivot +- off * axle direction (both
                           wheel reversals), steer = 0 / pi for lines, the in-place-turn tangent angle for turns.
-  accels(level, source)   "command": nero/base/smoke.LEVELS (ASSUMED caps).  "measured": achieved peaks of the base card (MEASURED, CARD file).
+  accels(level, source)   "command": robots/yor_base/swerve.LEVELS (ASSUMED caps).  "measured": achieved peaks of the base card (MEASURED, CARD file).
   true_contents(task, w)  the contents of one sim world as a point set (for comparing the row with a sim run).
 """
 from __future__ import annotations
@@ -138,10 +138,10 @@ def card():
 
 
 def accels(level: str, source: str = "measured") -> dict:
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import base_episode as SM
     v, a, w, al = SM.LEVELS[level]
     if source == "command":
-        src = f"nero/base/smoke.LEVELS[{level}] (ASSUMED caps)"
+        src = f"robots/yor_base/swerve.LEVELS[{level}] (ASSUMED caps)"
         return dict(line=Accel(a_lin=a, source="command", src=src), turn=Accel(alpha=al, w=w, source="command", src=src))
     c = card()["levels"][level]
     src = f"MEASURED {CARD.name}: max over n={c['n']} G0 runs ({c['filter']})"
@@ -169,7 +169,7 @@ def _unloaded_entry(level, arms, path=None):
 def accels_unloaded(level: str, arms: str, path=None):
     """MEASURED acceleration box of the UNLOADED base (arms = "tucked" | "pregrasp"; max over the card's runs and stops at `level`) -> dict(line=Accel, turn=Accel) like accels(), or None when the card
     has no valid entry (missing file, arms / level absent, a_lin or alpha not finite and > 0): the caller's row is then MISSING, never a substitute."""
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import base_episode as SM
     c, e = _unloaded_entry(level, arms, path)
     if e is None:
         return None

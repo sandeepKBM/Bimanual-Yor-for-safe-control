@@ -21,7 +21,7 @@ import pytest
 
 from world_model.v2.nero.base import geom_prior as GPR
 from world_model.v2.nero.base import scene as BS
-from world_model.v2.nero.base import smoke as SM
+from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.stack import tasks as TK
 from world_model.v2.planners import base_route as BR
 from world_model.v2.planners import closed_chain as CC

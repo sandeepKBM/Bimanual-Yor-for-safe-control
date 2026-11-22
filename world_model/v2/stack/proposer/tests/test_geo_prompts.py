@@ -82,7 +82,8 @@ def _floats(x, out):
 
 def _truth_numbers():
     import mujoco
-    from world_model.v2.nero.base import scene as BS, smoke as SM
+    from world_model.v2.nero.base import scene as BS
+    from world_model.v2.envs.table_behind import worlds as SM
     _, w = SM.behind_world(TASK, 2)
     m = BS.build_spec(w).compile()
     d = mujoco.MjData(m)

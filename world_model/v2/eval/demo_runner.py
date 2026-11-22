@@ -114,7 +114,7 @@ def build_world(spec):
     """-> (seed, world).  Existing: smoke.behind_world(task, i).  Explicit box_behind: BoxWorld(contents_kg, contents_xy) then the task's world_kw (shelf=False), as carry_cert.sample_world +
     smoke.task_world build it; the contents must lie inside the box interior (the block must fit in the crate)."""
     validate_spec(spec)
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     if "i" in spec:
         return SM.behind_world(spec["task"], int(spec["i"]))
     from world_model.v2.nero.contents import scenes as SC

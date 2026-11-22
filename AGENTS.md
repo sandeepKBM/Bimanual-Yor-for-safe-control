@@ -85,7 +85,7 @@ Folder names are under `world_model/v2/`.
 - **Tasks:** per-task facts live only in `world_model/v2/stack/tasks.py` (TaskDef: goals, priors, U/R bounds, rows). `stack/`
   core imports no physics; only `adapters/` does.
 - **Base-move task:** `box_bookcase`. YOR base: `robots/yor_base/` (`swerve.py` controller and speed-level table, `drive.py`,
-  `monitors.py`); scenes in `world_model/v2/nero/base/scene.py`; the G0 smoke in `world_model/v2/nero/base/smoke.py`. Base
+  `monitors.py`); scenes in `world_model/v2/nero/base/scene.py`; the base episode and world list in `world_model/v2/envs/table_behind/` (`base_episode.py`, `worlds.py`), the G0 smoke CLI `world_model/v2/runs/base_smoke.py`. Base
   rows: `world_model/v2/stack/checks/base_tip.py` (tip) and `world_model/v2/stack/checks/base_stop.py` (stop recovery; it
   needs the MEASURED stop card of the run's speed level, else MISSING).
 

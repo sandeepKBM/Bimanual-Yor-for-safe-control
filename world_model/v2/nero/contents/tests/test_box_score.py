@@ -186,7 +186,7 @@ def test_geo_photo_size_is_room_size():
 # ----------------------------------------------------------------------------------------------------------------------- MuJoCo / run
 @pytest.fixture(scope="module")
 def world0():
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     return SM.behind_world("box_bookcase", 0)[1]
 
 

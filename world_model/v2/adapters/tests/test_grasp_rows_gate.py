@@ -20,7 +20,8 @@ import pytest
 
 from world_model.v2.adapters import grasp_rows as GR
 from world_model.v2.adapters.tests import test_pregrasp_world_gate as T
-from world_model.v2.nero.base import smoke as SM
+from world_model.v2.envs.table_behind import base_episode as SM
+from world_model.v2.envs.table_behind import worlds as SMW
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import probe_select as PS
 from world_model.v2.executor import executor as EX
@@ -58,7 +59,7 @@ def _ctx(world, wp, grasp_card=None):
 def test_missing_card_refuses(tmp_path):
     """USER 11-21: the end-pose card applies only after a drive, so a missing card refuses a plan WITH a pre-grasp base move; a no-move plan never reads it
     (test_grasp_rows_nomove.py)."""
-    w2 = SM.behind_world(TASK, 2)[1]
+    w2 = SMW.behind_world(TASK, 2)[1]
     wp = dataclasses.replace(_wp_grasp_only(), pre_base=(((("line", 0.05),), "L1", "tucked"),))
     missing = str(tmp_path / "no_such_CARD.json")
     box, card, why = GR.load_card(missing)
@@ -112,7 +113,7 @@ def test_unloaded_tip_row_reads_the_unloaded_card_or_is_missing(tmp_path):
     """E1 (11-20): no unloaded card entry -> the unloaded tip row is MISSING (fail closed, no G0b substitute); with an entry it reads it and tags it MEASURED"""
     import dataclasses as dc
     from world_model.v2.adapters import base_tip_model as BT
-    w2 = SM.behind_world(TASK, 2)[1]
+    w2 = SMW.behind_world(TASK, 2)[1]
     q = AP.tucked_q()
     nope = str(tmp_path / "nope.json")
     r = GR._tip_unloaded(TASK, q, "L1", "tucked", nope)
@@ -128,7 +129,7 @@ def test_unloaded_tip_row_reads_the_unloaded_card_or_is_missing(tmp_path):
 def test_A_world_refuses_with_evidence(tmp_path):
     card = _card(tmp_path)
     # (1) the grasp is unreachable at the commanded base pose (world 10)
-    w10 = SM.behind_world(TASK, 10)[1]
+    w10 = SMW.behind_world(TASK, 10)[1]
     wp = _wp_grasp_only()
     rows = GR.grasp_rows(w10, wp, base_box=TEST_BOX, task=TASK)
     assert all((not r["ok"]) and r["worst"]["reason"] == "grasp_unreachable" and r["worst"]["evidence"]["step"] for r in rows), rows
@@ -136,7 +137,7 @@ def test_A_world_refuses_with_evidence(tmp_path):
     pre = PS._phase_pregrasp(c)
     assert pre["refused_by"] == "pre_grasp_rows" and pre["ran"] is False and "grasp_unreachable" in pre["refused"]
     # (2) world 2, the REAL pre-grasp rows (planner claw opening): the drive sweep passes, with n = the sampled poses
-    w2 = SM.behind_world(TASK, 2)[1]
+    w2 = SMW.behind_world(TASK, 2)[1]
     wp2 = dataclasses.replace(_wp_grasp_only(), pre_base=((T.NET_ZERO, "L1", "pregrasp"),))
     rows2 = GR.pre_base_rows(w2, wp2, task=TASK, tip=False)
     assert [r["name"] for r in rows2] == ["pre_base_sweep"] and rows2[0]["ok"] and rows2[0]["margin"] > 0.0 and rows2[0]["guarantee"] == "sampled", rows2
@@ -157,7 +158,7 @@ def test_B_world_rows_refuse_with_evidence(tmp_path):
     """world 2 with the REAL checks and a pre-grasp base_move (nets to zero, arms = pregrasp): the mock fixture variant `pregrasp` is rejected for this world by the compile (its fixed carry route
     misses the goal), so the same plan shape is built with the world's own route (T._plan_dict).  The REAL pre-grasp rows (synthetic +-1 mm card) are then evaluated; see the REMAINING REFUSAL below."""
     from world_model.v2.stack.proposer import mock as MK, schema as S, compile as PC
-    w2 = SM.behind_world(TASK, 2)[1]
+    w2 = SMW.behind_world(TASK, 2)[1]
     d = MK.fixture_plan_v2(TASK, "pregrasp")
     assert [s["skill"] for s in d["steps"]][:2] == ["base_move", "grasp"]
     with pytest.raises(S.PlanRejected):
@@ -183,7 +184,7 @@ def test_compile_unreachable_is_planner_rejection(monkeypatch):
     """11-20: a GraspUnreachable that escapes the compile is PlanRejected(stage "planner") with the planner's reason and its evidence; never a raw exception."""
     from world_model.v2.nero.contents import nyu_hold as NH
     from world_model.v2.stack.proposer import compile as PC, schema as S
-    w10 = SM.behind_world(TASK, 10)[1]
+    w10 = SMW.behind_world(TASK, 10)[1]
     with pytest.raises(NH.GraspUnreachable) as ge:
         NH.hold_pose(w10)
     assert ge.value.evidence
@@ -191,7 +192,7 @@ def test_compile_unreachable_is_planner_rejection(monkeypatch):
         raise ge.value
     monkeypatch.setattr(PC, "_compile_plan", boom)
     with pytest.raises(S.PlanRejected) as ei:
-        PC.compile_plan(S.validate(T._plan_dict(SM.behind_world(TASK, 2)[1], None), TASK, ("counter", "bookcase_l1")), TASK, world=w10, level="L1")
+        PC.compile_plan(S.validate(T._plan_dict(SMW.behind_world(TASK, 2)[1], None), TASK, ("counter", "bookcase_l1")), TASK, world=w10, level="L1")
     assert ei.value.stage == "planner" and "reason=grasp_unreachable" in ei.value.reasons and any(r.startswith("evidence=") for r in ei.value.reasons), ei.value.reasons
 
 
@@ -208,14 +209,14 @@ def test_prompt_needs_no_hold_pose(monkeypatch):
         return orig(world, *a, hold_q=hold_q, **k)
     monkeypatch.setattr(BSW.SM, "make_ep", make_ep)
     monkeypatch.setattr(BSW, "_EP", {})
-    sp = PR.task_spec(TASK, SM.behind_world(TASK, 34)[1])
+    sp = PR.task_spec(TASK, SMW.behind_world(TASK, 34)[1])
     assert sp["goal_xy"] and sp["start_xy"]
 
 
 def test_approach_row_is_robot_pair_and_catches_robot_counter(tmp_path):
     """11-20 plan correction 7: before the grasp the crate is a static obstacle.  World 2's grasp_approach row reports a ROBOT pair (never the crate floor vs its own counter), and a robot-vs-obstacle
     violation is still caught (base error box large enough to drive the claws into the crate / counter)."""
-    w2 = SM.behind_world(TASK, 2)[1]
+    w2 = SMW.behind_world(TASK, 2)[1]
     wp = _wp_grasp_only()
     rows = GR.grasp_rows(w2, wp, base_box=TEST_BOX, task=TASK)
     ra = [r for r in rows if r["name"] == "grasp_approach"][0]

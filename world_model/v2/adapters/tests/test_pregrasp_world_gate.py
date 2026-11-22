@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.adapters import base_sweep as BSW
-from world_model.v2.nero.base import smoke as SM
+from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.planners import approach as AP
 from world_model.v2.planners import base_route as BR

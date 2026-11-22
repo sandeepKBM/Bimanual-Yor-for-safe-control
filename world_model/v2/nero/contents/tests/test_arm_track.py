@@ -121,7 +121,7 @@ def test_cells_of_scans_after_the_class_cell_and_caps(tmp_path):
         seen.append(route)
         if route == ("bad",):
             raise RuntimeError("refused")
-    import world_model.v2.nero.base.smoke as SM
+    import world_model.v2.envs.table_behind.worlds as SM
     orig_route, orig_world = AS.cell_route, SM.behind_world
     AS.cell_route = lambda w, cell: ("bad",) if cell == (0.0, 0.0, 5) else ("ok", cell)
     SM.behind_world = lambda task, i: (None, "W")
@@ -140,7 +140,7 @@ def test_grasp_settle_nominal_admission_and_cell_k(monkeypatch):
     """--admit-box nominal reaches pre_records as the zero box; --cells all: cell k beyond the compiling cells of the world is a skipped record, never executed"""
     from world_model.v2.adapters import grasp_rows as GR
     from world_model.v2.executor import executor as EX
-    import world_model.v2.nero.base.smoke as SM
+    import world_model.v2.envs.table_behind.worlds as SM
     seen = {}
     rec = dict(seg="grasp", admitted=False, refusal="x", rows=[])
 

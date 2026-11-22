@@ -104,7 +104,7 @@ def _j(x):
 
 def run_world(run_dir, task, i, seg, out_f, max_branches=None, plans=None):
     from world_model.v2.nero.contents import behind_job as BJ, same_worlds as SW, carry as CR
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     cfg = json.loads((pathlib.Path(run_dir) / "CONFIG.json").read_text())
     SW._init_worker()                                                         # strict_claw=True for every episode, as in the run
     if plans is None:

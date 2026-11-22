@@ -68,7 +68,7 @@ def test_constants_match_sources():
 def test_tray_rows_refuse_at_the_hold_on_the_nominal_tray():
     """11-21: was 'L1 measured: tray light admitted (u_tau 0.098 vs sim 0.101, static Fz 0.42 vs 0.55; open row spill)'.  The default hold of the nominal tray refuses (claw-vs-mug 5 mm),
     so neither the tray torque row nor the open (spill) row can be built; the box rows below are unchanged."""
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.nero.contents.nyu_hold import GraspUnreachable
     w = SM.task_world("tray6", None)
     with pytest.raises(GraspUnreachable) as e:
@@ -81,7 +81,7 @@ def test_tray_rows_refuse_at_the_hold_on_the_nominal_tray():
 
 def test_rows_on_g0b_heavy_box():
     """L1 measured: heavy box refused on the static claw load (1.21; sim 1.18)."""
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     wb = SM.task_world("box", SM.heaviest_seed(task="box")[1])
     rb = BE.torque_row("box_behind", BT.true_contents("box_behind", wb), "L1", "measured", world=wb)
     assert not rb.ok and rb.worst["binding"] == "claw_Fz" and 1.0 - rb.margin == pytest.approx(1.18, abs=0.06)

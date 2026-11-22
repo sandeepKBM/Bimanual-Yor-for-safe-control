@@ -60,7 +60,7 @@ def _swerve():
 
 
 def _smoke():
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import base_episode as SM
     return SM
 
 

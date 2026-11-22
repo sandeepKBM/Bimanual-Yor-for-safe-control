@@ -280,7 +280,7 @@ def _oracle_plan(task, world_i, goal_support=None):
     import numpy as np
     from world_model.v2.planners import base_route as BR
     be = importlib.import_module("world_model.v2.adapters.base_sweep")
-    smoke = importlib.import_module("world_model.v2.nero.base.smoke")
+    smoke = importlib.import_module("world_model.v2.envs.table_behind.base_episode")
     w0 = smoke.behind_world(task, int(world_i))[1]
     off = ORACLE_PREMOVE.get(int(world_i))
     wp = dataclasses.replace(w0, base_dpose=tuple(float(v) for v in off)) if off else w0

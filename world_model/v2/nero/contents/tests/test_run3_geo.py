@@ -49,7 +49,7 @@ def _fake(i, **kw):
 def test_resume_atomic(tmp_path, monkeypatch):
     ran = []
     monkeypatch.setattr(GL, "run_world_geo", lambda task, i, w, g: (ran.append(i), _fake(i))[1])
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     monkeypatch.setattr(SM, "behind_world", lambda task, i: (0, object()))
     monkeypatch.setattr(R3, "add_scoring", lambda rec, w: rec)
     out = tmp_path / "o"
@@ -129,7 +129,7 @@ def _floats(text):
 def test_no_true_number_in_prompts(e2e):
     """true scene numbers = the 7 fields of every scene entity of the TRUE world 2 (geom_probe.true_box).  A prompt number within 1e-4 of one is a leak unless the same number is explained by the
     robot's own output in the record (a reading, a set bound, a query answer) within 2e-4 (formatting).  Numbers of the first prompt (robot card, schema) are static content and excluded."""
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.nero.contents import box_score as BSC, geom_probe as GP
     out = e2e
     rec = json.loads((out / "worlds" / "w02.json").read_text())

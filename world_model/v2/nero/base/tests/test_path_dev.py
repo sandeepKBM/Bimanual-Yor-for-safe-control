@@ -172,7 +172,7 @@ def test_admission_filter_is_claw_only_and_tip_is_recorded():
     import dataclasses
     E._lazy()
     LW = E.loaded_worlds()
-    w0 = E.SM.behind_world(E.TASK, LW[2][0])[1]
+    w0 = E.SMW.behind_world(E.TASK, LW[2][0])[1]
     mk = lambda kg, xy: dataclasses.replace(w0, contents_kg=kg, contents_xy=xy, base_dpose=tuple(float(v) for v in LW[2][1]))
     hx, hy = E.loaded_contents(w0, "m4.5++")[1]
     assert E.admission(mk(0.5, (0.0, 0.0))) is None and E.admission(mk(4.5, (0.0, 0.0))) is None                    # 23 N per claw < the cap
@@ -256,7 +256,7 @@ def test_admission_adds_claw_dynamic_at_the_level():
     import dataclasses
     E._lazy()
     LW = E.loaded_worlds()
-    w0 = E.SM.behind_world(E.TASK, LW[2][0])[1]
+    w0 = E.SMW.behind_world(E.TASK, LW[2][0])[1]
     mk = lambda kg, xy: dataclasses.replace(w0, contents_kg=kg, contents_xy=xy, base_dpose=tuple(float(v) for v in LW[2][1]))
     hx, hy = E.loaded_contents(w0, "m4.5++")[1]
     assert E.admission(mk(4.5, (hx, hy)), level="L1")["row"] == "claw_payload"
