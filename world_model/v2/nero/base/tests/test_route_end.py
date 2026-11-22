@@ -39,6 +39,7 @@ class FakeSB:
 class FakeEp:
     def __init__(self, sb, driver_cls=DR.BaseDriver):
         self.sb, self.k, self.step_hooks, self.flags = sb, 0, [], []
+        self.bmon = object()                     # the carry episode has base monitors; the driver flags timeouts only then (drive.py)
         self.driver = driver_cls(self, sb)
         self.driver._record_acc = lambda ep: None            # instance-level (the MuJoCo velocity window needs a real model)
 
