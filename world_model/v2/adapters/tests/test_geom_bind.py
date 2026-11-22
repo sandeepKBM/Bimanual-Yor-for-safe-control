@@ -78,7 +78,8 @@ def test_split_one_entity_covers_two_objects():
     rep = _ok_reply()
     rep["entities"][2] = _ent("shelves", _both((150, 10, 280, 90)), ["goal_support"])            # one box over both boards
     rep["entities"].pop(3)
-    b = GB.bind_from_views(rep, _views(R), GM)
+    own = {s: s for s in GM.values()}                                                              # each sim entity its own assembly (the pre-11-22 rule); USER 11-22 default: mid + top are one bookcase
+    b = GB.bind_from_views(rep, _views(R), GM, assembly=own)
     assert b.refusal and b.refusal["kind"] == "split"
     assert b.refusal["items"][0] == dict(kind="split", entity="shelves", n_objects=2)
 
