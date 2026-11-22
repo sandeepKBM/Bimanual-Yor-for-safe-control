@@ -42,7 +42,7 @@ from world_model.v2.adapters import base_sweep as BSW
 from world_model.v2.nero.base import scene as BS
 from world_model.v2.nero.base import smoke as SM
 from world_model.v2.nero.base import swerve as SW
-from world_model.v2.nero.clearance import CLEARANCE_MIN
+from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN
 from world_model.v2.nero.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin
 ARM_TRACK_PAIR_MARGIN = _arm_track_travel_pair_margin()   # as base_sweep (read by stack/planners/approach.py)
 from world_model.v2.nero.pan import scene as PS
@@ -420,7 +420,7 @@ def _make_ep(world, point):
     """as base_sweep._episode, on the (patched) grown scene.  The arms start at the hold pose of the POINT world, solved on the nominal scene (NOT the grown scene: the hold
     pose needs >= 5 mm clearance there, and the grown boards can take it away; sweep() sets the arm joints itself)."""
     import json
-    from world_model.v2.nero import config as C
+    from world_model.v2.robots.nero_arm import config as C
     from world_model.v2.nero.contents import nyu_hold as NH, envelope as E
     try:
         if tuple(getattr(point, "base_dpose", (0.0, 0.0, 0.0))) != (0.0, 0.0, 0.0):

@@ -138,7 +138,7 @@ def test_same_world_trial(tmp_path, task):
 def test_goal_from_task_spec_and_tau_note():
     """11-07 (clarity report (f)9, (f)10): the goal comes from the task spec (same numbers as the scripted plan), the torque note from config."""
     from world_model.v2.agentchord_probe.nero.execute import ASSUMPTIONS
-    from world_model.v2.nero import config as NC
+    from world_model.v2.robots.nero_arm import config as NC
     from world_model.v2.nero.contents import carry as CR
     for task in ("tray6", "box", "pot"):
         w = T.rep_world(task)

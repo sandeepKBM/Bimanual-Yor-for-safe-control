@@ -2,7 +2,7 @@
 import numpy as np
 import mujoco
 
-from world_model.v2.nero import build_variant as BV
+from world_model.v2.robots.nero_arm import build_variant as BV
 from world_model.v2.nero.base import swerve as SW, scene as BS
 
 

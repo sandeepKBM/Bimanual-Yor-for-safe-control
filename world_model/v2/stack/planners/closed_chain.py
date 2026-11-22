@@ -34,7 +34,7 @@ import pathlib
 
 import numpy as np
 
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.kin.srs_ik import SRSArm
 from world_model.v2.stack.planners import base_route as BR

@@ -15,7 +15,7 @@ import json
 import pathlib
 import time
 
-from world_model.v2.nero import gripper as GR
+from world_model.v2.robots.nero_arm import gripper as GR
 
 
 def main(argv=None):

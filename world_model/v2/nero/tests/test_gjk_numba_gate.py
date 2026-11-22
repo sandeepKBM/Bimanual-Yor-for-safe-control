@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 from scipy.optimize import minimize
 
-from world_model.v2.nero import clearance as CL
-from world_model.v2.nero.gjk_numba import gjk
+from world_model.v2.robots.nero_arm import clearance as CL
+from world_model.v2.robots.nero_arm.gjk_numba import gjk
 
 
 def _box(rng, c):

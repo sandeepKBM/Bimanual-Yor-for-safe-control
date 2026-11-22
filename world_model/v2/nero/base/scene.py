@@ -17,8 +17,8 @@ import functools
 import numpy as np
 import mujoco
 
-from world_model.v2.nero import build_variant as BV
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import build_variant as BV
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.nero.pan import scene as PS
 

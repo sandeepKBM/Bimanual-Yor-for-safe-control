@@ -30,8 +30,8 @@ import time
 
 import numpy as np
 
-from world_model.v2.nero import config as C
-from world_model.v2.nero import gripper as GR
+from world_model.v2.robots.nero_arm import config as C
+from world_model.v2.robots.nero_arm import gripper as GR
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.nero.contents import objects as OB

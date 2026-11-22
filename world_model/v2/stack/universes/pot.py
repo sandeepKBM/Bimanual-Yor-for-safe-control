@@ -186,7 +186,8 @@ class PotUniverse:
     @staticmethod
     def apply_pregrasp(sim: Sim, plan) -> None:
         """put the sim's arms/fingers at the plan's pre-grasp (jaws open), so success() can be evaluated."""
-        from world_model.v2.nero import adapters as A, gripper as G
+        from world_model.v2.nero import adapters as A
+        from world_model.v2.robots.nero_arm import gripper as G
         seg = plan.segments[0]
         for s, q in seg.meta["q_target"].items():
             sim.d.qpos[A.arm_addrs(sim.m, s)[0]] = q
@@ -197,7 +198,7 @@ class PotUniverse:
         """pregrasp: with the arms where they are, (a) no robot contact with the jaws as they are, (b) closing the gripper(s) of the planned side(s)
         makes BOTH jaws touch that side's handle.  Sides = those whose arm is away from home (q != home) -> here: the sides of the handles present.
         Evaluated on a copy of the data; the sim is not modified."""
-        from world_model.v2.nero import gripper as G
+        from world_model.v2.robots.nero_arm import gripper as G
         from world_model.v2.stack.skills.pregrasp import jaws_straddle
         m = sim.m
         d = mujoco.MjData(m)

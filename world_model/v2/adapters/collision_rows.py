@@ -51,7 +51,7 @@ import math
 import numpy as np
 import mujoco
 
-from world_model.v2.nero import clearance as CL
+from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.stack.checks import collision as K
 from world_model.v2.stack.planners import closed_chain as CC
 

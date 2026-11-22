@@ -699,8 +699,6 @@ nero/pan/tests/test_segments.py
 nero/pan/theta.py
 nero/pan/under_rim.py
 nero/proxy.py
-nero/proxy_spheres.json
-nero/proxy_spheres_nyu.json
 nero/results/accel_k_2026-11-17/README.md
 nero/results/accel_k_2026-11-17/box_a0.5/TABLE.json
 nero/results/accel_k_2026-11-17/box_a0.5/eps/box_0.5-1.0_a0.5_0000.json

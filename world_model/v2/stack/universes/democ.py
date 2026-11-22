@@ -140,7 +140,8 @@ class DemoCUniverse:
     @staticmethod
     def apply_pregrasp(sim: Sim, plan) -> None:
         """put the sim's arms/fingers at the plan's pre-grasp (open jaws), so success() can be evaluated."""
-        from world_model.v2.nero import adapters as A, gripper as G
+        from world_model.v2.nero import adapters as A
+        from world_model.v2.robots.nero_arm import gripper as G
         seg = plan.segments[0]
         for s, q in seg.meta["q_target"].items():
             sim.d.qpos[A.arm_addrs(sim.m, s)[0]] = q
@@ -150,7 +151,7 @@ class DemoCUniverse:
     def success(self, sim: Sim, task: TaskSpec) -> dict:
         """pregrasp: with the arms where they are, (a) no robot contact with the jaws as they are, (b) closing the jaws of both hands makes BOTH jaws
         of each hand touch the box.  (Evaluated on a copy of the data; the sim is not modified.)"""
-        from world_model.v2.nero import gripper as G
+        from world_model.v2.robots.nero_arm import gripper as G
         from world_model.v2.nero.democ import kin as K
         from world_model.v2.stack.skills.pregrasp import jaws_straddle
         m = sim.m

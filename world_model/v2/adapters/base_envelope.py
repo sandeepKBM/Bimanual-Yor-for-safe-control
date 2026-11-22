@@ -23,7 +23,7 @@ from world_model.v2.adapters import base_tip_model as BT
 from world_model.v2.adapters import contents_specs as CS
 from world_model.v2.adapters import payload_envelope as PE
 from world_model.v2.nero import adapters as A
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import scenes as SC

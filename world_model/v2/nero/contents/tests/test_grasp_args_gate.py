@@ -15,7 +15,7 @@ import types
 import numpy as np
 import pytest
 
-from world_model.v2.nero import clearance as CL
+from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.nero.base import smoke as SM
 from world_model.v2.nero.contents import nyu_hold as NH, scenes as SC
 
@@ -193,7 +193,7 @@ def test_pitch_opening_formula():
 def test_pitch_opening_clear():
     """at the pitched hold pose with the computed opening, the GJK distance finger pad - tab is >= 0 (both claws).  World 2: +10 solves; -10 / -5 are tried too."""
     import mujoco
-    from world_model.v2.nero import config as C
+    from world_model.v2.robots.nero_arm import config as C
     from world_model.v2.nero.ik import ArmIK
     w = _world(2)
     n_ok = 0

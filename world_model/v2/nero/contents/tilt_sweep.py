@@ -26,7 +26,7 @@ import time
 
 import numpy as np
 
-from world_model.v2.nero import gripper as GR
+from world_model.v2.robots.nero_arm import gripper as GR
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.nero.contents import scenes as SC

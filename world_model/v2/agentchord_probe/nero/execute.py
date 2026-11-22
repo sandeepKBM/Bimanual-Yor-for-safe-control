@@ -25,7 +25,7 @@ from world_model.v2.agentchord_probe.nero import tasks as T
 def _tau_note():
     """the torque box this process actually uses (config.tau_limit(), one source).  11-07 fix (clarity report 11-06 (f)9): the records said
     "16 Nm box" while the 11-05 runs used the 100 Nm MJCF default."""
-    from world_model.v2.nero import config as NC
+    from world_model.v2.robots.nero_arm import config as NC
     return f"{float(NC.tau_limit()[0]):g} Nm torque box (MJCF forcerange, MODEL, USER 11-05)"
 
 

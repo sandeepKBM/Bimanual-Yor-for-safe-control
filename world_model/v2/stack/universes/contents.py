@@ -120,7 +120,7 @@ class ContentsUniverse:
 
     def assumptions(self) -> dict:
         CR, CC, OB, SC, TS = _imports()
-        from world_model.v2.nero import config as C
+        from world_model.v2.robots.nero_arm import config as C
         return dict(
             theta={t: self.theta_box(t).assumptions() for t in self.tasks_},
             cells=f"tray fill cells {CC.TRAY_FILL_CELLS} ASSUMED; box cells {CC.BOX_CELLS[0]}..{CC.BOX_CELLS[-1]} kg in 0.5 kg steps ASSUMED",

@@ -192,7 +192,7 @@ def grasp_capture(be, wpl, grasp, claw_frac=1.0):
     if not callable(mf):
         return None
     from world_model.v2.adapters import base_sweep as BSW
-    from world_model.v2.nero import clearance as CL
+    from world_model.v2.robots.nero_arm import clearance as CL
     q = be.hold_q(wpl, grasp)
     worst, wm, n = math.inf, None, 0
 
@@ -213,7 +213,7 @@ def grasp_capture(be, wpl, grasp, claw_frac=1.0):
 def _own_tab_pair(m, g1, g2):
     """skip_pair of the final leg: a claw geom of side s vs the tab "tab_<s>" it is about to grasp (touches by design; the planner certifies that gap on the final leg at the commanded
     pose and the grasp_hold row re-solves it at every base pose).  Every other pair, robot vs anything incl. the crate walls, the other tab, the counter, keeps the clearance rule."""
-    from world_model.v2.nero import clearance as CL
+    from world_model.v2.robots.nero_arm import clearance as CL
     n2 = m.geom(g2).name or ""
     if not n2.startswith("tab_") or not CL._is_grip(m, g1):
         return False

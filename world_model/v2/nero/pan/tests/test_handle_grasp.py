@@ -1,8 +1,8 @@
 import numpy as np
 import mujoco
 
-from world_model.v2.nero import gripper as G
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import gripper as G
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.pan import covered as CV, handle_grasp as H, scene as S
 
 

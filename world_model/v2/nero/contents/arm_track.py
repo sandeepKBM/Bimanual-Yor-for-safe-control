@@ -26,7 +26,7 @@ DT = 0.005
 
 def arm_geoms(m):
     """-> {side: [geom ids]} of the collision geoms of each arm (links, gripper, fingers)."""
-    from world_model.v2.nero import clearance as CL
+    from world_model.v2.robots.nero_arm import clearance as CL
     out = {"left": [], "right": []}
     for g in range(m.ngeom):
         if m.geom_contype[g] or m.geom_conaffinity[g]:
@@ -118,7 +118,7 @@ def deviation(m, d, addr, q_plan, geoms, pts, scratch=None):
 
 
 def world_geoms(m, obj_body):
-    from world_model.v2.nero import clearance as CL
+    from world_model.v2.robots.nero_arm import clearance as CL
     robot, world, obj = CL.classify(m, obj_body)
     return list(world)
 
@@ -229,7 +229,7 @@ class ArmTrackMonitor:
             e = float(np.max(np.abs(d.qpos[ep.addr[s]] - np.asarray(qp[s]))))
             self.q_err[(leg, s)] = max(self.q_err.get((leg, s), 0.0), e)
         if self.with_clearance and self.world and self.n_samples % max(1, self.clear_every // self.every) == 0:
-            from world_model.v2.nero import clearance as CL
+            from world_model.v2.robots.nero_arm import clearance as CL
             for g in self.arm_set:
                 for w in self.world:
                     dd = CL._dist(m, d, g, w)
@@ -238,7 +238,7 @@ class ArmTrackMonitor:
 
     @staticmethod
     def _is_robot(m, g):
-        from world_model.v2.nero import clearance as CL
+        from world_model.v2.robots.nero_arm import clearance as CL
         return bool(CL._robot_side(m, g)) or "tab" in (m.geom(g).name or "")
 
     def result(self):

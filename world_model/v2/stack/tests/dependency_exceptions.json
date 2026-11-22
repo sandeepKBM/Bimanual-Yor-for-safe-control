@@ -164,7 +164,7 @@
  {
   "rule": "stack_engine_no_episode",
   "importer": "stack/skills/pregrasp.py",
-  "imported": "world_model.v2.nero.gripper",
+  "imported": "world_model.v2.robots.nero_arm.gripper",
   "reason": "file predates the 11-09 unification (written 11-04; untracked until d98dc04: .gitignore hid skills/); move behind an adapter in the switch step"
  },
  {

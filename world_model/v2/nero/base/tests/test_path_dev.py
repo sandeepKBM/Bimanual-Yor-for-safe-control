@@ -61,7 +61,7 @@ def test_robot_radius_tiny_model():
     m = mujoco.MjModel.from_xml_string(xml)
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
-    from world_model.v2.nero import clearance as CL
+    from world_model.v2.robots.nero_arm import clearance as CL
     E.CL = CL
     R = E.robot_radius(m, d, (1.0, 2.0))
     assert R == pytest.approx(max(math.hypot(0.4, 0.05), math.hypot(0.05, 0.45)), abs=1e-9)   # base box far corner (0.4, .05), arm box far corner (.05, .45); the floor and `other` are not robot
@@ -116,7 +116,7 @@ def test_robot_radius_includes_load_geoms_only_when_asked():
     m = mujoco.MjModel.from_xml_string(xml)
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
-    from world_model.v2.nero import clearance as CL
+    from world_model.v2.robots.nero_arm import clearance as CL
     E.CL = CL
     r0 = E.robot_radius(m, d, (1.0, 2.0))
     r1 = E.robot_radius(m, d, (1.0, 2.0), with_load=True)

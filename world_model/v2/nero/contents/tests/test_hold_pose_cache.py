@@ -1,7 +1,7 @@
 """hold_pose cache key = world geometry + solver fingerprint (11-19): a patched / edited solver input must not read or write another input's entry."""
 import numpy as np
 
-from world_model.v2.nero import clearance as CL
+from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.nero.contents import nyu_hold as NH, scenes as SC
 from world_model.v2.nero.pan import scene as PS
 

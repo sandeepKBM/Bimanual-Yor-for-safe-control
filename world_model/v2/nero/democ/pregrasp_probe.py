@@ -22,7 +22,9 @@ import multiprocessing as mp
 import mujoco
 import numpy as np
 
-from world_model.v2.nero import adapters as A, config as C, gripper as G
+from world_model.v2.nero import adapters as A
+from world_model.v2.robots.nero_arm import gripper as G
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.democ import kin as K, scene as S
 
 IK_TOL = 1e-6     # MODEL (collect_pose ok threshold)

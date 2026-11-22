@@ -22,9 +22,9 @@ import time
 import numpy as np
 import mujoco
 
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
-from world_model.v2.nero import gripper as G
+from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.nero.hold_test import Ctl
 from world_model.v2.nero.ik import ArmIK
 from world_model.v2.nero.democ import kin as K

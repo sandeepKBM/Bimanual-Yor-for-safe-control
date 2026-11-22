@@ -45,7 +45,7 @@ import mujoco
 import numpy as np
 
 from world_model.v2.nero import adapters as NA
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.stack.checks import payload as PAY
 from world_model.v2.stack.checks.row import Row

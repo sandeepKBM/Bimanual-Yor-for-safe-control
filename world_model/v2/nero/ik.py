@@ -9,9 +9,9 @@ from __future__ import annotations
 import numpy as np
 import mujoco
 
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
-from world_model.v2.nero import gripper as G
+from world_model.v2.robots.nero_arm import gripper as G
 
 # ---- tray hold geometry: SAME numbers as world_model/v2/house/build.py (robot-local frame)
 TRAY_LOCAL = (0.45, -0.21, 0.85)          # tray centre: ~0.45 m ahead, 0.85 m high (house/phase1 hold pose)

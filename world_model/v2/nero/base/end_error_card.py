@@ -410,7 +410,7 @@ def _lazy():
     """heavy imports (mujoco, the scene)."""
     global SM, DR, CR, EX, AP, CCP, BSW, TK, CL, CC, MJ
     import mujoco as MJ
-    from world_model.v2.nero import clearance as CL
+    from world_model.v2.robots.nero_arm import clearance as CL
     from world_model.v2.nero.contents import carry_cert as CC
     from world_model.v2.nero.base import smoke as SM, drive as DR
     from world_model.v2.nero.contents import carry as CR

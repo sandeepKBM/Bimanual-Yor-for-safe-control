@@ -20,17 +20,17 @@ ARM_MJCF = "assets_nero/nero_arm_nyugrip.xml"                     # relative to 
 
 
 def _cfg():
-    from world_model.v2.nero import config as C
+    from world_model.v2.robots.nero_arm import config as C
     return C
 
 
 def _nyu():
-    from world_model.v2.nero import nyu_gripper as N
+    from world_model.v2.robots.nero_arm import nyu_gripper as N
     return N
 
 
 def _grip():
-    from world_model.v2.nero import gripper as G
+    from world_model.v2.robots.nero_arm import gripper as G
     return G
 
 

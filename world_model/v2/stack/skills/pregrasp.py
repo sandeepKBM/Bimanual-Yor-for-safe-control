@@ -26,7 +26,9 @@ from dataclasses import dataclass, field
 import mujoco
 import numpy as np
 
-from world_model.v2.nero import adapters as A, config as C, gripper as G
+from world_model.v2.nero import adapters as A
+from world_model.v2.robots.nero_arm import gripper as G
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.democ import kin as K
 from world_model.v2.tray_rep.sets.ir import BoxShape
 from world_model.v2.stack.types import BimanualPlan, Bound, Segment, SkillCall, Verdict, WorldState, SIDES

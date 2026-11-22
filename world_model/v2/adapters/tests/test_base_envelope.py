@@ -57,7 +57,7 @@ def test_static_load_split_balances_object_weight():
 
 def test_constants_match_sources():
     assert BE.MU_CUP == SC.TrayWorld().cup_mu
-    from world_model.v2.nero import config as C
+    from world_model.v2.robots.nero_arm import config as C
     env = BE.envelope(TASK)
     assert np.allclose(env.tau_lim, C.tau_limit()) and env.F_cap == pytest.approx(25.0155, abs=1e-3)
     g = BE.mug_geom(TASK)

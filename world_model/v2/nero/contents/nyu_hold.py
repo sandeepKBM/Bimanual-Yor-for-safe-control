@@ -18,9 +18,9 @@ import pathlib
 import mujoco
 import numpy as np
 
-from world_model.v2.nero import config as C
-from world_model.v2.nero import gripper as G
-from world_model.v2.nero import clearance as CL
+from world_model.v2.robots.nero_arm import config as C
+from world_model.v2.robots.nero_arm import gripper as G
+from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.nero.ik import ArmIK
 from world_model.v2.nero.democ import kin as K
 from world_model.v2.nero.pan import scene as PS

@@ -7,7 +7,8 @@ import mujoco
 import numpy as np
 import pytest
 
-from world_model.v2.nero import adapters as A, config as C
+from world_model.v2.nero import adapters as A
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.contents import carry as CR, scenes as SC
 from world_model.v2.nero.democ import kin as K
 

@@ -182,7 +182,7 @@ def test_B_world6_pregrasp_refused_with_reason(w6):
 
 
 def test_tucked_pose_clear_at_start():
-    from world_model.v2.nero import clearance as CL
+    from world_model.v2.robots.nero_arm import clearance as CL
     for i in range(N_TUCK):
         w = SM.behind_world(TASK, i)[1]
         p0 = BSW.start_pose(w)
@@ -288,7 +288,7 @@ def test_grasped_tab_uses_grasp_clearance(w2_inp, monkeypatch):
     """final-leg rule (approach._Pairs): the claw of side s vs the tab it grasps needs >= nyu_gripper.GRASP_CLEARANCE_M (2 mm per side, ASSUMED user 11-03); every other pair needs CLEARANCE_MIN
     (5 mm).  Controlled distances (3 mm): claw vs its own tab passes; vs the OTHER tab and vs the crate body refused; 1 mm to its own tab refused."""
     import types
-    from world_model.v2.nero import nyu_gripper as ng
+    from world_model.v2.robots.nero_arm import nyu_gripper as ng
     w2, inp = w2_inp
     P = AP._Pairs(inp)
     assert ng.GRASP_CLEARANCE_M < AP_CLR
@@ -323,7 +323,8 @@ def test_hold_opening_ends_at_hold_geometry(w2_inp, monkeypatch):
     final leg ends exactly at the solved hold pose q0 (claws in that state), the method is labelled "hold", and the own-tab threshold is the realized hold gap (<= GRASP_CLEARANCE_M)."""
     import mujoco
     from world_model.v2.nero.contents import nyu_hold as NH
-    from world_model.v2.nero import gripper as G, nyu_gripper as ng
+    from world_model.v2.robots.nero_arm import nyu_gripper as ng
+    from world_model.v2.robots.nero_arm import gripper as G
     w2, inp = w2_inp
     f = AP.hold_open_frac(inp)
     m = inp.m

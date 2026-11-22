@@ -37,7 +37,8 @@ for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_
 import numpy as np
 import mujoco
 
-from world_model.v2.nero import config as C, clearance as CL
+from world_model.v2.robots.nero_arm import clearance as CL
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.ik import ArmIK
 from world_model.v2.nero.democ import kin as K
 from world_model.v2.nero.contents import nyu_hold as NH, scenes as SC

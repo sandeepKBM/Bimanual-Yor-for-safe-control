@@ -29,7 +29,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from world_model.v2.adapters import rule1_contents as RC
-from world_model.v2.nero import config as CFG
+from world_model.v2.robots.nero_arm import config as CFG
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.stack import types as TY

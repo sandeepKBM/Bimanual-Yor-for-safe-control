@@ -2,17 +2,18 @@
 import numpy as np
 import pytest
 
-from world_model.v2.nero import config as C, gripper as G
+from world_model.v2.robots.nero_arm import gripper as G
+from world_model.v2.robots.nero_arm import config as C
 
 
 def test_tcp_is_40_percent_of_pivot_to_tip():
-    from world_model.v2.nero import nyu_gripper as N
+    from world_model.v2.robots.nero_arm import nyu_gripper as N
     assert abs(G.tcp_offset() - (0.1225 + 0.4 * (0.2110 - 0.1225))) < 1e-9
 
 
 def test_jaw_gap_matches_sampled_mesh_within_3mm():
     import trimesh
-    from world_model.v2.nero import nyu_gripper as N
+    from world_model.v2.robots.nero_arm import nyu_gripper as N
     if not (N.OUT_DIR / "finger_a.stl").exists():
         pytest.skip("jaw meshes not split")
     np.random.seed(0)

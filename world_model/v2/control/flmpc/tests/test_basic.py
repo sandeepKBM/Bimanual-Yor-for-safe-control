@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.nero import adapters as A
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.control.flmpc.basic import FLMPCBasic
 from world_model.v2.control.flmpc import mpc_fl
 

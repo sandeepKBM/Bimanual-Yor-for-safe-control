@@ -3,12 +3,12 @@ import numpy as np
 import pytest
 import mujoco
 
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
 from world_model.v2.nero import ik as IK
 from world_model.v2.nero import verify_arm as V
-from world_model.v2.nero import proxy as P
-from world_model.v2.nero import urdf_to_mjcf as X
+from world_model.v2.robots.nero_arm import proxy as P
+from world_model.v2.robots.nero_arm import urdf_to_mjcf as X
 
 
 @pytest.fixture(scope="module")
@@ -55,8 +55,8 @@ def test_gravity_torque_sane(arm):
 
 def test_proxy_covers_collision_mesh_vertices():
     spec = P.load()
-    links, _ = __import__("world_model.v2.nero.urdf_fk", fromlist=["x"]).parse()
-    from world_model.v2.nero import urdf_fk as U
+    links, _ = __import__("world_model.v2.robots.nero_arm.urdf_fk", fromlist=["x"]).parse()
+    from world_model.v2.robots.nero_arm import urdf_fk as U
     for un, body in P.BODY.items():
         if body in P.FIT_NYU:      # 11-03: the gripper spheres are fitted to the NYU meshes (checked in test_nyu_gripper / test_adapters), not to the URDF gripper STLs
             continue

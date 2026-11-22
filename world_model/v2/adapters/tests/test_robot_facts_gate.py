@@ -48,7 +48,7 @@ def _fresh(name):
     if name in ("base_yor_max_vel", "base_yor_max_accel"):
         return [float(x) for x in getattr(m, const)]
     if name.startswith("claw_jaw_gap"):
-        from world_model.v2.nero import nyu_gripper as N
+        from world_model.v2.robots.nero_arm import nyu_gripper as N
         return round(float(m.jaw_gap_m(0.0 if name.endswith("open_m") else N.THETA_MAX_RAD)), 4)
     if name.startswith("step_") and name.endswith(("dz_m", "dx_m", "dy_m")):
         skill, arg = name.split("_")[1], name.split("_")[2]

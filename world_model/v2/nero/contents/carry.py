@@ -41,9 +41,9 @@ import mujoco
 import numpy as np
 
 from world_model.v2.nero import adapters as A
-from world_model.v2.nero import config as C
-from world_model.v2.nero import gripper as G
-from world_model.v2.nero import weldcontact as WC
+from world_model.v2.robots.nero_arm import config as C
+from world_model.v2.robots.nero_arm import gripper as G
+from world_model.v2.robots.nero_arm import weldcontact as WC
 from world_model.v2.nero.democ import kin as K
 from world_model.v2.nero.pan import scene as PS
 from world_model.v2.nero.pan.handle_grasp import TwoCtl, _set_fingers

@@ -24,11 +24,11 @@ STACK_PURE_PARTS = {"types", "tasks", "goal", "state", "outcome", "registry", "c
 STACK_ENGINE_PARTS = {"planners", "kin", "proposer", "eval", "executor", "producers", "skills"}
 # the only nero modules stack_engine may import (robot / scene model); exact module or its submodules
 ROBOT_MODEL = {
-    "world_model.v2.nero.config",
+    "world_model.v2.robots.nero_arm.config",
     "world_model.v2.nero.democ.scene",
     "world_model.v2.nero.contents.scenes",
     "world_model.v2.nero.contents.envelope",
-    "world_model.v2.nero.nyu_gripper",
+    "world_model.v2.robots.nero_arm.nyu_gripper",
 }
 # LLM backend modules: stack may reach at most ONE (rule single_llm_backend; today two -> exceptions)
 LLM_BACKENDS = {"world_model.v2.house.lang.backend", "world_model.v2.nero.pan.llm"}

@@ -9,7 +9,8 @@ import mujoco
 import numpy as np
 import pytest
 
-from world_model.v2.nero import clearance as CL, config as C
+from world_model.v2.robots.nero_arm import clearance as CL
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.base import smoke as SM
 from world_model.v2.nero.contents import grasp_search as GS, nyu_hold as NH, scenes as SC
 

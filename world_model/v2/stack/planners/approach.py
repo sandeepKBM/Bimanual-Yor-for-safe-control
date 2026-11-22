@@ -254,8 +254,8 @@ class _Self:
 
     def __init__(self, inp, refs):
         self.mj = importlib.import_module("mujoco")
-        self.CL = importlib.import_module("world_model.v2.nero.clearance")
-        self.G = importlib.import_module("world_model.v2.nero.gripper")
+        self.CL = importlib.import_module("world_model.v2.robots.nero_arm.clearance")
+        self.G = importlib.import_module("world_model.v2.robots.nero_arm.gripper")
         m = self.m = inp.m
         self.d = self.mj.MjData(m)
         self.adr = {s: [int(m.jnt_qposadr[m.joint(f"{s}_arm_joint{j + 1}").id]) for j in range(7)] for s in SIDES}
@@ -338,7 +338,7 @@ class _Pairs:
 
     def __init__(self, inp):
         self.NH = NH = importlib.import_module("world_model.v2.nero.contents.nyu_hold")
-        self.CL, self.G, self.ng, self.mj = NH.CL, NH.G, importlib.import_module("world_model.v2.nero.nyu_gripper"), NH.mujoco
+        self.CL, self.G, self.ng, self.mj = NH.CL, NH.G, importlib.import_module("world_model.v2.robots.nero_arm.nyu_gripper"), NH.mujoco
         wset = inp.world
         dp = tuple(float(v) for v in getattr(wset, "base_dpose", (0.0, 0.0, 0.0)))
         w = CCP._plan_point(wset)                                                      # a set world: its point (midpoint) sim world (R4); base_dpose is applied below as for a truth world

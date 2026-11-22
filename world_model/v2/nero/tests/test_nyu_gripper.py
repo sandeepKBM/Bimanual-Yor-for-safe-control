@@ -3,8 +3,8 @@ import mujoco
 import numpy as np
 import pytest
 
-from world_model.v2.nero import config as C
-from world_model.v2.nero import nyu_gripper as G
+from world_model.v2.robots.nero_arm import config as C
+from world_model.v2.robots.nero_arm import nyu_gripper as G
 
 XML = C.ASSETS / "nero_arm_nyugrip.xml"
 

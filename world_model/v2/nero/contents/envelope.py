@@ -35,7 +35,7 @@ import numpy as np
 from scipy.optimize import linprog
 
 from world_model.v2.nero import adapters as A
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.ik import ArmIK
 from world_model.v2.nero.democ import kin as K
 from world_model.v2.nero.contents import objects as OB
