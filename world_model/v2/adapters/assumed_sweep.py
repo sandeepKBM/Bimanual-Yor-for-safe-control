@@ -648,7 +648,7 @@ def main(argv=None):
     root = here.parents[3]
     pc = out / "plan_cache"
     if not pc.exists():
-        src = here.parents[1] / "stack" / "planners" / "plan_cache"
+        src = here.parents[1] / "planners" / "plan_cache"
         if src.exists():
             shutil.copytree(src, pc)
         else:

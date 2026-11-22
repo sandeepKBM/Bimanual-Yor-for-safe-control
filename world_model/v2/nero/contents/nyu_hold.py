@@ -404,7 +404,8 @@ _HOLD_IRRELEVANT = ("contents_kg", "contents_xy", "contents_half", "contents_mu"
 _HOLD_MEMO = {}
 
 
-_FP_SOURCES = ("contents/nyu_hold.py", "contents/scenes.py", "ik.py", "clearance.py", "gripper.py", "nyu_gripper.py", "config.py", "democ/kin.py", "pan/scene.py",
+_FP_SOURCES = ("contents/nyu_hold.py", "contents/scenes.py", "ik.py", "../robots/nero_arm/clearance.py", "../robots/nero_arm/gripper.py",
+               "../robots/nero_arm/nyu_gripper.py", "../robots/nero_arm/config.py", "democ/kin.py", "pan/scene.py",
                "../stack/kin/srs_ik.py")      # relative to nero/: every file whose code the solve runs (a source edit changes the key)
 _FP_MODEL_ARRAYS = ("jnt_range", "body_pos", "body_quat", "body_mass", "body_inertia", "body_ipos", "geom_size", "geom_pos", "geom_quat", "geom_type", "geom_contype",
                     "geom_conaffinity", "geom_margin", "geom_gap", "geom_rbound", "dof_armature", "dof_damping", "actuator_forcerange", "actuator_gear", "site_pos", "site_quat")
@@ -514,7 +515,7 @@ def hold_pose(world, grasp=None, base_pose=None):
     """MODEL: {side: q (7,)} arm configuration with each claw's ee_grasp site on its grasp tab of `world`'s object (tab positions from the world's obj_xy, obj_yaw
     and counter height) at the start, before the lift.  One rule for every world: solve(world) (the procedure that wrote capture_nyu.json; at the nominal tray /
     box world it reproduces the captured W0_liftoff exactly, error 0.0).  Cached per world geometry (memory + $BIMANUAL_PLAN_CACHE/hold_pose, default
-    stack/planners/plan_cache/hold_pose).  Raises GraspUnreachable (with .evidence) when no pose with >= CLEARANCE_MIN clearance exists; a cached refusal keeps its evidence.
+    planners/plan_cache/hold_pose).  Raises GraspUnreachable (with .evidence) when no pose with >= CLEARANCE_MIN clearance exists; a cached refusal keeps its evidence.
     grasp / base_pose: see solve() (None = today's grasp at the nominal base; a non-default value has its own cache key suffix)."""
     import os
     if _grasp_norm(grasp) is None and base_pose is None and isinstance(world, SC.PotWorld):     # EXCEPTION (reported 11-19): the pot has handles, not tabs; solve() finds no >= 5 mm pose for it, and no geometry prior varies it -> its captured pose
@@ -526,7 +527,7 @@ def hold_pose(world, grasp=None, base_pose=None):
         if isinstance(r, str):
             raise _refusal_exc(r)
         return {s: np.array(v) for s, v in r.items()}
-    root = pathlib.Path(os.environ.get("BIMANUAL_PLAN_CACHE", pathlib.Path(__file__).resolve().parents[2] / "stack" / "planners" / "plan_cache")) / "hold_pose"
+    root = pathlib.Path(os.environ.get("BIMANUAL_PLAN_CACHE", pathlib.Path(__file__).resolve().parents[2] / "planners" / "plan_cache")) / "hold_pose"
     f = root / f"{key}.json"
     try:
         r = json.loads(f.read_text())
