@@ -107,7 +107,7 @@ class Ctl:
             kw["DT"] = dt_ctrl
         # FL-MPC implementation: 'py' (mpc_fl.FLMPC, default, unchanged) or 'rt' (RTFLMPC, exact Goldfarb-Idnani QP) via
         # env BIMANUAL_FLMPC_IMPL; the read-only monitor records feasible/fallback/table-row violations (qp_stats()).
-        from world_model.v2.qp_safety import QPRecorder, StepMonitor, make_flmpc
+        from world_model.v2.control.qp_safety import QPRecorder, StepMonitor, make_flmpc
         self.fl = make_flmpc(C.m, **kw)
         self.qpmon = StepMonitor.attach(self.fl)
         if self.fl.impl == "py":
@@ -132,7 +132,7 @@ class Ctl:
 
     def qp_stats(self):
         """Read-only solver/constraint report: this controller's StepMonitor (+ the process-wide py-path QPRecorder)."""
-        from world_model.v2.qp_safety import QPRecorder
+        from world_model.v2.control.qp_safety import QPRecorder
         out = self.qpmon.summary()
         if self.fl.impl == "py":
             out["py_qp"] = QPRecorder.summary()

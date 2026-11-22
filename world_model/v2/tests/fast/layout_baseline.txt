@@ -3882,9 +3882,6 @@ perception_zono/tests/__init__.py
 perception_zono/tests/test_perception_zono.py
 perception_zono/zonoutil.py
 qp_safety/__init__.py
-qp_safety/impl.py
-qp_safety/monitor.py
-qp_safety/tests/test_qp_safety.py
 stack/__init__.py
 stack/checks/__init__.py
 stack/checks/admit.py
