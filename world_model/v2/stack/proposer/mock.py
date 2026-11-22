@@ -1,5 +1,8 @@
 """stack/proposer/mock.py -- scripted proposer replies for tests and dry runs (NOT a model).  SIMULATION ONLY.   (11-05)
 
+Schema v3 (USER 11-22): every plan reply the MockProposer / MockCallback sends is the v3 form (failure_modes mapped one-to-one from the v2 phenomena, to_v3); fixture_plan / fixture_plan_v2 stay v2
+(other callers read their `phenomena` as a plan dict), fixture_plan_v3 is the v3 form.  Probe choices are unchanged.
+
 spec "mock:<kind>":
   fixture        the legacy hand-written plan of the task (carry.PLANS shapes: tray / pot lift 5 cm, 10 cm toward the robot, place; box lift 18 cm, 20 cm, place on the
                  shelf) written as a proposer reply, belief = the task's sanity ranges (wide), recovery = set_down on every motion step, fallback = let_go
@@ -118,6 +121,43 @@ def fixture_plan_v2(task, variant="fixture", goal_support=None):
         d["belief"] = {"contents_kg": [0.5, 5.0]}
         d["recoveries"]["0"][0]["covers"] = {"contents_kg": [0.5, 2.0]}
     return d
+
+
+# --- schema v3 (USER 11-22): the mock replies carry failure_modes, mapped one-to-one from the v2 phenomena of the fixtures (probe choices unchanged).
+# kind of the failure a phenomenon causes (ASSUMED mapping, mock only; from the checker rows of skills/catalog.PHENOMENA[ph].rows); an id not listed -> "no_row" with the phenomenon's name
+PH_KIND = {"PH1": "arm_torque", "PH2": "object_tilt", "PH3": "object_tilt", "PH4": "open_content", "PH6": "open_content", "PH7": "open_content"}
+
+
+def to_v3(d):
+    """a v2 reply dict -> the v3 reply dict: each phenomenon entry becomes one failure mode (id f1.., steps "all", depends_on [PH id], same why; handle measure -> probe, unmeasurable ->
+    accept with the same reason); NEW -> kind no_row with its name.  Every other key is copied as it is (probes, steps, recoveries, fallback, a numeric variant's belief)."""
+    from world_model.v2.stack.skills import catalog as CAT
+    out = {k: v for k, v in d.items() if k != "phenomena"}
+    fms = []
+    for i, ph in enumerate(d["phenomena"]):
+        pid, h = ph["id"], ph["handle"]
+        e = dict(id=f"f{i + 1}", kind=PH_KIND.get(pid, "no_row"), steps="all", why=ph["why"], depends_on=[pid],
+                 handle=dict(probe=h["measure"]) if "measure" in h else dict(accept=h["unmeasurable"]))
+        if pid == CAT.NEW:
+            e["name"] = ph["name"]
+        elif e["kind"] == "no_row":
+            e["name"] = CAT.PHENOMENA[pid].name
+        fms.append(e)
+    return dict(failure_modes=fms, **out)
+
+
+def fixture_plan_v3(task, variant="fixture", goal_support=None):
+    """schema v3 reply: to_v3(fixture_plan_v2(...))."""
+    return to_v3(fixture_plan_v2(task, variant, goal_support))
+
+
+def _v3(d):
+    """what the mock sends: a v2 dict is converted to v3, anything else (a v3 plan from a T4 re-ask, a geometry reply) is kept."""
+    return to_v3(d) if isinstance(d, dict) and "phenomena" in d else d
+
+
+def _dump(d):
+    return json.dumps(_v3(d))
 
 
 T4_MARK = "RULE 2 RE-ASK (T4)"
@@ -309,19 +349,19 @@ class MockProposer(Backend):
             return json.dumps(geo_reply_fixture(self._fix, v))
         goal = _goal_name(text) or "bookcase_l1"
         if v == "oracle" and (self._wi if self._wi is not None else _ORACLE_STATE["world"]) is not None:
-            return json.dumps(oracle_plan(task, self._wi if self._wi is not None else _ORACLE_STATE["world"], goal))
+            return _dump(oracle_plan(task, self._wi if self._wi is not None else _ORACLE_STATE["world"], goal))
         if GEO_ROUND in text:
             if v == "queries" and "MODEL QUERY ANSWERS" not in text:
                 fix = self._fix or load_geo_fixture(HAND_WORLD)
                 cr = next(e for e in fix if e["name"] == "crate")
                 pose = [round(0.5 * sum(cr["priors"][k]), 4) for k in ("cx", "cy")] + [0.0]
                 return json.dumps(dict(probes=[], queries=[dict(skill="arm_room", args=dict(object_pose=pose)), dict(skill="reach_room", args=dict(object_pose=pose))], why="mock: two model queries"))
-            return json.dumps(fixture_plan_v2(task, "omit_ph1" if v == "contents_outside_B" else "fixture", goal))
+            return _dump(fixture_plan_v2(task, "omit_ph1" if v == "contents_outside_B" else "fixture", goal))
         if T4_MARK in text:
-            return json.dumps(t4_reply(task, text))
+            return _dump(t4_reply(task, text))
         if "NEW MEASUREMENT" in text or "RULE 2 RE-ASK" in text or "REJECTED PLAN" in text:
-            return json.dumps(fixture_plan_v2(task, "fixture", goal))
-        return json.dumps(fixture_plan_v2(task, "omit_ph1" if v == "contents_outside_B" else "fixture", goal))
+            return _dump(fixture_plan_v2(task, "fixture", goal))
+        return _dump(fixture_plan_v2(task, "omit_ph1" if v == "contents_outside_B" else "fixture", goal))
 
     def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
         self.calls += 1
@@ -332,23 +372,23 @@ class MockProposer(Backend):
         if GEO_MARK in text:
             reply = json.dumps(geo_reply(task))
         elif T4_MARK in text:
-            reply = json.dumps(t4_reply(task, text))
+            reply = _dump(t4_reply(task, text))
         elif "NEW MEASUREMENT" in text or "RULE 2 RE-ASK" in text:
-            reply = json.dumps(fixture_plan(task))
+            reply = _dump(fixture_plan(task))
         elif self.kind == "t2_reask":
-            reply = json.dumps(fixture_plan_v2(task, "omit_ph1"))
+            reply = _dump(fixture_plan_v2(task, "omit_ph1"))
         elif self.kind == "malformed":
             reply = "Sure, here is my plan: {\"belief\": {\"contents_kg\": [0, 5]}, \"steps\": [ lift the thing"
         elif self.kind == "pregrasp":
-            reply = json.dumps(fixture_plan_v2(task, "pregrasp"))
+            reply = _dump(fixture_plan_v2(task, "pregrasp"))
         elif self.kind in ("omit_ph1", "wrong_skill", "new_phenomenon", "numeric"):
-            reply = json.dumps(fixture_plan_v2(task, self.kind))
+            reply = _dump(fixture_plan_v2(task, self.kind))
         elif self.kind == "unknown_skill":
             d = fixture_plan(task)
             d["steps"][1] = dict(skill="teleport", args=dict(x=0.0), why="faster")
-            reply = json.dumps(d)
+            reply = _dump(d)
         else:
-            reply = json.dumps(fixture_plan(task))
+            reply = _dump(fixture_plan(task))
         return dict(texts=[reply] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
 
 
@@ -364,5 +404,5 @@ class MockCallback(Backend):
     def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
         self.calls += 1
         task = re.search(r"TASK_ID: (\w+)", text).group(1)
-        reply = json.dumps(fixture_plan(task))
+        reply = _dump(fixture_plan(task))
         return dict(texts=[reply] * n, seconds=self.latency_s, wall_s=self.latency_s, cached=False, backend=self.name)

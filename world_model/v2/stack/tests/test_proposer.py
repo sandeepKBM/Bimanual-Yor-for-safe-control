@@ -271,7 +271,7 @@ def test_v2_new_phenomenon_is_accepted_and_recorded():
     assert S.validate(d, "box", sup2("box")).phenomena[0]["handle"] == dict(unmeasurable="I do not trust it")
 
 
-@pytest.mark.parametrize("kind,frag", [("wrong_skill", "does not measure 'PH2'"), ("numeric", "belief: not part of this format")])
+@pytest.mark.parametrize("kind,frag", [("wrong_skill", "does not measure any of depends_on ['PH2']"), ("numeric", "belief: not part of this format")])
 def test_v2_mock_variants_through_propose(tmp_path, kind, frag):
     p, rec = PP.propose("box", backend_spec=f"mock:{kind}", cache_dir=tmp_path / kind)
     assert p["status"] == "plan_rejected" and p["stage"] == "schema" and any(frag in r for r in p["reasons"]) and rec["status"] == "plan_rejected"
@@ -319,7 +319,7 @@ def test_v2_reask_prompt_is_built_and_rejection_prompt_uses_v2_keys(tmp_path):
     plan, _ = PP.propose("box", backend_spec="mock:fixture", cache_dir=tmp_path / "c")
     assert PR.REASK_MARK in PR.reask_prompt("box", plan, dict(trigger="T2", readings=[]))          # build step 6 (11-09); full tests in test_coverage.py
     txt = PR.rejection_prompt("box", [dict(plan=plan, reply="r", stage="planner", reasons=["x"])])
-    assert '"phenomena"' in txt and '"belief"' not in txt and "REJECTION 1: stage=planner" in txt
+    assert '"failure_modes"' in txt and '"belief"' not in txt and "REJECTION 1: stage=planner" in txt
 
 
 def test_v2_compile_accepts_a_v2_plan_dict():
@@ -329,13 +329,15 @@ def test_v2_compile_accepts_a_v2_plan_dict():
 
 
 def test_system_prompt_unchanged_for_non_grasp_tasks():
-    """11-20 B2: PR.SYSTEM and PR.system(task) of every non-grasp task are byte-identical to e583b72's SYSTEM (cached replies / replay keys stay valid); the grasp task differs."""
+    """11-20 B2: the phenomena system prompt (SYSTEM_V3_PHENOMENA, prompt_version "v3") is byte-identical to e583b72's SYSTEM (cached replies / replay keys of the old runs stay valid).
+    11-22 (failure_modes, wave 1): the current PR.SYSTEM / PR.system(task) is SYSTEM_V3 (prompt_version "v3fm", asks for failure_modes); the grasp task differs."""
     import hashlib
     SHA = "d77689d8c1c4702f9c8cd358321a0c81b547bdf433d25a17919752a12e27d916"       # sha256 of prompt.SYSTEM at e583b72 (3180 chars)
-    assert hashlib.sha256(PR.SYSTEM.encode()).hexdigest() == SHA
+    assert hashlib.sha256(PR.SYSTEM_V3_PHENOMENA.encode()).hexdigest() == SHA
+    assert PR.SYSTEM == PR.SYSTEM_V3 != PR.SYSTEM_V3_PHENOMENA and '"failure_modes"' in PR.SYSTEM and PR.PROMPT_VERSION == "v3fm"
     for t in S.TASKS:
         if t not in S.GRASP_TASKS:
-            assert hashlib.sha256(PR.system(t).encode()).hexdigest() == SHA, t
+            assert PR.system(t) == PR.SYSTEM_V3, t
     assert all(PR.system(t) != PR.SYSTEM for t in S.GRASP_TASKS)
 
 
