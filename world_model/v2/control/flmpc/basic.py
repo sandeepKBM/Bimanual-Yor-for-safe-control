@@ -25,9 +25,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from world_model.v2.flmpc import _sc as sc
-from world_model.v2.flmpc.mpc_fl import FLMPC, _assemble_fl
-from world_model.v2.flmpc.qp.box_qp import solve_box_qp
+from world_model.v2.control.flmpc import _sc as sc
+from world_model.v2.control.flmpc.mpc_fl import FLMPC, _assemble_fl
+from world_model.v2.control.flmpc.qp.box_qp import solve_box_qp
 
 RESID_TOL = 1e-3          # Nm / rad/s: a returned x violating a torque or speed row by more than this counts as infeasible
 A_SOLVER_BOUND = 1e5      # rad/s^2: solver bound, not a limit (box QP needs finite bounds); counted when it binds

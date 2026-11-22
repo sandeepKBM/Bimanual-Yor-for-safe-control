@@ -45,7 +45,7 @@ class Ctl:
     """Driver around the BASIC FL-MPC skill (flmpc.basic.FLMPCBasic, NV=7): holds q_hold for both arms."""
 
     def __init__(self, m, hold_q, tau_vec, **kw):
-        from world_model.v2.flmpc.basic import FLMPCBasic  # the only FL-MPC entry the research stack may use (USER 11-09)
+        from world_model.v2.control.flmpc.basic import FLMPCBasic  # the only FL-MPC entry the research stack may use (USER 11-09)
         self.m = m
         self.lq, self.ld = A.arm_addrs(m, "left")
         self.rq, self.rd = A.arm_addrs(m, "right")

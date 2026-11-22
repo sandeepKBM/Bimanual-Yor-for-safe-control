@@ -125,17 +125,6 @@ eval/__init__.py
 eval/demo_runner.py
 eval/test_demo_runner.py
 flmpc/__init__.py
-flmpc/_sc.py
-flmpc/basic.py
-flmpc/mpc_fl.py
-flmpc/qp/__init__.py
-flmpc/qp/_box_qp_numba.py
-flmpc/qp/box_qp.py
-flmpc/qp/constrained_box_qp.py
-flmpc/tests/__init__.py
-flmpc/tests/conftest.py
-flmpc/tests/test_basic.py
-flmpc/tests/test_default_bit_identical.py
 house/README.md
 house/__init__.py
 house/assets.py

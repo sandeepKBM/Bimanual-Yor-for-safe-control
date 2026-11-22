@@ -12,11 +12,11 @@ import pytest
 
 from world_model.v2.nero import adapters as A
 from world_model.v2.nero import config as C
-from world_model.v2.flmpc import mpc_fl as NOW
+from world_model.v2.control.flmpc import mpc_fl as NOW
 
 REF = "HEAD"
-ROOT = Path(__file__).resolve().parents[4]
-SRC = "world_model/v2/flmpc/mpc_fl.py"
+ROOT = Path(__file__).resolve().parents[5]
+SRC = "world_model/v2/control/flmpc/mpc_fl.py"
 
 
 def _load_ref(tmp_path):
@@ -24,13 +24,13 @@ def _load_ref(tmp_path):
         code = subprocess.run(["git", "show", f"{REF}:{SRC}"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     except Exception as e:                                 # pragma: no cover
         pytest.skip(f"git show failed: {e}")
-    name = "world_model.v2.flmpc._mpc_fl_ref"
+    name = "world_model.v2.control.flmpc._mpc_fl_ref"
     f = tmp_path / "mpc_fl_ref.py"                       # numba cache=True needs a real file
     f.write_text(code)
     spec = importlib.util.spec_from_file_location(name, f)
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
-    spec.loader.exec_module(mod)                         # `from . import _sc` resolves via the name's package (world_model.v2.flmpc)
+    spec.loader.exec_module(mod)                         # `from . import _sc` resolves via the name's package (world_model.v2.control.flmpc)
     return mod
 
 
