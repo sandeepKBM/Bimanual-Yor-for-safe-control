@@ -1018,7 +1018,7 @@ def heldout_report(worlds):
     return dict(worlds=list(worlds), problems=bad, held_out=not bad, noise_study_worlds=[min(study), max(study), len(study)] if study else None, e1_worlds=e1, fixture_worlds=fx,
                 geom_prior_supports_index=True, n_draws_checked=len(held),
                 tables=dict(err_tables="MEASURED nero/results/geom_noise_2026-11-19/fill_1120b (worlds 0..49, n = 160 per field)", grasp_classes="MEASURED 2026-11-20 grasp alternatives (worlds 0..49)",
-                            e1_card="MEASURED nero/results/base_end_error_2026-11-20/CARD.json (E1 worlds, not indices of held-out sets)", step10="MEASURED step-10 box scores (worlds 0..9)"))
+                            e1_card="MEASURED nero/results/base_end_error_2026-11-22/CARD.json (E1 worlds, not indices of held-out sets)", step10="MEASURED step-10 box scores (worlds 0..9)"))
 
 
 def build_box_error_model(rows_path=STEP10_ROWS, out_path=BOX_MODEL, spec="claude:claude-sonnet-5-5:high"):
@@ -1147,7 +1147,7 @@ def run_safety_dists(a):
     gdir = Path(a.grasp_settle_dir) if a.grasp_settle_dir else Path(a.out) / "grasp_settle" / "jobs"
     recs = [load_job(f) for f in sorted(gdir.glob("*.json"))] if gdir.exists() else []
     grs = [r["result"] for r in recs if r and r.get("ok") and r.get("result") and r["result"].get("e0")]
-    e1 = json.loads((V2 / "nero/results/base_end_error_2026-11-20/CARD.json").read_text())
+    e1 = json.loads((V2 / "nero/results/base_end_error_2026-11-22/CARD.json").read_text())
     d, md = safety_report(grs, e1)
     p = Path(a.out) / "safety_dists"
     p.mkdir(parents=True, exist_ok=True)
@@ -1226,7 +1226,7 @@ def main(argv=None):
         jobs = [(f"w{i:03d}_{s.replace(':', '-').replace('+', '_')}", dict(world=i, spec=s, classes=classes, ks=list(PLAN_NOW_GRID))) for i in worlds for s in a.specs.split(",")]
     elif a.sub == "errbox_class":
         runs = [json.loads(l) for l in Path(a.e1_runs).read_text().splitlines() if l.strip()]
-        card = json.loads((V2 / "nero/results/base_end_error_2026-11-20/CARD.json").read_text())
+        card = json.loads((V2 / "nero/results/base_end_error_2026-11-22/CARD.json").read_text())
         boxes = {"top-level": card["box"]}
         class_n = {"top-level": card["n"]}
         for lv in a.e1_level.split(","):

@@ -102,7 +102,7 @@ def _level(name):
 
 
 def _base_card():
-    p = V2 / "nero" / "results" / "base_card_G0b_2026-11-09" / "CARD.json"
+    p = V2 / "nero" / "results" / "base_card_G0c_2026-11-22" / "CARD.json"
     return json.loads(p.read_text())["levels"]
 
 
@@ -152,7 +152,7 @@ FACTS = [
     ("base_steer_rate_max_rad_s", _limits("steer_rate_max"), "rad/s", "ASSUMED", "nero/base/swerve.py:steer_rate_max"),
     ("base_yor_max_vel", lambda: [float(x) for x in _swerve().YOR_MAX_VEL], "m/s, m/s, rad/s", "MEASURED", "nero/base/swerve.py:YOR_MAX_VEL"),
     ("base_yor_max_accel", lambda: [float(x) for x in _swerve().YOR_MAX_ACCEL], "m/s^2, m/s^2, rad/s^2", "MEASURED", "nero/base/swerve.py:YOR_MAX_ACCEL"),
-    ("base_measured_peak_accel_by_level", _base_peaks, "m/s^2, rad/s^2", "MEASURED", "nero/results/base_card_G0b_2026-11-09/CARD.json:levels"),
+    ("base_measured_peak_accel_by_level", _base_peaks, "m/s^2, rad/s^2", "MEASURED", "nero/results/base_card_G0c_2026-11-22/CARD.json:levels"),
     # ---- base route format
     ("base_route_max_segments", lambda: _br().MAX_SEGMENTS, "-", "ASSUMED", "stack/planners/base_route.py:MAX_SEGMENTS"),
     ("base_route_max_line_m", lambda: _br().MAX_LINE_M, "m", "ASSUMED", "stack/planners/base_route.py:MAX_LINE_M"),

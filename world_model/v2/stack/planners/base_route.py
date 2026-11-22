@@ -32,7 +32,7 @@ MAX_TURN_DEG = 180.0        # ASSUMED (design A3) [deg]
 STEP_M = 0.01               # ASSUMED A7: sweep sampling along a line [m]
 STEP_DEG = 2.0              # ASSUMED A7: sweep sampling in a turn [deg]
 GAP_S = 0.5                 # ASSUMED: rest after each route segment (smoke gap) [s]
-END_CARD = "nero/results/base_end_error_2026-11-20/CARD.json"                   # path_dev per key "arms/level" and "loaded:<task>/<level>" (nero/base/end_error_card.py); relative to world_model/v2 (read as JSON: no physics import)
+END_CARD = "nero/results/base_end_error_2026-11-22/CARD.json"                   # path_dev per key "arms/level" and "loaded:<task>/<level>" (nero/base/end_error_card.py); relative to world_model/v2 (read as JSON: no physics import)
 MIN_LINE_M = 1e-6
 
 

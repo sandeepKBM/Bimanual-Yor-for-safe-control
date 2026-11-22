@@ -168,7 +168,7 @@ def test_unloaded_tip_reads_unloaded_card_only(monkeypatch):
     from world_model.v2.adapters import grasp_rows as GR
     src = inspect.getsource(GR._tip_unloaded)
     assert "accels_unloaded" in src and "BT.accels(" not in src and "BT.card" not in src
-    assert BT.UNLOADED_CARD.name == "CARD.json" and "base_card_unloaded_2026-11-20" in str(BT.UNLOADED_CARD) and "G0b" not in str(BT.UNLOADED_CARD)
+    assert BT.UNLOADED_CARD.name == "CARD.json" and "base_card_unloaded_2026-11-22" in str(BT.UNLOADED_CARD) and "G0b" not in str(BT.UNLOADED_CARD)
 
     def boom(*a, **k):
         raise AssertionError("the loaded base card was read for an unloaded move")

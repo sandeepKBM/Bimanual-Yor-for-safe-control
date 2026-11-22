@@ -1,8 +1,8 @@
 """nero/base/end_error_card.py -- MEASURED base end-pose error box of the PRE-GRASP base move + MEASURED unloaded base card (P0-6).  SIMULATION ONLY, CPU, no network, no LLM, no hardware.
 
 Two cards come out of the same runs (design: scratchpad/design/E1_measure.md; owner amendments 11-20 listed below):
-  END card       nero/results/base_end_error_2026-11-20/CARD.json   one box per (arms, level): the base end pose after the pre-grasp drive minus the COMMANDED end pose.  Read by adapters/grasp_rows.
-  UNLOADED card  nero/results/base_card_unloaded_2026-11-20/CARD.json   per arms, per level: achieved peak a_lin / alpha of the unloaded base (route and stop peaks) and the stop fields
+  END card       nero/results/base_end_error_2026-11-22/CARD.json   one box per (arms, level): the base end pose after the pre-grasp drive minus the COMMANDED end pose.  Read by adapters/grasp_rows.
+  UNLOADED card  nero/results/base_card_unloaded_2026-11-22/CARD.json   per arms, per level: achieved peak a_lin / alpha of the unloaded base (route and stop peaks) and the stop fields
                  (same names as the loaded stop card, so rule1_contents.base_stop_card validates a per-arms sub-card).  Read by adapters/base_tip_model.accels_unloaded / unloaded_stop_card.
 
 Error definition (both cards): err = end pose - BR.route_end(base_sweep.start_pose(run world), route); the end pose is read after drive.run returns (last rest gap + END_SETTLE_S);
@@ -81,8 +81,8 @@ LOADED_GRID_KG = (0.5, 2.5, 4.5)                        # ASSUMED grid inside th
 LOADED_VARIANTS = ("m0.5", "m2.5", "m4.5", "m4.5++", "m4.5--")   # kg at the COM centre; 4.5 kg also at the two diagonal horizontal corners (+hx, +hy), (-hx, -hy) of the prior COM box (ASSUMED sampled variants)
 OK_KINDS = frozenset({"route_unfinished", "wheel_liftoff"})   # USER 11-22: a back-wheel hover with a level base is not a failure
 RESULTS = Path(__file__).resolve().parents[1] / "results"
-END_CARD = RESULTS / "base_end_error_2026-11-20/CARD.json"           # = adapters/grasp_rows.CARD
-UNLOADED_CARD = RESULTS / "base_card_unloaded_2026-11-20/CARD.json"  # = adapters/base_tip_model.UNLOADED_CARD
+END_CARD = RESULTS / "base_end_error_2026-11-22/CARD.json"           # = adapters/grasp_rows.CARD
+UNLOADED_CARD = RESULTS / "base_card_unloaded_2026-11-22/CARD.json"  # = adapters/base_tip_model.UNLOADED_CARD
 FILTER_TXT = "0.05 s moving average (10 steps) of the finite-differenced base-centre velocity, then differenced (smoke.G0Monitor.finalize); stop peaks use the same filter with the 22 poses before the branch prepended"
 AXES3 = ("dx_m", "dy_m", "dyaw_deg")
 
