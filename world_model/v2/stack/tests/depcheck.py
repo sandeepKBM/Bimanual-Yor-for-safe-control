@@ -96,10 +96,21 @@ def in_robot_model(mod: str) -> bool:
 
 
 # ---------------------------------------------------------------- buckets
+MOVED_PREFIX = {                                     # new-layout path -> old path, for the bucket rules above
+    ("control", "flmpc"): ("flmpc",),
+    ("control", "qp_safety"): ("qp_safety",),
+    ("robots", "nero_arm"): ("nero",),
+}
+
+
 def bucket_of_parts(p: tuple[str, ...]) -> str:
     """p = path parts below world_model/v2 with no .py suffix (package __init__ dropped)."""
     if not p:
         return "other"
+    for new, old in MOVED_PREFIX.items():          # a moved module keeps the bucket (and so the rules) of its old place
+        if p[:len(new)] == new:
+            p = old + p[len(new):]
+            break
     top = p[0]
     if top == "adapters":
         return "adapters"
