@@ -17,7 +17,6 @@ export PYTHONPATH=/common/users/ss5772/bimanual CUDA_VISIBLE_DEVICES=
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 PYTHONUNBUFFERED=1
 # fixed-physics defaults for the whole F5 stack (al.filt also passes calib_file=v2, eps_a=0 explicitly)
 export BIMANUAL_MU_EFF_FILE=/common/users/ss5772/bimanual_data/tray_rep/calib_v2/mu_eff_calib.json BIMANUAL_F5_EPS_A=0.0
-unset BIMANUAL_LEGACY_PIN
 PY=/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python
 cd /common/users/ss5772/bimanual
 TASKS=${TASKS_FILE:-world_model/v2/tray_rep/al/slurm/vimap_tasks.txt}

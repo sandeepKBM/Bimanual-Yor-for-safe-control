@@ -17,6 +17,7 @@ import re
 import numpy as np
 
 from world_model.v2.stack.proposer import schema as S
+from world_model.v2.core.config import config
 
 GOAL_TOL_M = 0.03                 # ASSUMED (11-03 handoff "goal tolerance 3 cm"): end xy of the plan vs the task goal xy
 
@@ -397,7 +398,7 @@ def geo_system():
 
 
 def geom_probe_on():
-    return os.environ.get("BIMANUAL_GEOM_PROBE", "") == "1"
+    return config().geom_probe
 
 
 def _geo_check_task(task):

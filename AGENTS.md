@@ -35,6 +35,8 @@ Folder names are under `world_model/v2/`.
   (seconds).
 - A refactor keeps the goldens: `python -m world_model.v2.runs.goldens --check` prints SAME for all five. Do not export
   `MUJOCO_GL` for it.
+- Settings are read through `world_model/v2/core/config.py` (`config()`, `override()`); no code reads `BIMANUAL_*` itself
+  (`tests/fast/test_env_reads.py` fails on one). A new setting is a new field there, not a new variable read elsewhere.
 - Scratch files: the session scratchpad, or `$CLAUDE_JOB_DIR/tmp` when set. Never `/tmp` (parallel jobs clobber it).
 - Sweeps: size the pool from the cores idle now on the target host (cores minus `uptime` load); send big sweeps to idle ilab
   cores with `cdx-agent --cpu-job`. Pin `OMP_NUM_THREADS=OPENBLAS_NUM_THREADS=MKL_NUM_THREADS=NUMBA_NUM_THREADS=1`; use

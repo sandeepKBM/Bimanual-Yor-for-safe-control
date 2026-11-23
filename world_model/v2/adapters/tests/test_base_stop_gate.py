@@ -11,6 +11,7 @@ import pytest
 
 from world_model.v2.adapters import rule1_contents as RC
 from world_model.v2.planners import closed_chain as CCP
+from world_model.v2.core.config import config
 
 
 PLAN = pathlib.Path(__file__).resolve().parents[2] / "nero" / "results" / "bookcase_codex_2026-11-16" / "run2" / "plans" / "box_bookcase.json"
@@ -34,7 +35,7 @@ def _run(tmp_path, env=None):
 
 
 def _dump(name, res):
-    d = os.environ.get("BIMANUAL_GATE_OUT")
+    d = config().gate_out
     if d:
         pathlib.Path(d).mkdir(parents=True, exist_ok=True)
         (pathlib.Path(d) / name).write_text(json.dumps(res, indent=1, default=str))

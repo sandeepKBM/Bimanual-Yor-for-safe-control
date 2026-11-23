@@ -27,6 +27,7 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_
 
 import numpy as np
 import mujoco
+from world_model.v2.core.config import config
 
 T_NAIVE = np.array([0.0, 0.405])          # same as zed_demo.run: tray centre -> (4.2, 5.36), desk centre line
 
@@ -230,7 +231,7 @@ def run(a):
     from world_model.v2.house.zono_rows import rows as R
     zs = R.ZonoSet(zonos, names)
     res = dict(setup=dict(n_zonotopes=len(zs), facets_total=int(sum(h.n_facets for h in zs.h)), facets_max=int(max(h.n_facets for h in zs.h)),
-                          margin=a.margin, alpha1=a.alpha, alpha2=a.alpha, d_act=a.d_act, max_rows=a.max_rows, relax=a.relax, relax_frac=a.relax_frac, base_filter=a.base_filter, bf=dict(gamma=a.bf_gamma, a_brk=a.bf_abrk, margin=a.bf_margin, d_act=a.bf_dact, max_rows=a.bf_max_rows, a_slew=a.bf_aslew, every=a.bf_every), level=a.level, level_delta=a.level_delta, track=a.track, proprio=a.proprio, proprio_ball=a.proprio_ball, level_relax=a.level_relax, brake=a.brake, ref_clip=a.ref_clip, flmpc_impl=os.environ.get("BIMANUAL_FLMPC_IMPL", "py"), physics_dt=EX.DT,
+                          margin=a.margin, alpha1=a.alpha, alpha2=a.alpha, d_act=a.d_act, max_rows=a.max_rows, relax=a.relax, relax_frac=a.relax_frac, base_filter=a.base_filter, bf=dict(gamma=a.bf_gamma, a_brk=a.bf_abrk, margin=a.bf_margin, d_act=a.bf_dact, max_rows=a.bf_max_rows, a_slew=a.bf_aslew, every=a.bf_every), level=a.level, level_delta=a.level_delta, track=a.track, proprio=a.proprio, proprio_ball=a.proprio_ball, level_relax=a.level_relax, brake=a.brake, ref_clip=a.ref_clip, flmpc_impl=("py" if config().flmpc_impl is None else config().flmpc_impl), physics_dt=EX.DT,
                           control="one FLMPC.step per mj_step (DT=5 ms), torque applied unscaled", traj_s=float(traj.meta["duration_s"]),
                           base_xy0=base0.tolist(), tray0_xy=d.xpos[m.body("tray").id][:2].tolist(), naive_tray_target_t=T_NAIVE.tolist()))
     # kinematic replay of the naive path (no controller): the 106 mm penetration reference

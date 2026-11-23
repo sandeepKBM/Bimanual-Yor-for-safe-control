@@ -2,7 +2,6 @@
 Same procedure as boed/check_model.py calib (n_start=3, VAL-like ball starts, noise-free, open-loop pre+hold window)."""
 import json, os, sys
 from pathlib import Path
-assert not os.environ.get("BIMANUAL_LEGACY_PIN")
 from world_model.v2.tray_rep.boed import model as MD
 from world_model.v2.tray_rep.boed import check_model as CM
 OUT = Path("/common/users/ss5772/bimanual_data/tray_rep/calib_v2/mu_eff_calib.json")

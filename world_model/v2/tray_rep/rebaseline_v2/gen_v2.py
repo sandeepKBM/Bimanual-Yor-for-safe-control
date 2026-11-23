@@ -6,7 +6,6 @@ Only shards with g%5 in {3 (val), 4 (test)}. No train. SIMULATION ONLY (CPU).
 import argparse, json, os, shutil, time
 from multiprocessing import Pool
 from pathlib import Path
-assert not os.environ.get("BIMANUAL_LEGACY_PIN"), "BIMANUAL_LEGACY_PIN must not be set"
 from world_model.v2.tray_rep import common as K
 from world_model.v2.tray_rep import gen_nominal as GN
 

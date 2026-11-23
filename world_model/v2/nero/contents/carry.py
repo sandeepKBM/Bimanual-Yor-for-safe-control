@@ -50,6 +50,7 @@ from world_model.v2.nero.pan.handle_grasp import TwoCtl, _set_fingers
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.core.config import config
 
 _QD_MAX = np.radians(np.asarray(C.MANUAL["joint_speed_deg_s"], float))     # MEASURED/OFFICIAL: NERO manual joint speed [rad/s] (config.MANUAL)
 
@@ -142,7 +143,7 @@ PLANNERS = ("scripted", "closed_chain")
 def resolve_planner(planner=None):
     """11-05 opt-in: which plan the contents carry executes / is admitted on.  None -> env BIMANUAL_PLANNER (default "scripted" = the legacy PLANS +
     continuation IK, byte-identical); "closed_chain" = stack/planners/closed_chain.py (SRS IK + TOPP-RA, planned joint references)."""
-    p = (os.environ.get("BIMANUAL_PLANNER") or "scripted") if planner is None else planner
+    p = config().planner if planner is None else planner
     if p not in PLANNERS:
         raise ValueError(f"planner must be one of {PLANNERS}, got {p!r}")
     return p

@@ -45,6 +45,7 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")
 os.environ.setdefault("BIMANUAL_NO_NETWORK", "1")                       # existing switch: no LLM call can leave this process
 
 import numpy as np  # noqa: E402
+from world_model.v2.core.config import config
 
 SCHEMA = "assumed_sweep/1"
 TASK = "box_bookcase"
@@ -757,7 +758,7 @@ def _work(args):
     _pin_threads()
     out_root = Path(jdir).parent
     os.environ["BIMANUAL_PLAN_CACHE"] = str(out_root / "plan_cache")             # existing variable: a cache under the output, never the repo's
-    Path(os.environ["BIMANUAL_PLAN_CACHE"]).mkdir(parents=True, exist_ok=True)
+    config().plan_cache.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     rec = dict(schema=SCHEMA, sub=sub, key=key, params={k: v for k, v in params.items() if k != "classes"}, ok=True, error=None, result=None)
     try:

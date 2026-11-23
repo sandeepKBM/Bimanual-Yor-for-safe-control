@@ -7,9 +7,10 @@ Control rate and action scaling are the caller's (unchanged): one QP per FLMPC.s
 """
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
+
+from world_model.v2.core.config import config
 
 REPO = Path(__file__).resolve().parents[4]
 _AB = REPO / "experiments" / "ab_smooth_vs_bangbang"
@@ -26,7 +27,8 @@ def _paths():
 
 
 def default_impl() -> str:
-    v = os.environ.get(ENV, "py").strip().lower()
+    raw = config().flmpc_impl
+    v = ("py" if raw is None else raw).strip().lower()
     if v not in IMPLS:
         raise ValueError(f"{ENV}={v!r}; expected one of {IMPLS}")
     return v

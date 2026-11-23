@@ -26,6 +26,7 @@ from world_model.v2.nero.democ import kin as K
 from world_model.v2.nero.pan import scene as PS
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.nero.contents import envelope as E
+from world_model.v2.core.config import config, env_snapshot
 
 CAP_NYU = pathlib.Path(__file__).resolve().parent / "capture_nyu.json"
 APPROACH = {"left": np.array([0.0, -1.0, 0.0]), "right": np.array([0.0, 1.0, 0.0])}
@@ -451,7 +452,7 @@ def solver_fingerprint():
     import sys
     for mod in (sys.modules[__name__], SC, C, G, CL, G._nyu()):
         h.update(repr(sorted(_simple_attrs(mod).items(), key=lambda t: t[0])).encode())
-    h.update(repr(sorted((k, v) for k, v in os.environ.items() if k.startswith("BIMANUAL"))).encode())
+    h.update(repr(env_snapshot()).encode())
     h.update(_cpu_tag().encode())          # USER 11-19 ("Tag cache by CPU"): the iterative IK stops at its tolerance at a CPU-dependent point (AMD EPYC 7352 vs Intel Xeon Gold 5220: 0.0024 rad)
     try:
         h.update(repr((float(C.claw_default()), int(C.substeps_default()), float(G.tcp_offset()))).encode())
@@ -527,7 +528,7 @@ def hold_pose(world, grasp=None, base_pose=None):
         if isinstance(r, str):
             raise _refusal_exc(r)
         return {s: np.array(v) for s, v in r.items()}
-    root = pathlib.Path(os.environ.get("BIMANUAL_PLAN_CACHE", pathlib.Path(__file__).resolve().parents[2] / "planners" / "plan_cache")) / "hold_pose"
+    root = config().plan_cache / "hold_pose"
     f = root / f"{key}.json"
     try:
         r = json.loads(f.read_text())

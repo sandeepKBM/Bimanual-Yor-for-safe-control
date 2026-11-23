@@ -12,26 +12,20 @@ What FL-MPC (mpc_fl.FLMPC / rt_flmpc.RTFLMPC) + all_pair_barriers + the tilt con
 """
 from __future__ import annotations
 
-import os
-
 import numpy as np
 import mujoco
 
-ENV_FAST = "BIMANUAL_TELEOP_FAST"
-ENV_SPLIT = "BIMANUAL_TELEOP_SPLIT"
+from world_model.v2.core.config import config
+
 _DERIVED = ("qM", "qfrc_bias", "qfrc_passive", "xpos", "xmat", "cdof", "cdof_dot", "cvel", "subtree_com")
 
 
-def _flag(name: str) -> bool:
-    return os.environ.get(name, "0").strip().lower() not in ("", "0", "false", "no", "off")
-
-
 def fast_enabled() -> bool:
-    return _flag(ENV_FAST)
+    return config().teleop_fast
 
 
 def split_enabled(m=None) -> bool:
-    if not _flag(ENV_SPLIT):
+    if not config().teleop_split:
         return False
     if m is not None and int(m.opt.integrator) == int(mujoco.mjtIntegrator.mjINT_RK4):
         raise RuntimeError("BIMANUAL_TELEOP_SPLIT=1 is invalid with the RK4 integrator (mj_step1/mj_step2)")

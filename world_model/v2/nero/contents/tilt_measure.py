@@ -15,6 +15,7 @@ import os
 import pathlib
 import subprocess
 import time
+from world_model.v2.core.config import config, env_snapshot
 
 for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_NUM_THREADS"):
     os.environ.setdefault(_k, "1")
@@ -453,7 +454,7 @@ def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=None, 
             rows = [_plan_episode(j) for j in jobs]
     rows.sort(key=lambda r: r["i"])
     meta = dict(planner="closed_chain", git_head=_git_head(), file=str(out / "TABLE.json") if out else None, date=time.strftime("%Y-%m-%d"),
-                env={k: v for k, v in os.environ.items() if k.startswith("BIMANUAL_")}, carry_physics="carry_cert default (config.carry_physics())",
+                env=dict(env_snapshot()), carry_physics="carry_cert default (config.carry_physics())",
                 plan_id=plan_id, level=level, n_tag="ASSUMED (n worlds per plan)", base_motion="INCLUDED for base tasks (CarryEpisode base=swerve, the behind_job carry path)",
                 strict_claw=bool(strict_claw), seeds_note="sha256(salt | task | plan_id | cell | i): never the run's own world seeds", seeds=seeds)
     if members is not None:
@@ -518,7 +519,7 @@ def main(argv=None):
             rows.append(r)
             print(f"{r['key']} a={r['a']} i={r['i']} tilt={r.get('tilt_max')} {r.get('error', '')} {r['wall_s']}s", flush=True)
     meta = dict(planner=planner, git_head=_git_head(), file=str(out / "TABLE.json"), date=time.strftime("%Y-%m-%d"),
-                env={k: v for k, v in os.environ.items() if k.startswith("BIMANUAL_")}, carry_physics="carry_cert default (config.carry_physics())")
+                env=dict(env_snapshot()), carry_physics="carry_cert default (config.carry_physics())")
     tab = build_table(rows, tasks, levels, a.n, meta)
     tmp = out / "TABLE.json.tmp"
     tmp.write_text(json.dumps(tab, indent=1, default=float))

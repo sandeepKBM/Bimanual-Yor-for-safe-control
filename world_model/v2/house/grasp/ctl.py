@@ -20,6 +20,7 @@ import mujoco
 import numpy as np
 
 from world_model.v2.house.teleop.arm import ArmCtl, TILT_MAX, CONE_FACETS
+from world_model.v2.core.config import config
 
 
 class FFArmCtl(ArmCtl):
@@ -35,12 +36,12 @@ class FFArmCtl(ArmCtl):
         # is only ~M*140 1/s^2 => a 0.3 Nm friction stalls the wrist 0.13 rad off its reference (measured: 85 % of a 0.15 rad step missing).
         # tau_f = f_comp * frictionloss * sat((q_ref - q)/fric_e0): a smooth Coulomb-friction compensation in the direction of the commanded
         # motion (a model constant the robot owns, identified once; no extra sensing).
-        self.fric_ff = os.environ.get("BIMANUAL_FRIC_FF", "1") == "1"
-        self.fric_e0 = float(os.environ.get("BIMANUAL_FRIC_E0", "0.01"))
-        self.fric_comp = float(os.environ.get("BIMANUAL_FRIC_COMP", "1.0"))
+        self.fric_ff = config().fric_ff
+        self.fric_e0 = config().fric_e0
+        self.fric_comp = config().fric_comp
         # JOINT-SPACE INTEGRATOR on the reference handed to the FL-MPC (default OFF: it hunts with the stick-slip friction and wound up against the arm-arm rows; measured, see smoke --help): removes the residual gravity /
         # unmodelled-load offset of the shoulder joints (0.02-0.035 rad measured) that the friction compensation does not touch.
-        self.jint_ki = float(os.environ.get("BIMANUAL_JINT_KI", "0.0"))
+        self.jint_ki = config().jint_ki
         self.jint_lim = 0.05
         self.jint = [np.zeros(6), np.zeros(6)]
         self.fric_L = self.m.dof_frictionloss[self.ld].copy()

@@ -33,6 +33,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from world_model.v2.house.pick import assign as A
+from world_model.v2.core.config import config
 
 SYSTEM = ("You plan grasps for a mobile manipulator with TWO 6-DoF arms (left, right), each with a parallel-jaw gripper. You see the robot's head-camera image with ONE object "
           "boxed. Decide whether ONE arm or BOTH arms should pick it up. Facts: the usable jaw opening is {open_cm:.0f} cm; one arm can lift roughly {pay:.2f} kg safely; two hands "
@@ -215,7 +216,7 @@ def probe_gate(vlm, rule, est, criterion="expected"):
 class GraspPlanner:
     def __init__(self, planner="rule", backend="mock", timeout_s=10.0, log=None, mock_rules=None, cache_dir=None, veto_mode=None):
         assert planner in ("rule", "vlm", "vlm+veto"), planner
-        veto_mode = veto_mode or os.environ.get("BIMANUAL_PICK_VETO_MODE", "rule")
+        veto_mode = veto_mode or config().pick_veto_mode
         assert veto_mode in ("rule", "probe"), veto_mode
         self.veto_mode = veto_mode
         self.planner, self.kind, self.timeout_s = planner, backend, timeout_s

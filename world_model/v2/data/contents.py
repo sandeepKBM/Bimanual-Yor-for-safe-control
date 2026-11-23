@@ -222,9 +222,7 @@ class Oracle:
 # still tray drifted OUTWARD by 4.9 / 9.6 mm in 1.2 s (a static tray: 0). Gravity also made the carrier fall 0.25 mm inside every
 # step. Fix: the carrier gets a mass and inertia its contents cannot move within a step, plus gravity compensation. Its pose and
 # velocity still come only from the pin, so the carry kinematics (inertial carry, tilt) are unchanged.
-# BIMANUAL_LEGACY_PIN=1 restores the old behaviour, to reproduce results generated before this fix.
 KIN_MASS, KIN_INERTIA = 1.0e4, 1.0e2                      # [kg], [kg m^2]
-LEGACY_PIN = os.environ.get("BIMANUAL_LEGACY_PIN", "0") == "1"
 
 
 def carrier_body(m, cq):
@@ -237,8 +235,6 @@ def carrier_body(m, cq):
 def make_carrier_kinematic(m, cq):
     """Make the pinned carrier immovable by its contents (idempotent). Returns True if the model was changed.
     mj_setConst runs on a SCRATCH MjData, so the caller's state is never touched."""
-    if LEGACY_PIN:
-        return False
     b = carrier_body(m, cq)
     if m.body_mass[b] == KIN_MASS and m.body_gravcomp[b] == 1.0 and np.all(m.body_inertia[b] == KIN_INERTIA):
         return False
@@ -252,7 +248,7 @@ def make_carrier_kinematic(m, cq):
 
 def pin_cup(m, d, cq, cv, pos, quat, prev_qpos):
     """Kinematic pin + INERTIAL carry (== rig.py / scene_setup.cup_velocity_from_motion).
-    The carrier is made kinematic on first use (make_carrier_kinematic; BIMANUAL_LEGACY_PIN=1 skips it)."""
+    The carrier is made kinematic on first use (make_carrier_kinematic)."""
     make_carrier_kinematic(m, cq)
     d.qpos[cq:cq + 3] = pos
     d.qpos[cq + 3:cq + 7] = quat

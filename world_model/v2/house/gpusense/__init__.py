@@ -1,7 +1,8 @@
 """gpusense -- GPU depth sensing / mapping / distance field (SIMULATION ONLY).  See core.py, proc.py, mapping.py, adapters.py."""
 import os
+from world_model.v2.core.config import config
 
-GPUSENSE = os.environ.get("BIMANUAL_GPUSENSE", "0") == "1"      # master flag; defaults OFF (bit-identical CPU paths)
+GPUSENSE = config().gpusense      # master flag; defaults OFF (bit-identical CPU paths)
 
 HOOKS = """
 Hook lines (owner applies; every one is flag-gated by BIMANUAL_GPUSENSE=1 and OFF by default):
