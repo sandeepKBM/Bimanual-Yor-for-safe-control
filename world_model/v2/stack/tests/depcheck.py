@@ -79,12 +79,18 @@ LEGACY_LAYER = {
 }
 
 
+LEGACY_MODULES: dict[str, str] = json.loads((V2 / "tests" / "fast" / "legacy_layers.json").read_text())["modules"]
+
+
 def layer_of(mod: str):
-    """Layer index of a world_model.v2 module, or None (unmapped legacy tree)."""
+    """Layer index of a world_model.v2 module, or None (unmapped legacy tree).  An old module's planned layer
+    (tests/fast/legacy_layers.json) comes before the LEGACY_LAYER prefixes."""
     rel = mod[len(PKG) + 1:]
     parts = rel.split(".")
     if parts[0] in NEW_TOP:
         return LAYER_INDEX[parts[0]]
+    if rel in LEGACY_MODULES:
+        return LAYER_INDEX[LEGACY_MODULES[rel]]
     best = None
     for pre, folder in LEGACY_LAYER.items():
         if (rel == pre or rel.startswith(pre + ".")) and (best is None or len(pre) > len(best[0])):
