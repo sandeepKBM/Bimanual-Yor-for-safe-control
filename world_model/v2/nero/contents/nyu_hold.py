@@ -406,6 +406,7 @@ _HOLD_MEMO = {}
 
 _FP_SOURCES = ("contents/nyu_hold.py", "contents/scenes.py", "ik.py", "../robots/nero_arm/clearance.py", "../robots/nero_arm/gripper.py",
                "../robots/nero_arm/nyu_gripper.py", "../robots/nero_arm/config.py", "democ/kin.py", "pan/scene.py",
+               "../core/worlds/pan.py", "../core/worlds/contents.py", "../backends/scenes/pan.py", "../backends/scenes/contents.py",
                "../stack/kin/srs_ik.py")      # relative to nero/: every file whose code the solve runs (a source edit changes the key)
 _FP_MODEL_ARRAYS = ("jnt_range", "body_pos", "body_quat", "body_mass", "body_inertia", "body_ipos", "geom_size", "geom_pos", "geom_quat", "geom_type", "geom_contype",
                     "geom_conaffinity", "geom_margin", "geom_gap", "geom_rbound", "dof_armature", "dof_damping", "actuator_forcerange", "actuator_gear", "site_pos", "site_quat")
