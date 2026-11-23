@@ -6,9 +6,9 @@ from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.backends.pan.handle_grasp import FINGER_OPEN
 from world_model.v2.checks.pan.theta import THETA
 from world_model.v2.core import registry as R
-from world_model.v2.stack.skills import pregrasp as PG
+from world_model.v2.backends.skills import pregrasp as PG
 from world_model.v2.core.types import SkillCall, Universe
-from world_model.v2.stack.universes.pot import PotUniverse
+from world_model.v2.envs.universes.pot import PotUniverse
 
 # one search per handle, coarse: the best cells of the 11-04 smoke (pot nominal), refine 1 round
 FAST = dict(opens=[FINGER_OPEN], lim=dict(inset=(0.0, 0.05)), grid=dict(inset=(0.0, 0.01, 0.02), tilt_deg=(0.0,)), refine_rounds=1, procs=3)

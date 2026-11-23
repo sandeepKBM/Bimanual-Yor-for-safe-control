@@ -22,7 +22,7 @@ import pytest
 from world_model.v2.nero.base import geom_prior as GPR
 from world_model.v2.backends.scenes import base_scene as BS
 from world_model.v2.envs.table_behind import worlds as SM
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 from world_model.v2.backends import base_route as BR
 from world_model.v2.planners import closed_chain as CC
 
@@ -210,7 +210,7 @@ def test_refused_world_geometry_queries_are_undisturbed():
     w = _world(13)
     m, d = _model(w)
     c, _, s = _rect(m, d, "bookcase_l1_floor")
-    ob = __import__("world_model.v2.adapters.base_sweep", fromlist=["obstacles"]).obstacles(w)["bookcase_l1_floor"]
+    ob = __import__("world_model.v2.backends.base_sweep", fromlist=["obstacles"]).obstacles(w)["bookcase_l1_floor"]
     assert abs(np.mean(ob["x"]) - c[0]) < 1e-4 and abs(np.mean(ob["y"]) - c[1]) < 1e-4, (ob, c)        # obstacles() rounds to 0.1 mm
 
 

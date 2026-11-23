@@ -10,11 +10,11 @@ import pytest
 
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.planners import closed_chain as CCP
-from world_model.v2.stack.proposer import compile as PC
-from world_model.v2.stack.proposer import mock as MK
-from world_model.v2.stack.proposer import propose as PP
-from world_model.v2.stack.proposer import prompt as PR
-from world_model.v2.stack.proposer import schema as S
+from world_model.v2.proposer import compile as PC
+from world_model.v2.proposer import mock as MK
+from world_model.v2.proposer import propose as PP
+from world_model.v2.proposer import prompt as PR
+from world_model.v2.proposer import schema as S
 
 TASKS = ("box", "tray6", "pot")
 
@@ -286,7 +286,7 @@ def test_v2_mock_variants_that_validate(tmp_path):
 
 
 def test_v2_prompt_has_no_contents_prior_no_sanity_range_no_truth():
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     for task in ALL_V2:
         txt = PR.system() + PR.user_prompt(task)
         assert PR.SYSTEM == PR.system() and "belief" not in txt.lower() and "sanity" not in txt.lower() and "hidden_parameters" not in txt and "prior" not in txt.lower()

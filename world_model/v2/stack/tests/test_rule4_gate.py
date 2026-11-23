@@ -108,7 +108,7 @@ def test_box_trap_offgrid_set_down_is_a_safe_park(monkeypatch):
         monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")          # restored after the test (was a leaking setdefault)
     from world_model.v2.adapters.tests.tilt_input import measured_tilt      # the recovery collision rows need the load tilt: MEASURED for the cell (n = 4 ASSUMED test choice)
     tilt = measured_tilt("box", (2.5, 3.0))
-    from world_model.v2.adapters import rule4_contents as R4C
+    from world_model.v2.backends import rule4_contents as R4C
     from world_model.v2.checks import rule1 as R1
     acc, log, tr = R4C.run_trap(True, t=0.8, tilt=tilt)
     assert tr["state"].t == 0.8

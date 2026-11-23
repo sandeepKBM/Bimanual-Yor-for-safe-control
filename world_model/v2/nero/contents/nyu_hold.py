@@ -225,7 +225,7 @@ def _tips_toward_object(ik, sols, approach):
 def _srs_candidates(m, d, side, tgt, app, ik, n=12, n_psi=360, jaw=None, signs=(1.0, -1.0)):
     """11-19: exact closed-form (SRS) IK candidates at the same target as ArmIK.collect: every arm angle psi on a grid x both jaw signs x all branches inside the MJCF
     joint limits with residual <= 1e-5 m / 1e-4 rad (so the 1 mm / 1 deg grasp tolerance is not loosened); greedy picks by joint margin, >= 0.08 rad apart.  -> [(q, err)]"""
-    from world_model.v2.stack.kin.srs_ik import SRSArm
+    from world_model.v2.robots.nero_arm.srs_ik import SRSArm
     arm = SRSArm(m, side)
     arm.refresh_base(d)
     found = []
@@ -270,7 +270,7 @@ def _min_cat(rep):
 def _limit_evidence(m, d, side, tgt, app, jaw, signs, n_psi=180):
     """why `side` has no IK candidate inside the joint limits: the exact SRS branch (any arm angle psi on a 2 deg grid, jaw signs `signs`) with the smallest largest joint-limit
     violation (the same exact-solution tolerances as _srs_candidates).  -> dict(side, joint (1-based), over_rad, joints_over, jaw_sign, psi_deg), or kind="no_exact_ik"."""
-    from world_model.v2.stack.kin.srs_ik import SRSArm
+    from world_model.v2.robots.nero_arm.srs_ik import SRSArm
     arm = SRSArm(m, side)
     arm.refresh_base(d)
     best = None
@@ -406,9 +406,9 @@ _HOLD_MEMO = {}
 
 
 _FP_SOURCES = ("contents/nyu_hold.py", "contents/scenes.py", "ik.py", "../robots/nero_arm/clearance.py", "../robots/nero_arm/gripper.py",
-               "../robots/nero_arm/nyu_gripper.py", "../robots/nero_arm/config.py", "democ/kin.py", "pan/scene.py",
+               "../robots/nero_arm/nyu_gripper.py", "../robots/nero_arm/config.py", "../backends/democ/kin.py", "pan/scene.py",
                "../core/worlds/pan.py", "../core/worlds/contents.py", "../backends/scenes/pan.py", "../backends/scenes/contents.py",
-               "../stack/kin/srs_ik.py")      # relative to nero/: every file whose code the solve runs (a source edit changes the key)
+               "../robots/nero_arm/srs_ik.py")      # relative to nero/: every file whose code the solve runs (a source edit changes the key)
 _FP_MODEL_ARRAYS = ("jnt_range", "body_pos", "body_quat", "body_mass", "body_inertia", "body_ipos", "geom_size", "geom_pos", "geom_quat", "geom_type", "geom_contype",
                     "geom_conaffinity", "geom_margin", "geom_gap", "geom_rbound", "dof_armature", "dof_damping", "actuator_forcerange", "actuator_gear", "site_pos", "site_quat")
 _FP_MODEL_MEMO = {}

@@ -12,8 +12,8 @@ from world_model.v2.backends.democ import kin as K
 def setup():
     """pre-grasp from the stack PreGrasp skill (search; the fixed kin.find_pregrasp target is legacy and has 0 passing pairs with the NYU gripper)."""
     from world_model.v2.core.types import SkillCall
-    from world_model.v2.stack.skills.pregrasp import PreGrasp
-    from world_model.v2.stack.universes.democ import DemoCUniverse
+    from world_model.v2.backends.skills.pregrasp import PreGrasp
+    from world_model.v2.envs.universes.democ import DemoCUniverse
     u = DemoCUniverse()
     sim = u.build(u.worlds("nominal")[0])
     ws = u.initial_state(sim)
@@ -57,7 +57,7 @@ def test_initial_state_only_box_table_contacts(setup):
 
 
 def test_pregrasp_reachable_ik_residual(setup):
-    from world_model.v2.stack.skills.pregrasp import PreGrasp, GraspFeature, grasp_target, box_features
+    from world_model.v2.backends.skills.pregrasp import PreGrasp, GraspFeature, grasp_target, box_features
     p, m, pre = setup
     assert max(pre["ik_res"].values()) < 1e-6
     feats = box_features(p.box_half)

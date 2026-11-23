@@ -27,11 +27,11 @@ import pytest
 
 from world_model.v2.adapters.tests import test_geom_probe_fill_gate as FG
 from world_model.v2.core import geometry as G
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 from world_model.v2.checks import support as SUP
 from world_model.v2.backends import base_route as BR
 from world_model.v2.planners import closed_chain as CCP
-from world_model.v2.stack.proposer import compile as CMP
+from world_model.v2.proposer import compile as CMP
 
 pytestmark = pytest.mark.skipif(FG.STUDY is None, reason="scene-study runs/ not found")
 
@@ -250,7 +250,7 @@ def test_incomplete_bounds_make_the_support_row_missing():
 
 
 def test_truth_backend_is_degenerate_and_bitwise_unchanged():
-    from world_model.v2.adapters import base_sweep as BSW
+    from world_model.v2.backends import base_sweep as BSW
     from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.backends.scenes import contents as SC
     for w in (0, 1, 2):
@@ -315,12 +315,12 @@ def test_load_margin_covers_every_member_crate():
 
 def test_collision_class_margin():
     """9: d_min_table_for adds exactly load_margin to the obj_world class under the set backend, nothing otherwise."""
-    from world_model.v2.adapters import collision_rows as RCOL
+    from world_model.v2.backends import collision_rows as RCOL
     gw = _gw(RECS[0])
     inp = types.SimpleNamespace(task_name=TASK, task="box", world=gw)
     base = RCOL.d_min_table()
     assert RCOL.d_min_table_for(types.SimpleNamespace(task_name=TASK, task="box", world=None)) == base          # truth backend: its load_margin is 0 and never reads the world
-    from world_model.v2.adapters import base_sweep as BSW
+    from world_model.v2.backends import base_sweep as BSW
     assert BSW.load_margin(None) == 0.0
     with BR.use_backend(GW):
         t = RCOL.d_min_table_for(inp)

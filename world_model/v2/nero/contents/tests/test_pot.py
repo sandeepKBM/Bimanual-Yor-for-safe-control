@@ -61,7 +61,7 @@ def test_weld_holds_at_rest(ep_cc):
 
 
 def test_plan_reaches_the_counter_goal(ep_cc):
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     cc = ep_cc.closed_chain()
     geo = cc.geo
     for s in CR.SIDES:
@@ -107,7 +107,7 @@ def test_cert_cells_cover_the_theta_mass_range_and_static_rows():
 
 
 def test_probe_ladder_runs_one_rung():
-    assert __import__("world_model.v2.stack.tasks", fromlist=["x"]).prior_box("pot") == (0.02, 1.5) and PR.prior_contents("pot") == (0.02, 1.5)
+    assert __import__("world_model.v2.core.tasks", fromlist=["x"]).prior_box("pot") == (0.02, 1.5) and PR.prior_contents("pot") == (0.02, 1.5)
     assert PR.empty_mass("pot") == pytest.approx(SC.pot_empty_props()[0])
     sp = PR.interval_spec("pot", 0.1, 0.4)
     assert sp.contents.m_lo == 0.1 and sp.contents.m_hi == 0.4

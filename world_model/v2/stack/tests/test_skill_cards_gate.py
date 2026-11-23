@@ -14,10 +14,10 @@ import re
 
 import pytest
 
-from world_model.v2.stack.proposer import prompt as PR
-from world_model.v2.stack.proposer import schema as S
-from world_model.v2.stack.skills import catalog as CAT
-from world_model.v2.stack.skills import robot_card as RC
+from world_model.v2.proposer import prompt as PR
+from world_model.v2.proposer import schema as S
+from world_model.v2.proposer.skills import catalog as CAT
+from world_model.v2.proposer.skills import robot_card as RC
 
 FIVE = ("mechanism", "inputs", "changes", "limits", "cannot")
 TAGS = ("MEASURED", "MODEL", "ASSUMED", "DATASHEET")
@@ -128,7 +128,7 @@ def test_schema_ranges_equal_facts(facts):
 def _without_cards(text, task="box_bookcase"):
     """the prompt text minus the card JSON blocks (robot card, step / recovery / probe / query cards, phenomenon cards): their numbers are robot facts read from source
     (test_numbers_read_from_source), and a robot constant can equal a scene number by coincidence at 2 decimals; every other number of the prompt is checked."""
-    from world_model.v2.stack.skills import catalog as CAT
+    from world_model.v2.proposer.skills import catalog as CAT
     c = CAT.cards(task)
     blocks = [json.dumps(PR.robot_limits(), sort_keys=True), json.dumps(CAT.geometry_cards(task), sort_keys=True), json.dumps(c["phenomena"], sort_keys=True),
               json.dumps(c["skills"], sort_keys=True), json.dumps(CAT.skill_cards(task, ("step", "recovery")), sort_keys=True)]

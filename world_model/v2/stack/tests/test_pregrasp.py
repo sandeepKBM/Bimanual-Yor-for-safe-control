@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 
 from world_model.v2.core.types import SkillCall
-from world_model.v2.stack.skills import pregrasp as PG
-from world_model.v2.stack.universes.democ import DemoCUniverse
+from world_model.v2.backends.skills import pregrasp as PG
+from world_model.v2.envs.universes.democ import DemoCUniverse
 
 FAST = dict(grid=dict(inset=(0.01,), tilt_deg=(10.0,)), refine_rounds=0)     # one cell (the lead's best grid point), ~5-15 s
 

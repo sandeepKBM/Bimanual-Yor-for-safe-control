@@ -6,14 +6,14 @@ import types
 
 import pytest
 
-from world_model.v2.stack import probing as PB
+from world_model.v2.proposer import probing as PB
 from world_model.v2.checks import admit as AD
 from world_model.v2.checks import coverage as COV
-from world_model.v2.stack.proposer import mock as MK
-from world_model.v2.stack.proposer import propose as PP
-from world_model.v2.stack.proposer import prompt as PR
-from world_model.v2.stack.proposer import schema as S
-from world_model.v2.stack.skills import catalog as CAT
+from world_model.v2.proposer import mock as MK
+from world_model.v2.proposer import propose as PP
+from world_model.v2.proposer import prompt as PR
+from world_model.v2.proposer import schema as S
+from world_model.v2.proposer.skills import catalog as CAT
 
 T0 = {"contents_mass_kg": (0.5, 5.0)}
 
@@ -150,7 +150,7 @@ def test_mock_t2_reask_kind_registered():
 @pytest.mark.parametrize("task", ["box", "tray6", "pot", "box_behind"])
 def test_proposed_v2_plan_round_trips_into_compile(task, tmp_path):
     """regression (11-09): a plan dict from propose() lists probes as ids; compile_plan re-validates it as a reply, so reply_of must restore [{"skill": id}]."""
-    from world_model.v2.stack.proposer import compile as PC
+    from world_model.v2.proposer import compile as PC
     plan, _ = PP.propose(task, backend_spec="mock:fixture", cache_dir=tmp_path / "c")
     assert plan["status"] == "ok" and plan["probes"] == ["weigh"] and S.reply_of(plan)["probes"] == [{"skill": "weigh"}]
     PC.compile_plan(plan, task, build=False, level="L1" if task.endswith("_behind") else None)

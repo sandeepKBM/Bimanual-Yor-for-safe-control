@@ -12,7 +12,8 @@ import pathlib
 import pytest
 
 from world_model.v2.planners import closed_chain as CCP
-from world_model.v2.stack.proposer import compile as PC, schema as S
+from world_model.v2.proposer import schema as S
+from world_model.v2.proposer import compile as PC
 
 TASK = "box_bookcase"
 _R3 = json.loads(json.loads((pathlib.Path(__file__).parent / "data" / "codex_bookcase_reply3.json").read_text())["reply_text"])
@@ -52,7 +53,7 @@ def test_default_has_no_reach_line(monkeypatch):
 
 
 def test_admitted_plan_unchanged(monkeypatch):
-    from world_model.v2.stack.proposer import mock as MK
+    from world_model.v2.proposer import mock as MK
     monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")
     cp = PC.compile_plan(_plan(json.dumps(MK.fixture_plan_v2(TASK))), TASK, level="L1")
     assert cp.planner and cp.planner["margin_min"]

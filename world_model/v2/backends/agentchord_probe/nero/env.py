@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 
 from world_model.v2.backends.agentchord_probe.nero.sim_imports import CR, E, SC, mujoco   # noqa: F401  (re-export)
 

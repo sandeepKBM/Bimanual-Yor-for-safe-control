@@ -105,7 +105,7 @@ def test_aggregate_box():
 
 
 def test_covers_and_grasp_rows_copy_agree():
-    from world_model.v2.adapters import grasp_rows as GR
+    from world_model.v2.backends import grasp_rows as GR
     cov = dict(n_segments_max=2, line_m_max=0.5, turn_deg_max=30.0)
     for route in ((("line", 0.5),), (("line", 0.6),), (("turn", -31.0),), (("line", 0.1), ("turn", 10.0), ("line", 0.1)), (("line", -0.5), ("turn", 30.0))):
         assert E.covers(cov, route) == GR.covers(cov, route)

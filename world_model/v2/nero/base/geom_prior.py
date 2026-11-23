@@ -39,7 +39,7 @@ GEOM_PRIOR = {
 def draw(task, i):
     """-> {name: value} of world i of `task` (a table-behind task name); {} for a task without an entry."""
     from world_model.v2.nero.contents import probe as PR
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     if task not in GEOM_PRIOR:
         return {}
     seed = PR._seed("e2e", TK.fixed_task(task), i)

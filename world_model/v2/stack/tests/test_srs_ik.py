@@ -3,8 +3,8 @@ import mujoco
 import numpy as np
 import pytest
 
-from world_model.v2.stack.kin.srs_ik import SRSArm
-from world_model.v2.stack.kin.validate_srs import load_model
+from world_model.v2.robots.nero_arm.srs_ik import SRSArm
+from world_model.v2.runs.validate_srs import load_model
 
 
 @pytest.fixture(scope="module")

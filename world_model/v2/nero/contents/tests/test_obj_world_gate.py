@@ -152,7 +152,7 @@ def test_geometry_beside_and_above_shelf():
 
 
 def test_u_table_has_obj_world_row():
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     names = [n for n, _ in TK.task("box").U]
     assert "obj_world_clear_m" in names
     b = dict(TK.task("box").U)["obj_world_clear_m"]
@@ -163,7 +163,7 @@ def test_u_table_has_obj_world_row():
 def test_heavy_box_near_miss_refuted_by_tilt_row(tmp_path, monkeypatch):
     """11-18 (finding 8, USER 11-17 "Checker uses measured tilt"): box 2.5-3.0 kg, a = 0.5, closed_chain default plan.  (An untilted row admitted it, owner run 11-18, margin +2.1 mm; that row is removed.)  With the per-plan tilt MEASURED (n = 20 ASSUMED, sim only) the row refutes it on obj_world (owner run 11-18: lift, shelf|box_lid,
     -5.4 mm at t = 0.365 s).  Sampled guarantee (the tilt cover is a max over n)."""
-    from world_model.v2.adapters import collision_rows as RCOL
+    from world_model.v2.backends import collision_rows as RCOL
     from world_model.v2.planners import closed_chain as CCP
     from world_model.v2.nero.contents import tilt_measure as TM
     monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")

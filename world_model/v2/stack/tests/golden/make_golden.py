@@ -343,7 +343,7 @@ def pan_job(which):
         if which == "pan_corner":     # the world of nero/pan/tests/test_segments.py, obj "pan"
             world = dict(placement="far_left", hidden_mass=0.4, perturb=dict(dx=0.015, dy=-0.015, yaw_deg=8.0, mu_scale=0.6))
             return san(_pan_run(which, world, "pan", ("pinch", "push")))
-        from world_model.v2.stack.universes.pot import PotUniverse
+        from world_model.v2.envs.universes.pot import PotUniverse
         w = PotUniverse().worlds("nominal")[0]
         return san(dict(_pan_run("pot_nominal", w.native, "pot", S.SEGMENTS), theta=w.theta))
     except Exception as e:

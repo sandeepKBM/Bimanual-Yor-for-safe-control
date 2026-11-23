@@ -38,7 +38,7 @@ import re
 import mujoco
 import numpy as np
 
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
@@ -114,7 +114,7 @@ def interval_spec(task, c_lo, c_hi, com=None, world=None):
     it: per-mug fill <= min(fill_max, total fill hi) sets the spill limit (MODEL, conservative).
     A set world (GeomWorld) has no single crate: RAISES (G2; it used to build the NOMINAL crate silently) -- use contents_specs.vertex_specs / vertex_corner_specs."""
     if world is not None:
-        from world_model.v2.adapters import contents_specs as _CS
+        from world_model.v2.backends import contents_specs as _CS
         if _CS.is_set_world(world):
             raise ValueError("interval_spec: set world; use contents_specs.vertex_specs")
     if com is not None and task != "box":
@@ -525,7 +525,7 @@ def poslift_k_step():
 # ------------------------------------------------------------------------------------------------- Stage 0b (11-12): poslift_ff and claw_guard
 def _base_key(task):
     """calibration files are keyed by the probe's base task ("box_behind" -> "box")."""
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     return TK.fixed_task(task)
 
 

@@ -28,13 +28,13 @@ def test_reaches_goal_with_margin(planned):
         assert np.allclose(geo.q[s][0], inp.q0[s], atol=1e-12)                      # starts exactly at the hold pose
         assert np.abs(np.diff(geo.q[s], axis=0)).max() <= CC.DQ_MAX + 1e-12          # continuous
     w = inp.world
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     gx, gy = TK.GOAL_DXY[inp.task]
     top_goal = SC.support_tops(w)["shelf" if task == "box" else "counter"]["top"]
     top_start = SC.support_tops(w)["counter"]["top"]
     assert np.allclose(geo.offs[-1], [gx, gy, top_goal - top_start])                # object ends on the goal support
     goal_xy = (w.obj_xy[0] + gx, w.obj_xy[1] + gy)
-    from world_model.v2.stack import goal as GL                                       # tray (0.28,-0.22), box (0.18,-0.22)
+    from world_model.v2.backends import goal as GL                                       # tray (0.28,-0.22), box (0.18,-0.22)
     assert np.allclose(goal_xy, GL.goal_xy(task, w))
     if task == "box":                                                                # shelf clearance: above the shelf top + CLEAR_M before leaving x >= shelf edge
         assert geo.nodes[1][2] + SC.support_tops(w)["counter"]["top"] >= SC.support_tops(w)["shelf"]["top"] + CC.CLEAR_M["box"] - 1e-9
@@ -162,7 +162,7 @@ def _old_key(inp):
     """the e583b72 PlanInputs.key, frozen here (11-20 B3): the keys (and plan-cache file names) of every plan without a grasp / moved base must not change."""
     import hashlib
     import json
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     from world_model.v2.backends import base_route as BR
     w = inp.world
     tops = SC.support_tops(w)

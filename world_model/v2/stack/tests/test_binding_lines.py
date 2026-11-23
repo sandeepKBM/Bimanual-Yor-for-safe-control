@@ -1,7 +1,7 @@
 """_binding_lines renders the binder's refusal items (USER 11-20 whitelist: entity names, kind word, photo ids, role word, integer pixel boxes)."""
 import re
 
-from world_model.v2.stack.proposer import prompt as PR
+from world_model.v2.proposer import prompt as PR
 
 # item dicts exactly as built in world_model/v2/adapters/geom_bind.py bind_from_views (L166, L175, L183-188, L192)
 AMBIG = dict(kind="ambiguous", entities=["pan_a", "pan_b"], photos=["room_left", "room_right"])

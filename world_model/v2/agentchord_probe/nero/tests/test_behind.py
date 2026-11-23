@@ -13,7 +13,7 @@ from world_model.v2.proposer.agentchord_probe.nero import plan as P
 from world_model.v2.proposer.agentchord_probe.nero import canned as CN
 from world_model.v2.proposer.agentchord_probe.nero import behind as BH
 from world_model.v2.proposer.agentchord_probe.nero import atoms     # noqa: E402
-from world_model.v2.stack import tasks as TK                                                       # noqa: E402
+from world_model.v2.core import tasks as TK                                                       # noqa: E402
 
 RGB = np.full((480, 640, 3), 90, np.uint8)
 L, R = CN.L, CN.R

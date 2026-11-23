@@ -178,7 +178,7 @@ def test_extras_and_role_dup():
 
 def test_geo_photo_size_is_room_size():
     from world_model.v2.nero.contents import plan_images as PI
-    from world_model.v2.stack.proposer import prompt as PR
+    from world_model.v2.proposer import prompt as PR
     w, h = PI.room_size()
     assert f"{w} x {h} pixels" in PR.geo_first_prompt("box_bookcase")
 

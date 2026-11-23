@@ -98,7 +98,7 @@ def path_offsets(task):
 
 def support_row(task, spec, contents, world, disp=None):
     """total COM over the destination support for every contents vertex (linear in pi -> exact).  disp: object displacement start -> goal [m] (default: sum of PLANS)."""
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     td = TK.TASKS.get(task)
     o_ref = TH.o_ref(world)                        # 11-19: the run world's object reference point (the nominal one at the nominal world)
     if td is not None and td.base:                 # table-behind task (11-09): the goal support (counter2) of the swerve scene; dest = the goal xy (MODEL: scene.place_pose_xy)
@@ -144,7 +144,7 @@ def refused_static(task, cell, spec, why):
 
 def TK_moves(task):
     """True when the stack TaskDef has scripted moves (the table-behind tasks have none: their scripted path is the plan_key one, certified by the envelope code below)."""
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     td = TK.TASKS.get(task)
     return td is not None and bool(td.moves)
 
@@ -193,12 +193,12 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
             offs, per_seg, cap, disp = _static_path_memo(task, wp, world)
         except TY.PlanRefused as e:
             return refused_static(task, cell, spec, str(e))
-        from world_model.v2.adapters import static_admission as SA
+        from world_model.v2.backends import static_admission as SA
         from world_model.v2.checks.admit import PathSamples
         return SA.admit_static(task, cell, world, spec, PathSamples(offs, per_seg, cap, np.asarray(disp, float)), planner, wp)
     elif TK_moves(task):
-        from world_model.v2.adapters import payload_envelope as PE
-        from world_model.v2.adapters import static_admission as SA
+        from world_model.v2.backends import payload_envelope as PE
+        from world_model.v2.backends import static_admission as SA
         return SA.admit_static(task, cell, world, spec, PE.scripted_path(task), planner, wp)
     else:
         offs, per_seg = path_offsets(task)

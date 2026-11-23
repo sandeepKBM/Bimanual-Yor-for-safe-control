@@ -27,8 +27,8 @@ import numpy as np
 import pytest
 
 from world_model.v2.core import geometry as G
-from world_model.v2.adapters import geom_world as GW
-from world_model.v2.adapters.base_tip_model import BASE_TIP_SET_ALLOWANCE_M as BT_ALLOW      # ASSUMED (user 11-20) 2 mm, base_tip set rows only
+from world_model.v2.backends import geom_world as GW
+from world_model.v2.backends.base_tip_model import BASE_TIP_SET_ALLOWANCE_M as BT_ALLOW      # ASSUMED (user 11-20) 2 mm, base_tip set rows only
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _REL = os.path.join("world_model", "v2", "nero", "results", "geom_noise_2026-11-19", "fill_1120b")
@@ -82,7 +82,9 @@ def _eval_member(args):
     """(point world pw, crate size) -> {level: {"base_tip": margin, "base_torque": margin}} on the single sim world pw with box_outer = size (the truth-backend rows, unchanged code)."""
     pw, size = args
     from world_model.v2.nero.contents import nyu_hold as NH
-    from world_model.v2.adapters import base_envelope as BE, base_tip_model as BT, contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
+    from world_model.v2.backends import base_tip_model as BT
+    from world_model.v2.backends import base_envelope as BE
     from world_model.v2.core.worlds import objects as OB
     from world_model.v2.checks import base_tip as BTIP
     from world_model.v2.checks import base_motion as BM
@@ -112,7 +114,7 @@ def compare(n_worlds, n_random, procs, first=0, last=49):
     """the first n_worlds study worlds (index first..last) whose size vertices ALL have a hold pose; per world: margins at the size vertices and at n_random random sizes ->
     list of dict(world, n_vertices, n_random, n_random_built, per (level, row): worst_vertex, min_random, holds).  Worlds with an unbuildable vertex are recorded in `skipped`
     (the set backend refuses them: GraspUnreachable).  -> (results, skipped)."""
-    from world_model.v2.adapters import contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
     out, skipped = [], []
     explicit = not isinstance(n_worlds, int)          # a list of study world indices: exactly those (unbuildable ones are skipped and listed)
     for w in (list(n_worlds) if explicit else range(first, last + 1)):
@@ -149,7 +151,8 @@ def compare(n_worlds, n_random, procs, first=0, last=49):
 
 # ------------------------------------------------------------------------------------------------------------------------------ M4
 def test_truth_backend_unchanged():
-    from world_model.v2.adapters import base_tip_model as BT, contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
+    from world_model.v2.backends import base_tip_model as BT
     from world_model.v2.checks.row import Row
     w = CS.build_world(TASK)
     assert CS.size_vertices(w) == [("truth", w)] and CS.size_vertices(None) == [("truth", None)]
@@ -163,7 +166,7 @@ def test_truth_backend_unchanged():
 
 
 def test_set_vertices_are_the_corners():
-    from world_model.v2.adapters import contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
     n_ok = 0
     for w in range(N_WORLDS):
         gw = _gw(w)
@@ -181,7 +184,7 @@ def test_set_vertices_are_the_corners():
 
 
 def test_set_spec_needs_a_vertex_world():
-    from world_model.v2.adapters import contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
     with pytest.raises(ValueError):
         CS.spec_from_cell(TASK, 0.5, 1.0, world=_gw(0))
 
@@ -206,7 +209,9 @@ def test_worst_vertex_vs_random_members():
 
 
 def test_wrappers_return_the_worst():
-    from world_model.v2.adapters import base_envelope as BE, base_tip_model as BT, contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
+    from world_model.v2.backends import base_tip_model as BT
+    from world_model.v2.backends import base_envelope as BE
     from world_model.v2.core.worlds import objects as OB
     gw = _gw(1)           # world 1: every size vertex has a hold pose (world 0 has none at its midpoint)
     sv = CS.size_vertices(gw)
@@ -287,7 +292,7 @@ def test_members_positive_size_redraw():
 def test_grasp_unreachable_in_episode_is_refused(monkeypatch):
     """a GraspUnreachable raised inside the plan-episode path (CarryEpisode build) lands in n_refused, not n_errors; a stored error record with the class repr prefix counts too."""
     from world_model.v2.nero.contents import carry as CR, nyu_hold as NH, tilt_measure as TM
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
 
     def boom(*a, **k):
         raise NH.GraspUnreachable("grasp_unreachable: no hold pose with >= 5 mm clearance (test)")

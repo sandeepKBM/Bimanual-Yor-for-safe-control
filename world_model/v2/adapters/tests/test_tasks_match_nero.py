@@ -4,9 +4,9 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import contents_specs as CS
-from world_model.v2.adapters import payload_envelope as PE
-from world_model.v2.stack import tasks as TK
+from world_model.v2.backends import contents_specs as CS
+from world_model.v2.backends import payload_envelope as PE
+from world_model.v2.core import tasks as TK
 from world_model.v2.checks import admit as AD
 from world_model.v2.checks import payload as PAY
 from world_model.v2.checks import probe_rung as PR

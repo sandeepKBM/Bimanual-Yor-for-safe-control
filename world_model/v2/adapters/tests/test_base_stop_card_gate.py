@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from world_model.v2.adapters import rule1_contents as RC
+from world_model.v2.backends import rule1_contents as RC
 
 GOOD = dict(n=10, levels=["L2"], extra_overshoot_m=0.006, extra_overshoot_rad=0.009, settle_s=0.31, n_not_at_rest=0, U_kinds=[],
             extra_lateral_m=0.002, extra_yaw_rad=0.001)

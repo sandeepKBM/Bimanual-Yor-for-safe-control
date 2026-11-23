@@ -9,7 +9,7 @@ import pathlib
 
 import pytest
 
-from world_model.v2.adapters import rule1_contents as RC
+from world_model.v2.backends import rule1_contents as RC
 from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.core.config import config
 

@@ -17,7 +17,7 @@ def test_prior_and_worlds():
     ws = [CF.world_for(i) for i in range(20)]
     assert all(0.0 <= w.load_kg <= 3.0 for w in ws)
     assert all(abs(w.load_xy[0]) <= CF.INNER_X - CF.LOAD_MARGIN and abs(w.load_xy[1]) <= CF.INNER_Y - CF.LOAD_MARGIN for w in ws)
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     assert CF.prior() == (0.0, 3.0) == TK.prior_box("tray0")          # the ONE copy of the prior is stack/tasks.py
     os.environ["BIMANUAL_COFFEE_VARIANT"] = "known"
     assert CF.prior() == (0.0, 0.0) and CF.world_for(0).load_kg == 0.0
@@ -32,7 +32,7 @@ def test_capsule_phase_and_carry_known():
     ep.run_phases([("hold", 0.3)])
     log = CF.run_capsule_phase(ep)
     assert not ep.track["viol"], ep.track["viol"]
-    from world_model.v2.adapters import outcome_carry as OCC
+    from world_model.v2.backends import outcome_carry as OCC
     m = OCC.measure(ep, "tray0", False, False)                     # the one goal path: capsule terms inside, finished False -> not a success
     assert abs(m["measured"]["cap_rel_x"]) <= CF.INNER_X and abs(m["measured"]["cap_rel_y"]) <= CF.INNER_Y and m["result"]["success"] is False
     ep.ctl.mass = ep.m_nom

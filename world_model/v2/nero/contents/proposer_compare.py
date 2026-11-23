@@ -63,7 +63,7 @@ def text_sha(text, system):
 
 def check_first_plan(item):
     """rebuild the first plan request through the live code path and compare with the cache, byte for byte -> dict(ok, text_equal, system_equal)."""
-    from world_model.v2.stack.proposer import prompt as PR
+    from world_model.v2.proposer import prompt as PR
     req = item["rec"]["request"]
     return dict(text_equal=PR.user_prompt(item["task"]) == req["text"], system_equal=PR.SYSTEM == req["system"], images=len(req.get("image_hashes") or []))
 
@@ -125,7 +125,7 @@ _SUP = {}
 
 
 def _supports(task):
-    from world_model.v2.stack.proposer import prompt as PR
+    from world_model.v2.proposer import prompt as PR
     if task not in _SUP:                         # scene_facts takes seconds (it builds the task spec): once per task
         _SUP[task] = tuple(PR.scene_facts(task)["task"]["supports"])
     return _SUP[task]
@@ -133,7 +133,9 @@ def _supports(task):
 
 def describe(reply, task, do_compile=True):
     """parse + validate (schema v2) + compile one reply -> flat dict of what the reply says."""
-    from world_model.v2.stack.proposer import compile as PC, prompt as PR, schema as S
+    from world_model.v2.proposer import schema as S
+    from world_model.v2.proposer import prompt as PR
+    from world_model.v2.proposer import compile as PC
     d = dict(parse_ok=False)
     if reply is None:
         return d

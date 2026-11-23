@@ -13,10 +13,10 @@ import re
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import geom_probe_run as GR
+from world_model.v2.backends import geom_probe_run as GR
 from world_model.v2.core import geometry as G
-from world_model.v2.stack.proposer import mock as MK
-from world_model.v2.stack.proposer import prompt as PR
+from world_model.v2.proposer import mock as MK
+from world_model.v2.proposer import prompt as PR
 
 TASK = "box_bookcase"
 
@@ -42,7 +42,7 @@ def _scene_numbers(i):
     from world_model.v2.backends import base_route as BR
     vals += list(BR.default_backend().start_pose(w)[:2])
     try:
-        from world_model.v2.stack import tasks as TK
+        from world_model.v2.core import tasks as TK
         gx, gy = TK.task(TASK).goal_dxy
         vals += [w.obj_xy[0] + gx, w.obj_xy[1] + gy]
     except Exception:

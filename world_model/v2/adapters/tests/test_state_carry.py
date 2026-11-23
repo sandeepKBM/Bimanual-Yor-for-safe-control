@@ -1,9 +1,9 @@
 """from_carry on a real (short) box episode agrees with the episode's own in_R / track."""
-from world_model.v2.adapters import contents_specs as CS
-from world_model.v2.adapters.state_carry import from_carry
+from world_model.v2.backends import contents_specs as CS
+from world_model.v2.backends.state_carry import from_carry
 from world_model.v2.nero.contents import carry as CR
-from world_model.v2.stack import goal as GL
-from world_model.v2.stack import tasks as TK
+from world_model.v2.backends import goal as GL
+from world_model.v2.core import tasks as TK
 from world_model.v2.checks import monitors as MON
 
 

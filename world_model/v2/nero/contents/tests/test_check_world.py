@@ -16,14 +16,14 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import geom_world as GW
+from world_model.v2.backends import geom_world as GW
 from world_model.v2.nero.contents import probe as P
 from world_model.v2.nero.contents import probe_select as PS
 from world_model.v2.nero.contents import runtime_rules as RR
 from world_model.v2.nero.contents import same_worlds as SW
 from world_model.v2.nero.contents.tests.test_probe_select import EPS, Contradict, LowerBound
 from world_model.v2.backends import base_route as BR
-from world_model.v2.stack.proposer import prompt as PR
+from world_model.v2.proposer import prompt as PR
 from world_model.v2.stack.proposer.tests import test_geo_prompts as TG
 from world_model.v2.stack.tests import test_set_keys as TS
 
@@ -38,7 +38,7 @@ def _env(monkeypatch):
 
 @pytest.fixture(scope="module")
 def gw():
-    from world_model.v2.adapters import contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
     return GW.GeomWorld(TS._gs(), TASK, CS.build_world(TASK))
 
 
@@ -76,7 +76,7 @@ def test_default_check_world_is_world(gw):
 
 
 def test_calls_read_check_world(gw, monkeypatch):
-    from world_model.v2.adapters import rule1_contents as R1
+    from world_model.v2.backends import rule1_contents as R1
     seen = []
     monkeypatch.setattr(R1, "run_cell", lambda *a, **kw: seen.append(kw["world"]) or [])
     for cw in (None, gw):

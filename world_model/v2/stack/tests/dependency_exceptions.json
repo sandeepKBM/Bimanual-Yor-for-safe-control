@@ -61,37 +61,37 @@
  },
  {
   "rule": "single_llm_backend",
-  "importer": "stack/proposer/mock.py",
+  "importer": "proposer/mock.py",
   "imported": "world_model.v2.house.lang.backend",
   "reason": "two LLM backends; unify later"
  },
  {
   "rule": "single_llm_backend",
-  "importer": "stack/proposer/propose.py",
+  "importer": "proposer/propose.py",
   "imported": "world_model.v2.house.lang.backend",
   "reason": "two LLM backends; unify later"
  },
  {
   "rule": "single_llm_backend",
-  "importer": "stack/proposer/propose.py",
+  "importer": "proposer/propose.py",
   "imported": "world_model.v2.proposer.pan.llm",
   "reason": "two LLM backends; unify later"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/eval/harness.py",
-  "imported": "world_model.v2.adapters.outcome_carry",
+  "importer": "runs/eval/harness.py",
+  "imported": "world_model.v2.backends.outcome_carry",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/eval/harness.py",
+  "importer": "runs/eval/harness.py",
   "imported": "world_model.v2.nero.contents.carry",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/eval/harness.py",
+  "importer": "runs/eval/harness.py",
   "imported": "world_model.v2.nero.contents.carry_cert",
   "reason": "pre-unification 11-09; remove in switch step"
  },
@@ -109,55 +109,55 @@
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/producers.py",
+  "importer": "envs/producers.py",
   "imported": "world_model.v2.core.object_state",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/producers.py",
+  "importer": "envs/producers.py",
   "imported": "world_model.v2.core.worlds.objects",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/producers.py",
-  "imported": "world_model.v2.stack.universes.contents",
+  "importer": "envs/producers.py",
+  "imported": "world_model.v2.envs.universes.contents",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/proposer/prompt.py",
+  "importer": "proposer/prompt.py",
   "imported": "world_model.v2.nero.contents.carry_cert",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/proposer/prompt.py",
+  "importer": "proposer/prompt.py",
   "imported": "world_model.v2.core.worlds.objects",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/proposer/schema.py",
+  "importer": "proposer/schema.py",
   "imported": "world_model.v2.core.worlds.objects",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/skills/pregrasp.py",
+  "importer": "backends/skills/pregrasp.py",
   "imported": "world_model.v2.nero.adapters",
   "reason": "file predates the 11-09 unification (written 11-04; untracked until d98dc04: .gitignore hid skills/); move behind an adapter in the switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/skills/pregrasp.py",
+  "importer": "backends/skills/pregrasp.py",
   "imported": "world_model.v2.backends.democ.kin",
   "reason": "file predates the 11-09 unification (written 11-04; untracked until d98dc04: .gitignore hid skills/); move behind an adapter in the switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "stack/skills/pregrasp.py",
+  "importer": "backends/skills/pregrasp.py",
   "imported": "world_model.v2.robots.nero_arm.gripper",
   "reason": "file predates the 11-09 unification (written 11-04; untracked until d98dc04: .gitignore hid skills/); move behind an adapter in the switch step"
  },

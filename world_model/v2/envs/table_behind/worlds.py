@@ -15,7 +15,7 @@ def task_world(task, seed=None):
     if task == "tray6":
         return SC.TrayWorld(n_cups=6) if seed is None else PR._world("tray6", seed)
     if task == "box":
-        from world_model.v2.stack import tasks as TK
+        from world_model.v2.core import tasks as TK
         w = SC.BoxWorld(shelf=False, contents_kg=TK.prior_box("box")[0]) if seed is None else PR._world("box", seed)
         return replace(w, **dict(TK.task("box_behind").world_kw))
     raise ValueError(task)
@@ -26,7 +26,7 @@ def behind_world(task, i, nominal=False):
     probe._seed("e2e", base task, i) and task_world(base task, seed) (full prior box; box_behind: shelf=False), with the scene GEOMETRY drawn from
     geom_prior.GEOM_PRIOR (own rng: the contents draw is the same as nominal).  nominal=True = the fixed scene (test fixture): the geometry fields at their defaults."""
     from dataclasses import replace
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     from world_model.v2.nero.base import geom_prior as GP
     bt = TK.fixed_task(task)
     seed = PR._seed("e2e", bt, i)

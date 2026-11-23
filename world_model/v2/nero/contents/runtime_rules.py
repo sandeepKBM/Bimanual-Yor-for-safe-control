@@ -16,12 +16,12 @@ from __future__ import annotations
 import importlib
 import time
 
-from world_model.v2.adapters import rule1_contents as RC
-from world_model.v2.adapters import rule4_contents as R4C
+from world_model.v2.backends import rule1_contents as RC
+from world_model.v2.backends import rule4_contents as R4C
 from world_model.v2.checks import theta as TH
 from world_model.v2.checks import rule4 as R4
-from world_model.v2.stack.proposer import escalate as ES
-from world_model.v2.stack.proposer import mock as MK
+from world_model.v2.proposer import escalate as ES
+from world_model.v2.proposer import mock as MK
 
 
 def certs_from_rule1(recs) -> dict:
@@ -92,8 +92,8 @@ def landed_state(ep) -> dict:
     """the object's state at rest, read from the episode (truth of the sim: the robot has a lab camera for this in the real setup, ASSUMED): obj_xy, the support name it touches, the goal check
     row (stack/goal.check_goal on the task's goal), the base pose (table-behind)."""
     import mujoco
-    from world_model.v2.adapters import state_carry as SCY
-    from world_model.v2.stack import goal as GL
+    from world_model.v2.backends import state_carry as SCY
+    from world_model.v2.backends import goal as GL
     m, d = ep.m, ep.d
     names = set(getattr(ep, "support_geoms", {}) or {}) | {"counter", "shelf"}
     touching = set()
@@ -102,7 +102,7 @@ def landed_state(ep) -> dict:
             if m.geom_bodyid[b] == ep.obj and m.geom(a).name in names:
                 touching.add(m.geom(a).name)
     es = SCY.from_carry(ep, finished=True, pre_hold_viol=None)
-    row = GL.check_goal(GL.goal_for(ep.task, ep.world, backend=importlib.import_module("world_model.v2.adapters.base_sweep")), es)      # records: truth backend
+    row = GL.check_goal(GL.goal_for(ep.task, ep.world, backend=importlib.import_module("world_model.v2.backends.base_sweep")), es)      # records: truth backend
     return dict(obj_xy=[float(es.now["obj_x"]), float(es.now["obj_y"])], obj_z=float(es.now["obj_z"]), supports=sorted(touching), at_goal=bool(row.ok), goal_row=dict(ok=bool(row.ok), why=row.why),
                 base_pose=(ep.sb.pose().tolist() if getattr(ep, "base", "") == "swerve" else None))
 

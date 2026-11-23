@@ -18,7 +18,7 @@ TASKS = ("box", "tray4")
 @pytest.fixture(scope="module")
 def setup():
     from world_model.v2.planners import closed_chain as CCP
-    from world_model.v2.adapters import contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
     out = {}
     for task in TASKS:
         plan = CCP.plan_for(CCP._nominal_inputs(task, None), 0.5)
@@ -33,7 +33,7 @@ def _point(spec, m, c):
 
 @pytest.mark.parametrize("task", TASKS)
 def test_vertex_max_is_exact_and_random_contents_never_exceed(setup, task):
-    from world_model.v2.adapters import exact_torque as X
+    from world_model.v2.backends import exact_torque as X
     plan, spec = setup[task]
     sg = list(plan.pieces)[0]
     u_box = X.exact_torque_row(plan, spec, pieces=[sg]).worst["u_max"]
@@ -50,7 +50,7 @@ def test_vertex_max_is_exact_and_random_contents_never_exceed(setup, task):
 
 
 def test_second_moment_box_contains_sampled_points():
-    from world_model.v2.adapters import exact_torque as X
+    from world_model.v2.backends import exact_torque as X
     rng = np.random.default_rng(32)
     for _ in range(20):
         P = rng.uniform(-0.2, 0.2, (int(rng.integers(4, 12)), 3))

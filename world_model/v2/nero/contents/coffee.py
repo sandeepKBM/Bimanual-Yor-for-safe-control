@@ -30,7 +30,7 @@ from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 from world_model.v2.core.config import config, is_set
 
 TASK = "tray0"
@@ -334,7 +334,7 @@ GOAL_SETS = dict(strict="tray0", general="tray0_general")      # named goal sets
 
 def general_result(ep, finished, unsafe=False):
     """the outcome record of the GENERAL goal set (second named set, evaluated only): the same stack.goal / stack.outcome path as the primary rule (adapters.outcome_carry.measure)."""
-    from world_model.v2.adapters.outcome_carry import measure
+    from world_model.v2.backends.outcome_carry import measure
     return measure(ep, GOAL_SETS["general"], finished, unsafe)
 
 

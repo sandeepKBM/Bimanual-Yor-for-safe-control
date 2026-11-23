@@ -3,8 +3,9 @@ import re
 
 import pytest
 
-from world_model.v2.stack.proposer import geo_schema as GS, mock as MK
-from world_model.v2.stack.proposer.propose import RequestBudget
+from world_model.v2.proposer import mock as MK
+from world_model.v2.proposer import geo_schema as GS
+from world_model.v2.proposer.propose import RequestBudget
 
 Q_ARM = {"skill": "arm_room", "args": {"object_pose": {"x": 0.3, "y": -0.2, "yaw": 0.0}}}
 Q_PATH = {"skill": "path_clear", "args": {"waypoints": [[0, -0.2, 0], [-0.3, -0.2, 0]], "carrying": True}}

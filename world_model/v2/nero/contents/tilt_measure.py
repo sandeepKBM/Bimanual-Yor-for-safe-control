@@ -27,7 +27,7 @@ LEAVES_OUT = ("weld compliance of the real gripper (sim grasp = stiff rigid weld
 
 def u_limit_deg(task):
     """the task's U limit on obj_tilt_deg (stack/tasks.py, pure data); a peak tilt >= it counts as over (conservative for strict limits too)."""
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     return float(dict(TK.task(task).U)["obj_tilt_deg"].hi)
 
 
@@ -140,7 +140,7 @@ def plan_seeds(task, plan_id, cell, n, avoid=()):
     """n seeds = sha256(salt | task | plan_id | cell | i) (re-hashed on a clash with `avoid` or the run's world seeds probe._seed("e2e", base task, j), j < 512)."""
     import hashlib
     from world_model.v2.nero.contents import probe as PR
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     bt = TK.fixed_task(task)
     bad = {int(x) for x in avoid} | {PR._seed("e2e", bt, j) for j in range(512)}
     out = []
@@ -163,7 +163,7 @@ def _plan_world(task, cell, seed, geom=None):
     from dataclasses import replace
     from world_model.v2.nero.contents import carry_cert as CC
     from world_model.v2.backends.scenes import contents as SC
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     bt = TK.fixed_task(task)
     cw = SC.BoxWorld(box_outer=tuple(geom["box_outer"])) if geom and "box_outer" in geom and bt == "box" else None
     w = CC.sample_world(bt, cell, np.random.default_rng(seed), world=cw)
@@ -208,7 +208,7 @@ def set_members(gw, n, seeds):
     cover of the corners).  -> [dict(i, kind, label, vals {entity: {field: value}}, geom {GEOM_FIELDS: value}, in_set True)].  Raises stack.geometry.GeometryMissing when a field has no reading."""
     import itertools
     import numpy as np
-    from world_model.v2.adapters import geom_world as GW
+    from world_model.v2.backends import geom_world as GW
     ents = list(gw.gs.entities)
     bnd = {e: GW.field_bounds(gw, e) for e in ents}            # GeometryMissing here = fail closed
     car = GW.carried_entity(gw)
@@ -242,7 +242,7 @@ def set_members(gw, n, seeds):
 def set_tag(gw):
     """a short hash of the set's interval bounds (cache key and record)."""
     import hashlib
-    from world_model.v2.adapters import geom_world as GW
+    from world_model.v2.backends import geom_world as GW
     b = {e: GW.field_bounds(gw, e) for e in sorted(gw.gs.entities)}
     return hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest()[:12]
 
@@ -387,7 +387,7 @@ def _plan_episode(args):
     import dataclasses
     from world_model.v2.nero.contents import carry as CR
     from world_model.v2.nero.contents import carry_cert as CC
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     t0 = time.time()
     key = cell_key(task, cell)
     base = dict(key=key, task=task, cell=list(cell), a=a, i=i, seed=seed, planner="closed_chain", plan_id=plan_id, level=level)

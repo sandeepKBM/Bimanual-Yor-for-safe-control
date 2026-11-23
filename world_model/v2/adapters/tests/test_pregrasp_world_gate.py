@@ -14,7 +14,7 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import base_sweep as BSW
+from world_model.v2.backends import base_sweep as BSW
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.planners import approach as AP
@@ -100,7 +100,7 @@ def json_key(wp):
 
 def _plan_dict(w, pre_route, arms="pregrasp"):
     """the proposer's plan for world `w`: pre-grasp base_move(pre_route, arms) -> grasp -> lift -> base_move (the planner's own route for the base at the pre-route end) -> insert -> place -> release."""
-    from world_model.v2.stack.proposer import mock as MK
+    from world_model.v2.proposer import mock as MK
     wpl = CCP.planning_world_route(w, pre_route) if pre_route is not None else w
     _, dwp = CCP.default_waypoint_form(TASK, wpl)
     (after, broute, lv), = dwp.base
@@ -119,7 +119,8 @@ def _plan_dict(w, pre_route, arms="pregrasp"):
 
 
 def _compile(w, pre_route, arms="pregrasp", build=True):
-    from world_model.v2.stack.proposer import compile as PC, schema as S
+    from world_model.v2.proposer import schema as S
+    from world_model.v2.proposer import compile as PC
     tp = S.validate(_plan_dict(w, pre_route, arms), TASK, ("counter", "bookcase_l1"))
     return PC.compile_plan(tp, TASK, world=w, level="L1", level_pre="L1", build=build)
 
@@ -138,7 +139,7 @@ def test_B_world_compiles_with_pregrasp():
     that nets to zero (arms tucked), and the planner emits approach -> grasp -> carry segments.  The approach found by the planner (approach.py): axis yaw+15, claw opening 0.6, travel by RRT-Connect
     (the straight joint line goes through the counter, -45 mm; the via route has no chain from the tucked pose).  arms=pregrasp also compiles (base_route.check_pre takes the approach's claw opening).
     The base-move worlds: none of the cells scanned compiles (test_B_world6_pregrasp_refused_with_reason asserts the refusal and its evidence)."""
-    from world_model.v2.stack.proposer import schema as S
+    from world_model.v2.proposer import schema as S
     w2 = SM.behind_world(TASK, 2)[1]
     cp0 = _compile(w2, None)                                                            # build=True: the planner runs the approach check (geometry_for)
     assert cp0.wp.grasp == (("same", None, 0.0),) and not cp0.wp.pre_base and cp0.steps[0]["name"].endswith("grasp")
@@ -166,7 +167,7 @@ def test_B_world6_pregrasp_refused_with_reason(w6):
     """world 6 (default grasp unreachable), base moved to a passing grid cell of the grasp-alternatives table: the grasp is solvable there but the approach planner finds no clear approach (every axis
     candidate either has no in-limit 0.05 m chain or touches the tab / counter in the final leg, see the scan table) -> PlanRejected (planner, reason approach_*), with the refusal evidence, not a crash.
     FINDING: none of the 15 base-move worlds compiled at the smallest passing cell of the table (scan in the report); this refusal is the asserted outcome."""
-    from world_model.v2.stack.proposer import schema as S
+    from world_model.v2.proposer import schema as S
     p0 = BSW.start_pose(w6)
     route = BR.continuation_route(p0, (p0[0] + CELL[0], p0[1] + CELL[1], p0[2] + math.radians(CELL[2])))
     with pytest.raises(S.PlanRejected) as e:

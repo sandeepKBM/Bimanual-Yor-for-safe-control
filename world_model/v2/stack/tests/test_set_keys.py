@@ -18,7 +18,7 @@ import json
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import geom_world as GW
+from world_model.v2.backends import geom_world as GW
 from world_model.v2.core import geometry as G
 from world_model.v2.backends import base_route as BR
 from world_model.v2.planners import closed_chain as CC
@@ -53,7 +53,7 @@ def _gs(shift=0.0, order=1, drop=None, extra_role=False):
 
 @pytest.fixture(scope="module")
 def base_world():
-    from world_model.v2.adapters import contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
     return CS.build_world(TASK)
 
 

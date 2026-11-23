@@ -15,7 +15,7 @@ import os
 import pytest
 from world_model.v2.core.config import override
 
-W = pytest.importorskip("world_model.v2.adapters.z3_watcher_contents")
+W = pytest.importorskip("world_model.v2.runs.z3_watcher_contents")
 CELL = (1.0, 1.5)
 
 

@@ -5,7 +5,7 @@ import os
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import geom_bind as GB
+from world_model.v2.backends import geom_bind as GB
 
 GM = {0: "crate", 1: "counter", 2: "pan_table", 3: "bookcase_l1_floor", 4: "bookcase_l1_base", 5: "bookcase_plinth", 6: "bookcase_mid"}
 # rects (v0, v1, u0, u1) on a 200x400 image, identical in every photo; every part > 200 px
@@ -115,7 +115,7 @@ def _gs_for(names_kinds):
 
 
 def test_multi_part_entity_gets_readings_and_intervals_for_all_parts(monkeypatch):
-    from world_model.v2.adapters import geom_probe_run as GPR
+    from world_model.v2.backends import geom_probe_run as GPR
     from world_model.v2.core import geometry as G
     b = _bind([CRATE, COUNTER, TABLE, BOARD, MID])
     gs = _gs_for([("box", "object", ["carried"]), ("counter", "support", ["start_support"]), ("table", "support", []), ("lower_board", "support", ["goal_support"]), ("mid", "support", [])])

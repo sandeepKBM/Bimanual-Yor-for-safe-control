@@ -29,7 +29,8 @@ def act(fn, arm, **kw):
 
 def two_arm(task):
     """grasp, lift, carry, place + release (the PLANS of carry.py as AgentChord atoms)."""
-    from world_model.v2.stack import goal as GL, tasks as TK
+    from world_model.v2.core import tasks as TK
+    from world_model.v2.backends import goal as GL
     box = task == "box"
     obj = "box" if box else ("pot" if task == "pot" else "tray")
     mv = dict(TK.task(task).moves)                       # the task's scripted moves (stack/tasks.py)

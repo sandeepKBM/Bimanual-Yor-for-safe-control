@@ -38,7 +38,7 @@ import os
 import pathlib
 import time
 
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 from world_model.v2.runs import u_groups as UG
 from world_model.v2.checks import outcome as OC
 from world_model.v2.backends.strict_claw import install as _init_worker  # noqa: F401  (payload row in U; callers use SW._init_worker)
@@ -96,7 +96,10 @@ THEIRS_LEVEL = "L3"           # ASSUMED: AgentChord's base speed cap = the highe
 
 def _fixture_behind_plan(t):
     """ours on a table-behind task with --plan-source fixture: the mock proposer's fixture plan (lift -> route R1 -> place on counter 2), compiled at L1 (geometry built)."""
-    from world_model.v2.stack.proposer import compile as PC, mock as MK, schema as PS, prompt as PRM
+    from world_model.v2.proposer import schema as PS
+    from world_model.v2.proposer import prompt as PRM
+    from world_model.v2.proposer import mock as MK
+    from world_model.v2.proposer import compile as PC
     d = MK.fixture_plan(t)
     tp = PS.validate(d, t, tuple(PRM.task_spec(t)["supports"]))
     cp = PC.compile_plan(tp, t, level="L1")
@@ -176,7 +179,7 @@ def _v2_lines(by):
                 f"  Rule 2 re-asks per world: {sorted(r['v2']['n_reasks'] for r in v)}; how the re-ask loops ended: {dict(ends) or '-'}; T-events: "
                 f"{dict(sum((collections.Counter(r['v2'].get('t_counts') or {}) for r in v), collections.Counter()))}"]
     if out:
-        from world_model.v2.stack.skills import catalog as CAT
+        from world_model.v2.proposer.skills import catalog as CAT
         out += ["", CAT.OUT_OF_SCOPE_NOTE]
     return out
 
@@ -271,7 +274,9 @@ def _plan_images(task, a):
 def _proposer_plans(tasks, a, out):
     """--plan-source codex: one proposer plan per task (propose -> validate -> compile + build).  -> {task: extras dict for the 'ours' jobs}.  Written to OUT/plans/<task>.json
     (reply, record, compiled plan or the rejection).  A cache miss with --offline raises ProposerCacheMiss (no fallback to the network)."""
-    from world_model.v2.stack.proposer import compile as PC, propose as PP, schema as PS
+    from world_model.v2.proposer import schema as PS
+    from world_model.v2.proposer import propose as PP
+    from world_model.v2.proposer import compile as PC
     (out / "plans").mkdir(exist_ok=True)
     res = {}
     for t in tasks:
@@ -374,7 +379,7 @@ def main(argv=None):
         plans = _proposer_plans(tasks, a, out)
         for t in tasks:
             ex[t]["ours"] = plans[t]
-        from world_model.v2.stack.skills import catalog as CAT0
+        from world_model.v2.proposer.skills import catalog as CAT0
         cfg.update(plan_source="codex", plan_spec=a.plan_spec, plan_cache=a.plan_cache, plan_images=a.plan_images, plan_image_world=a.plan_image_world, offline=a.offline, outside_b=a.outside_b, proposer_schema="v2",
                    reask_limit=a.reask_limit, rule2="T1/T2/T3, no cap on re-asks (ruling 11-09); fixed-point stop", out_of_scope=CAT0.OUT_OF_SCOPE_NOTE,
                    plans={t: dict(status=plans[t]["plan_record"]["status"], plan_id=plans[t].get("plan_id"), rejected=plans[t].get("rejected")) for t in tasks})
@@ -382,7 +387,7 @@ def main(argv=None):
         if TK.task(t).base and not ex[t]["ours"]:          # table-behind, plan source "fixture": the mock proposer's fixture plan (stack/proposer/mock.fixture_plan)
             ex[t]["ours"] = _fixture_behind_plan(t)
     if any(TK.task(t).base for t in tasks):                           # the base rows admit on the MEASURED base card (guarantee: sampled)
-        from world_model.v2.adapters import base_tip_model as BTM
+        from world_model.v2.backends import base_tip_model as BTM
         cfg.update(base_card=str(BTM.CARD), base_source="measured", base_levels=["L1", "L2", "L3"], theirs_level_assumed=a.theirs_level)
     for t in tasks:
         ex[t]["ours"] = {**ex[t]["ours"], "probe_method": probe_method}      # explicit argument of runs/probe_run._e2e_job (no module-global patching)

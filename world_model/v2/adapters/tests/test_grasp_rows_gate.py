@@ -18,14 +18,14 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import grasp_rows as GR
+from world_model.v2.backends import grasp_rows as GR
 from world_model.v2.adapters.tests import test_pregrasp_world_gate as T
 from world_model.v2.envs.table_behind import base_episode as SM
 from world_model.v2.envs.table_behind import worlds as SMW
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import probe_select as PS
 from world_model.v2.executor import executor as EX
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 from world_model.v2.planners import approach as AP
 from world_model.v2.planners import closed_chain as CCP
 
@@ -112,7 +112,7 @@ def test_load_card_per_key(tmp_path):
 def test_unloaded_tip_row_reads_the_unloaded_card_or_is_missing(tmp_path):
     """E1 (11-20): no unloaded card entry -> the unloaded tip row is MISSING (fail closed, no G0b substitute); with an entry it reads it and tags it MEASURED"""
     import dataclasses as dc
-    from world_model.v2.adapters import base_tip_model as BT
+    from world_model.v2.backends import base_tip_model as BT
     w2 = SMW.behind_world(TASK, 2)[1]
     q = AP.tucked_q()
     nope = str(tmp_path / "nope.json")
@@ -144,7 +144,7 @@ def test_A_world_refuses_with_evidence(tmp_path):
 
 
 def test_unloaded_mass_model():
-    from world_model.v2.adapters import base_tip_model as BT
+    from world_model.v2.backends import base_tip_model as BT
     q = AP.tucked_q()
     loaded = BT.mass_model("box_bookcase")
     unl = BT.mass_model("box_bookcase", q=q, with_object=False)
@@ -157,7 +157,9 @@ def test_unloaded_mass_model():
 def test_B_world_rows_refuse_with_evidence(tmp_path):
     """world 2 with the REAL checks and a pre-grasp base_move (nets to zero, arms = pregrasp): the mock fixture variant `pregrasp` is rejected for this world by the compile (its fixed carry route
     misses the goal), so the same plan shape is built with the world's own route (T._plan_dict).  The REAL pre-grasp rows (synthetic +-1 mm card) are then evaluated; see the REMAINING REFUSAL below."""
-    from world_model.v2.stack.proposer import mock as MK, schema as S, compile as PC
+    from world_model.v2.proposer import schema as S
+    from world_model.v2.proposer import mock as MK
+    from world_model.v2.proposer import compile as PC
     w2 = SMW.behind_world(TASK, 2)[1]
     d = MK.fixture_plan_v2(TASK, "pregrasp")
     assert [s["skill"] for s in d["steps"]][:2] == ["base_move", "grasp"]
@@ -183,7 +185,8 @@ def test_B_world_rows_refuse_with_evidence(tmp_path):
 def test_compile_unreachable_is_planner_rejection(monkeypatch):
     """11-20: a GraspUnreachable that escapes the compile is PlanRejected(stage "planner") with the planner's reason and its evidence; never a raw exception."""
     from world_model.v2.nero.contents import nyu_hold as NH
-    from world_model.v2.stack.proposer import compile as PC, schema as S
+    from world_model.v2.proposer import schema as S
+    from world_model.v2.proposer import compile as PC
     w10 = SMW.behind_world(TASK, 10)[1]
     with pytest.raises(NH.GraspUnreachable) as ge:
         NH.hold_pose(w10)
@@ -198,9 +201,9 @@ def test_compile_unreachable_is_planner_rejection(monkeypatch):
 
 def test_prompt_needs_no_hold_pose(monkeypatch):
     """11-20 (world 34): the task input of a proposer request is built even when the episode's own hold solve refuses (geometry queries never read the arms)."""
-    from world_model.v2.adapters import base_sweep as BSW
+    from world_model.v2.backends import base_sweep as BSW
     from world_model.v2.nero.contents import nyu_hold as NH
-    from world_model.v2.stack.proposer import prompt as PR
+    from world_model.v2.proposer import prompt as PR
     orig = SM.make_ep
 
     def make_ep(world, *a, hold_q=None, **k):

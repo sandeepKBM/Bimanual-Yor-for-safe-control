@@ -24,7 +24,7 @@ import time
 
 import numpy as np
 
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.nero.contents import probe as PR

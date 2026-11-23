@@ -66,7 +66,7 @@ def test_claw_axis_is_y_and_true_com_matches_world():
     """the D1 offset is along the claw-to-claw axis: the claw sites differ in y (not x) in the object frame; the true COM point equals the world's contents_xy."""
     import mujoco
     from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     spec = dict(id="t", task="box_behind", contents_kg=1.5, contents_xy=[0.0, 0.0425])
     _, w = DR.build_world(spec)
     ep = CR.CarryEpisode(w, m_hat=0.0, fric_comp=True, weld_solref=CC.WELD_STIFF, base="swerve", goal_support=TK.task("box_behind").goal_support)
@@ -298,7 +298,7 @@ class FakeWeigh:
         return []
 
     def run(self, th):
-        from world_model.v2.stack import probing as PB
+        from world_model.v2.proposer import probing as PB
         self.w.why = "free"
         return PB.Reading("weigh", {"contents_mass_kg": (self.lo, self.hi)}, "interval", dict(why="free", shows=["PH1"]))
 
@@ -306,7 +306,7 @@ class FakeWeigh:
 @pytest.mark.parametrize("mode", [None, "estimate", "oracle_mass", "no_probe"])
 def test_theta_modes_dry(mode, tmp_path, monkeypatch):
     from world_model.v2.nero.contents import carry_cert as CC, probe as P, probe_select as PS, same_worlds as SW
-    from world_model.v2.stack.proposer import compile as PC
+    from world_model.v2.proposer import compile as PC
     monkeypatch.setenv("BIMANUAL_NO_NETWORK", "1")
     monkeypatch.setattr(P, "PROBE_METHOD", "poslift")
     plan = SW._proposer_plans(["box"], argparse.Namespace(plan_spec="mock:fixture", plan_cache=str(tmp_path / "c"), offline=False, outside_b="refuse"), tmp_path)["box"]["plan"]

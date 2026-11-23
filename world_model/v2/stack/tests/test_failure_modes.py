@@ -13,10 +13,10 @@ import re
 import pytest
 
 from world_model.v2.checks import kinds as KD
-from world_model.v2.stack.proposer import mock as MK
-from world_model.v2.stack.proposer import prompt as PR
-from world_model.v2.stack.proposer import schema as S
-from world_model.v2.stack.skills import catalog as CAT
+from world_model.v2.proposer import mock as MK
+from world_model.v2.proposer import prompt as PR
+from world_model.v2.proposer import schema as S
+from world_model.v2.proposer.skills import catalog as CAT
 from world_model.v2.stack.tests.test_skill_cards_gate import ADVICE_RE
 
 SUPPORTS = {"box": ("counter", "shelf"), "tray2": ("counter", "shelf"), "tray4": ("counter", "shelf"), "tray6": ("counter", "shelf"), "pot": ("counter", "shelf"),

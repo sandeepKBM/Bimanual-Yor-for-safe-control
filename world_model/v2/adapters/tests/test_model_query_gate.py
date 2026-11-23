@@ -2,7 +2,8 @@
 Truth backend = adapters/base_sweep on box_bookcase worlds 0-9 (CPU, several minutes: one IK solve per world).  Set-backend logic uses a tiny fake set backend with a stubbed hold."""
 import pytest
 
-from world_model.v2.adapters import base_sweep as B, model_query as MQ
+from world_model.v2.backends import model_query as MQ
+from world_model.v2.backends import base_sweep as B
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.nero.contents import nyu_hold as NH
 from world_model.v2.core.geometry import GeometryMissing

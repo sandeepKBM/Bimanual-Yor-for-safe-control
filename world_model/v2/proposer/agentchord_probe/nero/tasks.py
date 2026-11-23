@@ -6,7 +6,8 @@ import hashlib
 
 import numpy as np
 
-from world_model.v2.stack import goal as GL, tasks as TK
+from world_model.v2.core import tasks as TK
+from world_model.v2.backends import goal as GL
 
 TASKS = ("tray2", "tray4", "tray6", "box", "pot")
 

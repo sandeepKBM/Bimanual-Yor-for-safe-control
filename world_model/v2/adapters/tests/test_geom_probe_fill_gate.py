@@ -23,8 +23,8 @@ import numpy as np
 import pytest
 
 from world_model.v2.core import geometry as G
-from world_model.v2.adapters import geom_probe_run as GR
-from world_model.v2.adapters import geom_world as GW
+from world_model.v2.backends import geom_probe_run as GR
+from world_model.v2.backends import geom_world as GW
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _REL = os.path.join("world_model", "v2", "nero", "results", "geom_noise_2026-11-19", "fill_1120b")

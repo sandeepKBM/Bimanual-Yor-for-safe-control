@@ -12,7 +12,8 @@ def measured_tilt(task, cell, a=0.5, n=4, procs=4, wp=None):
     """-> collision_rows.TiltSpec of the default plan of `task` on the belief cell `cell` = (lo, hi) kg at plan acceleration a."""
     key = (task, tuple(cell), float(a), int(n), wp is None)
     if key not in _MEMO:
-        from world_model.v2.adapters import collision_rows as RCOL, rule1_contents as RC
+        from world_model.v2.backends import rule1_contents as RC
+        from world_model.v2.backends import collision_rows as RCOL
         from world_model.v2.nero.contents import tilt_measure as TM
         wp = wp if wp is not None else RC.get_ctx(task, "closed_chain").wp          # None for the fixed-base tasks, the default waypoint plan of the table-behind tasks
         with override(planner="closed_chain"):          # the spawn workers inherit it: the per-piece rotation record exists only for closed_chain plans

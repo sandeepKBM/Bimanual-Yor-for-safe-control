@@ -17,7 +17,7 @@ import pytest
 
 from world_model.v2.nero.contents import geom_loop as GL
 from world_model.v2.backends import base_route as BR
-from world_model.v2.stack.proposer import mock as MK
+from world_model.v2.proposer import mock as MK
 
 TASK = "box_bookcase"
 AIM = (0.0443, 0.0271)          # MODEL: world 2, goal minus the fixture plan's end (compile message of the unmodified fixture)

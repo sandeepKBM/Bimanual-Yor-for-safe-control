@@ -45,7 +45,7 @@ from world_model.v2.nero.contents import nyu_hold as NH
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.nero.base import geom_prior as GP
 from world_model.v2.envs.table_behind import worlds as SM
-from world_model.v2.stack.kin.srs_ik import SRSArm
+from world_model.v2.robots.nero_arm.srs_ik import SRSArm
 
 TASKS = ("box_bookcase", "tray6_behind")
 GRID_D = [round(x, 2) for x in np.arange(-0.20, 0.2001, 0.05)]       # ASSUMED search range (ours, 11-20)

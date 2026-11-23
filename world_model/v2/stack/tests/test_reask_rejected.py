@@ -4,10 +4,10 @@ import json
 import pytest
 
 from world_model.v2.house.lang.backend import Backend, CachedVLM
-from world_model.v2.stack.proposer import mock as MK
-from world_model.v2.stack.proposer import propose as PP
-from world_model.v2.stack.proposer import prompt as PR
-from world_model.v2.stack.proposer import schema as S
+from world_model.v2.proposer import mock as MK
+from world_model.v2.proposer import propose as PP
+from world_model.v2.proposer import prompt as PR
+from world_model.v2.proposer import schema as S
 
 TRUTH_WORDS = ("seed", "theta", "truth", "true_", "ground")
 

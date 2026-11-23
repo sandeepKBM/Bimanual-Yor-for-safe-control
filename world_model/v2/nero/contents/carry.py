@@ -553,7 +553,7 @@ class CarryEpisode(CT.Episode):
 
     def task_name(self):
         """the full task name (tasks.py) of this episode: the TaskDef of the same kind and goal support (the episode's own `task` is the object kind)."""
-        from world_model.v2.stack import tasks as TK
+        from world_model.v2.core import tasks as TK
         for n, td in TK.TASKS.items():
             if getattr(td, "base", "") and td.kind == self.task and td.goal_support == self.goal_support:
                 return n

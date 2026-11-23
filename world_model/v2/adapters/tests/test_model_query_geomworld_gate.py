@@ -1,7 +1,8 @@
 """Owner gate (11-20): model_query against the REAL set backend adapters/geom_world (M1), on noise-study fits completed as in test_geom_world_gate."""
 import pytest
 
-from world_model.v2.adapters import geom_world as GW, model_query as MQ
+from world_model.v2.backends import model_query as MQ
+from world_model.v2.backends import geom_world as GW
 from world_model.v2.adapters.tests import test_geom_world_gate as T
 
 

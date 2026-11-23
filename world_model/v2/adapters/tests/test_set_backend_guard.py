@@ -4,13 +4,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from world_model.v2.adapters import base_sweep as BSW
-from world_model.v2.adapters import outcome_carry as OCM
+from world_model.v2.backends import base_sweep as BSW
+from world_model.v2.backends import outcome_carry as OCM
 from world_model.v2.envs.table_behind import worlds as SM
-from world_model.v2.stack import goal as GL
+from world_model.v2.backends import goal as GL
 from world_model.v2.backends import base_route as BR
 
-GW = importlib.import_module("world_model.v2.adapters.geom_world")
+GW = importlib.import_module("world_model.v2.backends.geom_world")
 TASK = "box_behind"
 
 

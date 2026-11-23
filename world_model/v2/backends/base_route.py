@@ -43,7 +43,7 @@ def default_backend():
     (M2/M3: one switch for the planner, the compile checks and Rule 1's rows)."""
     if _BACKEND_OVERRIDE is not None:
         return _BACKEND_OVERRIDE
-    return importlib.import_module("world_model.v2.adapters.base_sweep")
+    return importlib.import_module("world_model.v2.backends.base_sweep")
 
 
 import contextlib
@@ -51,7 +51,7 @@ import contextlib
 
 @contextlib.contextmanager
 def use_backend(be):
-    """inside the block default_backend() answers `be` (e.g. importlib.import_module("world_model.v2.adapters.geom_world")); restored on exit."""
+    """inside the block default_backend() answers `be` (e.g. importlib.import_module("world_model.v2.backends.geom_world")); restored on exit."""
     global _BACKEND_OVERRIDE
     old, _BACKEND_OVERRIDE = _BACKEND_OVERRIDE, be
     try:

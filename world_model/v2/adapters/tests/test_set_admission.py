@@ -16,10 +16,10 @@ import types
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import base_sweep as BSW
-from world_model.v2.adapters import contents_specs as CS
-from world_model.v2.adapters import grasp_rows as GRR
-from world_model.v2.adapters import static_admission as SA
+from world_model.v2.backends import base_sweep as BSW
+from world_model.v2.backends import contents_specs as CS
+from world_model.v2.backends import grasp_rows as GRR
+from world_model.v2.backends import static_admission as SA
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.nero.contents import probe as PR
 from world_model.v2.checks.row import Row
@@ -65,7 +65,7 @@ def _tip_setup():
 
 
 def test_tip_corner_worst_is_below_every_corner_and_random_point():
-    from world_model.v2.adapters import base_tip_model as BT
+    from world_model.v2.backends import base_tip_model as BT
     T, mm, cont, polys, accs = _tip_setup()
 
     def margin(sh):
@@ -83,7 +83,7 @@ def test_tip_corner_worst_is_below_every_corner_and_random_point():
 
 # ------------------------------------------------------------------------------------------------------------------------------ the payload torque row (a real envelope)
 def test_torque_corner_worst_is_above_every_random_point():
-    from world_model.v2.adapters import payload_envelope as PE
+    from world_model.v2.backends import payload_envelope as PE
     from world_model.v2.nero.contents import envelope as E
     path = PE.scripted_path("box")
     keys = list(path.offs)
@@ -149,7 +149,7 @@ def _member_dict(label, action, a_admit, ok=True, sm=0.01):
 
 
 def test_static_cell_set_takes_the_worst_member(monkeypatch):
-    from world_model.v2.adapters import geom_world as GW
+    from world_model.v2.backends import geom_world as GW
     from world_model.v2.backends import base_route as BR
     labels = ["v0", "v1", "v2", "v3"]
     verdicts = {"v0": ("two arms", 1.0), "v1": ("two arms, slow", 0.6), "v2": ("two arms, slow", 0.4), "v3": ("two arms", 1.0)}

@@ -6,7 +6,7 @@ case of the second kind: start_support on the big table (bound to `pan_table`), 
 """
 import pytest
 
-from world_model.v2.adapters import geom_world as GW
+from world_model.v2.backends import geom_world as GW
 from world_model.v2.core import geometry as G
 
 TASK = "box_bookcase"
@@ -33,7 +33,7 @@ def _gs(pad_roles=(), table_roles=None, pad=True):
 
 @pytest.fixture(scope="module")
 def base_world():
-    from world_model.v2.adapters import contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
     return CS.build_world(TASK)
 
 
@@ -90,7 +90,7 @@ def test_no_role_uses_the_entity_bound_to_counter(base_world):
 
 
 def test_rejection_prompt_names_entities_not_sim_geoms():
-    from world_model.v2.stack.proposer import prompt as PR
+    from world_model.v2.proposer import prompt as PR
     item = GW.BindingMismatch("x", entity="counter", bound_geom="pan_table_top", counter_entities=["gray_block"]).refusal_item()
     txt = PR.geo_rejection_prompt("binding", [item], prompt="P", reply="R")      # the Run 3b w01 case
     assert "'counter'" in txt and "gray_block" in txt and "start_support" in txt

@@ -14,10 +14,10 @@ Checked here:
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import contents_specs as CS
+from world_model.v2.backends import contents_specs as CS
 from world_model.v2.backends.scenes import base_scene as BS
 from world_model.v2.backends.scenes import contents as SC
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 
 TASK = "box_bookcase"
 BOOKCASE_GEOMS = ("bookcase_l1_base", "bookcase_plinth", "bookcase_l1_floor", "bookcase_side_left", "bookcase_side_right", "bookcase_mid", "bookcase_back", "bookcase_top")
@@ -69,14 +69,14 @@ def plan(wp):
 @pytest.fixture(scope="module")
 def tilt(wp, tmp_path_factory):
     """the per-plan load tilt, MEASURED as probe_select measures it (n = 20 ASSUMED, sim only)."""
-    from world_model.v2.adapters import collision_rows as RCOL
+    from world_model.v2.backends import collision_rows as RCOL
     from world_model.v2.nero.contents import tilt_measure as TM
     tab, info = TM.measure_plan(TASK, wp, (1.0, 1.5), 0.5, n=20, procs=1, out_dir=tmp_path_factory.mktemp("tilt"), plan_id="bookcase_gate")   # procs=1: spawn workers would not see the synthetic END card (production refuses loaded missing_card)
     return RCOL.tilt_from_table(tab, TM.cell_key(TASK, (1.0, 1.5)), 0.5, source=info["table_path"])
 
 
 def test_plan_builds_and_clears_the_bookcase(plan, tilt):
-    from world_model.v2.adapters import collision_rows as CR_
+    from world_model.v2.backends import collision_rows as CR_
     rows = CR_.collision_rows(plan, tilt=tilt)
     rows = rows if isinstance(rows, (list, tuple)) else [rows]
     assert all(r.ok for r in rows), [(r.name, r.why) for r in rows if not r.ok]
@@ -97,7 +97,7 @@ def test_plan_builds_and_clears_the_bookcase(plan, tilt):
 
 @pytest.mark.slow
 def test_rule1_admits_the_arm_steps_and_flags_the_base_step(tmp_path, wp, tilt):
-    from world_model.v2.adapters import rule1_contents as RC
+    from world_model.v2.backends import rule1_contents as RC
     recs = {r["seg"]: r for r in RC.run_cell(TASK, (1.0, 1.5), tmp_path, n_sampled=0, planner="closed_chain", fallback=False, wp=wp, a=0.5, tilt=tilt)}
     for seg in ("s0_lift", "s1_insert", "s2_place"):
         assert recs[seg]["admitted"], (seg, recs[seg].get("refusal"))

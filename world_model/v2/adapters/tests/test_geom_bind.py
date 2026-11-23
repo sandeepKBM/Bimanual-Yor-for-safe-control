@@ -8,8 +8,8 @@ import sys
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import geom_bind as GB
-from world_model.v2.adapters import geom_probe_run as GPR
+from world_model.v2.backends import geom_bind as GB
+from world_model.v2.backends import geom_probe_run as GPR
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
 GM = {0: "crate", 1: "counter", 2: "bookcase_mid", 3: "bookcase_top"}

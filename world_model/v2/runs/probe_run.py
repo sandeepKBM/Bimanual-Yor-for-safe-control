@@ -122,7 +122,7 @@ def _e2e_job(args, method=None, adaptive=True):
         else:
             pr._ramp(0.0, 0.5)
             if plan and plan.get("fallback"):               # the proposer's fallback (hold / let_go / set_down: the object is still on its start support)
-                from world_model.v2.stack.proposer import compile as PC
+                from world_model.v2.proposer import compile as PC
                 ep.run_phases(PC.fallback_phases(plan["fallback"], ep))
                 rec["fallback"] = list(plan["fallback"])
             else:
@@ -134,7 +134,7 @@ def _e2e_job(args, method=None, adaptive=True):
                             or rec.get("carry", {}).get("pre_hold_viol"))            # 11-12 B12: the ramp / hold between probe and carry
         rec["recovery"] = _UG.recovery_of(rec.get("carry", {}).get("segments"))                 # 11-12 B4 step 1: recorded, not in the outcome
         rec["recovery_bad"] = _UG.recovery_bad(rec["recovery"])
-        from world_model.v2.adapters import outcome_carry as OCC      # the ONE goal + success rule (stack.goal / stack.outcome), same as AgentChord's records
+        from world_model.v2.backends import outcome_carry as OCC      # the ONE goal + success rule (stack.goal / stack.outcome), same as AgentChord's records
         carried = "carry" in rec
         rec.update(OCC.measure(ep, task, carried, rec["any_U"], rec["carry"]["pre_hold_viol"] if carried else None, refused=not carried, reason=rec["outcome"],
                                end_in_R=tuple(rec["carry"]["end_in_R"] if carried else rec["refuse_end_in_R"])))

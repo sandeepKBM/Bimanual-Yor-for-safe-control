@@ -34,10 +34,10 @@ from pathlib import Path
 import numpy as np
 
 from world_model.v2.core import geometry as GM
-from world_model.v2.stack.proposer import geo_schema as GSC
-from world_model.v2.stack.proposer import propose as PP
-from world_model.v2.stack.proposer import prompt as PR
-from world_model.v2.stack.proposer import schema as SCH
+from world_model.v2.proposer import geo_schema as GSC
+from world_model.v2.proposer import propose as PP
+from world_model.v2.proposer import prompt as PR
+from world_model.v2.proposer import schema as SCH
 
 FIELDS = GM.FIELDS                      # cx cy cz sx sy sz yaw
 SONNET = "claude:claude-sonnet-5-5:high"   # decisions 11-20: the run proposer

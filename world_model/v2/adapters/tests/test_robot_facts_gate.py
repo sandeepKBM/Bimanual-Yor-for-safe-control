@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from world_model.v2.adapters import robot_facts as RF
+from world_model.v2.proposer import robot_facts as RF
 
 V2 = pathlib.Path(RF.V2)
 REPO = V2.parents[1]

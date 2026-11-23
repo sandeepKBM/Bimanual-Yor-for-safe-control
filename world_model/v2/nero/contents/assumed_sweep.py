@@ -254,7 +254,7 @@ def _cells(max_cells):
 def cell_route(w0, cell):
     """the pre-grasp route that moves the base by the world-frame offset `cell` = (dx m, dy m, dyaw deg) from world w0's start pose
     (core/route.turn_line_turn)."""
-    from world_model.v2.adapters import base_sweep as BSW
+    from world_model.v2.backends import base_sweep as BSW
     from world_model.v2.core.route import turn_line_turn
     return turn_line_turn(BSW.start_pose(w0), cell)
 
@@ -262,10 +262,10 @@ def cell_route(w0, cell):
 def _plan_dict(w, pre_route, arms):
     """the proposer's plan for world `w` (copy of adapters/tests/test_pregrasp_world_gate._plan_dict): [base_move(pre_route, arms)] -> grasp -> lift -> base_move -> insert -> place -> release."""
     import numpy as np
-    from world_model.v2.adapters import base_sweep as BSW
+    from world_model.v2.backends import base_sweep as BSW
     from world_model.v2.backends import base_route as BR
     from world_model.v2.planners import closed_chain as CCP
-    from world_model.v2.stack.proposer import mock as MK
+    from world_model.v2.proposer import mock as MK
     wpl = CCP.planning_world_route(w, pre_route) if pre_route is not None else w
     _, dwp = CCP.default_waypoint_form(TASK, wpl)
     (after, broute, lv), = dwp.base
@@ -285,7 +285,8 @@ def _plan_dict(w, pre_route, arms):
 
 def compile_world(w, pre_route=None, arms="tucked", level="L1"):
     """-> CompiledPlan of the default grasp (pre_route None) or of the pre-grasp base move; raises on a refusal (PlanRejected / PlanRefused / GraspUnreachable ...)."""
-    from world_model.v2.stack.proposer import compile as PC, schema as S
+    from world_model.v2.proposer import schema as S
+    from world_model.v2.proposer import compile as PC
     tp = S.validate(_plan_dict(w, pre_route, arms), TASK, ("counter", "bookcase_l1"))
     return PC.compile_plan(tp, TASK, world=w, level=level, level_pre=level, build=True)
 
@@ -293,7 +294,7 @@ def compile_world(w, pre_route=None, arms="tucked", level="L1"):
 def classify_world(i, max_cells=30, arms=None):
     """-> dict(world, cls: default_ok | base_move | none, cell, route, arms, n_tried, why_default, wall_s).  The default grasp first; else the first compiling base offset of the grid (tucked arms: the only valid card)."""
     from world_model.v2.envs.table_behind import worlds as SM
-    from world_model.v2.stack.proposer import mock as MK
+    from world_model.v2.proposer import mock as MK
     arms = arms or MK.ORACLE_PRE_ARMS
     t0 = time.time()
     w = SM.behind_world(TASK, i)[1]
@@ -398,7 +399,7 @@ def cells_of(i, cl, max_cells, cap, cache_dir=None, compile_fn=None, cells_fn=No
 def w_grasp_settle(p, ctx):
     from world_model.v2.nero.contents import carry as CR
     from world_model.v2.executor import executor as EX
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     k = p.get("cell_k")
     if k is None:
         w, cl, cp = plan_of(p["world"], p.get("classes"), p.get("max_cells", 30))
@@ -418,7 +419,7 @@ def w_grasp_settle(p, ctx):
     out = dict(cls=cl["cls"], cell=cl.get("cell"), route=cl.get("route"), arms=cl.get("arms"), cell_k=k, admit_box=p.get("admit_box", "card"))
     if cp is None:
         return out
-    from world_model.v2.adapters import grasp_rows as GR
+    from world_model.v2.backends import grasp_rows as GR
     from world_model.v2.nero.contents import arm_track as AT
     # 11-21 USER rule: only cells whose pre-grasp records ADMIT are executed (truth backend, base box from the base end-pose card as built).  The arm path-tracking margin of grasp_approach is the
     # installed arm_track card when p["arm_track_card"] is given, else ZERO (the run that MEASURES the margin cannot need it; its admitted set is then a superset of the final one: conservative).
@@ -498,7 +499,7 @@ def w_grasp_settle(p, ctx):
 
 
 def _base_boxes(keys=("tucked/L1", "tucked/L2")):
-    from world_model.v2.adapters import grasp_rows as GR
+    from world_model.v2.backends import grasp_rows as GR
     out = {}
     for k in keys:
         arms, lv = k.split("/")
@@ -515,7 +516,7 @@ def _rows_brief(rows):
 
 
 def w_base_samples(p, ctx):
-    from world_model.v2.adapters import grasp_rows as GR
+    from world_model.v2.backends import grasp_rows as GR
     w, cl, cp = plan_of(p["world"], p.get("classes"), p.get("max_cells", 30))
     out = dict(cls=cl["cls"], arms=cl.get("arms"), runs={})
     if cp is None:
@@ -558,7 +559,7 @@ def _natural_bounds(i):
 def w_redraw(p, ctx):
     from world_model.v2.nero.contents import tilt_measure as TM
     from world_model.v2.core import geometry as G
-    from world_model.v2.adapters import geom_world as GW
+    from world_model.v2.backends import geom_world as GW
     i, n = p["world"], int(p.get("n_draws", 200))
     bnd, truth, hw = _natural_bounds(i)
     g = G.GeometrySet()
@@ -595,7 +596,7 @@ def _pool_of(model, ent):
 
 def w_bind(p, ctx):
     import importlib
-    from world_model.v2.adapters import geom_bind as GB
+    from world_model.v2.backends import geom_bind as GB
     from world_model.v2.nero.contents import geo_box_fixtures as GF
     from world_model.v2.nero.contents import plan_images as PI
     i = p["world"]
@@ -651,13 +652,13 @@ def w_bind(p, ctx):
 
 def _patch_mock_world_of():
     """mock._world_of reads a 2-digit world index from the photo path ('w100' -> None -> world 2!): patch it to read any number of digits (inside the worker only)."""
-    from world_model.v2.stack.proposer import mock as MK
+    from world_model.v2.proposer import mock as MK
     MK._world_of = lambda images: next((int(mm.group(1)) for mm in (re.search(r"(?:^|/)w(\d+)(?:/|_|\.|$)", str(x)) for x in (images or [])) if mm), None)
 
 
 def _patch_more(mode):
     """scripted stand-ins for a proposer that keeps asking for more geometry: 'always' never plans; 'until_notice' plans only after the 'ROUND LIMIT' notice.  NOT a model (ASSUMED behaviour)."""
-    from world_model.v2.stack.proposer import mock as MK
+    from world_model.v2.proposer import mock as MK
     orig = MK.MockProposer._ask_geo
 
     def fn(self, text, images, task):
@@ -672,7 +673,7 @@ def w_plan_now(p, ctx):
     from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.nero.contents import geo_box_fixtures as GF
     from world_model.v2.nero.contents import geom_loop as GL
-    from world_model.v2.stack.proposer import mock as MK
+    from world_model.v2.proposer import mock as MK
     i, spec = p["world"], p["spec"]
     base_spec, _, behaviour = spec.partition("+")
     cl = (p.get("classes") or {}).get(str(i)) or dict(cls="unknown")
@@ -719,7 +720,7 @@ def class_boxes(runs, arms="tucked", level="L1", min_n=20):
 
 
 def w_errbox_class(p, ctx):
-    from world_model.v2.adapters import grasp_rows as GR
+    from world_model.v2.backends import grasp_rows as GR
     w, cl, cp = plan_of(p["world"], p.get("classes"), p.get("max_cells", 30))
     out = dict(cls=cl["cls"], arms=cl.get("arms"), route_class=(class_of_route([tuple(s) for s in cl["route"]])["key"] if cl.get("route") else None), runs={})
     if cp is None:
@@ -1022,7 +1023,7 @@ def build_box_error_model(rows_path=STEP10_ROWS, out_path=BOX_MODEL, spec="claud
         i = int(r["world"])
         truth = BSC.truth_boxes(SM.behind_world(TASK, i)[1])
         try:
-            from world_model.v2.stack.proposer import schema as PS
+            from world_model.v2.proposer import schema as PS
             reply = PS.parse_reply(r["reply_text"]) if isinstance(r.get("reply_text"), str) else None      # the LAST top-level JSON object (AGENTS.md)
         except Exception:
             reply = None

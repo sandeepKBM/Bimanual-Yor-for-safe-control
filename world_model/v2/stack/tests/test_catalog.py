@@ -5,8 +5,8 @@ import math
 import pytest
 
 from world_model.v2.core import registry as R
-from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.skills import catalog as CAT
+from world_model.v2.core import tasks as TK
+from world_model.v2.proposer.skills import catalog as CAT
 from world_model.v2.core.types import Bound
 
 CARRY = [n for n in TK.names("carry")]

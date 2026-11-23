@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from world_model.v2.adapters import grasp_rows as GR
+from world_model.v2.backends import grasp_rows as GR
 from world_model.v2.planners import approach as AP
 from world_model.v2.planners import closed_chain as CCP
 

@@ -23,8 +23,8 @@ from world_model.v2.nero.contents import probe as P
 from world_model.v2.nero.contents import probe_select as PS
 from world_model.v2.nero.contents.tests.test_probe_select import EPS, plan_for
 from world_model.v2.checks import fixability as FX
-from world_model.v2.stack.proposer import mock as MK
-from world_model.v2.stack.proposer import prompt as PR
+from world_model.v2.proposer import mock as MK
+from world_model.v2.proposer import prompt as PR
 
 REAL = json.loads((pathlib.Path(__file__).parent / "data" / "t4_real_place_row.json").read_text())
 WORLD_I = 2                      # a light box world (contents ~1.18 kg): the static admission admits after the weigh, so the loop reaches Rule 1

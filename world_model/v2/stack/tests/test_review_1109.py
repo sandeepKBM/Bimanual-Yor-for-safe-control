@@ -4,7 +4,7 @@ import json
 import pytest
 
 from world_model.v2.house.lang.backend import Backend, CachedVLM
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 
 
 class _B(Backend):
@@ -33,9 +33,9 @@ def test_cache_does_not_replay_another_reasoning_level(tmp_path):
 def test_behind_tasks_do_not_reach_fixed_base_goal():
     """11-09 D1: the NotImplementedError guards are replaced by real handling: a *_behind task keeps its own kind, its goal is TaskDef.goal_dxy on counter2 (never the fixed-base GOAL_DXY),
     and its plan is a base WaypointPlan (lift -> base_move R1 -> place)."""
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     from world_model.v2.planners import closed_chain as CC
-    from world_model.v2.stack.proposer import prompt as PR
+    from world_model.v2.proposer import prompt as PR
     assert CC.kind_of("box_behind") == "box" and CC.kind_of("tray6_behind") == "tray"
     for n in ("box_behind", "tray6_behind"):
         sp = PR.task_spec(n)

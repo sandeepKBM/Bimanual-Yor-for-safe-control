@@ -2,10 +2,10 @@
 The cross-method world test needs the AgentChord venv (run with /data/local/ss5772/agentchord/venv_nero/bin/python); it is skipped without it."""
 import pytest
 
-from world_model.v2.adapters import base_envelope as BE
+from world_model.v2.backends import base_envelope as BE
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.nero.contents import carry_cert as CC, probe as P, same_worlds as SW
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 
 BEHIND = ("tray6_behind", "box_behind")
 

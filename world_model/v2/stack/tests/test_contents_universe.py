@@ -3,8 +3,8 @@ import numpy as np
 import pytest
 
 from world_model.v2.core import registry
-from world_model.v2.stack.eval import schema
-from world_model.v2.stack.universes.contents import ContentsUniverse
+from world_model.v2.runs.eval import schema
+from world_model.v2.envs.universes.contents import ContentsUniverse
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
 

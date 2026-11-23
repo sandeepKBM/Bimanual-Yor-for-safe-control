@@ -259,7 +259,7 @@ def loaded_jobs(families, levels, g_sample=None, r_sample=None) -> list:
     """loaded-carry jobs (arms "loaded"), slow first (T, R, G); one job = (world, route, contents variant), all `levels`.  R: the seeded random routes of random_routes() (= the carry route ranges:
     base_route.check_ranges is the one range set of pre-grasp and carry base_move); G: the grid offsets as continuation routes (small carry corrections, ASSUMED A2); T: the task's nominal carry route (stops ON,
     as C).  World = loaded_worlds()[j % n] (the E1 worlds with their compiled base offset), contents variant drawn from LOADED_VARIANTS, driven on the open floor (rigid translation OPEN_DPOSE of robot + load)."""
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     out = []
     LW = loaded_worlds()
     mk = lambda fam, tag, wc, route, cell, ix, v, stops: dict(job_id=f"L{fam}-{tag}-{v}", family=fam, world=wc[0], wcell=list(wc[1]), cell=cell, route=route, arms="loaded", pose_ix=ix, open=True, stops=stops, variant=v,
@@ -416,10 +416,10 @@ def _lazy():
     from world_model.v2.envs.table_behind import worlds as SMW
     from world_model.v2.robots.yor_base import drive as DR
     from world_model.v2.nero.contents import carry as CR
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     from world_model.v2.executor import executor as EX
     from world_model.v2.planners import approach as AP, closed_chain as CCP
-    from world_model.v2.adapters import base_sweep as BSW
+    from world_model.v2.backends import base_sweep as BSW
 
 
 def robot_radius(m, d, centre_xy, with_load=False) -> float:
@@ -597,7 +597,7 @@ def admission(world, zc=None, level=None) -> dict | None:
         return _ADM[kp]
     kd = ("dynamic", level, kg, xy, tuple(world.base_dpose), tuple(world.box_outer))
     if kd not in _ADM:
-        from world_model.v2.adapters import base_envelope as BE
+        from world_model.v2.backends import base_envelope as BE
         r = BE.claw_row(TASK, _contents_spec(world).contents, level, "measured", world)
         _ADM[kd] = None if r.ok else dict(row="claw_dynamic", margin=float(r.margin), why=f"{r.why} at {level} (MODEL, MEASURED base card accel box)")
     return _ADM[kd]
@@ -606,7 +606,7 @@ def admission(world, zc=None, level=None) -> dict | None:
 def tip_info(world, level) -> dict:
     """the base rows at `level` (adapters/base_envelope.pick_level: base_tip, base_torque on the MEASURED base card; the carry rows' own function) on the variant as a point (c, c) with its COM.  RECORDED
     per run, NOT a filter (owner 11-21: a wider population can only enlarge the measured deviation).  -> dict(ok, margin = min Row margin, rows = {name: margin}, refusing = [names])."""
-    from world_model.v2.adapters import base_envelope as BE
+    from world_model.v2.backends import base_envelope as BE
     kg, xy = float(world.contents_kg), tuple(float(v) for v in world.contents_xy)
     kb = ("base", level, kg, xy, tuple(world.base_dpose), tuple(world.box_outer))
     if kb not in _ADM:

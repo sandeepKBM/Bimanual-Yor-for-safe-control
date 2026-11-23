@@ -13,7 +13,7 @@ class _WideSet:
     """the truth backend with a MEASURED-set-like geo_bounds: the goal support's top interval is widened upward (a test double; the numbers are ASSUMED test values)."""
 
     def __init__(self, dz):
-        self._be = importlib.import_module("world_model.v2.adapters.base_sweep")
+        self._be = importlib.import_module("world_model.v2.backends.base_sweep")
         self._dz = dz
 
     def __getattr__(self, k):

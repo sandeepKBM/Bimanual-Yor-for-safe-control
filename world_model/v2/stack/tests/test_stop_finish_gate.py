@@ -77,7 +77,7 @@ def test_stop_earlier_keeps_the_hermite_stop(monkeypatch):
 
 # ----------------------------------------------------------------------------------------------------------------------- Rule 1 model on the box plan
 def _box_model(cell=(1.0, 1.5)):
-    from world_model.v2.adapters import rule1_contents as RC
+    from world_model.v2.backends import rule1_contents as RC
     ctx = RC.Ctx("box", "closed_chain")                         # fresh: models are cached per Ctx
     lo, hi = RC.cell_total("box", cell)
     adm, model = RC.plan_admission(ctx, cell, lo, hi)
@@ -121,8 +121,8 @@ def test_executor_and_rule1_take_the_same_decision_on_the_box_plan(monkeypatch):
 
 def test_one_stop_time_source_is_read_at_call_time(monkeypatch):
     """STOP_T_S (stack/types.py, ASSUMED 0.3 s) is the one source: a patch reaches both planners' backup programs, Rule 1 and Rule 4 (the sweep relies on it)."""
-    from world_model.v2.adapters import rule1_contents as RC
-    from world_model.v2.adapters import rule4_contents as R4
+    from world_model.v2.backends import rule1_contents as RC
+    from world_model.v2.backends import rule4_contents as R4
     from world_model.v2.core import types as TY
     from world_model.v2.planners import closed_chain as CCP
     from world_model.v2.planners import scripted as SP

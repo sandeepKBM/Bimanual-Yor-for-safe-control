@@ -47,13 +47,16 @@ from typing import Callable
 
 import numpy as np
 
-from world_model.v2.adapters import outcome_carry as OCC, skills_contents as SK
+from world_model.v2.backends import skills_contents as SK
+from world_model.v2.backends import outcome_carry as OCC
 from world_model.v2.runs import u_groups as _UG
 from world_model.v2.nero.contents import carry as CR, probe as P
-from world_model.v2.stack import probing as PB
+from world_model.v2.proposer import probing as PB
 from world_model.v2.checks import fixability as FX
-from world_model.v2.stack.proposer import compile as PC, propose as PP, schema as S
-from world_model.v2.stack.skills import catalog as CAT
+from world_model.v2.proposer import schema as S
+from world_model.v2.proposer import propose as PP
+from world_model.v2.proposer import compile as PC
+from world_model.v2.proposer.skills import catalog as CAT
 
 FIELD = SK.FIELD
 THETA_MODES = (None, "no_probe", "oracle_mass", "oracle_theta", "estimate")
@@ -119,7 +122,7 @@ def geo_mode(c) -> bool:
 
 def _geo_facts(c, answers=None):
     """geometry mode: the scene facts the proposer may see (no number of the true world): plan['proposer']['scene_facts'] when the caller set it, else prompt.geo_facts of the set."""
-    from world_model.v2.stack.proposer import prompt as PR
+    from world_model.v2.proposer import prompt as PR
     f = (c.plan.get("proposer") or {}).get("scene_facts")
     return f if f is not None else PR.geo_facts(c.task, c.check_world.gs, answers)
 
@@ -187,7 +190,8 @@ def planned_path_rows(task, wp, a, theta, level=None, plan_id="", tilt_dir=None,
     11-17 (USER "Checker uses measured tilt"): the tilt is measured FIRST and the collision row covers the measured load tilt (collision_rows(plan, tilt=tilt_from_table(...)));
     no usable measurement = a MISSING collision row.  out (dict, optional) receives "tilt_spec" (collision_rows.TiltSpec or None) for Rule 1 / Rule 4 (same plan, cell, a).
     -> [row dict]; ok False or guarantee "missing" refuses.  Raises nothing for a row failure (a crashed row is a MISSING row)."""
-    from world_model.v2.adapters import collision_rows as RCOL, motion_rows as MR
+    from world_model.v2.backends import motion_rows as MR
+    from world_model.v2.backends import collision_rows as RCOL
     from world_model.v2.checks import tilt as TL
     from world_model.v2.checks import collision as K
     from world_model.v2.planners import closed_chain as CCP
@@ -256,7 +260,7 @@ def run_rule1(c, lo, hi, wp, a, level=None, tilt=None):
     """Rule 1 per step on the admitted plan (rule1_contents.run_cell, n_sampled = 0, closed_chain; 11-17: fallback=True = the wide Rule 3 table needs Theta_0, -> the step records.  level = the admitted base level (behind tasks)."""
     if c.rule1 is not None:
         return c.rule1(c.task, (lo, hi), wp, a)
-    from world_model.v2.adapters import rule1_contents as R1
+    from world_model.v2.backends import rule1_contents as R1
     kw = {} if level is None else dict(level=level)
     with tempfile.TemporaryDirectory(prefix="t4_rule1_") as td:
         return R1.run_cell(c.task, (lo, hi), pathlib.Path(td), n_sampled=0, planner="closed_chain", fallback=True, wp=wp, a=a, tilt=tilt, world=check_world(c), **kw)
@@ -653,7 +657,7 @@ def _phase_carry(w: _RunState):
             ep.read_seed = int(np.random.SeedSequence([44, int(P.CC.TASK_ID.get(task, 0)), int(c.i)]).generate_state(1)[0])               # deterministic per world (the noise stream of the in-carry claw-load reads)
             cb = w.cfg.get("callback")                        # D4 (11-20): plan["proposer"]["callback"] = a stack.proposer.escalate.Channel, or dict(spec, cache, offline, replay, budget, timeout_s); absent = no hook, the record is unchanged
             if cb is not None:
-                from world_model.v2.stack.proposer import escalate as ES
+                from world_model.v2.proposer import escalate as ES
                 ch = cb if isinstance(cb, ES.Channel) else ES.Channel(task, cb["spec"], cb.get("cache"), bool(cb.get("offline")), cb.get("budget"), replay=cb.get("replay"),
                                                                        timeout_s=float(cb.get("timeout_s", ES.CALLBACK_TIMEOUT_S)), plan=w.cur_pd, facts=cb.get("facts"))
                 if geo_mode(c) and ch.facts is None:               # G5 leak fix: the call-back prompt must carry the facts of the set (propose.callback's default = the nominal scene's numbers)
@@ -741,7 +745,7 @@ def _phase_pregrasp(c: Ctx):
     if c.pre_rows is not None:
         recs = c.pre_rows(check_world(c), wp, c.task)
     else:
-        from world_model.v2.adapters import grasp_rows as GR
+        from world_model.v2.backends import grasp_rows as GR
         recs = GR.pre_records(check_world(c), wp, task=c.task, card_path=c.grasp_card, unloaded_card_path=getattr(c, "unloaded_card", None))
     bad = [r for r in recs if not r.get("admitted")]
     pre = dict(records=clean(recs), rows_ok=not bad, ran=False, refused=None, refused_by=None, run=None)
@@ -780,7 +784,7 @@ def run_world(c: Ctx):
     from world_model.v2.backends import base_route as BR
     if hasattr(c.ep, "check_world"):
         c.ep.check_world = c.check_world                                 # CarryEpisode.plan_inputs() reads the set too
-    with BR.use_backend(importlib.import_module("world_model.v2.adapters.geom_world")):
+    with BR.use_backend(importlib.import_module("world_model.v2.backends.geom_world")):
         return _run_world(c)
 
 
@@ -866,8 +870,8 @@ def replan_from_rest(c, ep, pend=None, run_state=None, cum=None) -> dict:
     done: the landed object is already at the goal (no admission run).  ok False: refused, `why` says by what (the run stays at rest).
     Supported landing: back at the start support and start xy (within RR.START_TOL_M), base at its start pose.  Anything else is refused with that reason (needs compile / prompt / closures changes)."""
     from world_model.v2.nero.contents import runtime_rules as RR
-    from world_model.v2.stack.proposer import schema as S
-    from world_model.v2.stack.skills import catalog as CAT
+    from world_model.v2.proposer import schema as S
+    from world_model.v2.proposer.skills import catalog as CAT
     out = dict(ok=False, done=False, why=None)
     if geo_mode(c):                                     # G5 / design 3.7 v1: the re-measure after a slip / regrasp is not built in geometry mode; refuse, recorded (the run stays at rest)
         out.update(refused_by=RR.GEO_REMEASURE_NOT_BUILT, why="geometry mode: re-measuring the geometry after a slip / regrasp (D5a) is not built (refused_by geo_remeasure_not_built)")
@@ -908,7 +912,7 @@ def replan_from_rest(c, ep, pend=None, run_state=None, cum=None) -> dict:
         return out
     cum_ = cum if cum is not None else (None if base is None else base.cum)
     if cum_ is None:
-        from world_model.v2.stack import probing as PB
+        from world_model.v2.proposer import probing as PB
         cum_ = PB.ProbeRun(theta_t={FIELD: tuple(float(x) for x in P.prior_contents(c.pt))})
     w = _RunState(c=c, t0=time.time(), task=c.task, pt=c.pt, ep=ep, e=(base.e if base is not None else P.empty_mass(c.pt)), c0=(base.c0 if base is not None else tuple(P.prior_contents(c.pt))),
                      phi=CAT.phi(c.task), cfg=(base.cfg if base is not None else (c.plan.get("proposer") or {})), M=(base.M if base is not None else P.true_mass(ep)), weigh=None, skills={},

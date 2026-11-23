@@ -101,8 +101,8 @@ class _Run:
     """the mutable state of one world.  Methods are the phases; they raise _Refuse for a fail-closed end."""
 
     def __init__(self, task, i, world, g: GeoCfg, rec):
-        from world_model.v2.adapters import contents_specs as CS
-        from world_model.v2.stack.proposer import propose as PP
+        from world_model.v2.backends import contents_specs as CS
+        from world_model.v2.proposer import propose as PP
         self.task, self.i, self.world, self.g, self.rec = task, i, world, g, rec
         self.PP = PP
         self.plan_bud, self.cb_bud = PP.RequestBudget(int(g.plan_budget)), PP.RequestBudget(int(g.callback_budget))     # built HERE, per world (never through Pool args)
@@ -134,7 +134,8 @@ class _Run:
 
     # ------------------------------------------------------------------------------------------------------------------------------ steps 1-6
     def start(self):
-        from world_model.v2.adapters import geom_bind as GB, geom_probe_run as GPR
+        from world_model.v2.backends import geom_probe_run as GPR
+        from world_model.v2.backends import geom_bind as GB
         from world_model.v2.nero.contents import box_score as BSC, plan_images as PI, probe_select as PS
         g, task, i = self.g, self.task, self.i
         path = Path(g.err_table) if g.err_table else err_table_path(g.noise)
@@ -155,8 +156,9 @@ class _Run:
 
     def geometry_phase(self):
         """steps 2-6: -> sets self.gs / binding / reply / gw (compose(strict) passed)."""
-        from world_model.v2.adapters import geom_bind as GB
-        from world_model.v2.stack.proposer import geo_schema as GSC, prompt as PR
+        from world_model.v2.backends import geom_bind as GB
+        from world_model.v2.proposer import prompt as PR
+        from world_model.v2.proposer import geo_schema as GSC
         task = self.task
         self.phase = "geometry"
         prompt0 = PR.geo_first_prompt(task)
@@ -196,7 +198,7 @@ class _Run:
                 self.compose_check()
             except Exception as e:
                 from world_model.v2.core import geometry as GM
-                from world_model.v2.adapters import geom_world as GW
+                from world_model.v2.backends import geom_world as GW
                 if not isinstance(e, GM.GeometryMissing):
                     raise
                 if isinstance(e, GW.BindingMismatch):       # USER 11-22: counter binding refused -> a "binding" rejection (structured), not geometry_missing
@@ -217,16 +219,16 @@ class _Run:
         return [(n, f) for n, e in self.gs.entities.items() for f in FIELDS if e.fields[f].status != "ok"]
 
     def build_gw(self):
-        from world_model.v2.adapters import geom_world as GW
+        from world_model.v2.backends import geom_world as GW
         self.gw = GW.GeomWorld(self.gs, self.task, base_world=self.nominal, entity_geom=dict(self.binding.entity_geom))
 
     def compose_check(self):
-        from world_model.v2.adapters import geom_world as GW
+        from world_model.v2.backends import geom_world as GW
         GW.compose(self.gw, strict=True)
 
     def run_probes(self, probes):
         """the requested probes -> readings into the set (a probe on an entity the binder did not bind, or already measured, gives none).  -> the readings of THIS call (also appended to self.readings)."""
-        from world_model.v2.adapters import geom_probe_run as GPR
+        from world_model.v2.backends import geom_probe_run as GPR
         from world_model.v2.nero.contents import geom_probe as GP
         new = []
         mapping = {e: self.binding.targets.get(e, f"_unbound_{e}") for e in self.gs.entities}      # an unbound entity never falls back to a sim name
@@ -259,7 +261,7 @@ class _Run:
     def _exact_scene(self, mapping, ent):
         """TEST-ONLY (GeoCfg.exact_readings): run_scene on a scratch copy of the set (which fields / entities a probe would give), then write the TRUE value of each (entity, field) with half-width 0 into the real set."""
         import copy
-        from world_model.v2.adapters import geom_probe_run as GPR
+        from world_model.v2.backends import geom_probe_run as GPR
         from world_model.v2.core import geometry as G
         if EXACT_TRUTH is None:
             raise RuntimeError("exact_readings needs geom_loop.EXACT_TRUTH (a TEST-ONLY hook (m, d, sim_name) -> dict of the 7 true fields) set by the caller; the loop source never reads the truth")
@@ -277,12 +279,12 @@ class _Run:
         return out
 
     def answer_queries(self, queries):
-        from world_model.v2.adapters import model_query as MQ
-        from world_model.v2.stack.proposer import geo_schema as GSC
+        from world_model.v2.backends import model_query as MQ
+        from world_model.v2.proposer import geo_schema as GSC
         if not queries:
             return
         ok, why = GSC.check_caps(self.rounds_used if self.rounds_used else 0, queries, self.plan_bud)
-        be = importlib.import_module("world_model.v2.adapters.geom_world")
+        be = importlib.import_module("world_model.v2.backends.geom_world")
         for q in queries:
             t0 = time.time()
             if not ok:
@@ -295,7 +297,8 @@ class _Run:
     # ------------------------------------------------------------------------------------------------------------------------------ step 7
     def rounds(self):
         """-> the geo_request dict whose reply is the first plan (a reply that parsed as a plan candidate; validation happens in the plan phase)."""
-        from world_model.v2.stack.proposer import geo_schema as GSC, prompt as PR
+        from world_model.v2.proposer import prompt as PR
+        from world_model.v2.proposer import geo_schema as GSC
         self.phase = "rounds"
         new_readings = list(self.readings)
         notice, plan_now = "", 0
@@ -330,7 +333,7 @@ class _Run:
             self.rec["geometry"]["rounds_used"] = self.rounds_used
 
     def check_more(self, reply):
-        from world_model.v2.stack.proposer import geo_schema as GSC
+        from world_model.v2.proposer import geo_schema as GSC
         probes = reply.get("probes", []) or []
         queries = reply.get("queries", []) or []
         if not isinstance(probes, list) or not isinstance(queries, list):
@@ -346,9 +349,11 @@ class _Run:
     # ------------------------------------------------------------------------------------------------------------------------------ step 8
     def geo_check(self, plan):
         """compile on the SET (the backend override must be active) + the pre-grasp rows; raises schema.PlanRejected.  -> CompiledPlan.  The plan carries the MODEL's support names (canonical_plan maps them)."""
-        from world_model.v2.adapters import grasp_rows as GR
+        from world_model.v2.backends import grasp_rows as GR
         from world_model.v2.core import geometry as GM
-        from world_model.v2.stack.proposer import compile as PC, prompt as PR, schema as S
+        from world_model.v2.proposer import schema as S
+        from world_model.v2.proposer import prompt as PR
+        from world_model.v2.proposer import compile as PC
         try:
             cp = PC.compile_plan(PR.canonical_plan(plan, self.gs), self.task, world=self.gw, level="L1")
         except GM.GeometryMissing:
@@ -363,7 +368,8 @@ class _Run:
 
     def plan_phase(self, first, first_prompt):
         """the first plan = the round's reply; every rejection re-asked with propose.reask_rejected (charged, no cap but the budget).  -> (plan dict (model names), CompiledPlan, facts)."""
-        from world_model.v2.stack.proposer import prompt as PR, schema as S
+        from world_model.v2.proposer import schema as S
+        from world_model.v2.proposer import prompt as PR
         PP = self.PP
         self.phase = "plan"
         facts = PR.geo_facts(self.task, self.gs, self.answers)
@@ -407,11 +413,15 @@ class _Run:
     # ------------------------------------------------------------------------------------------------------------------------------ step 9
     def contexts(self, plan_pd, cp, facts):
         """probe_select.Ctx with every closure built on the SET."""
-        from world_model.v2.adapters import base_envelope as BE, contents_specs as CS, grasp_rows as GR
+        from world_model.v2.backends import grasp_rows as GR
+        from world_model.v2.backends import contents_specs as CS
+        from world_model.v2.backends import base_envelope as BE
         from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC, probe as P, probe_select as PS
         from world_model.v2.nero.contents import same_worlds as SW
-        from world_model.v2.stack import tasks as TK
-        from world_model.v2.stack.proposer import compile as PC, escalate as ES, prompt as PR
+        from world_model.v2.core import tasks as TK
+        from world_model.v2.proposer import prompt as PR
+        from world_model.v2.proposer import escalate as ES
+        from world_model.v2.proposer import compile as PC
         SW._init_worker()                                              # strict_claw=True on every CarryEpisode, as the same_worlds runs
         task, gw, g = self.task, self.gw, self.g
         bt = BJ.base_task(task)
@@ -540,10 +550,10 @@ def _map_run(rec, run, ctx_plan_bud):
 def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
     """one world of the geometry-mode run (see the module doc).  Never raises."""
     from world_model.v2.backends import base_route as BR
-    from world_model.v2.stack.proposer import prompt as PR
+    from world_model.v2.proposer import prompt as PR
     t0 = time.time()
     from world_model.v2.proposer.pan import llm as LLM
-    from world_model.v2.stack.proposer import propose as PP
+    from world_model.v2.proposer import propose as PP
     info = LLM.info(gcfg.spec)
     rec = dict(schema=SCHEMA, task=task, world=int(i), outcome="error", refused_by=None, refusal=None, exact_readings=bool(gcfg.exact_readings),
                proposer=dict(spec=gcfg.spec, model=info["model"], reasoning=info["reasoning"], backend=info["backend"], caveats=[c for c in str(info["caveats"]).split("; ") if c],
@@ -598,7 +608,7 @@ def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
 def _go(r: _Run, rec):
     """the phases in order; fills rec."""
     from world_model.v2.backends import base_route as BR
-    from world_model.v2.stack.proposer import prompt as PR
+    from world_model.v2.proposer import prompt as PR
     t = {}
     t0 = time.time()
     r.start()
@@ -607,7 +617,7 @@ def _go(r: _Run, rec):
     r.geometry_phase()
     t["geometry_s"] = round(time.time() - t0, 1)
     t0 = time.time()
-    be = importlib.import_module("world_model.v2.adapters.geom_world")
+    be = importlib.import_module("world_model.v2.backends.geom_world")
     with BR.use_backend(be):                                       # steps 5-9: ONE override, restored on exit (also on an exception)
         first, first_prompt = r.rounds()
         t["rounds_s"] = round(time.time() - t0, 1)
@@ -631,8 +641,8 @@ def _go(r: _Run, rec):
 
 
 def assumptions_list():
-    from world_model.v2.adapters import geom_bind as GB
-    from world_model.v2.stack.proposer import geo_schema as GSC
+    from world_model.v2.backends import geom_bind as GB
+    from world_model.v2.proposer import geo_schema as GSC
     return [f"BIND_FRAC={GB.BIND_FRAC} ASSUMED", f"FULL_FRAC={GB.FULL_FRAC} ASSUMED", f"MIN_VIS_PX={GB.MIN_VIS_PX} ASSUMED",
             f"MAX_QUERIES_PER_ROUND={GSC.MAX_QUERIES_PER_ROUND} ASSUMED", f"MAX_GEO_ROUNDS={GSC.MAX_GEO_ROUNDS} ASSUMED", f"MAX_PLAN_NOW={MAX_PLAN_NOW} ASSUMED",
             "segmentation = privileged sim segmentation (ASSUMED stand-in for the robot's segmenter)",

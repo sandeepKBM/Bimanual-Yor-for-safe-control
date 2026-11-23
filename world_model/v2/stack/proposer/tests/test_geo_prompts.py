@@ -20,11 +20,11 @@ import numpy as np
 import pytest
 
 from world_model.v2.core import geometry as GM
-from world_model.v2.stack.proposer import geo_schema as GS
-from world_model.v2.stack.proposer import mock as MK
-from world_model.v2.stack.proposer import propose as PP
-from world_model.v2.stack.proposer import prompt as PR
-from world_model.v2.stack.proposer import schema as S
+from world_model.v2.proposer import geo_schema as GS
+from world_model.v2.proposer import mock as MK
+from world_model.v2.proposer import propose as PP
+from world_model.v2.proposer import prompt as PR
+from world_model.v2.proposer import schema as S
 
 TASK = "box_bookcase"
 IMG = ["/nonexistent/photos/w02/room_front.png"]
@@ -344,7 +344,7 @@ def test_canonical_plan():
 
 # ----------------------------------------------------------------------------------------------------------------------- compile in set mode
 def _plan_for(gs):
-    from world_model.v2.stack.proposer import mock as mk
+    from world_model.v2.proposer import mock as mk
     d = json.loads(mk.MockProposer("geo:ok").ask(PR.user_prompt(TASK, PR.geo_facts(TASK, gs, None)))["texts"][0])
     tp = S.validate(d, TASK, tuple(PR._support_names(gs)["all"]))
     d = tp.to_dict()
@@ -353,19 +353,19 @@ def _plan_for(gs):
 
 
 def _gw(gs=None):
-    from world_model.v2.adapters import geom_world as GW
+    from world_model.v2.backends import geom_world as GW
     return GW.GeomWorld(gs or _gs_set(), task=TASK)
 
 
 def test_compile_set_mode_refuses_non_base_task():
-    from world_model.v2.stack.proposer import compile as PC
+    from world_model.v2.proposer import compile as PC
     with pytest.raises(S.PlanRejected) as e:
         PC.compile_plan(MK.fixture_plan("box") | {"status": "ok"}, "box", world=_FakeSet(_gs_priors()), build=False)
     assert e.value.stage == "compile" and "set world" in e.value.reasons[0]
 
 
 def test_compile_set_mode_needs_set_backend():
-    from world_model.v2.stack.proposer import compile as PC
+    from world_model.v2.proposer import compile as PC
     gs = _gs_set()
     plan = PR.canonical_plan(_plan_for(gs), gs)
     with pytest.raises(S.PlanRejected) as e:                    # truth backend active: it would answer for the wrong world
@@ -374,9 +374,9 @@ def test_compile_set_mode_needs_set_backend():
 
 
 def test_compile_set_mode_on_real_set():
-    from world_model.v2.adapters import geom_world as GW
+    from world_model.v2.backends import geom_world as GW
     from world_model.v2.backends import base_route as BR
-    from world_model.v2.stack.proposer import compile as PC
+    from world_model.v2.proposer import compile as PC
     gs = _gs_set()
     gw = _gw(gs)
     plan = PR.canonical_plan(_plan_for(gs), gs)
@@ -406,9 +406,9 @@ def test_compile_set_mode_on_real_set():
 
 def test_compile_set_mode_support_without_set_geometry(monkeypatch):
     """a set backend whose geo_bounds lacks the placed support's bounds: set mode refuses (a truth world would fall back to a point check)."""
-    from world_model.v2.adapters import geom_world as GW
+    from world_model.v2.backends import geom_world as GW
     from world_model.v2.backends import base_route as BR
-    from world_model.v2.stack.proposer import compile as PC
+    from world_model.v2.proposer import compile as PC
     gs = _gs_set()
     gw = _gw(gs)
     plan = PR.canonical_plan(_plan_for(gs), gs)

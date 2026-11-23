@@ -4,10 +4,10 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.stack import goal as GL
+from world_model.v2.backends import goal as GL
 from world_model.v2.checks import outcome as OC
 from world_model.v2.core import registry as REG
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 from world_model.v2.checks import dynamic as DY
 from world_model.v2.checks import monitors as MON
 from world_model.v2.checks import open_content as OCN

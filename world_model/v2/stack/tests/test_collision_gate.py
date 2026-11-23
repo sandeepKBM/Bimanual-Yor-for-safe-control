@@ -51,7 +51,7 @@ def plans():
 
 @pytest.mark.parametrize("task,sg", CASES)
 def test_swept_bound_below_dense_on_plans(plans, task, sg):
-    from world_model.v2.adapters import collision_rows as CR
+    from world_model.v2.backends import collision_rows as CR
     plan = plans[task]
     sc = CR._Scene(plan)
     t, res = CR.piece_distances(plan, sg, sc)
@@ -73,7 +73,8 @@ def test_swept_bound_below_dense_on_plans(plans, task, sg):
 def test_collision_rows_admit_nominal_plans(plans):
     """the tilt-aware row (USER 11-17) admits the nominal plans with the load tilt MEASURED per plan (n = 4 ASSUMED test choice); its guarantee is "sampled"
     (the tilt is a max over n worlds, not a proof).  Without a tilt measurement the row is MISSING (fail closed): adapters/tests/test_tilt_collision_gate.py."""
-    from world_model.v2.adapters import collision_rows as CR, contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
+    from world_model.v2.backends import collision_rows as CR
     from world_model.v2.adapters.tests.tilt_input import measured_tilt
     for task, plan in plans.items():
         lo, hi = CS.prior_total(task)

@@ -13,7 +13,7 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import collision_rows as RCOL
+from world_model.v2.backends import collision_rows as RCOL
 
 
 def _rot(axis, ang):

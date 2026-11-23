@@ -471,7 +471,7 @@ def run_world(args):
         done = rec["outcome"] == "completed"
         okR, whyR = ep.in_R()
         viol = ep.track["viol"]
-        from world_model.v2.adapters import outcome_carry as OCC      # the ONE goal + success rule (stack.goal / stack.outcome), the same call as ours
+        from world_model.v2.backends import outcome_carry as OCC      # the ONE goal + success rule (stack.goal / stack.outcome), the same call as ours
         oc = OCC.measure(ep, CF.TASK, done, bool(viol), None, end_in_R=(okR, whyR))
         gen = OCC.measure(ep, CF.GOAL_SETS["general"], done, bool(viol), None, end_in_R=(okR, whyR))
         ex = [e for e in env.log if e["status"] in ("executed", "aborted_by_monitor")]

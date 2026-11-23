@@ -118,7 +118,7 @@ def build_world(spec):
     if "i" in spec:
         return SM.behind_world(spec["task"], int(spec["i"]))
     from world_model.v2.backends.scenes import contents as SC
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     kg = float(spec["contents_kg"])
     x, y = (float(v) for v in spec["contents_xy"])
     lo, hi = TK.prior_box("box")
@@ -338,7 +338,7 @@ _VERDICTS = {}
 
 
 def _verdict(task, w, wp, c_lo, c_hi, com=None):
-    from world_model.v2.adapters import base_envelope as BE
+    from world_model.v2.backends import base_envelope as BE
     from world_model.v2.nero.contents import behind_job as BJ, carry as CR, probe as P
     bt = BJ.base_task(task)
     st = BJ._static(task, c_lo, c_hi, w, wp, com=com)
@@ -351,7 +351,7 @@ def _verdict(task, w, wp, c_lo, c_hi, com=None):
 def _world_com(task, w):
     """true contents COM [x, y, z] (object frame) of the world, from a fresh episode (no physics stepped)."""
     from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     ep = CR.CarryEpisode(w, m_hat=0.0, fric_comp=True, weld_solref=CC.WELD_STIFF, wp=PLAN_ITEMS[task]["plan"]["wp"], base="swerve", goal_support=TK.task(task).goal_support)
     return list(BJ.true_com(ep))
 
@@ -403,10 +403,10 @@ def run_ours_family(arm, spec, seed, w, tr, dry=False):
 
 def run_checker_off(arm, spec, seed, w, tr, dry=False):
     """forced_admit.job's body on an arbitrary world: the probe runs (Theta recorded), no admission, belief = the true contents mass, a_plan = A_PLAN, base level forced."""
-    from world_model.v2.adapters import outcome_carry as OCC
+    from world_model.v2.backends import outcome_carry as OCC
     from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC, probe as P
-    from world_model.v2.stack import tasks as TK
-    from world_model.v2.stack.proposer import compile as PC
+    from world_model.v2.core import tasks as TK
+    from world_model.v2.proposer import compile as PC
     task, level = spec["task"], arm.level
     method = arm.probe or DEFAULT_PROBE
     check_probe_method(method)
@@ -457,7 +457,7 @@ def run_agentchord(arm, spec, seed, w, tr, dry=False):
         raise NotImplementedError("agentchord has no dry mode")
     from world_model.v2.proposer.agentchord_probe.nero import execute as AX
     from world_model.v2.proposer.agentchord_probe.nero import behind as BH
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     tr.set("nominal")                                          # no probe / ramp: their episode is one nominal run (pre-hold + graph)
     task = spec["task"]
     if "i" in spec:

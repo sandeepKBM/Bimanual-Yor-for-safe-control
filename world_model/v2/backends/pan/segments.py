@@ -247,7 +247,7 @@ def _skill_pregrasp(m, d, p, pos0, R0, aim, Rz, sides, cl, wc=None, which="handl
     scene's PanParams (as the legacy _pot_pregrasp).  which="handles": pinch the handle(s) of `sides`; which="rim": the right claw's rim clamp,
     evaluated with the pan at its planned post-push pose (pos shifted by `push_shift`, the lid rides along).  -> {side: dict(q, margin, cand, ...)};
     raises RuntimeError (like find_pregrasp) when nothing passes."""
-    from world_model.v2.stack.skills import pregrasp as PG
+    from world_model.v2.backends.skills import pregrasp as PG
     from world_model.v2.core.types import Sim, SkillCall, WorldState, RobotState, ObjectState, Kind, Source, WorldSpec
     from world_model.v2.core.ir import BoxShape, Pose as IPose
     if which == "rim":
@@ -493,7 +493,7 @@ class Episode(CT.Episode):
             d.qpos[ArmIK(m, "right").qa] = preR["q"]
             _set_fingers(m, d, "right", FINGER_OPEN if obj == "pot" else cl["open_R"])
             if obj != "pot":     # pan: the two claws were searched separately -> check arm-arm clearance of the combined pre-grasp (pot: checked inside the joint search)
-                from world_model.v2.stack.skills.pregrasp import H_MIN as _HMIN
+                from world_model.v2.backends.skills.pregrasp import H_MIN as _HMIN
                 mujoco.mj_forward(m, d)
                 h_aa = float(A.PairBarriers(m).min_h(d))
                 if h_aa < _HMIN:

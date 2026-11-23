@@ -1,22 +1,4 @@
 {
- "adapters/base_tip_model.py": {
-  "results/base_card_G0c_2026-11-22": 1,
-  "results/base_card_unloaded_2026-11-22": 1
- },
- "adapters/geom_probe_run.py": {
-  "results/geom_noise_2026-11-19": 1
- },
- "adapters/grasp_rows.py": {
-  "results/arm_track_2026-11-21": 2,
-  "results/base_card_unloaded_2026-11-22": 2,
-  "results/base_end_error_2026-11-22": 1
- },
- "adapters/robot_facts.py": {
-  "results/base_card_G0c_2026-11-22": 1
- },
- "adapters/skills_contents.py": {
-  "results/probe_calib_poslift_adaptive_2026-11-09": 1
- },
  "adapters/tests/test_arm_track_margin.py": {
   "results/arm_track_2026-11-21": 2
  },
@@ -30,11 +12,19 @@
  "adapters/tests/test_geom_world_gate.py": {
   "results/geom_noise_2026-11-19": 1
  },
- "adapters/z3_oracle_contents.py": {
-  "results/tilt_table_2026-11-16": 1,
-  "results/z3_stage0_2026-11-16": 1
- },
  "backends/base_route.py": {
+  "results/base_end_error_2026-11-22": 1
+ },
+ "backends/base_tip_model.py": {
+  "results/base_card_G0c_2026-11-22": 1,
+  "results/base_card_unloaded_2026-11-22": 1
+ },
+ "backends/geom_probe_run.py": {
+  "results/geom_noise_2026-11-19": 1
+ },
+ "backends/grasp_rows.py": {
+  "results/arm_track_2026-11-21": 2,
+  "results/base_card_unloaded_2026-11-22": 2,
   "results/base_end_error_2026-11-22": 1
  },
  "backends/pan/payload_obs.py": {
@@ -42,6 +32,9 @@
  },
  "backends/pan/segcert.py": {
   "results/pan_fair_box_2026-10-29": 1
+ },
+ "backends/skills_contents.py": {
+  "results/probe_calib_poslift_adaptive_2026-11-09": 1
  },
  "checks/base_stop.py": {
   "results/base_stop_card_2026-11-16": 1
@@ -100,7 +93,18 @@
   "results/pan_baseline_scripted_2026-10-29": 1,
   "results/pan_segments_2026-10-29": 1
  },
- "runs/arm_track_card.py": {
+ "planners/z3_oracle_contents.py": {
+  "results/tilt_table_2026-11-16": 1,
+  "results/z3_stage0_2026-11-16": 1
+ },
+ "proposer/robot_facts.py": {
+  "results/base_card_G0c_2026-11-22": 1
+ },
+ "proposer/skills/catalog.py": {
+  "results/geom_noise_2026-11-19": 1,
+  "results/probe_calib_poslift_2026-11-09": 1
+ },
+ "robots/nero_arm/arm_track_card.py": {
   "results/arm_track_2026-11-21": 3
  },
  "runs/end_error_card.py": {
@@ -112,10 +116,6 @@
  },
  "runs/pan/drake_spike/unit_tests.py": {
   "results/drake_spike_2026-10-30": 1
- },
- "stack/skills/catalog.py": {
-  "results/geom_noise_2026-11-19": 1,
-  "results/probe_calib_poslift_2026-11-09": 1
  },
  "stack/tests/golden/make_golden.py": {
   "results/pan_cert_v2_2026-10-29": 2

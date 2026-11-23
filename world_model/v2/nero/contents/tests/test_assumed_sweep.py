@@ -35,7 +35,7 @@ BOX = dict(dx_m=(-0.02, 0.02), dy_m=(-0.01, 0.01), dyaw_deg=(-3.0, 3.0))
 
 
 def test_sample_set_nested_and_inside():
-    from world_model.v2.adapters import grasp_rows as GR
+    from world_model.v2.backends import grasp_rows as GR
     s9, s25, s81 = (AS.sample_set(BOX, n) for n in (9, 25, 81))
     assert s9 == GR.corners(BOX) and len(s9) == 9 and len(s25) == 25 and len(s81) == 81
     assert s25[:9] == s9 and s81[:25] == s25                                   # nested
@@ -164,8 +164,8 @@ def test_safety_report_synthetic(tmp_path):
 def test_unloaded_tip_reads_unloaded_card_only(monkeypatch):
     """P3 audit: grasp_rows' unloaded tip row calls base_tip_model.accels_unloaded (the MEASURED unloaded card) and never base_tip_model.accels / card (the loaded G0b card)."""
     import inspect
-    from world_model.v2.adapters import base_tip_model as BT
-    from world_model.v2.adapters import grasp_rows as GR
+    from world_model.v2.backends import base_tip_model as BT
+    from world_model.v2.backends import grasp_rows as GR
     src = inspect.getsource(GR._tip_unloaded)
     assert "accels_unloaded" in src and "BT.accels(" not in src and "BT.card" not in src
     assert BT.UNLOADED_CARD.name == "CARD.json" and "base_card_unloaded_2026-11-22" in str(BT.UNLOADED_CARD) and "G0b" not in str(BT.UNLOADED_CARD)

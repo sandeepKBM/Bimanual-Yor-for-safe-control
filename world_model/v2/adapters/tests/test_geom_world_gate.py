@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.core import geometry as G
-from world_model.v2.adapters import geom_world as GW
+from world_model.v2.backends import geom_world as GW
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _REL = os.path.join("world_model", "v2", "nero", "results", "geom_noise_2026-11-19", "varied_1119c")
@@ -194,7 +194,7 @@ def test_start_support_rule():
 
 
 def test_midpoint_matches_truth_backend_shape():
-    from world_model.v2.adapters import base_sweep as BSW
+    from world_model.v2.backends import base_sweep as BSW
     from world_model.v2.envs.table_behind import worlds as SM
     rec = next(r for r in RECS if r["noise"] == "clean" and r["world"] == 1)
     gw = _gw(rec)
@@ -253,7 +253,7 @@ def test_midpoint_matches_truth_backend_shape():
 
 def test_no_truth_leak(monkeypatch):
     import dataclasses
-    from world_model.v2.adapters import contents_specs as CS
+    from world_model.v2.backends import contents_specs as CS
     from world_model.v2.nero.base import geom_prior as GPR
     from world_model.v2.envs.table_behind import worlds as SM
     rec = next(r for r in RECS if r["noise"] == "zed2i_lab" and r["world"] == 3 and r["seed"] == 1)

@@ -32,7 +32,7 @@ def vdir(out, variant):
 
 def cmd_plan_ours(a):
     os.environ["BIMANUAL_COFFEE_VARIANT"] = a.variant
-    from world_model.v2.adapters import coffee_proposer as PCF
+    from world_model.v2.proposer import coffee_proposer as PCF
     d = vdir(a.out, a.variant)
     (d / "ours_plan_cache").mkdir(parents=True, exist_ok=True)
     plan, cp, rec, info = PCF.propose_coffee_until_accepted(backend_spec=a.spec, cache_dir=str(d / "ours_plan_cache"), offline=a.offline)
@@ -69,9 +69,9 @@ def _ours_job(args):
     if "compiled" not in doc:                              # proposer plan rejected: counted for every world (as same_worlds)
         r = dict(task=CF.TASK, i=i, outcome="plan_rejected", any_U=False, plan_rejected=doc.get("rejected"), result=dict(success=False, unsafe=False, in_R=False, safe_success=False, refused=False, finished=False))
     else:
-        from world_model.v2.adapters import coffee_proposer as PCF
+        from world_model.v2.proposer import coffee_proposer as PCF
         PCF.install()
-        from world_model.v2.stack.proposer import compile as PC
+        from world_model.v2.proposer import compile as PC
         cp = PC.CompiledPlan.from_json(doc["compiled"])
         cal = P.load_calib(P.default_calib(), P.PROBE_METHOD)["eps"]
         r = PRUN._e2e_job((CF.TASK, i, cal["EPS_LO"], cal["EPS_FREE"], cp.job_plan("refuse")))

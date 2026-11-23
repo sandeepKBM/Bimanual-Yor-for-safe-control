@@ -8,16 +8,16 @@ from __future__ import annotations
 import importlib
 
 UNIVERSES = {
-    "contents": "world_model.v2.stack.universes.contents:ContentsUniverse",
-    "democ": "world_model.v2.stack.universes.democ:DemoCUniverse",
-    "pot": "world_model.v2.stack.universes.pot:PotUniverse",
+    "contents": "world_model.v2.envs.universes.contents:ContentsUniverse",
+    "democ": "world_model.v2.envs.universes.democ:DemoCUniverse",
+    "pot": "world_model.v2.envs.universes.pot:PotUniverse",
     "house": None,    # placeholder: not built
 }
 SKILLS = {
-    "pregrasp": "world_model.v2.stack.skills.pregrasp:PreGrasp",
+    "pregrasp": "world_model.v2.backends.skills.pregrasp:PreGrasp",
 }
 MEASURE = {                        # measuring skills of the probe-selection build (11-09): id -> adapter class; None = design only (skills/catalog.py status "design")
-    "weigh": "world_model.v2.adapters.skills_contents:Weigh",      # adapter layer (drives the carry sim); lands in build step 3
+    "weigh": "world_model.v2.backends.skills_contents:Weigh",      # adapter layer (drives the carry sim); lands in build step 3
     "hold_moment": None,
     "shake_listen": None,
     "watch_item": None,
@@ -27,10 +27,10 @@ PLANNERS = {
     "closed_chain": "world_model.v2.planners.closed_chain:ClosedChainPlanner",
 }
 TARGET_PROPOSERS = {                # Rule 4 target proposers: class(task, allow_set_down) -> callable(state, theta_t, failing_rows) -> [Target]
-    "mock": "world_model.v2.stack.proposer.mock:MockTargetProposer",
+    "mock": "world_model.v2.proposer.mock:MockTargetProposer",
 }
 FACTS = {                           # fact tables the skill cards render: name -> function() -> {key: (value, unit, tag, src)}
-    "robot": "world_model.v2.adapters.robot_facts:facts",
+    "robot": "world_model.v2.proposer.robot_facts:facts",
 }
 GRASP_APPROACH = {                  # the closed-chain planner's grasp approach: name -> function(PlanInputs) -> Approach
     "default": "world_model.v2.planners.approach:approach_for",
@@ -43,7 +43,7 @@ TRAY_FILTERS = {                    # tray_rep safety filters built on bridge/fi
     "F5P": "world_model.v2.backends.tray_rep.sets.vlmprior.filter:F5PFilter",        # F5 + synthetic VLM prior / online belief resistance set
 }
 PRODUCERS = {
-    "truth": "world_model.v2.stack.producers:ContentsTruthProducer",
+    "truth": "world_model.v2.envs.producers:ContentsTruthProducer",
 }
 CHECKERS = {                       # unified rows (11-09): each is a function returning checks.row.Row (see the module docstrings for the arguments)
     "payload": "world_model.v2.checks.payload:torque_row",
@@ -58,7 +58,7 @@ CHECKERS = {                       # unified rows (11-09): each is a function re
     "monitors_R": "world_model.v2.checks.monitors:recoverable",
     "admit": "world_model.v2.checks.admit:admit",
     "rule1_admit": "world_model.v2.checks.rule1:admit_step",
-    "goal": "world_model.v2.stack.goal:check_goal",
+    "goal": "world_model.v2.backends.goal:check_goal",
 }
 
 _KINDS = {"universes": UNIVERSES, "skills": SKILLS, "measure": MEASURE, "planners": PLANNERS, "producers": PRODUCERS, "checkers": CHECKERS,

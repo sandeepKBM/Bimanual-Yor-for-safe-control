@@ -22,12 +22,14 @@ import time
 
 import numpy as np
 
-from world_model.v2.adapters import base_envelope as BE, outcome_carry as OCC
+from world_model.v2.backends import outcome_carry as OCC
+from world_model.v2.backends import base_envelope as BE
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.nero.contents import carry as CR, carry_cert as CC, probe as P
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 from world_model.v2.runs import u_groups as UG
-from world_model.v2.stack.proposer import compile as PC, schema as S
+from world_model.v2.proposer import schema as S
+from world_model.v2.proposer import compile as PC
 
 BASE_FLAGS = ("wheel_liftoff", "base_world_contact", "load_world_contact", "route_unfinished")      # nero/base/monitors.py + drive.py (as agentchord_probe.nero.behind)
 LEVELS = ("L1", "L2", "L3")

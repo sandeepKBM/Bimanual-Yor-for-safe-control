@@ -125,7 +125,7 @@ def test_robot_radius_includes_load_geoms_only_when_asked():
 
 
 def test_covers_copies_equal():
-    from world_model.v2.adapters import grasp_rows as GR
+    from world_model.v2.backends import grasp_rows as GR
     cov = dict(n_segments_max=2, line_m_max=0.5, turn_deg_max=90.0)
     for route in ([("line", 0.4)], [("line", 0.6)], [("turn", -91.0)], [("line", 0.1)] * 3, [("shift", 0.6)], [("turn", 90.0), ("line", -0.5)]):
         assert BR.covers(cov, route) == GR.covers(cov, route) == E.covers(cov, route)

@@ -194,7 +194,7 @@ def render_world(world, mode, size=SIZE, info=None):
         r.update_scene(d, camera=cam)
         out.append(("zed_left", r.render().copy()))
         if mode == "zed+look":                                 # 11-16 stand-in for an UNBUILT look-turn skill: the ZED pose moved as the base would move (back look_back_m() = 0 by default, turn 180
-            from world_model.v2.adapters import base_sweep as BSW  # about the rotation centre); the robot's own arms are NOT re-posed in this view (they are behind / beside the camera).
+            from world_model.v2.backends import base_sweep as BSW  # about the rotation centre); the robot's own arms are NOT re-posed in this view (they are behind / beside the camera).
             c0x, c0y, yaw0 = BSW.start_pose(world)
             _, pos, fwd = _zed_free_camera(m, d)
             lb = look_back_m()
@@ -224,7 +224,7 @@ def render_views(task, i, mode, out_dir, size=None):
         raise ValueError(f"plan images mode {mode!r} not in {MODES}")
     if mode == "none":
         return PlanImages(mode="none", task=task, i=i)
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.core import tasks as TK
     if mode == "room4" and str(task) not in TK.FIXED_OF:
         raise ValueError("room4 is for base tasks (11-19)")
     size = (room_size() if mode == "room4" else SIZE) if size is None else size

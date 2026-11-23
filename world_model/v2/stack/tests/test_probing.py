@@ -4,8 +4,8 @@ import math
 
 import pytest
 
-from world_model.v2.stack import probing as PB
-from world_model.v2.stack.skills import catalog as CAT
+from world_model.v2.proposer import probing as PB
+from world_model.v2.proposer.skills import catalog as CAT
 
 INF = math.inf
 

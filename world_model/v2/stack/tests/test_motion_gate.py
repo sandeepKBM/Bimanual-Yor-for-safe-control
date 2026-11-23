@@ -76,7 +76,7 @@ def plans():
 
 
 def test_adapter_rows_on_planned_paths(plans):
-    from world_model.v2.adapters import motion_rows as MR
+    from world_model.v2.backends import motion_rows as MR
     for task, plan in plans.items():
         rows = {r.name: r for r in MR.motion_rows(plan)}
         assert set(rows) == {"joint_pos", "joint_speed", "reach", "closed_chain"}, task

@@ -3,8 +3,8 @@ import mujoco
 import numpy as np
 import pytest
 
-from world_model.v2.adapters import base_envelope as BE
-from world_model.v2.adapters import base_tip_model as BT
+from world_model.v2.backends import base_envelope as BE
+from world_model.v2.backends import base_tip_model as BT
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.checks import base_motion as BM

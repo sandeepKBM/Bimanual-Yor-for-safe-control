@@ -14,7 +14,9 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")
 from world_model.v2.house.lang.backend import Backend, CachedVLM
 from world_model.v2.nero.contents import plan_images as PI
 from world_model.v2.proposer.pan import llm as LLM
-from world_model.v2.stack.proposer import mock as MK, propose as PP, prompt as PR
+from world_model.v2.proposer import propose as PP
+from world_model.v2.proposer import prompt as PR
+from world_model.v2.proposer import mock as MK
 
 
 @pytest.fixture(scope="module")

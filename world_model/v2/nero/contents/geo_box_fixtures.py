@@ -27,7 +27,7 @@ KINDS = {"crate": "object", "counter": "support", "bookcase_l1_floor": "support"
 
 def fixture_from_views(world_i, views, geom_ent, size):
     """-> the fixture dict for one world from segmentation views (pure: no simulation)."""
-    from world_model.v2.adapters import geom_bind as GB
+    from world_model.v2.backends import geom_bind as GB
     pix = GB._pixels(views, geom_ent)
     ents = []
     for n in sorted(set(geom_ent.values())):
@@ -48,7 +48,7 @@ def fixture_from_views(world_i, views, geom_ent, size):
 
 
 def make(world_i, out_dir=OUT_DIR, size=None):
-    from world_model.v2.adapters import geom_bind as GB
+    from world_model.v2.backends import geom_bind as GB
     from world_model.v2.nero.contents import plan_images as PI
     S = importlib.import_module("world_model.v2.nero.results.geom_noise_2026-11-19.study")
     w, m, d = S._scene(TASK, world_i)

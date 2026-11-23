@@ -62,7 +62,8 @@ _PLANS = {}
 def first_plan(task):
     """the proposer's first accepted plan for `task` from the source run's cache (offline).  -> (plan_dict, compiled plan)"""
     if task not in _PLANS:
-        from world_model.v2.stack.proposer import compile as PC, propose as PP
+        from world_model.v2.proposer import propose as PP
+        from world_model.v2.proposer import compile as PC
         chk = lambda pl: PC.compile_plan(pl, task, level="L1")
         plan, cp, rec, info = PP.propose_until_accepted(task, chk, backend_spec=PLAN_SPEC, cache_dir=str(PLAN_CACHE), offline=True)
         if cp is None:
@@ -84,11 +85,12 @@ def job(args):
     try:
         from world_model.v2.nero.contents import same_worlds as SW
         SW._init_worker()                                                   # strict_claw=True on every CarryEpisode (as the source run)
-        from world_model.v2.adapters import base_envelope as BE, outcome_carry as OCC
+        from world_model.v2.backends import outcome_carry as OCC
+        from world_model.v2.backends import base_envelope as BE
         from world_model.v2.envs.table_behind import worlds as SM
         from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC, probe as P
-        from world_model.v2.stack import tasks as TK
-        from world_model.v2.stack.proposer import compile as PC
+        from world_model.v2.core import tasks as TK
+        from world_model.v2.proposer import compile as PC
         bt = BJ.base_task(task)
         belief_kind, level = variant.split(":")
         eps_lo, eps_free = _calib()

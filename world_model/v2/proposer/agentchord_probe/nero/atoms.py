@@ -30,7 +30,7 @@ import types
 
 import numpy as np
 
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 from world_model.v2.backends.agentchord_probe.nero.env import SIDES, NeroEnv
 from world_model.v2.backends.agentchord_probe.nero.sim_imports import CR, SC
 

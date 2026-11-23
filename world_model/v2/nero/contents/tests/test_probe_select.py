@@ -6,14 +6,14 @@ import math
 
 import pytest
 
-from world_model.v2.adapters import skills_contents as SK
+from world_model.v2.backends import skills_contents as SK
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.nero.contents import probe as P
 from world_model.v2.runs import probe_run as PRUN
 from world_model.v2.nero.contents import probe_select as PS
 from world_model.v2.nero.contents import same_worlds as SW
-from world_model.v2.stack import probing as PB
-from world_model.v2.stack.proposer import propose as PP
+from world_model.v2.proposer import probing as PB
+from world_model.v2.proposer import propose as PP
 
 EPS = (0.0766, 0.0316)               # eps_lo, eps_free: the poslift CALIB's EPS_LO / EPS_FREE (catalog.WEIGH, MEASURED n = 20); fixed so the test does not read the file
 

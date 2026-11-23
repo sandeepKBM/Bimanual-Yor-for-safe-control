@@ -1,4 +1,4 @@
-from world_model.v2.stack.proposer import mock as M
+from world_model.v2.proposer import mock as M
 
 
 def test_world_of():

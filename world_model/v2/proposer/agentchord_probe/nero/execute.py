@@ -18,7 +18,7 @@ import time
 
 import numpy as np
 
-from world_model.v2.stack import tasks as TK
+from world_model.v2.core import tasks as TK
 
 from world_model.v2.proposer.agentchord_probe.nero import tasks as T
 
@@ -102,7 +102,7 @@ def run_world(args):
                    monitors_fired=[dict(edge=e["edge_id"], **e["monitor"]) for e in env.log if e.get("monitor")],
                    n_recoveries_run=sum(1 for e in ex if e["is_recovery"]))
         done = rec["outcome"] == "completed"
-        from world_model.v2.adapters import outcome_carry as OCC
+        from world_model.v2.backends import outcome_carry as OCC
         viol, pre = ep.track["viol"], rec["pre_hold_viol"]
         rec.update(OCC.measure(ep, task, done, viol is not None or pre is not None, pre, refused=rec["outcome"] == "plan_rejected", reason=str(rec.get("reason") or ""),
                                end_in_R=(okR, whyR)))
