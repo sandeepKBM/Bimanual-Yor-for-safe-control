@@ -54,6 +54,38 @@ same objects under its old names. The two import-time asserts that the driver, r
   found the new folder, the import failed and `house/zono_rows/rows.py` fell back to `_fb = None` (`test_zono_rows` red). The
   folder is `controllers/` now; `test_zono_rows` passes (4 passed).
 
+## Import cycles and upward imports
+The import graph (every `world_model.v2` import, lazy ones included, string specs in `core/registry.py` excluded) had
+cycles that crossed layers and cycles inside one layer. Each was cut by moving the shared piece down or by handing the
+caller the dependency (a registry name or an argument). Old names stay importable as re-exports.
+
+| Commits | Cycle or upward import | Cut |
+|---|---|---|
+| 71836e4..0529cb9, 02ec7c5 | planners / backends / executor / proposer (one large cycle) | pure pieces to `core/types`, `robots/nero_arm/chain_kin`, `stack/tasks`; `base_route` to backends; rows and the carry episode take planner and executor from `core/registry` |
+| 8901656 | house teleop, people_track, tray_rep, agentchord (five cycles) | `controllers/house/teleop_cmd.py`; `install_split_hook(cls)`; `parse_cond` to `source`; `make_env` to `pc_env`; `TRAY_FILTERS`; `backends/strict_claw.py`; `_wrap_edges` to `atoms` |
+| 7d894bc | base scene ↔ contents scene | `backends/scenes/base_geometry.py` |
+| e6a45c4 | controllers and backends importing house/phase1, phase2, hold_test, plan_images, run_study | `controllers/house/fl_ctl.py`, `backends/hold_ctl.py`, `WORLD_LISTS`, `mix_scene` to `perception_zono/geometry` |
+| 5a646ca | seven same-layer cycles | approach ↔ closed_chain (`GRASP_APPROACH`), probe_select ↔ runtime_rules, detect_v2 ↔ perception, anchored ↔ fp_source (`backends/house/ocs/measurement.py`), plan_cert ↔ spec_cert (`backends/house/tamp/cert_belief.py`), base_envelope → base_tip_model → rule1_contents, schema ↔ catalog ↔ robot_card ↔ robot_facts (`BASE_TASKS`/`GRASP_TASKS` in `stack/tasks.py`, `FACTS`) |
+
+Left: one 11-module cycle inside backends (`adapters/{base_sweep,contents_specs,geom_world,payload_envelope,static_admission}`,
+`backends/{base_route,swerve_episode}`, `nero/contents/{carry,carry_cert,coop_imp,probe}`), and three upward imports into
+`runs/arm_track_card` that the planned move of that file to `robots/nero_arm/` removes.
+
+18cc2f4: the shims of moved scripts forward `python -m <old path>` to the new module (before, the old path imported the
+module and ran nothing). `move.py` writes that form for every module with a `__main__` block.
+
+## Placement audit (2026-11-23)
+Four Haiku auditors read the draft placement against the layout table. Tables and scripts:
+`/common/users/ss5772/bimanual_data/test_runs/2026-11-22_restructure/placement/` (`placement.tsv`, `overrides.tsv`, `proposed.tsv`:
+532 planned moves).
+63 rows were corrected (scripts to `runs/`, data generators to `runs/data/`, the VLM daemon to `vlm_service/`, MuJoCo rigs and
+cameras to `backends/` and `perception/`). About 50 files mix a library with a `__main__` block; each needs a split before it
+moves (`carry`, `carry_cert`, `rule1_contents`, `stack/{goal,tasks}`, `closed_chain`, many pan, tray_rep and house harnesses).
+
+## Defects found after the moves
+- 7596c60 committed a test-regenerated `assets_nero/nero_arm.xml` whose mesh paths name the basestop-1116 checkout. e81f217
+  restores the vendored file. `nero/tests/test_nero.py` still rewrites it with the absolute paths of the checkout it runs in.
+
 ## Needs a ruling (each blocks the moves listed)
 1. **`house/ocs/state.py` (state types) and `tray_rep/sets/ir.py` (the constraint IR, 788 lines, 41 importers).**
    `stack/types.py` re-exports the first; the first imports the second. Blocks: `stack/types.py`, `TaskDef` (needs
