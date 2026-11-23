@@ -178,7 +178,7 @@ def main():
     print("[run] naive:", json.dumps({k: R["naive_counterfactual"][k] for k in ("min_clearance_m", "min_clearance_pair", "n_contacts_total", "collides",
                                                                               "penetrating_pairs")}), flush=True)
     # ---- independent audit: every collision-geom point of the robot (arms, hands, tray, ball, chassis) vs the INFLATED zonotope union, over the executed frames
-    from world_model.v2.perception_zono.zonoutil import ZUnion
+    from world_model.v2.backends.perception_zono.zonoutil import ZUnion
     U = ZUnion([z["Zi"] for z in res["zonos"] if z["kind"] == "obj"] + [sup["Zi"]])
     d2 = mujoco.MjData(m)
     own = EX.ClearMon(C, keys).own

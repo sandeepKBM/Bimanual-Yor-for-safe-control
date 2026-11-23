@@ -2,8 +2,12 @@
 import numpy as np
 import pytest
 
-from world_model.v2.perception_zono import geometry as G, sensing as S, segment as SG, fit as F, zonoutil as ZU
-from world_model.v2.perception_zono.score import Truth, score_fit
+from world_model.v2.perception.perception_zono import segment as SG
+from world_model.v2.perception.perception_zono import geometry as G
+from world_model.v2.backends.perception_zono import zonoutil as ZU
+from world_model.v2.backends.perception_zono import sensing as S
+from world_model.v2.backends.perception_zono import fit as F
+from world_model.v2.backends.perception_zono.score import Truth, score_fit
 from world_model.v2.core.zono import Zonotope
 
 RNG = np.random.default_rng(0)

@@ -47,7 +47,8 @@ def test_downstream_helpers():
 
 def test_tabletop_render_aligned_with_cloud():
     pytest.importorskip("mujoco")
-    from world_model.v2.perception_zono import geometry as G, sensing as S
+    from world_model.v2.perception.perception_zono import geometry as G
+    from world_model.v2.backends.perception_zono import sensing as S
     from world_model.v2.vlm.grounding import make_tabletop as MT
     try:
         objs, colors, _ = MT.build_scene("mix4", 0)

@@ -403,7 +403,7 @@ class HouseCamera(D.DepthCamera):
 
 
 def _view(s, origin, R, roi, zmap):
-    from world_model.v2.perception_zono.sensing import CamView
+    from world_model.v2.backends.perception_zono.sensing import CamView
     u0, u1, v0, v1 = roi
     return CamView(s.name, origin, R, s.f_px, s.W, s.H, roi, zmap.reshape(v1 - v0, u1 - u0), s.z_min)
 
@@ -622,7 +622,7 @@ def rig_in_frame(rig, tray_pos, yaw, W=480, H=270, cond="nominal"):
     """The tabletop rig (perception_zono.sensing views head_aim, head_aim+wrist, wrist_both, head_hi) expressed relative to a
     virtual tray frame at `tray_pos` (origin on the supporting surface, tray_R = Rz(yaw)).  Returns list[CamSpec] in WORLD coordinates
     (mount 'world').  The rig's cameras live in a testbed world where the tray home is (0,0,1); wrist cameras sit in the tray frame."""
-    from world_model.v2.perception_zono import sensing as S
+    from world_model.v2.backends.perception_zono import sensing as S
     Rt = B._rotz(yaw)
     out = []
     for sp in S.rig_cameras(rig, cond, W, H):
@@ -639,7 +639,7 @@ def capture_cloud(scene: HouseScene, specs, centre, rho, labels, seed=0, tick=0,
     """perception_zono.sensing.Cloud for house objects.  `labels`: dict geom id -> object label (>= 1); every other house geom is label 0
     (support surface, walls, other furniture).  Points farther than `crop` (default rho) from `centre` are dropped from the cloud (a
     crop box around the work area) but stay in the dense depth maps used for free-space carving."""
-    from world_model.v2.perception_zono.sensing import Cloud
+    from world_model.v2.backends.perception_zono.sensing import Cloud
     lab_of = np.zeros(scene.m.ngeom, np.int32)
     for g, k in labels.items():
         lab_of[g] = k

@@ -57,7 +57,7 @@ class ObjectModel:
     @classmethod
     def from_points(cls, oid, kind, pts_obj, order=2, **kw):
         """fit the object-frame zonotope ONCE from an onboarding cloud already expressed in the object frame (hull + LP fit)."""
-        from world_model.v2.perception_zono.fit import fit_hull_zono
+        from world_model.v2.backends.perception_zono.fit import fit_hull_zono
         return cls(oid, kind, fit_hull_zono(np.asarray(pts_obj, float), order=order), **kw)
 
     def height(self) -> float:

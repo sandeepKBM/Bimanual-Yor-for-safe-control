@@ -289,8 +289,9 @@ def find_clusters(sc, want=2, min_ext=0.03):
 
 def zono_trial(args):
     """one (cluster, yaw, rig, cond, seed): capture, preprocess, segment (gt / dbscan_xyz / dbscan_xyz_plane), fit, score."""
-    from world_model.v2.perception_zono import segment as SG, methods as MT
-    from world_model.v2.perception_zono.score import Truth
+    from world_model.v2.perception.perception_zono import segment as SG
+    from world_model.v2.backends.perception_zono import methods as MT
+    from world_model.v2.backends.perception_zono.score import Truth
     sc, keys, objs, Ts, yaw, rig, cond, seed = args[:8]
     cams = args[8] if len(args) > 8 else None           # robot-mounted HouseCameras (lift study); None = the transplanted tabletop rig
     rng = np.random.default_rng(seed)
@@ -350,7 +351,7 @@ def _zono_worker_init(house):
 
 
 def zono_house(house, out_q=None, yaws=(0, 90, 180, 270), seeds=2, want=2):
-    from world_model.v2.perception_zono.score import Truth
+    from world_model.v2.backends.perception_zono.score import Truth
     t0 = time.time()
     spots = None
     m0, d0 = B.load_house(house, True)
@@ -365,7 +366,7 @@ def zono_house(house, out_q=None, yaws=(0, 90, 180, 270), seeds=2, want=2):
     for ci, keys in enumerate(clusters):
         objs = [PB.MeshObj(sc, k, oid=i + 1) for i, k in enumerate(keys)]
         rng = np.random.default_rng(100 + ci)
-        from world_model.v2.perception_zono.score import Truth
+        from world_model.v2.backends.perception_zono.score import Truth
         Ts = [Truth(o, rng, n_surf=3000, n_q=0, n_mc=60000) for o in objs]
         for yaw in yaws:
             for rig in ZRIGS:

@@ -11,7 +11,7 @@ PIPELINE (all existing components; the split rule is the only new logic)
   cluster   8-connected components of the 4 cm xy projection, clusters < MIN_CLUSTER voxels dropped, only within BAND m of the route.
   split     recursive PCA bisection of every cluster in xy until a piece is straight (perpendicular half-extent <= MAX_DEV) and short (<= MAX_LEN): a house wall is a long thin
             slab; one hull zonotope of a whole L / U shaped wall system would fill the room.
-  fit       perception_zono.fit.fit_hull_zono (outer zonotope of conv(points), order 2, gravity-up frame) per piece (fallback: oriented box if the LP returns a non-containing /
+  fit       backends.perception_zono.fit.fit_hull_zono (outer zonotope of conv(points), order 2, gravity-up frame) per piece (fallback: oriented box if the LP returns a non-containing /
             oversized set; < 8 points: their bounding box), inflated by half a voxel (points are voxel centres).  CONTAINS every filtered voxel cell; unseen surface is NOT covered.
 COMPARISON (compare_with_grid): for a pose list, the footprint rectangle's clearance to the zonotopes (EXACT signed distance, ir.sd_exact; the footprint is the prism FP x [0.15, 1.15])
 against the TRUE planner grid (teleop/scene.load_occupancy: nav.build_occupancy, 1 cm, EDT to the nearest occupied cell centre; the min over a 1 cm sampling of the footprint boundary).
@@ -148,7 +148,7 @@ def split_pieces(P2, idx, max_len=MAX_LEN, max_dev=MAX_DEV, min_piece=MIN_PIECE)
 
 def fit_obstacles(P, route, band=BAND, verbose=True):
     """voxel centres P (n,3) -> list of Zonotope (world frame) + info."""
-    from world_model.v2.perception_zono import fit as FIT
+    from world_model.v2.backends.perception_zono import fit as FIT
     t0 = time.time()
     near = _near_route(P, np.asarray(route, float), band)
     P = P[near]
@@ -174,7 +174,7 @@ def fit_obstacles(P, route, band=BAND, verbose=True):
 
 def _sane(Z, Q, ratio=4.0, tol=1e-6):
     """Z contains all points Q (to tol) and its xy bounding box is at most `ratio` times the points' (plus 2 cm)."""
-    from world_model.v2.perception_zono.zonoutil import halfspaces
+    from world_model.v2.backends.perception_zono.zonoutil import halfspaces
     lo, hi = Z.interval_hull()
     if np.prod(hi[:2] - lo[:2] + 0.02) > ratio * np.prod(Q[:, :2].max(0) - Q[:, :2].min(0) + 0.02):
         return False
@@ -184,7 +184,7 @@ def _sane(Z, Q, ratio=4.0, tol=1e-6):
 
 def containment(zs, P, pieces, tol=1e-6):
     """fraction of the filtered points inside their own zonotope (should be 1.0: the hull LP is an outer approximation)."""
-    from world_model.v2.perception_zono.zonoutil import halfspaces
+    from world_model.v2.backends.perception_zono.zonoutil import halfspaces
     tot = ins = 0
     for Z, p in zip(zs, pieces):
         A, b = halfspaces(Z)

@@ -104,7 +104,7 @@ def unpack_res(r):
 
 
 def containment(res_est, gt, bt, be, dy):
-    from world_model.v2.perception_zono.zonoutil import ZUnion
+    from world_model.v2.backends.perception_zono.zonoutil import ZUnion
     ok, worst = [], []
     for key, X in gt.items():
         zz = [z for z in res_est["zonos"] if z["kind"] == "obj" and z["gt_key"] == key]
@@ -166,7 +166,7 @@ def main():
     from world_model.v2.house.office import compose as CP
     CP.set_base_pose(tw.C, float(pose[0]), float(pose[1]), float(pose[2]))
     tw.mujoco.mj_forward(tw.m, tw.d)
-    from world_model.v2.perception_zono.fit import fit_hull_zono
+    from world_model.v2.backends.perception_zono.fit import fit_hull_zono
     gt = gt_points(tw, sorted({z["gt_key"] for z in r["zonos"] if z["kind"] == "obj"}), roi_pose=pose)
     gt_hull = [(f"gt:{k}", fit_hull_zono(X, order=3)) for k, X in gt.items()]
     samples = pose_error_samples(pose, a.n, a.path_m)

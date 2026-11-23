@@ -17,8 +17,8 @@ import time
 import numpy as np
 import mujoco
 
-from world_model.v2.perception_zono.fit import fit_hull_zono
-from world_model.v2.perception_zono.zonoutil import halfspaces, ZUnion, dist_union_union
+from world_model.v2.backends.perception_zono.fit import fit_hull_zono
+from world_model.v2.backends.perception_zono.zonoutil import halfspaces, ZUnion, dist_union_union
 from world_model.v2.core.zono import Zonotope
 from world_model.v2.house.zed_demo import perceive as PC
 

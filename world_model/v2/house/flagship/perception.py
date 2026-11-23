@@ -172,7 +172,7 @@ class Twin:
 
     def _payload(self):
         """PL.payload_zonotopes + cup points merged into the 'tray' group."""
-        from world_model.v2.perception_zono.fit import fit_hull_zono
+        from world_model.v2.backends.perception_zono.fit import fit_hull_zono
         m, d, PC = self.m, self.d, self.PC
         self.mujoco.mj_forward(m, d)
         pay = dict(self.PL.payload_zonotopes(self.C, self.cls))

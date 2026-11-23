@@ -9,7 +9,7 @@ import mujoco
 
 from world_model.v2.house.zed_demo import perceive as PC
 from world_model.v2.house.zed_demo import stereo as ST
-from world_model.v2.perception_zono.fit import fit_box
+from world_model.v2.backends.perception_zono.fit import fit_box
 
 PALETTE = [(255, 99, 71), (65, 190, 255), (120, 230, 90), (255, 200, 40), (210, 120, 255), (60, 235, 200), (255, 130, 190), (150, 180, 255),
            (255, 160, 60), (170, 255, 140), (255, 120, 120), (100, 220, 255), (230, 230, 90), (190, 150, 255)]

@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from world_model.v2.perception_zono import segment as SG
+from world_model.v2.perception.perception_zono import segment as SG
 from world_model.v2.vlm.grounding import common as C
 from world_model.v2.vlm.grounding.make_tabletop import F_PX, build_scene, project
 from world_model.v2.vlm.grounding.make_requests import MODELS
@@ -90,8 +90,8 @@ def model_boxes(models):
 
 
 def zono_contain(P, T):
-    from world_model.v2.perception_zono import fit as F
-    from world_model.v2.perception_zono.zonoutil import ZUnion
+    from world_model.v2.backends.perception_zono import fit as F
+    from world_model.v2.backends.perception_zono.zonoutil import ZUnion
     if len(P) < 8:
         return None
     try:
@@ -101,7 +101,7 @@ def zono_contain(P, T):
 
 
 def run_tab(meta, boxes, conds=("n3mm", "nominal"), zono=True):
-    from world_model.v2.perception_zono.score import Truth
+    from world_model.v2.backends.perception_zono.score import Truth
     rows = []
     for iid, im in meta.items():
         if im["domain"] != "tab":

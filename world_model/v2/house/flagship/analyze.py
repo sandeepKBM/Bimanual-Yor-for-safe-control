@@ -32,7 +32,7 @@ PERSON_KEYS = ("person_0", "person_1", "person_2")
 
 def zono_union(zonos, kinds=("obj",), drop_keys=()):
     from world_model.v2.house.flagship.perception import zono_unpack
-    from world_model.v2.perception_zono.zonoutil import ZUnion
+    from world_model.v2.backends.perception_zono.zonoutil import ZUnion
     zs = [zono_unpack(z["Zi"]) for z in zonos if z["kind"] in kinds and z["gt_key"] not in drop_keys]
     return ZUnion(zs) if zs else None
 

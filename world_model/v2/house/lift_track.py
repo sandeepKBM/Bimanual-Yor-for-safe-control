@@ -83,7 +83,7 @@ def cmd_track(a):
 
 
 def cmd_zono(a):
-    from world_model.v2.perception_zono.score import Truth
+    from world_model.v2.backends.perception_zono.score import Truth
     house = a.house
     m0, d0 = B.load_house(house, True)
     mujoco.mj_forward(m0, d0)
