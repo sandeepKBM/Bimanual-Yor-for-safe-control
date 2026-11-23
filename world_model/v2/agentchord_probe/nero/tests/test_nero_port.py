@@ -28,7 +28,7 @@ def _run(meta, task, i=0, cell_idx=0, **kw):
 
 def test_facts_text_reaches_the_planner(tmp_path):
     meta = _plan(tmp_path, "two_arm")
-    from world_model.v2.vlm import contents_eval as CE
+    from world_model.v2.proposer.vlm import contents_eval as CE
     facts = CE.facts_and_truth("tray4", T.rep_world("tray4"))[0]
     assert facts in meta["task_prompt"] and meta["facts_text"] == facts
     rows = [json.loads(l) for l in open(tmp_path / "plan_two_arm" / "llm_log.jsonl")]

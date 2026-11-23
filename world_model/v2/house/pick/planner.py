@@ -9,7 +9,7 @@ The VLM is asked in a WORKER thread (never the 50 Hz sim thread), cached per (ob
 rule and says so (`fallback`).  Every request is logged (raw text, parsed choice, rule choice, final choice, latency) for the disagreement analysis.
 
 Backends (lang/backend.py): "mock" (default; MockVLM with the pick rule below -- deterministic, NO network / daemon), "live" (the owner-launched file-queue daemon
-world_model.v2.vlm.service; only when explicitly requested), "auto" (live if its status says up, else mock).  Nothing here contacts a daemon unless backend in ("live","auto").
+world_model.v2.vlm_service.vlm.service; only when explicitly requested), "auto" (live if its status says up, else mock).  Nothing here contacts a daemon unless backend in ("live","auto").
 
 VLM output (strict JSON):  {"arms": 1|2, "arm": "left"|"right"|"both", "grasp": "pinch"|"side"|"squeeze", "mass_kg": [lo, hi] (a bare float = [m, m]),
                             "contents": "liquid"|"loose"|"solid"|"empty"|"unknown", "fragile": bool, "handle": bool, "why": "<short>"}

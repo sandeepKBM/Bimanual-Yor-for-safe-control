@@ -29,8 +29,8 @@ from world_model.v2.core import ir as IR
 from world_model.v2.core.ir import Entity, Pose, Point, BoxShape, ZonoShape, prism_xy
 from world_model.v2.core.zono import Zonotope
 from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY
-from world_model.v2.vlm import prompts as VP
-from world_model.v2.vlm.spec_eval import extract_json, atoms
+from world_model.v2.proposer.vlm import prompts as VP
+from world_model.v2.proposer.vlm.spec_eval import extract_json, atoms
 
 CARRIED = {"tray", "tray_top", "cup", "ball"}
 PARAMS = dict(H=0, lo=0, r_shrink=0.03, theta_max=0.10, r_ball=0.03)        # the shield IR monitor's parameters (ShieldCfg.r_cup, theta_tray_ir)

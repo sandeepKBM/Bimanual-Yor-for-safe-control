@@ -1,5 +1,5 @@
 """contents_feedback replay: falsification, re-ask and arm scoring with a fake model (no server, no sim)."""
-from world_model.v2.vlm import contents_feedback as FB
+from world_model.v2.runs.vlm import contents_feedback as FB
 
 REC = dict(id="box_000_torso", task="box", view="torso", facts="a closed box", contents_def="the box contents",
            truth=dict(total_mass_kg=3.0, contents_kg=2.75))

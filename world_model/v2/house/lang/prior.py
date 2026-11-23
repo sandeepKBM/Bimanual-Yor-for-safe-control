@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from world_model.v2.vlm.spec_eval import extract_json
+from world_model.v2.proposer.vlm.spec_eval import extract_json
 
 KEY = "cup_tray_friction"
 SANE_MU = (0.08, 0.90)

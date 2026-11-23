@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from world_model.v2.vlm.spec_eval import extract_json
+from world_model.v2.proposer.vlm.spec_eval import extract_json
 
 PALETTE = [(255, 99, 71), (65, 190, 255), (120, 230, 90), (255, 200, 40), (210, 120, 255), (60, 235, 200), (255, 130, 190), (150, 180, 255),
            (240, 150, 60), (180, 240, 90)]

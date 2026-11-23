@@ -4,8 +4,8 @@ import os
 import numpy as np
 import pytest
 
-from world_model.v2.vlm.grounding import common as C
-from world_model.v2.vlm.grounding import downstream as D
+from world_model.v2.proposer.vlm.grounding import common as C
+from world_model.v2.runs.vlm.grounding import downstream as D
 
 
 def test_parsers_native_formats():
@@ -49,7 +49,7 @@ def test_tabletop_render_aligned_with_cloud():
     pytest.importorskip("mujoco")
     from world_model.v2.perception.perception_zono import geometry as G
     from world_model.v2.backends.perception_zono import sensing as S
-    from world_model.v2.vlm.grounding import make_tabletop as MT
+    from world_model.v2.proposer.vlm.grounding import make_tabletop as MT
     try:
         objs, colors, _ = MT.build_scene("mix4", 0)
         sc = G.Scene(objs)

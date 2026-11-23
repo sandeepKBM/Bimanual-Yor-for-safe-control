@@ -1,6 +1,6 @@
 """lang/backend.py -- VLM backends for the language layer.  SIMULATION / SAVED DATA ONLY.
 
-    LiveVLM       the owner-launched file-queue daemon (world_model.v2.vlm.service; NFS files only, no sockets, no hosted API).
+    LiveVLM       the owner-launched file-queue daemon (world_model.v2.vlm_service.vlm.service; NFS files only, no sockets, no hosted API).
     MockVLM       deterministic canned responses (tests, offline runs).
     CachedVLM     wraps any backend; response cache keyed by (system, prompt, image content hash, sampling params, model tag) so a repeated
                   run / replay is reproducible and fully offline.  Every miss is also written as a prompt/response JSON (audit trail).
@@ -39,7 +39,7 @@ class LiveVLM(Backend):
     name = "live"
 
     def __init__(self, timeout_s=180.0):
-        from world_model.v2.vlm import service as VS
+        from world_model.v2.vlm_service.vlm import service as VS
         self.VS, self.timeout_s = VS, timeout_s
         st = VS.status()
         self.model = st.get("model", "qwen3.5-9b")

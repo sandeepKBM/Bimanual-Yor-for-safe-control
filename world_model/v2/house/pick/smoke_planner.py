@@ -1,7 +1,7 @@
 """pick/smoke_planner.py -- run the single-vs-bimanual planner on EVERY proposal of the pick scenes and tabulate VLM vs rule (MOCK backend by default).
 
     python -m world_model.v2.house.pick.smoke_planner --sets default,basket --planner vlm+veto --backend mock --out DIR
-`--backend live` talks ONLY to the owner-launched file-queue daemon (world_model.v2.vlm.service); it is NOT the default and is never started by the tests.
+`--backend live` talks ONLY to the owner-launched file-queue daemon (world_model.v2.vlm_service.vlm.service); it is NOT the default and is never started by the tests.
 Free house objects: the h5 house has none (see props.py), so the proposals are the props only.
 """
 from __future__ import annotations

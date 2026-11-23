@@ -10,8 +10,8 @@ torch = pytest.importorskip("torch")
 # tensors (even on GPU hosts), so hide `fla` before the qwen3_5 modeling module is imported -> torch reference path.
 sys.modules.setdefault("fla", None)
 pytest.importorskip("transformers")
-from world_model.v2.vlm.ftdata import train_lora as T
-from world_model.v2.vlm import runner
+from world_model.v2.runs.data.vlm.ftdata import train_lora as T
+from world_model.v2.vlm_service.vlm import runner
 
 DATA = os.environ.get("QWENFT_TEST_DATA", "/filer/tmp1/ss5772/ft_data/sim_pick_v1/smoke/train.jsonl")
 pytestmark = pytest.mark.skipif(not os.path.exists(DATA), reason="smoke data missing")

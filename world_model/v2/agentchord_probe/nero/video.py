@@ -31,7 +31,7 @@ def record(plan, task, cell_idx, i, out, seeds="baseline", fps=25, w=640, h=480)
     import imageio.v2 as imageio
     import mujoco
     from world_model.v2.nero.contents import carry as CR
-    from world_model.v2.vlm import contents_eval as CE
+    from world_model.v2.proposer.vlm import contents_eval as CE
     from world_model.v2.agentchord_probe.nero.execute import run_world
 
     cams = [CE._cam(CE.VIEWS["torso"]), CE._cam(SIDE)]

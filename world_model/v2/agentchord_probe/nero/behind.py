@@ -90,7 +90,7 @@ def task_prompt(task, world=None):
     """-> (text, facts).  Same scene facts as our proposer (stack.proposer.prompt._task_spec_behind): object, start / goal xy, counters, base start pose, route R1, the
     turn-at-pick fact; plus the base level cap as a robot fact.  Hidden fill / truth are NOT in the text; `facts` = the contents facts text of the other tasks."""
     from world_model.v2.stack.proposer import prompt as PRM
-    from world_model.v2.vlm import contents_eval as CE
+    from world_model.v2.proposer.vlm import contents_eval as CE
     from world_model.v2.envs.table_behind import base_episode as SM
     from world_model.v2.envs.table_behind import worlds as SMW
     w = world or rep_world(task)

@@ -64,7 +64,7 @@ def rep_world(task):
 
 def task_prompt(task, world=None):
     """-> (text, facts).  facts = vlm.contents_eval.facts_and_truth(...)[0]  (the same text our VLM gets; truth/prior are NOT put in the prompt)."""
-    from world_model.v2.vlm import contents_eval as CE
+    from world_model.v2.proposer.vlm import contents_eval as CE
     w = world or rep_world(task)
     facts = pot_facts() if task == "pot" else CE.facts_and_truth(task, w)[0]
     x1, y1 = GL.goal_xy(task, w)
@@ -84,7 +84,7 @@ def render_rgb(world, view="torso"):
     import mujoco
     from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.backends.scenes import pan as PS
-    from world_model.v2.vlm import contents_eval as CE
+    from world_model.v2.proposer.vlm import contents_eval as CE
     m = PS.apply_sim_defaults(SC.build_spec(world).compile())
     d = mujoco.MjData(m)
     SC.settle(m, d, 0.5)

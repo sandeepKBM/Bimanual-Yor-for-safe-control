@@ -4267,7 +4267,6 @@ vlm/ftdata/tests/__init__.py
 vlm/ftdata/tests/test_ftdata.py
 vlm/ftdata/tests/test_train_lora.py
 vlm/ftdata/train_lora.py
-vlm/ftdata/train_lora.sh
 vlm/grounding/__init__.py
 vlm/grounding/common.py
 vlm/grounding/downstream.py

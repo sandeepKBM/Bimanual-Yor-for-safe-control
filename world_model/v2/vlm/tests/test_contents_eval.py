@@ -1,6 +1,6 @@
 import json, math, pytest
 import numpy as np
-from world_model.v2.vlm import contents_eval as CE
+from world_model.v2.proposer.vlm import contents_eval as CE
 
 
 def test_last_json_and_truncation():
@@ -53,7 +53,7 @@ def test_render_tiny(tmp_path):
 
 
 def test_compose_v2_invisible_fill_is_full_range_and_box_product():
-    from world_model.v2.vlm import contents_eval as CE
+    from world_model.v2.proposer.vlm import contents_eval as CE
     o = CE.compose_v2("tray4", {"n_mugs": 4, "fill_visible": False, "fill_frac": [0.2, 0.3]})
     assert o["total_fill_ml"] == [0.0, 1000.0]                       # not visible -> 0..capacity, whatever fill_frac says
     assert abs(o["total_mass_kg"][0] - 1.5) < 1e-9 and abs(o["total_mass_kg"][1] - 2.5) < 1e-9
