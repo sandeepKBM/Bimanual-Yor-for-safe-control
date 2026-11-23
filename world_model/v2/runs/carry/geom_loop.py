@@ -37,7 +37,7 @@ import numpy as np
 SCHEMA = "run3_geo/1"
 PHASES = ("pre", "geometry", "binding", "probes", "queries", "set_world", "rounds", "plan", "run")
 REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "err_table_missing", "missing_card", "request_cap", "proposer_error", "compile", "planner", "pre_grasp_rows", "static",
-                 "base_level", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "error")
+                 "base_level", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "grown_scene_inconsistent", "error")
 MAX_PLAN_NOW = 1          # ASSUMED: a "more" reply after MAX_GEO_ROUNDS rounds is answered once with "reply with the plan now" (charged); another "more" refuses the world (proposer_error)
 ERR_DIR = Path(__file__).resolve().parents[2] / "nero" / "results" / "geom_noise_2026-11-19" / "fill_1120b"      # MEASURED error tables (n = 160 per field)
 NOISES = ("clean", "zed2i_lab")
@@ -226,7 +226,11 @@ class _Run:
 
     def compose_check(self):
         from world_model.v2.backends import geom_world as GW
-        GW.compose(self.gw, strict=True)
+        try:
+            GW.compose(self.gw, strict=True)
+            GW._episode(self.gw)                                       # USER 11-23: build the grown episode now, so a settle that moves the robot refuses here with its reason
+        except GW.GrownSceneInconsistent as e:
+            raise _Refuse("grown_scene_inconsistent", str(e), "set_world", model_visible=False)
 
     def run_probes(self, probes):
         """the requested probes -> readings into the set (a probe on an entity the binder did not bind, or already measured, gives none).  -> the readings of THIS call (also appended to self.readings)."""
