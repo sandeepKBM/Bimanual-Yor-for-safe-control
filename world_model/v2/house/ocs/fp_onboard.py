@@ -130,7 +130,7 @@ def main():
     ap.add_argument("--views-only", action="store_true", help="render + mask the views and report mask IoU, skip the NOF (no GPU server)")
     a = ap.parse_args()
     assert a.gpu == 6, "this job is restricted to GPU 6"
-    from world_model.v2.house.foundation import masks as M
+    from world_model.v2.perception.house.foundation import masks as M
     from world_model.v2.house.teleop.sim import TeleopSim
     OUT.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -156,7 +156,7 @@ def main():
     if a.views_only:
         (OUT / "onboard_info.json").write_text(json.dumps(info, indent=1))
         return
-    from world_model.v2.house.foundation.pose_fp import Client
+    from world_model.v2.perception.house.foundation.pose_fp import Client
     cl = Client(sizes=[f"{a.W}x{a.H}"], gpu=a.gpu)
     try:
         cl.warmup()

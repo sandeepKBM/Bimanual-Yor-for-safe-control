@@ -44,7 +44,7 @@ def replay_setup(seed=0, cafe_walker=False):
 
 def analyze(tag, seed=0, perception_dir=None, stride=5, out=OUT, sim=None):
     out = Path(out)
-    from world_model.v2.house.zed_demo import perceive as PC
+    from world_model.v2.perception.house.zed_demo import perceive as PC
     from world_model.v2.house import phase1 as P1
     z = np.load(out / f"run_{tag}.npz")
     meta = json.loads((out / f"run_{tag}.json").read_text())["meta"]

@@ -35,7 +35,7 @@ from world_model.v2.house.flagship import scene as FS
 
 def pose_error_samples(pose_true, n, path_m=12.0, speed=0.4, dt=0.02, seed0=0):
     """run the loc PoseEstimator over a path of path_m metres (straight legs with two 90-degree turns, ending at pose_true) -> list of (pose_est, (sigma_xy, sigma_yaw))."""
-    from world_model.v2.house.loc.estimator import PoseEstimator, LocCfg
+    from world_model.v2.perception.house.loc.estimator import PoseEstimator, LocCfg
     out = []
     leg = path_m / 3.0
     xs = []
@@ -65,7 +65,8 @@ class _TwinLite(FP.Twin):
     def __init__(self):
         import mujoco
         from world_model.v2.house import phase1 as P1
-        from world_model.v2.house.zed_demo import perceive as PC, plan as PL
+        from world_model.v2.backends.house.zed_demo import plan as PL
+        from world_model.v2.perception.house.zed_demo import perceive as PC
         self.mujoco, self.PC, self.PL = mujoco, PC, PL
         self.C = FS.build_twin(30.0)
         self.m, self.d = self.C.m, self.C.d
@@ -133,7 +134,7 @@ def coverage(pose_true, n, k=2.0, path_m=12.0, ranges=(0.8, 1.2, 1.6)):
     """does the reported-uncertainty inflation cover the pose error?  Required inflation at range r = |e_xy| + r |e_yaw| (worst point displacement of a body
     at distance r from the base); provided = loc_delta(r, sigma_xy, sigma_yaw, k).  ABS: error vs truth; REL: error accumulated over the last ~0.8 m / 2 s
     (what matters between capture and use when the plan stays inside the capture's frame; provided = loc_delta with the 1 m drift sigmas)."""
-    from world_model.v2.house.loc.estimator import PoseEstimator, LocCfg
+    from world_model.v2.perception.house.loc.estimator import PoseEstimator, LocCfg
     smp = pose_error_samples(pose_true, n, path_m)
     out = {}
     for r in ranges:

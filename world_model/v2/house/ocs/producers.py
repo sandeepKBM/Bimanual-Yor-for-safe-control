@@ -65,7 +65,7 @@ class Calib:
     def from_json(cls, j):
         pm = None
         if j.get("person"):
-            from world_model.v2.house.people_track.conformal import ConformalMargin
+            from world_model.v2.perception.house.people_track.conformal import ConformalMargin
             pm = ConformalMargin.from_json(j["person"])
         return cls(dict(j["scalars"]), pm, j.get("alpha", 0.05))
 
@@ -402,8 +402,9 @@ class PeopleProducer(Producer):
     name = "people"
 
     def __init__(self, calib: Calib | None = None, k_sigma: float = 2.0, latency_ticks: int = 3, tracker_cfg=None, vis_s: float = 0.15, r_max: float = 4.5):
-        from world_model.v2.house.people_track import camera as CAM, detectors as DET
-        from world_model.v2.house.people_track.tracker import MultiTracker, TrackerCfg
+        from world_model.v2.perception.house.people_track import detectors as DET
+        from world_model.v2.perception.house.people_track import camera as CAM
+        from world_model.v2.perception.house.people_track.tracker import MultiTracker, TrackerCfg
         self.CAM, self.DET, self.MT = CAM, DET, MultiTracker
         self.tcfg = tracker_cfg or TrackerCfg()
         self.spec = CAM.head_spec(W=160, H=90, rate_hz=10.0, latency_ticks=latency_ticks)

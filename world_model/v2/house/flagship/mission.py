@@ -245,7 +245,7 @@ class CoffeeRunOperator(SloppyOperator):
             self.log.append((obs["t"], self.phase, *cmd.twist))
             return cmd
         elif ph == "ABORT":
-            from world_model.v2.house.zed_demo import execute as EX
+            from world_model.v2.backends.house.zed_demo import execute as EX
             if self.t_phase <= TICK * 1.5:
                 self.stopped_t = 0.0
                 self._retrace = None
@@ -311,7 +311,7 @@ class CoffeeRunOperator(SloppyOperator):
     place_timeout = 40.0
 
     def _start_place(self, obs):
-        from world_model.v2.house.zed_demo import execute as EX
+        from world_model.v2.backends.house.zed_demo import execute as EX
         base0 = np.array(obs["pose"][:2], float)
         yaw0 = float(obs["pose"][2])
         if self.plan_d is not None:

@@ -59,7 +59,8 @@ class Grounding:
 # ------------------------------------------------------------------------------------------------------------------ proposals
 def proposals_from_result(res, max_marks=MAX_MARKS, min_pts=MIN_PTS, min_box_px=MIN_BOX_PX, kinds=("obj",)):
     """one Proposal per usable perceived zonotope of a flagship perception result, largest projected box first, capped at max_marks."""
-    from world_model.v2.house.zed_demo import stereo as ST, perceive as PC
+    from world_model.v2.perception.house.zed_demo import stereo as ST
+    from world_model.v2.perception.house.zed_demo import perceive as PC
     from world_model.v2.core.zono import Zonotope
     K, origin, R = res["K"], np.asarray(res["origin"]), np.asarray(res["R"])
     W, H = int(K["W"]), int(K["H"])

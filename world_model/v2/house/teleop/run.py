@@ -199,7 +199,7 @@ def main():
     loc_kw = None
     cfg = None
     if a.pose != "truth" or a.occ != "true":
-        from world_model.v2.house.loc.estimator import LocCfg, scaled
+        from world_model.v2.perception.house.loc.estimator import LocCfg, scaled
         loc_kw = dict(pose_source=a.pose, occ_source=a.occ, occ_map=a.occ_map, loc_seed=a.loc_seed, loc_cfg=scaled(LocCfg(), a.loc_scale))
     if a.loc_margin or a.loc_margin_k:
         cfg = SH.ShieldCfg(loc_margin=a.loc_margin, loc_margin_k=a.loc_margin_k)

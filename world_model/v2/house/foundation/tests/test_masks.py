@@ -1,8 +1,8 @@
 """offline unit tests (numpy only): floor-gate mask recovers a box on the floor; IPC layout helpers agree between client and server."""
 import numpy as np
 
-from world_model.v2.house.foundation import masks as M
-from world_model.v2.house.foundation import stereo_fs as SF
+from world_model.v2.perception.house.foundation import masks as M
+from world_model.v2.perception.house.foundation import stereo_fs as SF
 
 
 def test_floor_gate_mask_box():

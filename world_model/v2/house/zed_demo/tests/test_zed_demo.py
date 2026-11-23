@@ -9,8 +9,8 @@ import os
 import numpy as np
 import pytest
 
-from world_model.v2.house.zed_demo import stereo as ST
-from world_model.v2.house.zed_demo import rig as Z
+from world_model.v2.perception.house.zed_demo import stereo as ST
+from world_model.v2.backends.house.zed_demo import rig as Z
 
 
 def _speckle(h, w, seed=0):
@@ -63,7 +63,7 @@ def test_cloud_projection_roundtrip():
 def test_zonotope_contains_its_segment_points_and_inflation_grows_it():
     from world_model.v2.backends.perception_zono.fit import fit_hull_zono
     from world_model.v2.backends.perception_zono.zonoutil import ZUnion
-    from world_model.v2.house.zed_demo import perceive as PC
+    from world_model.v2.perception.house.zed_demo import perceive as PC
     rng = np.random.default_rng(1)
     # a tilted, noisy box surface patch (two visible faces) like a stereo segment
     n = 4000

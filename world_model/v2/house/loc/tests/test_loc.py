@@ -3,7 +3,8 @@ import math
 
 import numpy as np
 
-from world_model.v2.house.loc import estimator as ES, mapper as MP
+from world_model.v2.perception.house.loc import estimator as ES
+from world_model.v2.backends.house.loc import mapper as MP
 
 
 def _drive(est, T=20.0, v=0.5, dt=0.02):

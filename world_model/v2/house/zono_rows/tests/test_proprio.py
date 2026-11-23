@@ -11,7 +11,8 @@ from world_model.v2.house.zono_rows.ctl import ZonoCtl
 
 @functools.lru_cache(maxsize=1)
 def _C():
-    from world_model.v2.house.zed_demo import rig as Z, execute as EX
+    from world_model.v2.backends.house.zed_demo import rig as Z
+    from world_model.v2.backends.house.zed_demo import execute as EX
     C, _gt = Z.build_composed(pitch_deg=30.0, dt=EX.DT, textures=False)
     mujoco.mj_forward(C.m, C.d)
     return C

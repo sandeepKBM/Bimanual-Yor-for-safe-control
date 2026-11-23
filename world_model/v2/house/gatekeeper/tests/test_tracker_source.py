@@ -8,7 +8,7 @@ import pytest
 from world_model.v2.house.teleop import base as BS, geom as GM
 from world_model.v2.house.gatekeeper import GKConfig, Belief, Gatekeeper, plan_candidate, check1, check2, build_belief
 from world_model.v2.house.gatekeeper.tests.test_gatekeeper import FakeSim, GRID, R_CUP, bel, admit, GK
-from world_model.v2.house.people_track.conformal import ConformalMargin
+from world_model.v2.perception.house.people_track.conformal import ConformalMargin
 
 
 def _ti(xy, v=(0.0, 0.0), sp=0.05, sv=0.2, since=0.0, age=5.0, rng=2.0, name="trk0"):

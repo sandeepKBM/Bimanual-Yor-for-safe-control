@@ -33,7 +33,7 @@ T_NAIVE = np.array([0.0, 0.405])          # same as zed_demo.run: tray centre ->
 
 
 def perceive(a):
-    from world_model.v2.house.zed_demo import rig as Z
+    from world_model.v2.backends.house.zed_demo import rig as Z
     if "CUDA_VISIBLE_DEVICES" not in os.environ:
         g = Z.pick_gpu()
         if g is None:
@@ -43,7 +43,9 @@ def perceive(a):
     import cv2
     cv2.setNumThreads(1)
     from world_model.v2.house import phase1 as P1
-    from world_model.v2.house.zed_demo import stereo as ST, perceive as PC, execute as EX
+    from world_model.v2.perception.house.zed_demo import stereo as ST
+    from world_model.v2.perception.house.zed_demo import perceive as PC
+    from world_model.v2.backends.house.zed_demo import execute as EX
     OUT.mkdir(parents=True, exist_ok=True)
     C, gt = Z.build_composed(pitch_deg=30.0, dt=EX.DT)
     m, d = C.m, C.d
@@ -77,7 +79,7 @@ def load_zonos():
 def run_one(C, traj, keys, zonos, names, args, with_rows, seed=0, frames=None):
     from world_model.v2.house import build as B
     from world_model.v2.house import phase2 as P2
-    from world_model.v2.house.zed_demo import execute as EX
+    from world_model.v2.backends.house.zed_demo import execute as EX
     from world_model.v2.house.zono_rows.ctl import ZonoCtl
     from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
     m, d = C.m, C.d
@@ -120,7 +122,8 @@ def run_one(C, traj, keys, zonos, names, args, with_rows, seed=0, frames=None):
         pose = np.array([traj.x[0], traj.y[0], float(traj.yaw[0])])
     loc = None
     if bf is not None and getattr(args, "pose_source", "truth") == "est":       # house/loc: the base CBF + path reference read the ESTIMATED pose
-        from world_model.v2.house.loc import estimator as ES, zono_est as ZE
+        from world_model.v2.perception.house.loc import estimator as ES
+        from world_model.v2.backends.house.loc import zono_est as ZE
         loc = ES.PoseEstimator(ES.scaled(ES.LocCfg(), args.loc_scale), seed=args.loc_seed, true_pose0=pose)
         ZE.attach(bf, lambda: pose)                                              # closure: always the latest TRUE pose
     bmin_every = getattr(args, "bottle_every", 0)
@@ -218,7 +221,9 @@ def run_one(C, traj, keys, zonos, names, args, with_rows, seed=0, frames=None):
 
 
 def run(a):
-    from world_model.v2.house.zed_demo import rig as Z, execute as EX, perceive as PC
+    from world_model.v2.backends.house.zed_demo import rig as Z
+    from world_model.v2.perception.house.zed_demo import perceive as PC
+    from world_model.v2.backends.house.zed_demo import execute as EX
     zonos, names, meta = load_zonos()
     C, gt = Z.build_composed(pitch_deg=30.0, dt=EX.DT, textures=False)
     m, d = C.m, C.d

@@ -3,7 +3,10 @@ import math
 
 import numpy as np
 
-from world_model.v2.house.stereo import cfg as C, payload as PL, adapters as AD, backends as BK
+from world_model.v2.perception.house.stereo import cfg as C
+from world_model.v2.perception.house.stereo import payload as PL
+from world_model.v2.perception.house.stereo import backends as BK
+from world_model.v2.perception.house.stereo import adapters as AD
 
 
 def test_cfg_geometry():

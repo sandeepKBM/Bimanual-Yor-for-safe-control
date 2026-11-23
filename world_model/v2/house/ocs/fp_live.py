@@ -126,7 +126,7 @@ class HeadFPBackend:
         self.fk = ArmFK(self.fr.sim)                                    # the worker's OWN encoder FK (ArmFK mutates its MjData: not shared with the control thread)
         self.cup_r, self.cup_h = U.cup_dims("sim")
         if self.client is None:
-            from world_model.v2.house.foundation.pose_fp import Client
+            from world_model.v2.perception.house.foundation.pose_fp import Client
             self.client = Client(sizes=[f"{self.W}x{self.H}"], gpu=self.gpu)
         self.client.warmup()
         self.client.load_mesh(self.name, self.mesh)

@@ -89,8 +89,8 @@ class ScenSim(TeleopSim):
 
     def _visibility(self):
         if self._vis is None:
-            from world_model.v2.house.people_track.camera import HeadCamera
-            from world_model.v2.house.people_track.detectors import Visibility
+            from world_model.v2.perception.house.people_track.camera import HeadCamera
+            from world_model.v2.perception.house.people_track.detectors import Visibility
             self._vis = Visibility(HeadCamera(self))
         return self._vis
 

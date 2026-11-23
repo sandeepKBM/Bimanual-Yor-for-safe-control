@@ -34,7 +34,8 @@ class LiveSensors:
     """head camera (depth frames at HEAD_HZ) + wrist cameras (cup blob) on a running TeleopSim.  Truth enters only as what the cameras image."""
 
     def __init__(self, sim, seed=0, head_hz=HEAD_HZ):
-        from world_model.v2.house.people_track import camera as CAM, detectors as DET
+        from world_model.v2.perception.house.people_track import detectors as DET
+        from world_model.v2.perception.house.people_track import camera as CAM
         from world_model.v2.house.grasp.wrist import WristCam
         self.cam = CAM.HeadCamera(sim, CAM.head_spec(W=160, H=90, rate_hz=head_hz, latency_ticks=3))
         self.vis = DET.Visibility(self.cam)
@@ -112,7 +113,7 @@ def _snapshot(c: Collector, sim, sensors, loc, rng, with_vis=True):
 def record_carry(seed: int, out: Path = OUT, max_s: float = 30.0, tail_s: float = 1.0, people_clock: str = "time", verbose=True):
     from world_model.v2.house.teleop.sim import TeleopSim
     from world_model.v2.house.teleop import operator as OP, shield as SH
-    from world_model.v2.house.loc.estimator import PoseEstimator
+    from world_model.v2.perception.house.loc.estimator import PoseEstimator
     from world_model.v2.house.ocs.views import Recording
     t_wall = time.time()
     sim = TeleopSim("h5", grasped=True, seed=seed, with_people=True, people_clock=people_clock)
@@ -177,7 +178,7 @@ def obb_zono(P: np.ndarray) -> Zonotope:
 
 
 def truth_obstacles(sim, keys):
-    from world_model.v2.house.zed_demo import perceive as PC
+    from world_model.v2.perception.house.zed_demo import perceive as PC
     import mujoco
     m, d = sim.m, sim.d
     mujoco.mj_forward(m, d)
@@ -196,7 +197,7 @@ def record_flagship(run_dir: Path, out: Path = OUT, seed: int = 0, name: str = "
     import mujoco
     from world_model.v2.house.flagship import scene as FS
     from world_model.v2.house.office import scene as OS
-    from world_model.v2.house.loc.estimator import PoseEstimator
+    from world_model.v2.perception.house.loc.estimator import PoseEstimator
     from world_model.v2.house.ocs.views import Recording
     import pickle
     run_dir = Path(run_dir)

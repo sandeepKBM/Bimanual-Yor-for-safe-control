@@ -136,11 +136,11 @@ class TeleopSim:
         if occ_source == "true":
             self.occ_ctrl = self.occ                                     # what the control path (shield) reads
         else:
-            from world_model.v2.house.loc.mapper import resolve_occgrid
+            from world_model.v2.backends.house.loc.mapper import resolve_occgrid
             self.occ_ctrl = resolve_occgrid(self.scene, occ_map)        # PERCEIVED grid (head-ZED mapping pass, estimated-pose frame)
         self.loc = None
         if pose_source == "est":
-            from world_model.v2.house.loc.estimator import PoseEstimator
+            from world_model.v2.perception.house.loc.estimator import PoseEstimator
             self.loc = PoseEstimator(loc_cfg, seed=seed if loc_seed is None else loc_seed, true_pose0=(spawn[0], spawn[1], spawn[2]))
         self._fp_pts = GM.boundary_pts(step=0.02)
         # house (static world) geoms for physical bump counting
@@ -195,7 +195,7 @@ class TeleopSim:
     def make_shield(self, cfg=None, **kw):
         """the shield for this sim's people source: "truth" -> the original Shield on people_state (bit-identical); "tracker" -> head-camera detections ->
         KF tracks -> inflated keep-out (people_track.source.make_shield; kwargs: perception, look, look_cfg, conformal, ucfg, seed)."""
-        from world_model.v2.house.people_track.source import make_shield
+        from world_model.v2.backends.house.people_track.source import make_shield
         return make_shield(self, self.people_source, cfg, **kw)
 
     def policy_of(self, name):

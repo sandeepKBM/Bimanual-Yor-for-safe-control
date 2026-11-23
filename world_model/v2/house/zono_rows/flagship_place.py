@@ -40,7 +40,7 @@ def payload_points(payload, max_per_zono=48):
     """hull vertices of the robot's own payload zonotopes [(name, c, G)] -> (K,3) world points."""
     from scipy.spatial import ConvexHull
     from world_model.v2.core.zono import Zonotope
-    from world_model.v2.house.zed_demo import perceive as PC
+    from world_model.v2.perception.house.zed_demo import perceive as PC
     out = []
     for _n, c, G in payload:
         V = PC.zono_vertices(Zonotope(np.asarray(c, float), np.asarray(G, float)))
@@ -57,7 +57,7 @@ def payload_points(payload, max_per_zono=48):
 def rollout_naive(pts0, zs, base0, yaw0, naive_t=NAIVE_T, cfg=None, dt=0.02, t_max=30.0, stall_v=2e-3, stall_s=0.6):
     """filtered base route along the naive line.  pts0 (K,3) payload points in the world at the CURRENT base pose, zs ZonoSet of obstacles.
     Returns dict(path_t (n,2) base offsets from base0, spot_t (2,), progress_frac, stopped (bool: the filter held the base short), h_min, n_steps)."""
-    from world_model.v2.house.zed_demo import execute as EX
+    from world_model.v2.backends.house.zed_demo import execute as EX
     cfg = cfg or BF.BaseCfg(use_footprint=False)
     path = np.stack([np.linspace(0, naive_t[0], 60), np.linspace(0, naive_t[1], 60)], 1)
     traj = EX.make_traj(path, np.asarray(base0, float), yaw0)

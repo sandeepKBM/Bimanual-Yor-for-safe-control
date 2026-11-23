@@ -77,7 +77,8 @@ def test_relax_step_wrapper():
 # ------------------------------------------------------------------------------------------------------------ 2. finite differences (S2 scene)
 @functools.lru_cache(maxsize=1)
 def _scene():
-    from world_model.v2.house.zed_demo import rig as Z, execute as EX
+    from world_model.v2.backends.house.zed_demo import rig as Z
+    from world_model.v2.backends.house.zed_demo import execute as EX
     C, _gt = Z.build_composed(pitch_deg=30.0, dt=EX.DT, textures=False)
     mujoco.mj_forward(C.m, C.d)
     ctl = ZonoCtl(C, zonos=None, tray_level=True, track_bodies=["tray", "ball"], tilt=True)

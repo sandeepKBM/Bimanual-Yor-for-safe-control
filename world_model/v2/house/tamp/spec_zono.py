@@ -51,8 +51,8 @@ def perceive_cloud(scene_name="h5", est_pose=False, seed=0, frame_hz=2.0, verbos
     """-> (voxel centres (n,3), hit counts (n,), meta).  See the module docstring."""
     import mujoco
     from world_model.v2.house import build as B
-    from world_model.v2.house.loc import mapper as MP
-    from world_model.v2.house.loc.estimator import LocCfg, PoseEstimator, scaled
+    from world_model.v2.backends.house.loc import mapper as MP
+    from world_model.v2.perception.house.loc.estimator import LocCfg, PoseEstimator, scaled
     from world_model.v2.house.teleop import scene as SCN
     sc = SCN.get_scene(scene_name)
     cfg = MP.MapCfg(seed=seed, frame_hz=frame_hz)

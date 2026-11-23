@@ -81,7 +81,7 @@ class LibGatekeeper(Gatekeeper):
         if not self._looker_tried:
             self._looker_tried = True
             if self.tracker and self.perc is not None and hasattr(self.perc, "cam"):
-                from world_model.v2.house.people_track.look import Looker, LookCfg
+                from world_model.v2.backends.house.people_track.look import Looker, LookCfg
                 cfg = self._look_cfg or LookCfg(lost_track=False, corridor=False)            # glances ONLY on recovery request
                 self.looker = Looker(self.perc, cfg)
         return self.looker

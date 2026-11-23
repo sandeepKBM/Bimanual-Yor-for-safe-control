@@ -350,7 +350,7 @@ class Views:
         self.stand_id = self.m.body("tp_stand").id
         self.percs = percs
         self.ghost = GH.Drawer(self.m)
-        from world_model.v2.house.zed_demo import viz as VZ
+        from world_model.v2.backends.house.zed_demo import viz as VZ
         self.VZ = VZ
         self.shown = {}
         for kind, r in percs.items():
@@ -557,7 +557,7 @@ class Composer:
         panel = np.full((BH, MAP_W, 3), (14, 16, 24), np.uint8)
         panel[:img.shape[0], 30:530] = img[:BH]
         # disparity thumbnail (wipe in at 0.2-0.4)
-        from world_model.v2.house.zed_demo import stereo as ST
+        from world_model.v2.perception.house.zed_demo import stereo as ST
         dm = ST.colormap_disp(r["disp"].astype(np.float64))
         th_w = 205
         th = cv2.resize(dm, (th_w, int(th_w * 720 / 1280)), interpolation=cv2.INTER_NEAREST)

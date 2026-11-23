@@ -89,7 +89,8 @@ def test_selection_matches_python_loop():
 # ------------------------------------------------------------------------------------------------------------ recorded S2 states
 @functools.lru_cache(maxsize=1)
 def _scene():
-    from world_model.v2.house.zed_demo import rig as Z, execute as EX
+    from world_model.v2.backends.house.zed_demo import rig as Z
+    from world_model.v2.backends.house.zed_demo import execute as EX
     from world_model.v2.house.zono_rows import smoke_s2 as S
     C, _gt = Z.build_composed(pitch_deg=30.0, dt=EX.DT, textures=False)
     mujoco.mj_forward(C.m, C.d)

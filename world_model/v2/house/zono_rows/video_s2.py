@@ -31,7 +31,9 @@ def main():
     ap.add_argument("--H", type=int, default=600)
     a = ap.parse_args()
     import cv2
-    from world_model.v2.house.zed_demo import rig as Z, execute as EX, perceive as PC
+    from world_model.v2.backends.house.zed_demo import rig as Z
+    from world_model.v2.perception.house.zed_demo import perceive as PC
+    from world_model.v2.backends.house.zed_demo import execute as EX
     from world_model.v2.core.zono import Zonotope
     frames = pickle.load(open(OUT / f"s2_frames{a.tag}.pkl", "rb"))
     allres = json.loads((OUT / f"s2_results{a.tag}.json").read_text())

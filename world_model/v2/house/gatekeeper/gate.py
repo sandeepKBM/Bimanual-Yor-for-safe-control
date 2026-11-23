@@ -46,7 +46,7 @@ class Gatekeeper:
         self._ucfg = None
         self._conf = None
         if self.tracker:
-            from world_model.v2.house.people_track.source import load_conformal
+            from world_model.v2.backends.house.people_track.source import load_conformal
             self._conf = load_conformal(self.gk.conformal)           # path / ConformalMargin / None (-> k_sigma * sqrt(lam_max(P_pp)))
         self.n_audit_steps = 0                # tracker source, METRICS ONLY (truth is never used for a decision): gatekeeper steps audited
         self.n_audit_person_steps = 0         # true-person x gk-step pairs audited
@@ -102,8 +102,8 @@ class Gatekeeper:
         if self.perc is not None:
             return self.perc
         from dataclasses import replace
-        from world_model.v2.house.people_track import perception as PC
-        from world_model.v2.house.people_track.source import parse_cond
+        from world_model.v2.perception.house.people_track import perception as PC
+        from world_model.v2.backends.house.people_track.source import parse_cond
         pcfg, u = parse_cond(self.gk.perception)
         assert pcfg is not None, "perception='truth' is the truth source; use people_source='truth'"
         assert pcfg.detector in ("depth", "seg", "param"), f"{pcfg.detector}: needs est pose / a GPU detector server; the gatekeeper sweeps are CPU-only"
@@ -169,7 +169,7 @@ class Gatekeeper:
 
     def _shield(self, sim):
         if self._sh is None and self.tracker:
-            from world_model.v2.house.people_track import shield_pt as SPT
+            from world_model.v2.backends.house.people_track import shield_pt as SPT
             self._ensure_perc(sim)                                              # internal shield (regime 2) sees the SAME tracks (it is only used via filter_base on the proxy)
             self._sh = SPT.PerceivedShield(self.perc, self.cfg, occ=sim.occ_ctrl, a_hw=sim.a_hw, ucfg=self._ucfg)
         if self._sh is None:

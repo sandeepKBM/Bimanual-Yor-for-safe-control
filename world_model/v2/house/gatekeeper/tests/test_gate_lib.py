@@ -14,7 +14,7 @@ from world_model.v2.house.gatekeeper.tests.test_gatekeeper import bel as _bel
 from world_model.v2.house.gatekeeper.tests.test_tracker_source import FakePerc, _ti
 from world_model.v2.house.gatekeeper.gate_lib import LibGatekeeper
 from world_model.v2.house.checkers.library import Library
-from world_model.v2.house.people_track.look import Looker, LookCfg
+from world_model.v2.backends.house.people_track.look import Looker, LookCfg
 from world_model.v2.house.teleop.sim import TICK
 
 ACC = GKConfig(person_model="accel")

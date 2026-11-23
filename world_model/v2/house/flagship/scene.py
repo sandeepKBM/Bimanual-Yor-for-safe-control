@@ -39,7 +39,7 @@ def counter_extras(spec: mujoco.MjSpec):
     """more counter clutter for the stereo demo (static; collision twins like the office primitives): milk jug, sugar jar, napkin box, tall cup stack.
     Returns {name: (centre, half)} GT (EVAL only)."""
     W = spec.worldbody
-    from world_model.v2.house.zed_demo.rig import _cyl
+    from world_model.v2.backends.house.zed_demo.rig import _cyl
     gt = {}
     _cyl(W, "milk_jug", (23.98, 6.66), 0.050, COUNTER_TOP, 0.22, (0.92, 0.92, 0.95, 1))
     gt["milk_jug"] = dict(centre=[23.98, 6.66, COUNTER_TOP + 0.11], half=[0.05, 0.05, 0.11])
@@ -73,7 +73,7 @@ def add_stand(spec: mujoco.MjSpec):
 
 def load_spec(ledge_visual=True):
     """office + desk clutter + counter extras + ledge visual (main model only) + placement stand.  Fresh spec each call."""
-    from world_model.v2.house.zed_demo import rig as ZR
+    from world_model.v2.backends.house.zed_demo import rig as ZR
     spec = OS.load_office_spec()
     meta = OS.office_meta()
     gt = ZR.add_clutter(spec, meta["desk_top_height"])
@@ -167,7 +167,7 @@ def new_sim(seed=0, cafe_walker=False, spawn=None, grasped=False, counter=True):
 def build_twin(pitch_deg=30.0, dt=0.005, tex_dir=None):
     """perception twin: same spec + speckle textures + ZED stereo cameras; robot with a held tray at the hold pose. Returns Composed."""
     from world_model.v2.house.office import compose as CP
-    from world_model.v2.house.zed_demo import rig as ZR
+    from world_model.v2.backends.house.zed_demo import rig as ZR
     spec = load_spec(ledge_visual=False)
     ZR.apply_speckle(spec, Path(tex_dir or OUT / "tex"))
     old = CP._head_cam

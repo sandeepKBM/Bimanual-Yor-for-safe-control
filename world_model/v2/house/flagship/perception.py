@@ -41,7 +41,7 @@ def _robust_error_at_range(ev, z, key="p95"):
 
 
 def _patch_stereo():
-    from world_model.v2.house.zed_demo import stereo as ST
+    from world_model.v2.perception.house.zed_demo import stereo as ST
     ST.error_at_range = _robust_error_at_range            # runtime patch of the module attribute (zed_demo files are not edited)
 
 
@@ -134,7 +134,7 @@ def apply_pose_estimate(r, pose_true, pose_est, sigmas=None, k=2.0):
 
 def reinflate_far(res, calib=CALIB_RANGE):
     """clusters measured beyond the stereo calibration range: delta *= (range/calib)^2 (quadratic stereo error law), Zi recomputed."""
-    from world_model.v2.house.zed_demo import perceive as PC
+    from world_model.v2.perception.house.zed_demo import perceive as PC
     n = 0
     for z in res["zonos"]:
         if z["range_m"] > calib:
@@ -154,7 +154,10 @@ class Twin:
         _patch_stereo()
         import mujoco
         from world_model.v2.house import phase1 as P1
-        from world_model.v2.house.zed_demo import rig as ZR, perceive as PC, stereo as ST, plan as PL
+        from world_model.v2.perception.house.zed_demo import stereo as ST
+        from world_model.v2.backends.house.zed_demo import rig as ZR
+        from world_model.v2.backends.house.zed_demo import plan as PL
+        from world_model.v2.perception.house.zed_demo import perceive as PC
         self.mujoco, self.ZR, self.PC, self.ST, self.PL = mujoco, ZR, PC, ST, PL
         self.C = FS.build_twin(pitch)
         self.m, self.d = self.C.m, self.C.d

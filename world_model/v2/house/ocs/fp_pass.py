@@ -90,7 +90,7 @@ def panel(o, mask, T_est, ok, K, r, h, crop=None):
 def run(seed, max_ticks=None, W=320, H=180, iters=2, min_px=400, gpu=6, mesh=MESH, out=OUT, png_ticks=(), png_dir=None, zmin=None, verbose=True, quiet_every=20, debug=False, cam="wrist"):
     assert gpu == 6, "this job is restricted to GPU 6"
     from world_model.v2.house.ocs.views import Recording, ArmFK
-    from world_model.v2.house.foundation.pose_fp import Client
+    from world_model.v2.perception.house.foundation.pose_fp import Client
     rec = Recording.load(REC / f"carry_s{seed}.pkl.gz")
     A = rec.A
     t_all = time.time()
