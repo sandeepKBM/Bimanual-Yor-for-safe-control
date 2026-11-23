@@ -145,14 +145,31 @@ MOVED_PREFIX = {                                     # new-layout path -> old pa
 }
 
 
+OLD_TREES = {"adapters", "agentchord_probe", "bead_rep", "constraints", "data", "eval", "flmpc", "house", "latent_hj", "nero",
+             "perception_zono", "qp_safety", "stack", "testbeds", "tray_rep", "vlm", "wm_audit"}
+
+
+def old_place(p: tuple[str, ...]) -> tuple[str, ...]:
+    """the path parts a moved module had before the move: MOVED_PREFIX, else a batch move <layer>/<old tree>/... or
+    runs/data/<old tree>/... (USER 2026-11-23: one subfolder per old tree inside each layer folder)."""
+    for new, old in MOVED_PREFIX.items():
+        if p[:len(new)] == new:
+            return old + p[len(new):]
+    if len(p) > 1 and p[0] in NEW_TOP:
+        q = p[1:]
+        if len(q) > 1 and q[0] == "data" and q[1] in OLD_TREES:
+            q = q[1:]
+        if q[0] in OLD_TREES:
+            return q
+    return p
+
+
 def bucket_of_parts(p: tuple[str, ...]) -> str:
-    """p = path parts below world_model/v2 with no .py suffix (package __init__ dropped)."""
+    """p = path parts below world_model/v2 with no .py suffix (package __init__ dropped).  A moved module keeps the bucket
+    (and so the rules) of its old place."""
     if not p:
         return "other"
-    for new, old in MOVED_PREFIX.items():          # a moved module keeps the bucket (and so the rules) of its old place
-        if p[:len(new)] == new:
-            p = old + p[len(new):]
-            break
+    p = old_place(p)
     top = p[0]
     if top == "adapters":
         return "adapters"
@@ -272,7 +289,7 @@ def violations() -> list[dict]:
 
     for e in edges:
         sb, db = e.src_bucket, e.dst_bucket
-        is_llm = e.dst in LLM_BACKENDS
+        is_llm = e.dst in LLM_BACKENDS or (e.dst.startswith(PKG + ".") and ".".join((PKG,) + old_place(tuple(e.dst[len(PKG) + 1:].split(".")))) in LLM_BACKENDS)
         if sb in ("stack_pure", "stack_engine") and is_llm:
             add("single_llm_backend", e, f"{sb} -> {e.dst}")
         elif sb == "stack_pure" and db != "stack_pure":
