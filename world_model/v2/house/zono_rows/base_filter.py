@@ -190,7 +190,7 @@ def solve_base(A, b, u_nom, lo, hi, w, cfg: BaseCfg, u_prev):
 def footprint_points(model, origin_xy, yaw, data=None, cls=None):
     """local-frame footprint points (K,3) + zero radii: the 8 corners + 6 face centres of the oriented bounding box of every collidable geom of
     the YOR that is neither an arm link nor the tray / ball.  Stored relative to the mocap origin in the base frame (rigid with the base)."""
-    from world_model.v2.house import phase1 as P1
+    from world_model.v2.controllers.house import fl_ctl as P1
     cls = P1.geom_class(model) if cls is None else cls
     d = mujoco.MjData(model)
     if data is not None:

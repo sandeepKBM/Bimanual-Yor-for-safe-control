@@ -23,44 +23,16 @@ import numpy as np
 import mujoco
 
 from world_model.v2.house import build as B
-from world_model.v2.core import contracts as CT
+from world_model.v2.controllers.house.fl_ctl import FL_KW, Ctl, geom_class  # noqa: F401  (P1.Ctl / P1.FL_KW / P1.geom_class)
 
 HERE = Path(__file__).resolve().parent
 REPO = B.REPO
 if str(REPO / "experiments" / "ab_smooth_vs_bangbang") not in sys.path:
     sys.path.insert(0, str(REPO / "experiments" / "ab_smooth_vs_bangbang"))
 
-FL_KW = dict(NC=4, L=8, W_POS_EGO=3000.0, W_VEL_EGO=15.0)     # same as latent_hj.scenario.FL_KW
 
 
 # ------------------------------------------------------------------------------------------ contact classification
-def geom_class(m):
-    """geom -> 'L','R' (arm links+fingers), 'B' (rest of YOR: base/lift/wheels), 'T' tray, 'P' ball, 'H' house."""
-    cls = np.empty(m.ngeom, dtype="<U1")
-    root = m.body("yor_root").id
-    bcls = {}
-    for b in range(m.nbody):
-        nm = m.body(b).name or ""
-        x = b
-        under = False
-        while x > 0:
-            if x == root:
-                under = True
-                break
-            x = int(m.body_parentid[x])
-        if nm == "tray":
-            bcls[b] = "T"
-        elif nm == "ball":
-            bcls[b] = "P"
-        elif under:
-            bcls[b] = "L" if nm.startswith("left_arm_") else ("R" if nm.startswith("right_arm_") else "B")
-        else:
-            bcls[b] = "H"
-    for g in range(m.ngeom):
-        cls[g] = bcls[int(m.geom_bodyid[g])]
-    return cls
-
-
 def contact_counts(m, d, cls):
     """dict pair-class -> count, over active contacts (penetrating or within margin)."""
     out = {}
@@ -94,58 +66,6 @@ def robot_house_min_distance(m, d, cls, radius=3.0, distmax=3.0):
 
 
 # ------------------------------------------------------------------------------------------ controller plumbing
-class Ctl(CT.Controller):
-    """Thin driver around the unmodified FLMPC: holds q_hold for both arms, applies qfrc_applied."""
-
-    def __init__(self, C, dt_ctrl=None):
-        from world_model.v2.controllers.flmpc import mpc_fl  # 2026-11-03: package (was sys.path `import mpc_fl`)
-        import sim_common as sc
-        self.sc, self.m = sc, C.m
-        self.lj, self.lq, self.ld = sc.joint_addrs(C.m, sc.LEFT_ARM_JOINTS)
-        self.rj, self.rq, self.rd = sc.joint_addrs(C.m, sc.RIGHT_ARM_JOINTS)
-        kw = dict(FL_KW)
-        if dt_ctrl is not None:
-            kw["DT"] = dt_ctrl
-        # FL-MPC implementation: 'py' (mpc_fl.FLMPC, default, unchanged) or 'rt' (RTFLMPC, exact Goldfarb-Idnani QP) via
-        # env BIMANUAL_FLMPC_IMPL; the read-only monitor records feasible/fallback/table-row violations (qp_stats()).
-        from world_model.v2.controllers.qp_safety import QPRecorder, StepMonitor, make_flmpc
-        self.fl = make_flmpc(C.m, **kw)
-        self.qpmon = StepMonitor.attach(self.fl)
-        if self.fl.impl == "py":
-            QPRecorder.install(mpc_fl.sc)          # the module FL-MPC resolves its QP from (flmpc._sc)
-        NP = self.fl.NP
-        self.qe_ref = np.tile(np.array(C.info["hold_q"]["left"]), (NP + 1, 1))
-        self.qi_ref = np.tile(np.array(C.info["hold_q"]["right"]), (NP + 1, 1))
-        self.z = np.zeros((NP + 1, 6))
-        self.n_infeasible = 0
-
-    def tau(self, d):
-        # mj_forward first: after mj_step, d.qM / qfrc_bias / xpos are the PRE-integration values (one step stale) and
-        # after mj_setState they are not restored at all; FLMPC reads them directly.  Forward makes the call a pure
-        # function of (qpos, qvel, warmstart) -> bitwise restorable.
-        mujoco.mj_forward(self.m, d)
-        pairs = self.sc.all_pair_barriers(self.m, d, self.ld, self.rd)
-        te, ti, ok = self.fl.step(self.m, d, self.lq, self.ld, self.rq, self.rd,
-                                  self.qe_ref, self.z, self.qi_ref, self.z, pairs)
-        if not ok:
-            self.n_infeasible += 1
-        return te, ti
-
-    def qp_stats(self):
-        """Read-only solver/constraint report: this controller's StepMonitor (+ the process-wide py-path QPRecorder)."""
-        from world_model.v2.controllers.qp_safety import QPRecorder
-        out = self.qpmon.summary()
-        if self.fl.impl == "py":
-            out["py_qp"] = QPRecorder.summary()
-        return out
-
-    def state(self):
-        return (self.fl.a_ego_prev.copy(), self.fl.a_int_prev.copy())
-
-    def set_state(self, s):
-        self.fl.a_ego_prev, self.fl.a_int_prev = s[0].copy(), s[1].copy()
-
-
 def new_hold(house, spawn, yaw, dt, with_tray=True, gravity=B.CANON_GRAVITY):
     C = B.compose(house, spawn, yaw=yaw, with_tray=with_tray, dt=dt, gravity=gravity)
     B.set_hold_state(C)

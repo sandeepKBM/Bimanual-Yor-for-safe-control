@@ -15,8 +15,8 @@ IMPLEMENTATIONS = [                       # (file, class, contract)
     ("nero/pan/segments.py", "Episode", "Episode"),
     ("robots/yor_base/drive.py", "BaseDriver", "BaseDriver"),
     ("controllers/flmpc/mpc_fl.py", "FLMPC", "MPC"),
-    ("nero/hold_test.py", "Ctl", "Controller"),
-    ("house/phase1.py", "Ctl", "Controller"),
+    ("backends/hold_ctl.py", "Ctl", "Controller"),
+    ("controllers/house/fl_ctl.py", "Ctl", "Controller"),
 ]
 
 

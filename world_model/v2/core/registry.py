@@ -29,6 +29,9 @@ PLANNERS = {
 TARGET_PROPOSERS = {                # Rule 4 target proposers: class(task, allow_set_down) -> callable(state, theta_t, failing_rows) -> [Target]
     "mock": "world_model.v2.stack.proposer.mock:MockTargetProposer",
 }
+WORLD_LISTS = {                     # task world lists: name -> function(task, i) -> (seed, world)
+    "table_behind": "world_model.v2.envs.table_behind.worlds:behind_world",
+}
 TRAY_FILTERS = {                    # tray_rep safety filters built on bridge/filters.Filter (tray_rep/bridge/filters.make_filter resolves these names)
     "F5": "world_model.v2.tray_rep.sets.filter:F5SetFilter",                 # analytic set-reachability filter
     "F5P": "world_model.v2.tray_rep.sets.vlmprior.filter:F5PFilter",        # F5 + synthetic VLM prior / online belief resistance set
@@ -53,7 +56,8 @@ CHECKERS = {                       # unified rows (11-09): each is a function re
 }
 
 _KINDS = {"universes": UNIVERSES, "skills": SKILLS, "measure": MEASURE, "planners": PLANNERS, "producers": PRODUCERS, "checkers": CHECKERS,
-          "target_proposers": TARGET_PROPOSERS, "tray_filters": TRAY_FILTERS}
+          "target_proposers": TARGET_PROPOSERS, "tray_filters": TRAY_FILTERS,
+          "world_lists": WORLD_LISTS}
 
 
 def get(kind: str, name: str):

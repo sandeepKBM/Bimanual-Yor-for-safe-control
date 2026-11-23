@@ -30,12 +30,11 @@ import mujoco
 from world_model.v2.house import build as B
 from world_model.v2.house import nav as N
 from world_model.v2.house import phase1 as P1
+from world_model.v2.controllers.house.fl_ctl import TILT_MAX, CONE_FACETS, Ctl2  # noqa: F401  (P2.Ctl2 / P2.TILT_MAX)
 
 HERE = Path(__file__).resolve().parent
 RUNS = Path(os.environ.get("P2_RUNS", "/data/local/ss5772/molmospaces/p2"))
 DT = 0.005
-TILT_MAX = 0.10          # rad, FL-MPC tray tilt bound (scenario.py uses 0.10 box / 0.30 cone)
-CONE_FACETS = 8
 TAU_REAL = 8.0           # Nm, real Piper feed-forward cap (AGENTS / memory); sim TAU_MAX = 100
 SETTLE_S = 0.6           # extra rest time before the trajectory
 ENC_Q, ENC_V = 1e-4, 2e-3
@@ -88,33 +87,6 @@ def load_traj(route, tag):
 
 
 # ------------------------------------------------------------------------------------------------- controller
-class Ctl2(P1.Ctl):
-    """phase1.Ctl + tray tilt cone (and optional per-joint 8 Nm torque box through FLMPC.tau_max_vec)."""
-
-    def __init__(self, C, tilt=True, tau_cap=None):
-        super().__init__(C)
-        self.lee = C.m.body("left_arm_gripper_base").id
-        self.tilt = tilt
-        if tau_cap is not None:
-            # real-arm emulation: the sim arm has built-in gravcomp (FL-MPC's tau excludes gravity); the real feed-forward
-            # must also carry gravity (hold-pose |qfrc_gravcomp| up to ~5.4 Nm), so the box on the FL part is 8 - |g|.
-            mujoco.mj_forward(C.m, C.d)
-            g = np.maximum(np.abs(C.d.qfrc_gravcomp[self.ld]), np.abs(C.d.qfrc_gravcomp[self.rd]))
-            self.fl.tau_max_vec = np.maximum(float(tau_cap) - g, 0.5)
-
-    def tau(self, d):
-        mujoco.mj_forward(self.m, d)
-        pairs = self.sc.all_pair_barriers(self.m, d, self.ld, self.rd)
-        kw = dict(left_ee_body=self.lee, tilt_max_rad=TILT_MAX, cup_cone_facets=CONE_FACETS) if self.tilt else {}
-        te, ti, ok = self.fl.step(self.m, d, self.lq, self.ld, self.rq, self.rd,
-                                  self.qe_ref, self.z, self.qi_ref, self.z, pairs, **kw)
-        if not ok:
-            self.n_infeasible += 1
-        self.last_ok = ok
-        return te, ti
-
-
-# ------------------------------------------------------------------------------------------------- distances
 class DistMon:
     """Sparse min-distance monitors: arm<->arm, robot<->house (sphere prefilter + mj_geomDistance), and robot<->door
     frame/leaf geoms (exact, few geoms)."""

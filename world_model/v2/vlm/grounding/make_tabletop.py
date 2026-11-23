@@ -20,7 +20,7 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 import mujoco  # noqa: E402
 
 from world_model.v2.perception_zono import geometry as G, sensing as S  # noqa: E402
-from world_model.v2.perception_zono.run_study import mix_scene  # noqa: E402
+from world_model.v2.perception_zono.geometry import mix_scene  # noqa: E402
 from world_model.v2.vlm.grounding import common as C  # noqa: E402
 
 W, H = C.IMG_W, C.IMG_H

@@ -228,8 +228,8 @@ def render_views(task, i, mode, out_dir, size=None):
     if mode == "room4" and str(task) not in TK.FIXED_OF:
         raise ValueError("room4 is for base tasks (11-19)")
     size = (room_size() if mode == "room4" else SIZE) if size is None else size
-    from world_model.v2.envs.table_behind import worlds as SM
-    _, world = SM.behind_world(task, i)
+    from world_model.v2.core import registry as RG
+    _, world = RG.get("world_lists", "table_behind")(task, i)      # envs/table_behind/worlds.behind_world
     info = {}
     views = render_world(world, mode, size, info=info)
     out_dir = Path(out_dir)

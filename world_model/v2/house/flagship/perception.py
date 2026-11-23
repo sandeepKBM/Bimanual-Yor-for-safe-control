@@ -390,10 +390,10 @@ class PerceptionService:
 
 
 def _zono_rows_plan(r, obs, log):
-    """hook for the concurrent zono_rows work (zonotope HOCBF rows in FL-MPC).  Expected: world_model.v2.house.zono_rows.flagship_backend(result, obs) ->
+    """the zono_rows place backend (zonotope HOCBF rows in FL-MPC): house/zono_rows/flagship_place.flagship_backend(result, obs) ->
     dict(spot_t, path_t, ok=True) or None.  Absent -> None (caller keeps the zed_demo planner)."""
     try:
-        mod = importlib.import_module("world_model.v2.house.zono_rows")
+        mod = importlib.import_module("world_model.v2.house.zono_rows.flagship_place")
         fn = getattr(mod, "flagship_backend", None)
         if fn is None:
             log("[perception] zono_rows present but has no flagship_backend(result, obs): using the zed_demo planner")

@@ -15,7 +15,7 @@ import math
 import numpy as np
 import mujoco
 
-from world_model.v2.house import phase1 as P1
+from world_model.v2.controllers.house import fl_ctl as P1
 from world_model.v2.house.teleop import fastpath as FP
 
 TILT_MAX = 0.10          # rad, FL-MPC tray tilt bound (same as phase2.TILT_MAX)

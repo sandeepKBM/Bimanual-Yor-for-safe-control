@@ -253,3 +253,33 @@ def pair_distances(objs, rng, n=4000):
         for j in range(i + 1, len(objs)):
             D[(i, j)] = float(min(objs[j].sdf(S[i]).min(), objs[i].sdf(S[j]).min()))
     return D
+
+
+def _stack_blocks(x, y, yaw):
+    objs = []
+    for i in range(3):
+        p = Prim("box", (0.025 - 3e-4 * i, 0.025 - 2.5e-4 * i, 0.02), np.array([0.003 * ((-1) ** i), 0.002 * i, 0.02 + 0.04 * i + 1e-4 * (i + 1)]))
+        objs.append(Obj(f"blk{i}", "block", [p]).moved(x, y, yaw))
+    return objs
+
+
+def mix_scene(name, rng):
+    """-> list of placed Obj (positions jittered a little with rng)."""
+    j = lambda a=0.004: float(rng.uniform(-a, a))
+    if name == "mix4":
+        return [proto("box").moved(0.02 + j(), 0.062 + j(), 0.3), proto("bottle").moved(0.10 + j(), -0.035 + j(), 0.0),
+                proto("mug").moved(0.02 + j(), -0.055 + j(), np.pi), proto("ball").moved(0.115, 0.06 + j(), 0.0)]
+    if name == "tower3":
+        return _stack_blocks(0.04 + j(), j(), 0.4)
+    if name == "cupbeads":
+        cx, cy = 0.04 + j(), j()
+        objs = [proto("cup").moved(cx, cy, 0.0)] + [bead(i).moved(cx, cy, 0.0) for i in range(8)]
+        return objs
+    if name == "dishitems":
+        cx, cy = 0.05 + j(), j()
+        return [proto("dish").moved(cx, cy, 0.0)] + [dish_item(i).moved(cx, cy, 0.0) for i in range(6)]
+    if name == "Lblock":
+        x, y, yaw = 0.04, 0.0, float(rng.uniform(0, 2 * np.pi))
+        blk = Obj("blk", "block", [Prim("box", (0.025, 0.025, 0.02), np.array([0.017, 0.017, 0.02]))])
+        return [proto("L").moved(x, y, yaw), blk.moved(x, y, yaw)]
+    raise KeyError(name)
