@@ -46,6 +46,7 @@ import mujoco
 from world_model.v2.house import phase2 as P2
 from world_model.v2.house.zono_rows import rows as R
 from world_model.v2.house.zono_rows.relax import relax_search, screen_hopeless, residual_slack
+from world_model.v2.core.config import config
 
 _EMPTY = (np.zeros((0, 6)), np.zeros(0))
 
@@ -67,7 +68,7 @@ class ZonoCtl(P2.Ctl2):
         # (fixed offsets in each gripper frame from the weld relpose: gripper_base pose = encoders + known geometry, base twist via v_extra), exactly as
         # arm_rows.ArmZonoRows does.  The ball has NO perception in this pipeline -> proprio_ball='prior' keeps the 3 fixed ball spheres on the tray
         # centre line (a conservative prior, not a measurement), 'drop' removes ball points altogether.
-        self.proprio = (os.environ.get("BIMANUAL_PROPRIO_ONLY", "0") == "1") if proprio is None else bool(proprio)
+        self.proprio = config().proprio_only if proprio is None else bool(proprio)
         self.proprio_ball = proprio_ball
         if proprio_ball not in ("prior", "drop"):
             raise ValueError("proprio_ball must be 'prior' or 'drop'")

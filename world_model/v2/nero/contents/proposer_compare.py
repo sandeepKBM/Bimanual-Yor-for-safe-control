@@ -28,6 +28,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from world_model.v2.core.config import config
 
 DATA = Path("/common/users/ss5772/bimanual_data/contents/table_behind_same_2026-11-09")
 CODEX_DIR = DATA / "ours_plans_v2"
@@ -271,7 +272,7 @@ def main(argv=None):
     s.add_argument("--limit-per-kind", type=int, default=0, help="per (task, kind): the first N by cache key (0 = all)")
     s.add_argument("--dry-run", action="store_true", help="count and check only; no Claude call")
     a = ap.parse_args(argv)
-    if a.cmd == "send" and os.environ.get("BIMANUAL_NO_NETWORK") == "1":
+    if a.cmd == "send" and config().no_network:
         sys.exit("BIMANUAL_NO_NETWORK=1: refusing to call the Claude CLI")
     (send if a.cmd == "send" else analyze)(a)
 

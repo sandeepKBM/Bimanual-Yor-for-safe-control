@@ -8,6 +8,7 @@ import pytest
 
 from world_model.v2.house.grasp import proprio as PR
 from world_model.v2.house.grasp.wrist import WristCam
+from world_model.v2.core.config import override
 
 
 class _FakeSim:
@@ -143,11 +144,10 @@ def test_operator_cue_uses_estimate_not_tray_body(fric):
     a.cfg.proprio = True
     try:
         assert sim._tray_obs_kw() == {}                                     # before the grasp the operator model keeps its own view (cameras are blind at the hold geometry)
-        os.environ["BIMANUAL_PROPRIO_OPERATOR"] = "1"
-        assert sim._tray_obs_kw() == dict(tray=None)                        # strict: no wrist-camera estimate -> no cue, can_grasp False
-        assert not sim.can_grasp()
-        assert a.tray_from_hands() is None                                  # no grasp offset before a grasp
+        with override(proprio_operator=True):
+            assert sim._tray_obs_kw() == dict(tray=None)                    # strict: no wrist-camera estimate -> no cue, can_grasp False
+            assert not sim.can_grasp()
+            assert a.tray_from_hands() is None                              # no grasp offset before a grasp
     finally:
-        os.environ.pop("BIMANUAL_PROPRIO_OPERATOR", None)
         a.cfg.proprio = False
     assert sim._tray_obs_kw() == {}                                         # default: the original privileged path

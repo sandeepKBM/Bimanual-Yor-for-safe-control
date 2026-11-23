@@ -11,8 +11,9 @@ APPROVAL SCOPE (user, 2026-10-12): ilab3 1 GPU via rlab1 Slurm, offline weights,
 """
 import json, os, shutil, sys, time, uuid
 from pathlib import Path
+from world_model.v2.core.config import config
 
-SVC = Path(os.environ.get("BIMANUAL_VLM_SVC", "/common/users/ss5772/bimanual_data/vlm/svc"))
+SVC = config().vlm_svc
 UP_AGE_S = 30.0
 
 

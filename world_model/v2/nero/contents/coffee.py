@@ -31,9 +31,10 @@ from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.stack import tasks as TK
+from world_model.v2.core.config import config, is_set
 
 TASK = "tray0"
-VARIANT = os.environ.get("BIMANUAL_COFFEE_VARIANT", "known")
+VARIANT = config().coffee_variant
 VARIANTS = ("known", "unknown")
 LOAD_PRIOR = TK.prior_box("tray0", "unknown")   # ASSUMED (proposed to the user 11-09, not yet ruled): hidden load mass [kg], variant "unknown"; the ONE copy is stack/tasks.py (tray0)
 CAP = dict(r=0.019, h=0.028, mass=0.012)       # MODEL: agentchord_probe/coffee_tray/geometry.json
@@ -81,7 +82,7 @@ class CoffeeWorld(SC.TrayWorld):
 
 
 def variant():
-    v = os.environ.get("BIMANUAL_COFFEE_VARIANT", VARIANT)
+    v = config().coffee_variant if is_set("coffee_variant") else VARIANT
     if v not in VARIANTS:
         raise ValueError(f"BIMANUAL_COFFEE_VARIANT must be one of {VARIANTS}, got {v!r}")
     return v

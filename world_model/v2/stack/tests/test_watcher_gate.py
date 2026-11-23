@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 
 import pytest
+from world_model.v2.core.config import override
 
 W = pytest.importorskip("world_model.v2.adapters.z3_watcher_contents")
 CELL = (1.0, 1.5)
@@ -22,13 +23,8 @@ CELL = (1.0, 1.5)
 def _closed_chain_planner():
     """BIMANUAL_PLANNER=closed_chain for THIS module only, restored after.  (Was a module-level setdefault: the ROS launch_testing pytest plugin in this env imports
     every test module at collection, so it leaked into every later test file: test_carry's scripted-backup test failed in ilab job 1301045.)"""
-    old = os.environ.get("BIMANUAL_PLANNER")
-    os.environ["BIMANUAL_PLANNER"] = "closed_chain"
-    yield
-    if old is None:
-        os.environ.pop("BIMANUAL_PLANNER", None)
-    else:
-        os.environ["BIMANUAL_PLANNER"] = old
+    with override(planner="closed_chain"):
+        yield
 
 
 @pytest.fixture(scope="module")

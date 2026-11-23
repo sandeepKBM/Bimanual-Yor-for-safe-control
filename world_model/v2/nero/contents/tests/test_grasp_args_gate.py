@@ -18,6 +18,7 @@ import pytest
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.nero.contents import nyu_hold as NH, scenes as SC
+from world_model.v2.core.config import cleared
 
 BASE_COMMIT = "3a87585"
 ROOT = pathlib.Path(__file__).resolve().parents[5]
@@ -216,13 +217,9 @@ def test_pitch_opening_clear():
 def _code_fingerprint():
     """solver_fingerprint() of the BASE_COMMIT solver on this host with every BIMANUAL_* env var removed (solver_fingerprint also hashes env values such as the plan-cache path,
     so a fresh-cache run never matches).  What stays: CPU tag, source of the solver files, module constants, claw / substeps / tcp defaults, compiled-model arrays."""
-    import os
-    saved = {k: os.environ.pop(k) for k in [k for k in os.environ if k.startswith("BIMANUAL")]}
-    try:
+    with cleared():
         with _old_source():
             return NH.solver_fingerprint()
-    finally:
-        os.environ.update(saved)
 
 
 def _default_verdicts(rows):

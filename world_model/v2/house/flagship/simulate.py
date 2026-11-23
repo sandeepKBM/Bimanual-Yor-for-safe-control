@@ -35,6 +35,7 @@ from world_model.v2.house.teleop.sim import Cmd, TICK
 
 from world_model.v2.house.flagship import scene as FS
 from world_model.v2.house.flagship import mission as MS
+from world_model.v2.core.config import config
 
 OUT = FS.OUT
 LABELS = ["none", "off", "auto", "wall", "person", "cup_slip", "cup_jerk", "hw_slew", "speed_cap", "ir_veto", "brake_fallback", "other"]
@@ -135,7 +136,7 @@ def run_side(shield_on, seed=0, max_s=330.0, perception="off", out=OUT, tag=None
     done_t = None
     k = 0
     n_ticks = int(max_s / TICK)
-    proprio_only = os.environ.get("BIMANUAL_PROPRIO_ONLY", "0") == "1"       # tray position for placement from hand FK, not the tray body
+    proprio_only = config().proprio_only       # tray position for placement from hand FK, not the tray body
     for k in range(n_ticks):
         obs = sim.observe()
         obs["tray_pos"] = _tray_pos_obs(sim) if proprio_only else d.xpos[sim.tray].copy()
@@ -206,7 +207,7 @@ def run_side(shield_on, seed=0, max_s=330.0, perception="off", out=OUT, tag=None
                 walker=walker_used)
     np.savez_compressed(out / f"run_{tag}.npz", **{f"s_{a}": v for a, v in S.items()}, **R)
     summ = summarize(S, meta, sim)
-    summ["flmpc_impl"] = os.environ.get("BIMANUAL_FLMPC_IMPL")
+    summ["flmpc_impl"] = config().flmpc_impl
     if place_guard is not None:
         summ["place_guard"] = place_guard.summary()
     if arm_zono_rows:

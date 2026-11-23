@@ -7,7 +7,6 @@ VAL episodes 0-79 = tuning, 80-159 = held-out check.
 import argparse, json, os, sys
 from pathlib import Path
 import numpy as np
-assert not os.environ.get("BIMANUAL_LEGACY_PIN")
 from world_model.v2.tray_rep import common as K
 from world_model.v2.tray_rep.sets import validate_reach as V
 from world_model.v2.tray_rep.sets import reach as RC

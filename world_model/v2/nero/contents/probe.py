@@ -51,6 +51,7 @@ from world_model.v2.nero.contents import envelope as E
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.nero.contents import thresholds as TH
+from world_model.v2.core.config import config
 
 G = OB.G
 DM = 0.25            # ASSUMED: push step between rungs [kg of feedforward]
@@ -60,7 +61,7 @@ T_HOLD = 0.4         # design: hold before reading [s]
 N_READ = 40          # design: readings averaged over the last N_READ control steps of the hold (0.2 s)
 FREE_RATIO = 0.2     # ASSUMED: "free" when the read grows by less than FREE_RATIO x the push step (one rung; calibrated)
 TAU_NOISE = 0.05     # ASSUMED: joint-torque reading noise, uniform +-TAU_NOISE per joint [Nm] (real NERO value unknown)
-PROBE_METHOD = os.environ.get("BIMANUAL_PROBE", "claw_guard")   # default "claw_guard" (USER 11-13); "poslift" | "poslift_ff"; make_probe(method=) overrides
+PROBE_METHOD = config().probe   # default "claw_guard" (USER 11-13); "poslift" | "poslift_ff"; make_probe(method=) overrides
 METHODS = ("poslift", "poslift_ff", "claw_guard")               # selectable probe methods (env BIMANUAL_PROBE / CLI); claw_guard is the default since 11-13 (USER).  The push ladder (class Probe) is no longer selectable by env / CLI
 _PROGRAMMATIC = ("ladder",)                                     # make_probe(method="ladder") only: probe_al (AL = push ladder) and the probe_liftoff variants subclass / patch Probe
 if PROBE_METHOD not in METHODS:

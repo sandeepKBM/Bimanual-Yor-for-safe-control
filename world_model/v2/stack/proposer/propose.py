@@ -25,6 +25,7 @@ from world_model.v2.nero.pan import llm as LLM
 from world_model.v2.stack.proposer import mock as MK
 from world_model.v2.stack.proposer import prompt as PR
 from world_model.v2.stack.proposer import schema as S
+from world_model.v2.core.config import config
 
 DEFAULT_SPEC = LLM.DEFAULT                  # "codex:gpt-5.6-sol:high" (USER 11-05)
 MAX_IDENTICAL_REJECTED = 3                  # ASSUMED (11-09, not a re-ask cap): stop when the model returns the SAME rejected reply this many times (it ignores the feedback; a livelock, seen with a mock)
@@ -85,7 +86,7 @@ class _ReplayOnly(Backend):
 
 def _offline(offline, kind="codex"):
     """read-only cache: offline=True always; env BIMANUAL_NO_NETWORK=1 for every real backend (a mock never touches the network, so it may still fill its cache)."""
-    return bool(offline) or (kind != "mock" and os.environ.get("BIMANUAL_NO_NETWORK") == "1")
+    return bool(offline) or (kind != "mock" and config().no_network)
 
 
 def model_of(spec):

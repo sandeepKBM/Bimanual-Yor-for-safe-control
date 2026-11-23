@@ -31,10 +31,11 @@ from world_model.v2.core import ir
 from world_model.v2.tray_rep.sets import reach as RC
 from world_model.v2.tray_rep.sets import tray_spec as TS
 from world_model.v2.tray_rep.sets.estimate import BallKF
+from world_model.v2.core.config import config
 
 DT = RC.DT
 U_COLS = 6
-EPS_A_DEFAULT = float(__import__("os").environ.get("BIMANUAL_F5_EPS_A", 0.08))   # 0.08 = the VAL calibration of the old physics (README); env var = rebaseline_v2 override
+EPS_A_DEFAULT = config().f5_eps_a   # 0.08 = the VAL calibration of the old physics (README); env var = rebaseline_v2 override
 
 
 class F5SetFilter(Filter):

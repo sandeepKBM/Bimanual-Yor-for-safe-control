@@ -40,6 +40,7 @@ from world_model.v2.stack.kin.srs_ik import SRSArm
 from world_model.v2.planners import base_route as BR
 from world_model.v2.core import types as TY
 from world_model.v2.core.types import SIDES, BimanualPlan, Segment, SkillCall, TaskSpec
+from world_model.v2.core.config import config
 
 NAME = "closed_chain"
 DT = 0.005                                  # control period [s] (= carry.DT)
@@ -64,7 +65,7 @@ RETREAT_M = 0.05                            # ASSUMED m, = carry.RETREAT
 QDD_MAX = 6.0    # ASSUMED (USER confirmed 11-17) [rad/s^2]: joint acceleration limit of all 14 arm joints in TOPP-RA (config.py has none; the datasheet publishes none).
 RAMP_T_S = 0.15     # ASSUMED (USER confirmed 11-17) [s]: the TOPP-RA path acceleration s-ddot(t) is smoothed with a box filter of this width (jerk-limited ramps at piece start/end and at the accel->decel flip); +RAMP_T_S to every piece.
 BIG_VEL = 1e3                               # sentinel for the object-offset dimensions' speed (no object speed limit)
-CACHE_DIR = pathlib.Path(os.environ.get("BIMANUAL_PLAN_CACHE", pathlib.Path(__file__).resolve().parent / "plan_cache"))
+CACHE_DIR = config().plan_cache
 
 
 class PlanRefused(RuntimeError):

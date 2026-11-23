@@ -41,6 +41,7 @@ import numba as nb
 
 from world_model.v2.tray_rep import common as K          # noqa: F401  thread pins, sys.path
 from world_model.v2.core.zono import Zonotope, ellipsoid_outer
+from world_model.v2.core.config import config
 
 G = 9.81
 DT = 0.02
@@ -61,7 +62,7 @@ def load_mu_eff(path=None):
     import os
     from pathlib import Path
     if not path:
-        path = os.environ.get("BIMANUAL_MU_EFF_FILE", "")
+        path = config().mu_eff_file
     if path == "v2":
         from world_model.v2.tray_rep import common as _K
         path = str(_K.ROOT / "calib_v2" / "mu_eff_calib.json")

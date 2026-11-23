@@ -38,6 +38,7 @@ from world_model.v2.house.grasp import fuse as FU
 from world_model.v2.house.grasp import place as PL
 from world_model.v2.house.grasp.hands import HandServo, rot_err
 from world_model.v2.house.grasp.wrist import WristCam
+from world_model.v2.core.config import config
 
 SIDES = ("left", "right")
 SC_CUP_XY = (-0.045, 0.0)             # cup centre in the tray frame (teleop.scene.CUP_TRAY_XY)
@@ -81,32 +82,32 @@ class Cfg:
     disable_est: bool = False             # DEBUG: ignore the wrist-camera estimate, grasp where the hands expect the tray (bad-grasp test)
     payload_win: tuple = (1.0, 1.8)       # payload estimation window inside the tug-hold phase [s]
     # ---- 2026-10-12 additions (every one has a switch back to the previous behaviour; see grasp/README in the module docstring of smoke.py)
-    look: bool = field(default_factory=lambda: os.environ.get("BIMANUAL_GRASP_LOOK", "1") == "1")
+    look: bool = field(default_factory=lambda: config().grasp_look)
                                           # LATERAL LOOK: the hover pose is shifted along the edge (look_side) for the camera estimate, then the hand returns to the
                                           # edge centre line and inserts.  Measured offline (smoke --look-scan): the along-edge error halves or better; a FAR-HIGH look
                                           # (the idea of seeing corners from above) is kinematically impossible (pads straddle the plate / the hands would meet)
     look_side: tuple = (-0.05, 0.06)      # lateral shift of the (left, right) hand along the edge during the look [m] (gripper x axis)
-    fuse: bool = field(default_factory=lambda: os.environ.get("BIMANUAL_GRASP_FUSE", "1") == "1")
+    fuse: bool = field(default_factory=lambda: config().grasp_fuse)
                                           # information-fuse the left / right wrist estimates (+ any ExternalTrayPose) into ONE tray pose both hands use
-    fast: bool = field(default_factory=lambda: os.environ.get("BIMANUAL_GRASP_FAST", "1") == "1")
+    fast: bool = field(default_factory=lambda: config().grasp_fast)
                                           # speed preset: faster hand slew / approach / closing, shorter tug (False = the original 12-16 s timing)
     v_transit: float = 0.30               # LOOK -> hover -> descend leg speed [m/s] (fast)
     strip_gap: float = 0.0085             # closed finger gap below this = pads on the bare 6 mm plate, not on the 12 mm handle strip -> re-insert
     reinsert_step: float = 0.007          # extra insertion per re-insert [m]
     max_reinsert: int = 2
     asym_tol: float = 0.0035              # |q7 + q8| / 2 above this at the stall = the pads closed off-centre vertically -> re-centre
-    z_weight: float = field(default_factory=lambda: 400.0 if os.environ.get("BIMANUAL_GRASP_FAST", "1") == "1" else 40.0)
+    z_weight: float = field(default_factory=lambda: 400.0 if config().grasp_fast else 40.0)
                                           # RANSAC preference for the plane at the prior height (see estimate.ransac_plane)
-    bounds_xy: float | None = field(default_factory=lambda: 0.045 if os.environ.get("BIMANUAL_GRASP_FAST", "1") == "1" else None)
+    bounds_xy: float | None = field(default_factory=lambda: 0.045 if config().grasp_fast else None)
                                           # estimator search box in x / y around the anchor prior [m] (capture range 3.5 cm + 1 cm); None = the old 7 cm
-    z_lo: float | None = field(default_factory=lambda: -0.007 if os.environ.get("BIMANUAL_GRASP_FAST", "1") == "1" else None)
+    z_lo: float | None = field(default_factory=lambda: -0.007 if config().grasp_fast else None)
                                           # depth plane search ignores points more than this far BELOW the height the hands expect the plate (counter slab is 12 mm lower)
-    bounds_z: float | None = field(default_factory=lambda: 0.005 if os.environ.get("BIMANUAL_GRASP_FAST", "1") == "1" else None)
+    bounds_z: float | None = field(default_factory=lambda: 0.005 if config().grasp_fast else None)
                                           # estimator height search about the height the hands expect [m] (None = the old 12 mm)
     x_bias: float = 0.0022                # depth-estimate edge-normal bias [m] along the tray x axis (est - truth), subtracted when cfg.fast; measured offline
                                           # (look_scan.py, 48 trials x 3 captures: left +2.5, right +1.9 mm)
     # ---- PLACE / RELEASE sequence (Cmd.release in HOLD): lower with the lift axis until a torque-detected touchdown, open, retreat, settle
-    place_on_release: bool = field(default_factory=lambda: os.environ.get("BIMANUAL_GRASP_PLACE", "1") == "1")
+    place_on_release: bool = field(default_factory=lambda: config().grasp_place)
     place_speed: float = 0.025            # lowering speed of the lift axis [m/s]
     place_max_drop: float = 0.20          # give up (keep holding) if no touchdown after this much descent [m]
     place_frac: float = 0.5               # touchdown when the carried load falls below this fraction of the descent-calibrated load

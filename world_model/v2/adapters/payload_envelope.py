@@ -27,7 +27,7 @@ def o_ref(world=None):
 
 
 class EnvelopeBackend:
-    """stack.checks.admit.Backend: Envelope of a spec on captured arm configurations."""
+    """checks.admit.Backend: Envelope of a spec on captured arm configurations."""
 
     def __init__(self, world=None):
         self.world = world
@@ -52,7 +52,7 @@ def scripted_path(task: str) -> PathSamples:
 
 
 class RestBackend:
-    """stack.checks.payload.Rest: u at the start pose (path key p0, a = 0) on the full contents prior of the task."""
+    """checks.payload.Rest: u at the start pose (path key p0, a = 0) on the full contents prior of the task."""
 
     def __init__(self, task: str):
         spec = CS.spec_from_total(task, *CS.prior_total(task))

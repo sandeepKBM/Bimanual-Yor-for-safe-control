@@ -13,6 +13,7 @@ import pytest
 from world_model.v2.checks import theta as TH
 from world_model.v2.checks import rule4 as R4
 from world_model.v2.checks.row import Row
+from world_model.v2.core.config import is_set
 
 TIMES = [0.0, 0.25, 0.5]
 THETA = TH.ThetaSet.box(m=(2.5, 3.0))
@@ -103,7 +104,7 @@ def test_box_trap_offgrid_set_down_is_a_safe_park(monkeypatch):
     """box 2.5-3.0 kg mid-carry at t = 0.8 s (off the 0.25 s grid on purpose: no snapping).  Holding in the air is refused (the next step fails Rule 1);
     a set-down at the start is accepted, checked from EVERY branch point of the transfer (0.25 s grid + its end), and labelled a safe park
     (Rule 1 still refuses continuing: the 11-16 livelock finding; the policy is the user's call)."""
-    if "BIMANUAL_PLANNER" not in __import__("os").environ:
+    if not is_set("planner"):
         monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")          # restored after the test (was a leaking setdefault)
     from world_model.v2.adapters.tests.tilt_input import measured_tilt      # the recovery collision rows need the load tilt: MEASURED for the cell (n = 4 ASSUMED test choice)
     tilt = measured_tilt("box", (2.5, 3.0))
