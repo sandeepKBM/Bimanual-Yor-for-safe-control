@@ -102,7 +102,7 @@ def support_row(task, spec, contents, world, disp=None):
     o_ref = TH.o_ref(world)                        # 11-19: the run world's object reference point (the nominal one at the nominal world)
     if td is not None and td.base:                 # table-behind task (11-09): the goal support (counter2) of the swerve scene; dest = the goal xy (MODEL: scene.place_pose_xy)
         from world_model.v2.backends.scenes import base_scene as BS
-        from world_model.v2.planners import base_route as BR
+        from world_model.v2.backends import base_route as BR
         be = BR.default_backend()
         sup = be.supports(world)[td.goal_support]
         dest = np.array([*be.goal(world)["goal_xy"], o_ref[2]], float)
@@ -159,7 +159,7 @@ def _static_path_memo(task, wp, world):
     the memoized refusal re-raises a PlanRefused with the same message and info.  A hit returns deep copies (callers must not share mutable arrays)."""
     import copy
 
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     from world_model.v2.planners import closed_chain as CCP
     be = BR.default_backend()
     k = (str(task), None if world is None else repr(world), wp, getattr(be, "__name__", repr(be)))

@@ -29,7 +29,7 @@ from world_model.v2.adapters.tests import test_geom_probe_fill_gate as FG
 from world_model.v2.core import geometry as G
 from world_model.v2.stack import tasks as TK
 from world_model.v2.checks import support as SUP
-from world_model.v2.planners import base_route as BR
+from world_model.v2.backends import base_route as BR
 from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.stack.proposer import compile as CMP
 

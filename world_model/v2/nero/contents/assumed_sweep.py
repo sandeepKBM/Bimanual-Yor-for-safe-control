@@ -270,7 +270,7 @@ def _plan_dict(w, pre_route, arms):
     """the proposer's plan for world `w` (copy of adapters/tests/test_pregrasp_world_gate._plan_dict): [base_move(pre_route, arms)] -> grasp -> lift -> base_move -> insert -> place -> release."""
     import numpy as np
     from world_model.v2.adapters import base_sweep as BSW
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     from world_model.v2.planners import closed_chain as CCP
     from world_model.v2.stack.proposer import mock as MK
     wpl = CCP.planning_world_route(w, pre_route) if pre_route is not None else w

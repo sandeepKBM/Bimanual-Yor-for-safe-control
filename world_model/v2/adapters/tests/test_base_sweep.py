@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.adapters import base_sweep as BSW
-from world_model.v2.planners import base_route as BR
+from world_model.v2.backends import base_route as BR
 
 R1 = (("line", -0.5), ("turn", 180.0), ("line", 0.5))
 

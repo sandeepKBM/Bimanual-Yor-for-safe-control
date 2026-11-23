@@ -956,7 +956,7 @@ def _after_landing(ep, plan, sg, ix, tr, spec, out):
     if not any(b["at_rest"] for b in getattr(ep, "base_stop_log", [])[-1:]):
         out["resume"] = dict(done=False, why="the landing is not a base_stop at rest")
         return None
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     p_now, p_end = ep.sb.pose(), sg.meta["end_pose"]
     try:
         # USER 11-17: resume = finish the PLANNED route from the landed pose

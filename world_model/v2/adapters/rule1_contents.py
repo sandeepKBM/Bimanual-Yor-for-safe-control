@@ -503,7 +503,7 @@ class Ctx:
 
     # ------------------------------------------------------------------ geometry of the landings
     def _be(self):
-        from world_model.v2.planners import base_route as BR
+        from world_model.v2.backends import base_route as BR
         return BR.default_backend()
 
     def start_support(self):
@@ -516,7 +516,7 @@ class Ctx:
         """(support top dict, dest xy) of the plan's goal, as stack/adapters/static_admission does."""
         o = np.asarray(PE.o_ref(_point(self.world)), float)
         if self.td.base:
-            from world_model.v2.planners import base_route as BR
+            from world_model.v2.backends import base_route as BR
             be = BR.default_backend()
             return be.supports(self.world)[self.td.goal_support], np.asarray(be.goal(self.world)["goal_xy"], float)
         return SC.support_tops(self.world)[self.td.goal_support], o[:2] + np.asarray(model.disp, float)[:2]
@@ -525,7 +525,7 @@ class Ctx:
         """the oriented goal support / object yaw / drawn footprint for the support row (table-behind: geometry backend); None otherwise."""
         if not self.td.base:
             return None
-        from world_model.v2.planners import base_route as BR
+        from world_model.v2.backends import base_route as BR
         be = BR.default_backend()
         g = be.support_geo(self.world, self.td.goal_support)
         f = getattr(be, "support_geo_bounds", None)
@@ -1093,7 +1093,7 @@ def _worst_sweep(results: list) -> dict:
 
 def _sweep_job(a):
     """pool worker: one BR.check_continuation (world, geo, prev, pose, rem); the backend is the default one of the worker."""
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     world, geo, prev, pose, rem = a
     return BR.check_continuation(world, geo, prev, pose, rem, backend=BR.default_backend())
 
@@ -1106,7 +1106,7 @@ def base_stop_record(ctx: Ctx, model: PathModel, theta_t: TH.ThetaSet, ix: int, 
     cover it.  card = base_stop_card(level=, task=) (None: read the file; no usable card -> the rows that need it are MISSING).
     base_stop.next_step is MISSING here; run_cell fills it from the later steps' records (link_base_next).  -> dict to merge into the step record."""
     from world_model.v2.adapters import base_envelope as BE
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     after, route, lv0 = ctx.wp.base[0]
     route = tuple(route)
     lv = level or lv0 or ctx.CCP.BASE_LEVEL_DEFAULT

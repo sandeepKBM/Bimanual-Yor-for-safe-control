@@ -375,7 +375,7 @@ def test_compile_set_mode_needs_set_backend():
 
 def test_compile_set_mode_on_real_set():
     from world_model.v2.adapters import geom_world as GW
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     from world_model.v2.stack.proposer import compile as PC
     gs = _gs_set()
     gw = _gw(gs)
@@ -407,7 +407,7 @@ def test_compile_set_mode_on_real_set():
 def test_compile_set_mode_support_without_set_geometry(monkeypatch):
     """a set backend whose geo_bounds lacks the placed support's bounds: set mode refuses (a truth world would fall back to a point check)."""
     from world_model.v2.adapters import geom_world as GW
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     from world_model.v2.stack.proposer import compile as PC
     gs = _gs_set()
     gw = _gw(gs)

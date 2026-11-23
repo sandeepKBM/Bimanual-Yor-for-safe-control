@@ -135,6 +135,7 @@ MOVED_PREFIX = {                                     # new-layout path -> old pa
     ("backends", "scenes", "pan"): ("nero", "pan", "scene"),
     ("backends", "scenes", "contents"): ("nero", "contents", "scenes"),
     ("backends", "scenes", "base_scene"): ("nero", "base", "scene"),
+    ("backends", "base_route"): ("stack", "planners", "base_route"),
 }
 
 

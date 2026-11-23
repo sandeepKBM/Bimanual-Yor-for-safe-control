@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 
 from world_model.v2.runs import end_error_card as E
-from world_model.v2.planners import base_route as BR
-from world_model.v2.planners import base_route as BR
+from world_model.v2.backends import base_route as BR
+from world_model.v2.backends import base_route as BR
 
 R_STUB = 0.8
 

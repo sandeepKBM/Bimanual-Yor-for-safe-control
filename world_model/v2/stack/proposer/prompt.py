@@ -79,7 +79,7 @@ def _task_spec_behind(task, world=None):
     from world_model.v2.core.worlds import objects as OB
     from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.stack import tasks as TK
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     td = TK.task(str(task))
     be = BR.default_backend()
     w = world if world is not None else be.world_default(task)
@@ -118,7 +118,7 @@ def _task_spec_bookcase(task, world=None):
     from world_model.v2.core.worlds import objects as OB
     from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.stack import tasks as TK
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     td = TK.task(str(task))
     be = BR.default_backend()
     w = world if world is not None else be.world_default(task)
@@ -560,7 +560,7 @@ def geo_set_spec(task, world):
     """task_spec of a set world (what compile reads): supports (point), goal xy, start xy, goal support, tolerance, from the SET BACKEND (BR.default_backend() must be adapters/geom_world,
     i.e. inside BR.use_backend).  PlanRejected("compile") otherwise (fail closed: the truth backend would answer for the wrong world).  GeometryMissing propagates (a field without a reading)."""
     from world_model.v2.stack import tasks as TK
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     _geo_check_task(task)
     be = BR.default_backend()
     if getattr(be, "__name__", "").rsplit(".", 1)[-1] != "geom_world":

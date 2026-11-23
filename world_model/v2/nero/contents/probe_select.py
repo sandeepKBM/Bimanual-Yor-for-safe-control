@@ -776,7 +776,7 @@ def run_world(c: Ctx):
     if c.check_world is None:
         return _run_world(c)
     import importlib
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     if hasattr(c.ep, "check_world"):
         c.ep.check_world = c.check_world                                 # CarryEpisode.plan_inputs() reads the set too
     with BR.use_backend(importlib.import_module("world_model.v2.adapters.geom_world")):

@@ -278,7 +278,7 @@ def _oracle_plan(task, world_i, goal_support=None):
     import importlib
     import math
     import numpy as np
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     be = importlib.import_module("world_model.v2.adapters.base_sweep")
     smoke = importlib.import_module("world_model.v2.envs.table_behind.worlds")
     w0 = smoke.behind_world(task, int(world_i))[1]

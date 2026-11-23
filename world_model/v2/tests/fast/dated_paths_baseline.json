@@ -34,6 +34,9 @@
   "results/tilt_table_2026-11-16": 1,
   "results/z3_stage0_2026-11-16": 1
  },
+ "backends/base_route.py": {
+  "results/base_end_error_2026-11-22": 1
+ },
  "checks/base_stop.py": {
   "results/base_stop_card_2026-11-16": 1
  },
@@ -99,9 +102,6 @@
  "nero/results/pan_baseline_scripted_2026-10-29/cmp_baseline.py": {
   "results/pan_baseline_scripted_2026-10-29": 1,
   "results/pan_segments_2026-10-29": 1
- },
- "planners/base_route.py": {
-  "results/base_end_error_2026-11-22": 1
  },
  "runs/arm_track_card.py": {
   "results/arm_track_2026-11-21": 3

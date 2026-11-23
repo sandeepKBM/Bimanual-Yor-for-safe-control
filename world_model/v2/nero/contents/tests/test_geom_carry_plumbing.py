@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from world_model.v2.nero.contents import geom_loop as GL
-from world_model.v2.planners import base_route as BR
+from world_model.v2.backends import base_route as BR
 
 TASK = "box_bookcase"
 _NUM = re.compile(r"-?\d+\.\d+|-?\d+e-?\d+")

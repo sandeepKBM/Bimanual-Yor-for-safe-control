@@ -39,7 +39,7 @@ def _scene_numbers(i):
     for k, v in SC.support_tops(w).items():
         vals += [v["top"], *v["x"], *v["y"]]
     vals += list(w.box_outer) + list(w.obj_xy[:2]) + [SC.GRASP_Z]
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     vals += list(BR.default_backend().start_pose(w)[:2])
     try:
         from world_model.v2.stack import tasks as TK

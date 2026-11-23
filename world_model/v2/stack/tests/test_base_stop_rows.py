@@ -6,7 +6,7 @@ import pytest
 
 from world_model.v2.checks import base_stop as BS
 from world_model.v2.checks import fixability as FX
-from world_model.v2.planners import base_route as BR
+from world_model.v2.backends import base_route as BR
 
 L2 = (0.5, 0.5, 1.0, 1.0)                       # (v, a, w, alpha) of level L2 (base_sweep.levels)
 ROUTE = (("line", -0.5), ("turn", 180.0), ("line", 1.0), ("line", 0.3))      # Codex run-2 reply 3

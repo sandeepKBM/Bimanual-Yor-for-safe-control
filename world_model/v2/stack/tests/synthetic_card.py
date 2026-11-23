@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from world_model.v2.planners import base_route as BR
+from world_model.v2.backends import base_route as BR
 
 TASKS = ("box_bookcase", "box_behind", "tray6_behind")
 DEV_M = 0.0

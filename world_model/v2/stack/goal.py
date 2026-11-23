@@ -40,7 +40,7 @@ def goal_for(task: str, world=None, plan=None, backend=None) -> Goal:
     ref: dict = {}
     if t.base:                                  # table-behind: the goal xy is the world's (geometry backend), not start + a fixed offset
         import importlib
-        be = backend if backend is not None else importlib.import_module("world_model.v2.planners.base_route").default_backend()
+        be = backend if backend is not None else importlib.import_module("world_model.v2.backends.base_route").default_backend()
         gx, gy = be.goal(world)["goal_xy"]      # lazy string import (the stack core imports no planner / adapter)
         ref.update(gx=float(gx), gy=float(gy))
     elif t.goal_dxy is not None:

@@ -150,7 +150,7 @@ def _member_dict(label, action, a_admit, ok=True, sm=0.01):
 
 def test_static_cell_set_takes_the_worst_member(monkeypatch):
     from world_model.v2.adapters import geom_world as GW
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     labels = ["v0", "v1", "v2", "v3"]
     verdicts = {"v0": ("two arms", 1.0), "v1": ("two arms, slow", 0.6), "v2": ("two arms, slow", 0.4), "v3": ("two arms", 1.0)}
     monkeypatch.setattr(CS, "vertex_corner_members", lambda *a, **k: [(l, f"w_{l}", f"spec_{l}", np.zeros(3)) for l in labels])

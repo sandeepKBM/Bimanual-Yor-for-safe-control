@@ -152,7 +152,7 @@ def load_margin_of(inp):
     0.0 for the truth backend, for a test double without the call and for a non-base task (a set backend exists for the crate tasks only)."""
     if not TK.is_base_task(getattr(inp, "task_name", inp.task)):
         return 0.0
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     be = BR.default_backend()
     f = getattr(be, "load_margin", None)
     return float(f(inp.world)) if f is not None else 0.0
@@ -248,7 +248,7 @@ class _Scene:
 
     def _W(self):
         b = self.plan.geo.info["base"]
-        from world_model.v2.planners import base_route as BR
+        from world_model.v2.backends import base_route as BR
         c0, ce = np.array(b["start_pose"][:2]), np.array(b["end_pose"][:2])
         dl = float(b["end_pose"][2] - b["start_pose"][2])
         return c0, ce, dl, BR.rot(dl)

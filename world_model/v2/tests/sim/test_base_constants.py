@@ -7,7 +7,7 @@ from world_model.v2.envs.table_behind import base_episode as SM
 from world_model.v2.robots.yor_base import drive as DR
 from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.checks import base_stop as BS
-from world_model.v2.planners import base_route as BR
+from world_model.v2.backends import base_route as BR
 
 
 def test_pre_steer_max_s_equal():

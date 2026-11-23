@@ -10,7 +10,7 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.planners import base_route as BR
+from world_model.v2.backends import base_route as BR
 
 ROUTE = (("line", -0.5), ("turn", 180.0), ("line", 1.0), ("line", 0.3))
 P0 = (0.0, 0.0, 0.0)

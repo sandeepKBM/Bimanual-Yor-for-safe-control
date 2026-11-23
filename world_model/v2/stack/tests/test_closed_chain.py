@@ -163,7 +163,7 @@ def _old_key(inp):
     import hashlib
     import json
     from world_model.v2.stack import tasks as TK
-    from world_model.v2.planners import base_route as BR
+    from world_model.v2.backends import base_route as BR
     w = inp.world
     tops = SC.support_tops(w)
     d = dict(task=inp.task, obj_xy=list(w.obj_xy), tops={k: dict(top=v["top"], x=list(v["x"]), y=list(v["y"])) for k, v in tops.items()},

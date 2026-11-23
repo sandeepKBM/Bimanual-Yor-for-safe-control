@@ -39,7 +39,7 @@ KINDS = {
     "recovery":     dict(checks="a recovery skill, run when a step is abandoned, is not safe or not executable on some world of the set",
                          unit="rate of failing worlds", source="checks/dynamic.py:family_row"),
     "base_route":   dict(checks="the base route is malformed, outside the allowed ranges, or has no drivable plan",
-                         unit="m or deg", source="planners/base_route.py"),
+                         unit="m or deg", source="backends/base_route.py"),
     "timing":       dict(checks="no time parametrisation of the path keeps the joint speeds and accelerations inside their limits",
                          unit="s", source="planners/closed_chain.py (toppra)"),
     "goal":         dict(checks="the object ends farther from the task goal than the goal tolerance, or the plan has the wrong shape to reach the goal",

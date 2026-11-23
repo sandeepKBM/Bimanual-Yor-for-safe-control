@@ -55,7 +55,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from world_model.v2.planners import base_route as BR
+from world_model.v2.backends import base_route as BR
 
 TASK = "box_bookcase"
 BASE_MOVE_WORLDS = (5, 6, 22, 24, 29, 31, 41)        # the base-move worlds whose pre-grasp plan compiled in the 11-20 approach scan (scanB)

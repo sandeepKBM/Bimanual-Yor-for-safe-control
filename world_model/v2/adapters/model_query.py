@@ -208,7 +208,7 @@ def _hold_query(name, p, backend, world):
 
 # ------------------------------------------------------------------------------------------------------------------------------ path_clear
 def _legs(wps):
-    from world_model.v2.planners.base_route import STEP_M, STEP_DEG
+    from world_model.v2.backends.base_route import STEP_M, STEP_DEG
     out = [(0,) + tuple(wps[0])]
     for i in range(1, len(wps)):
         (x0, y0, a0), (x1, y1, a1) = wps[i - 1], wps[i]

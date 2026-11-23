@@ -37,7 +37,7 @@ import numpy as np
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.kin.srs_ik import SRSArm
-from world_model.v2.planners import base_route as BR
+from world_model.v2.backends import base_route as BR
 from world_model.v2.core import types as TY
 from world_model.v2.core.types import DT, SIDES, BimanualPlan, PlanRefused, Segment, SkillCall, TaskSpec  # noqa: F401  (DT, PlanRefused: re-exported names)
 from world_model.v2.robots.nero_arm.chain_kin import fk_check as _fk_check, tcp_pose as _tcp_pose  # noqa: F401  (re-exported names)
