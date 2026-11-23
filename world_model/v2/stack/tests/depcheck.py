@@ -25,14 +25,14 @@ STACK_ENGINE_PARTS = {"planners", "kin", "proposer", "eval", "executor", "produc
 # the only nero modules stack_engine may import (robot / scene model); exact module or its submodules
 ROBOT_MODEL = {
     "world_model.v2.robots.nero_arm.config",
-    "world_model.v2.nero.democ.scene",
+    "world_model.v2.backends.democ.scene",
     "world_model.v2.backends.scenes.contents",
     "world_model.v2.nero.contents.envelope",
     "world_model.v2.robots.nero_arm.nyu_gripper",
     "world_model.v2.robots.nero_arm.chain_kin",
 }
 # LLM backend modules: stack may reach at most ONE (rule single_llm_backend; today two -> exceptions)
-LLM_BACKENDS = {"world_model.v2.house.lang.backend", "world_model.v2.nero.pan.llm"}
+LLM_BACKENDS = {"world_model.v2.house.lang.backend", "world_model.v2.proposer.pan.llm"}
 FORBIDDEN_FOR_ENGINE = {"nero_base", "nero_contents", "nero_pan", "agentchord_nero", "agentchord_coffee",
                         "house", "vlm", "flmpc", "teleop", "adapters"}
 FORBIDDEN_FOR_NERO_CONTENTS = {"agentchord_nero", "agentchord_coffee", "flmpc", "teleop"}
@@ -98,6 +98,18 @@ def layer_of(mod: str):
     return LAYER_INDEX[best[1]] if best else None
 
 
+def in_tree(mod: str) -> bool:
+    """the module exists below world_model/v2.  An import of archived code (removed from the tree, guarded by
+    try/except ImportError) is no dependency, so the layer rule skips it.  Edge.dst is always a module path."""
+    global _KNOWN
+    if _KNOWN is None:
+        _KNOWN = known_modules()
+    return mod in _KNOWN
+
+
+_KNOWN = None
+
+
 def in_robot_model(mod: str) -> bool:
     return any(mod == m or mod.startswith(m + ".") for m in ROBOT_MODEL)
 
@@ -149,18 +161,27 @@ OLD_TREES = {"adapters", "agentchord_probe", "bead_rep", "constraints", "data", 
              "perception_zono", "qp_safety", "stack", "testbeds", "tray_rep", "vlm", "wm_audit"}
 
 
+NERO_SUBTREES = {"pan", "democ", "contents", "base"}
+
+
 def old_place(p: tuple[str, ...]) -> tuple[str, ...]:
-    """the path parts a moved module had before the move: MOVED_PREFIX, else a batch move <layer>/<old tree>/... or
-    runs/data/<old tree>/... (USER 2026-11-23: one subfolder per old tree inside each layer folder)."""
+    """the path parts a moved module had before the move.  An explicit MOVED_PREFIX entry of two or more parts wins; then a
+    batch move <layer>/<old tree>/... or runs/data/<old tree>/... (USER 2026-11-23: one subfolder per old tree inside each
+    layer folder; <layer>/pan, /democ, ... came from nero/<sub>/); then the one-part MOVED_PREFIX entries (checks/ = stack/checks)."""
     for new, old in MOVED_PREFIX.items():
-        if p[:len(new)] == new:
+        if len(new) > 1 and p[:len(new)] == new:
             return old + p[len(new):]
     if len(p) > 1 and p[0] in NEW_TOP:
         q = p[1:]
         if len(q) > 1 and q[0] == "data" and q[1] in OLD_TREES:
             q = q[1:]
-        if q[0] in OLD_TREES:
+        if len(q) > 1 and q[0] in OLD_TREES:
             return q
+        if len(q) > 1 and q[0] in NERO_SUBTREES:
+            return ("nero",) + q
+    for new, old in MOVED_PREFIX.items():
+        if len(new) == 1 and p[:1] == new:
+            return old + p[1:]
     return p
 
 
@@ -303,7 +324,7 @@ def violations() -> list[dict]:
             add("nero_contents_no_forbidden", e, f"{sb} -> {db}")
         if sb == "agentchord_nero" and db == "nero_contents" and e.dst not in ALLOW_AGENTCHORD_NERO_TO_CONTENTS:
             add("agentchord_nero_no_contents", e, f"{sb} -> {db}")
-        if e.file.split("/")[0] in NEW_TOP and e.dst.startswith(PKG + "."):
+        if e.file.split("/")[0] in NEW_TOP and e.dst.startswith(PKG + ".") and in_tree(e.dst):
             li, di = LAYER_INDEX[e.file.split("/")[0]], layer_of(e.dst)
             if di is None:
                 add("layer_order", e, "unmapped legacy tree")
