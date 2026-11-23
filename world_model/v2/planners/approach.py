@@ -53,7 +53,7 @@ from world_model.v2.core.types import SIDES
 
 STANDOFF_LIST_M = (0.05, 0.035, 0.02)   # ASSUMED (user 11-20): pre-grasp stand-off candidates [m], tried in this order, the LONGEST that clears wins (plan_approach_list)
 STANDOFF_M = STANDOFF_LIST_M[0]          # ASSUMED (user 11-20): the first (longest) candidate; the name other code reads.  The chosen one is Approach.standoff_m
-CLOSE_T_S = 1.0          # ASSUMED [s]: time the executor gives the claw nut to close on the tabs (phase ("claw", frac, T))
+CLOSE_T_S = CCP.CLOSE_T_S   # ASSUMED [s]: closed_chain.CLOSE_T_S (the claw close time of the grasp segment)
 JPATH_SPEED_FRAC = 0.5   # ASSUMED: joint speed of the approach legs as a fraction of the datasheet speed (config.MANUAL)
 JPATH_T_MIN_S = 0.5      # ASSUMED [s]: shortest approach leg
 JP_STEP_RAD = 0.05       # ASSUMED [rad]: joint-space sampling of a leg for the clearance sweep (inf-norm)

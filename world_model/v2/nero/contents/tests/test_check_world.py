@@ -155,13 +155,13 @@ def test_is_start_reads_the_set(gw):
     assert np.hypot(sx - tx, sy - ty) > 0.01                     # the set point and the truth start differ
     c = SimpleNamespace(world=gw.base_world, check_world=gw)
     with BR.use_backend(GW):
-        assert RR._is_start(c, dict(obj_xy=[sx, sy], supports=["counter"])) is None
-        assert RR._is_start(c, dict(obj_xy=[tx, ty], supports=["counter"])) is not None
+        assert PS._is_start(c, dict(obj_xy=[sx, sy], supports=["counter"])) is None
+        assert PS._is_start(c, dict(obj_xy=[tx, ty], supports=["counter"])) is not None
 
 
 def test_d5a_refused_in_geometry_mode(gw):
     c = SimpleNamespace(world=gw.base_world, check_world=gw)
-    out = RR.replan_from_rest(c, ep=None)
+    out = PS.replan_from_rest(c, ep=None)
     assert out["ok"] is False and out["refused_by"] == RR.GEO_REMEASURE_NOT_BUILT == "geo_remeasure_not_built"
 
 

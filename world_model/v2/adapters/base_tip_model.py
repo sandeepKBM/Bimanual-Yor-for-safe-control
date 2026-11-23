@@ -184,17 +184,6 @@ def accels_unloaded(level: str, arms: str, path=None):
                 turn=Accel(alpha=alpha, w=SW.LEVELS[level][2], source="measured", src=src + "; w = command", n=n))
 
 
-def unloaded_stop_card(level: str, arms: str, path=None):
-    """the unloaded stop fields of `arms` at `level` through rule1_contents.base_stop_card (same validation as the loaded stop card) or None.  No row consumes it yet (pre-grasp stop row deferred)."""
-    from world_model.v2.adapters import rule1_contents as RC
-    c = unloaded_card(path)
-    try:
-        a = c["arms"][arms]
-        return RC.base_stop_card(card=dict(levels=a["levels"], per_level=a["per_level"], src=c.get("src"), n=sum(int(v.get("n_stops", 0)) for v in a["per_level"].values())), level=level)
-    except (KeyError, TypeError, AttributeError, ValueError):
-        return None
-
-
 def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measured", world=None):
     """admission's base level for a table-behind task: the highest level whose tip row passes on spec.contents (Theta_t); None = refuse.
     Set world (GeomWorld): the row must pass at every crate-size vertex (contents_specs.size_vertices, M4); the worst vertex is the level's row."""

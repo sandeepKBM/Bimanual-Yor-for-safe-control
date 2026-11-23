@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from world_model.v2.core.object_state import Source
-from world_model.v2.house.ocs.anchored import Measurement, MeasurementSource
+from world_model.v2.backends.house.ocs.measurement import Measurement, MeasurementSource
 
 SIDES = ("left", "right")
 

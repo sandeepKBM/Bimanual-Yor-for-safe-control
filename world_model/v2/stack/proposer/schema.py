@@ -42,6 +42,7 @@ import math
 from dataclasses import dataclass, field
 
 from world_model.v2.core.types import SkillCall
+from world_model.v2.stack.tasks import BASE_TASKS, GRASP_TASKS  # noqa: F401  (S.BASE_TASKS / S.GRASP_TASKS; per-task facts live in stack/tasks.py)
 
 V2_KEYS = ("phenomena", "probes", "steps", "recoveries", "fallback")           # schema v2 (11-09): the model names phenomena and probes, no number about the contents
 
@@ -65,7 +66,6 @@ def reply_of(plan):
 
 
 TASKS = ("box", "tray2", "tray4", "tray6", "pot", "tray6_behind", "box_behind", "box_bookcase")
-BASE_TASKS = ("tray6_behind", "box_behind", "box_bookcase")      # TaskDef.base == "swerve": the object goes to the counter BEHIND the robot; the base can move (base_move)
 MAX_STEPS = 8                  # ASSUMED: longest plan accepted (steps incl. place + release)
 MAX_WHY = 400                  # ASSUMED: characters of the free-text reason per step
 
@@ -80,7 +80,6 @@ BASE_STEP_SKILLS = {           # only offered for BASE_TASKS (fixed-base plans /
     "base_move": {"route": dict(segments="1..4", line_m=[-1.0, 1.0], turn_deg=[-180.0, 180.0])},
 }
 BASE_TAG = "ASSUMED outer ranges (design 2026-11-09 A3: <= 4 segments, |line| <= 1.0 m, |turn| <= 180 deg); the sweep clearance and reach are decided by the planner (PlanRefused)"
-GRASP_TASKS = ("box_bookcase",)    # tasks whose plan STARTS with the grasp step (the crate stands on counter 1, the claws open); every other task starts welded, as before (11-20 plan series B)
 GRASP_STEP_SKILLS = {          # only offered for GRASP_TASKS.  roll_deg: null (the solver chooses) | 0 | 180; pitch_deg: degrees, tip down positive (nyu_hold.solve)
     "grasp": {"side": ("same", "swap"), "roll_deg": (None, 0, 180), "pitch_deg": (-10.0, 10.0)},
 }

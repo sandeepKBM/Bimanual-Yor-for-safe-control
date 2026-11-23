@@ -242,6 +242,9 @@ GOAL_DXY = {t.kind: t.goal_dxy for t in TASKS.values() if t.backend == "carry" a
 
 FIXED_OF = {"tray6_behind": "tray6", "box_behind": "box", "box_bookcase": "box"}     # base task -> the fixed-base task with the same object and hidden parameters
 
+BASE_TASKS = ("tray6_behind", "box_behind", "box_bookcase")      # TaskDef.base == "swerve": the object goes to the counter BEHIND the robot; the base can move (base_move)
+GRASP_TASKS = ("box_bookcase",)    # tasks whose plan STARTS with the grasp step (the crate stands on counter 1, the claws open); every other task starts welded, as before (11-20 plan series B)
+
 
 def fixed_task(name: str) -> str:
     """the fixed-base task a base task is built on ("tray6_behind" -> "tray6", "box_bookcase" -> "box"); other names unchanged."""

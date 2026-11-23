@@ -11,13 +11,13 @@ Template helpers shared with catalog.py:  fmt(template, facts) fills {name} plac
 """
 from __future__ import annotations
 
-import importlib
 import json
 
 
 def load_facts():
-    """the facts of adapters/robot_facts.py (each value read from its source now).  Lazy import string: stack/ never imports adapters."""
-    return importlib.import_module("world_model.v2.adapters.robot_facts").facts()
+    """the facts of adapters/robot_facts.py (each value read from its source now), resolved by name through core/registry FACTS: stack/ never imports adapters."""
+    from world_model.v2.core import registry as RG
+    return RG.get("facts", "robot")()
 
 
 def _show(v):

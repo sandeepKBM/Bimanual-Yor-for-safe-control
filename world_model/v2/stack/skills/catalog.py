@@ -451,20 +451,19 @@ def _base_move_with_arms(c):
 
 def skill_cards(task, kinds=None, facts=None):
     """-> list of rendered card dicts (id, kind, mechanism, inputs, changes, limits, cannot) of the OFFERED cards of `kinds` (default: all kinds) for `task`.  base_move is offered for the
-    table-behind tasks only (schema.BASE_TASKS).  Order = CARDS order.  Numbers come from `facts` (default: robot_card.load_facts(), adapters/robot_facts.py)."""
-    from world_model.v2.stack.proposer import schema as S
+    table-behind tasks only (tasks.BASE_TASKS).  Order = CARDS order.  Numbers come from `facts` (default: robot_card.load_facts(), adapters/robot_facts.py)."""
     facts = facts if facts is not None else RC.load_facts()
     out = []
     for c in CARDS.values():
         if not c.offered or (kinds is not None and c.kind not in kinds):
             continue
-        if c.id == "base_move" and task not in S.BASE_TASKS:
+        if c.id == "base_move" and task not in TK.BASE_TASKS:
             continue
-        if c.id == "grasp" and task not in S.GRASP_TASKS:
+        if c.id == "grasp" and task not in TK.GRASP_TASKS:
             continue
         if c.tasks is not None and task not in c.tasks:
             continue
-        if c.id == "base_move" and task in S.GRASP_TASKS:
+        if c.id == "base_move" and task in TK.GRASP_TASKS:
             c = _base_move_with_arms(c)
         out.append(c.render(facts))
     return out

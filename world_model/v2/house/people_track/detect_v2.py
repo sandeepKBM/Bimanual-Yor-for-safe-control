@@ -397,14 +397,6 @@ class NeuralDetector:
         return dets
 
 
-# ------------------------------------------------------------------------------------------------ drop-in perception stack (no edits of the existing stack)
-def make_stack(sim, cfg=None, detector="depth_perc", pmap=None, client=None, rgb_res=(640, 360), score_thr=0.5, human=False, **kw):
-    """PerceptionStack (people_track.perception) whose detector is swapped AFTER construction (kept for scripts; the stack itself now accepts
-    cfg.detector in ('depth_perc', 'neural', 'fusion', 'full')).  NOT bit-identical to detector='depth' by design (that one reads the truth)."""
-    from world_model.v2.house.people_track import perception as PC
-    from dataclasses import replace
-    cfg = replace(cfg or PC.PerceptionCfg(), detector=detector)
-    return PC.PerceptionStack(sim, cfg)
 
 
 def detector_from_cfg(sim, cam, c):

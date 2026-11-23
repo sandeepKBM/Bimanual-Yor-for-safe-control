@@ -63,6 +63,7 @@ FK_TOL_M, FK_TOL_RAD = 1e-6, 1e-6           # MODEL checks of the chosen configu
 RETREAT_T = 0.8                             # s, legacy release retreat time (carry.run_phases)
 RETREAT_M = 0.05                            # ASSUMED m, = carry.RETREAT
 QDD_MAX = 6.0    # ASSUMED (USER confirmed 11-17) [rad/s^2]: joint acceleration limit of all 14 arm joints in TOPP-RA (config.py has none; the datasheet publishes none).
+CLOSE_T_S = 1.0          # ASSUMED [s]: time the executor gives the claw nut to close on the tabs (phase ("claw", frac, T))
 RAMP_T_S = 0.15     # ASSUMED (USER confirmed 11-17) [s]: the TOPP-RA path acceleration s-ddot(t) is smoothed with a box filter of this width (jerk-limited ramps at piece start/end and at the accel->decel flip); +RAMP_T_S to every piece.
 BIG_VEL = 1e3                               # sentinel for the object-offset dimensions' speed (no object speed limit)
 CACHE_DIR = config().plan_cache
@@ -1057,8 +1058,8 @@ def geometry_for(inp: PlanInputs):
         if inp.wp is not None and inp.wp.base:                   # base route: swept clearance, height over counter 2, table-2 reach info (base_route.check; raises PlanRefused)
             g.info = dict(g.info, base=BR.check(inp.world, inp.task_name, inp.wp, g, CLEAR_M[inp.task], backend=None))
         if inp.wp is not None and inp.wp.grasp:                  # 11-20 B3: the approach to the grasp (clearance of the arm legs) and the pre-grasp base_move sweep; raise PlanRefused
-            from world_model.v2.planners import approach as AP
-            ap = AP.approach_for(inp)
+            from world_model.v2.core import registry as RG
+            ap = RG.get("grasp_approach", "default")(inp)     # planners/approach.approach_for
             g.info = dict(g.info, approach=ap.info)
             if inp.wp.pre_base:
                 g.info = dict(g.info, pre_base=BR.check_pre(inp.world, inp.wp, None, ap.q_arm(inp.wp.pre_base[0][2]), claw_frac=ap.claw_open))
@@ -1163,8 +1164,8 @@ class ClosedChainPlanner:
         cc = plan_for(inp, a)
         segs, t = [], 0.0
         if inp.wp is not None and inp.wp.grasp:                          # 11-20 B3: [pre-grasp base_move (mode "approach")] -> grasp (mode "grasp") -> the carry segments
-            from world_model.v2.planners import approach as AP
-            ap = AP.approach_for(inp)
+            from world_model.v2.core import registry as RG
+            ap = RG.get("grasp_approach", "default")(inp)     # planners/approach.approach_for
             if inp.wp.pre_base:
                 sg0 = _pre_base_segment(inp, ap, args.get("level_pre"), t)
                 segs.append(sg0)
@@ -1245,8 +1246,7 @@ def _grasp_segment(inp, ap, t0):
     legs.append(ap.final)
     for pc in legs:
         phases.append(("jpath", {s: pc.q[s] for s in SIDES}, pc.T))
-    from world_model.v2.planners import approach as AP
-    phases += [("claw", 0.0, AP.CLOSE_T_S), ("weld", True), ("hold", 0.3)]
+    phases += [("claw", 0.0, CLOSE_T_S), ("weld", True), ("hold", 0.3)]
     T_legs = sum(pc.T for pc in legs)
     fin = {s: (ap.q_hold[s].copy(), np.zeros(7), np.zeros(7)) for s in SIDES}
     bounds = np.cumsum([0.0] + [pc.T for pc in legs])
@@ -1257,7 +1257,7 @@ def _grasp_segment(inp, ap, t0):
         i = int(np.searchsorted(bounds, tt, side="right") - 1)
         return _q_ref(legs[i])(tt - bounds[i])
     meta = dict(phases=phases, backup_phases=None, accel=None, cc=None, claw_open=ap.claw_open, q_hold=ap.q_hold, q_pre=ap.q_pre, standoff_m=ap.standoff_m, summary={f"leg{i}": pc.summary() for i, pc in enumerate(legs)})
-    dur = T_legs + AP.CLOSE_T_S + 0.3
+    dur = T_legs + CLOSE_T_S + 0.3
     return Segment(mode="grasp", t0=t0, t1=t0 + dur, q_ref=qf, x_obj=_obj_static(inp), weld={s: False for s in SIDES}, gripper={s: 0.0 for s in SIDES}, meta=meta)
 
 

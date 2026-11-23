@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.adapters import base_tip_model as BT
+from world_model.v2.adapters import rule1_contents as RC
 from world_model.v2.adapters import contents_specs as CS
 from world_model.v2.stack import tasks as TK
 from world_model.v2.checks import base_tip as T
@@ -82,8 +83,8 @@ def test_accels_unloaded_reads_the_unloaded_card(tmp_path):
 
 
 def test_unloaded_stop_card_through_the_loaded_validator(tmp_path):
-    s = BT.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path))
+    s = RC.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path))
     assert s["extra_overshoot"] == dict(line=0.004, turn=0.002) and s["settle_s"] == 0.4 and s["extra_lateral_m"] == 0.001 and s["card_level"] == "L1"
-    assert BT.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path, n_not_at_rest=1)) is None            # a stop that did not come to rest
-    assert BT.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path, U_kinds=["wheel_liftoff"])) is None
-    assert BT.unloaded_stop_card("L2", "tucked", _unloaded_card(tmp_path)) is None
+    assert RC.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path, n_not_at_rest=1)) is None            # a stop that did not come to rest
+    assert RC.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path, U_kinds=["wheel_liftoff"])) is None
+    assert RC.unloaded_stop_card("L2", "tucked", _unloaded_card(tmp_path)) is None

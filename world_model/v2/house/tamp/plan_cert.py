@@ -20,38 +20,14 @@ is assumed to start t0 after the observation (action durations before it are not
 """
 from __future__ import annotations
 
-import dataclasses
 import math
 
 import numpy as np
 
 from world_model.v2.house.gatekeeper.checks import check1, check2, world_poses
 from world_model.v2.house.gatekeeper.traj import Traj
-from world_model.v2.house.tamp import people_pred as PP
-from world_model.v2.house.tamp.world import World, runtime_belief_at
-
-TIGHT_BY_CONSTRUCTION = ("rest_speed", "hw_slew")
-
-
-def world_people(world: World):
-    """[(c, v_hat)] of the world's current people belief (world.bel_people), [] if none."""
-    b = world.bel_people
-    if b is None or not len(b.people):
-        return []
-    vel = b.people_vel if len(b.people_vel) == len(b.people) else tuple(np.zeros(2) for _ in b.people)
-    return [(np.asarray(c, float)[:2], np.asarray(v, float)[:2]) for c, v in zip(b.people, vel)]
-
-
-def plan_belief(world: World, pose, holding: bool, item: str | None = None, people=None, t: float = 0.0, gk=None):
-    """the belief the plan-time certifier uses for a trajectory that starts at map pose `pose`, `t` s after the people observation: the world's payload/wall belief (no
-    people) + the people (default: world.bel_people) predicted by tamp.people_pred.pred_people, person_model "pred".  e_v / a_p are read from `gk` (default world.gk)."""
-    g = world.gk if gk is None else gk
-    bel = runtime_belief_at(world, pose, holding, item, people=False).with_(e_v=float(g.e_v), a_p=float(g.a_p))
-    return PP.pred_people(bel, t, world_people(world) if people is None else people)
-
-
-def _plan_gk(gk):
-    return gk if getattr(gk, "runtime_rows", "all") == "all" else dataclasses.replace(gk, runtime_rows="all")
+from world_model.v2.house.tamp.world import World
+from world_model.v2.backends.house.tamp.cert_belief import TIGHT_BY_CONSTRUCTION, world_people, plan_belief, _plan_gk  # noqa: F401  (PC.plan_belief ...)
 
 
 def _verdict(o1, m1, r1, g1, o2, m2, r2, g2):

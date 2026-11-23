@@ -1086,6 +1086,17 @@ def base_stop_card(path=None, level=None, card=None):
         return None
 
 
+def unloaded_stop_card(level: str, arms: str, path=None):
+    """the unloaded stop fields of `arms` at `level` through base_stop_card (same validation as the loaded stop card) or None.  No row consumes it yet (pre-grasp stop row deferred)."""
+    from world_model.v2.adapters import base_tip_model as BT
+    c = BT.unloaded_card(path)
+    try:
+        a = c["arms"][arms]
+        return base_stop_card(card=dict(levels=a["levels"], per_level=a["per_level"], src=c.get("src"), n=sum(int(v.get("n_stops", 0)) for v in a["per_level"].values())), level=level)
+    except (KeyError, TypeError, AttributeError, ValueError):
+        return None
+
+
 def _worst_sweep(results: list) -> dict:
     """the worst (smallest clearance margin) of several check_continuation results (the drift corners of one pose); ok = all ok."""
     w = min(results, key=lambda r: r["min_dist_m"] - r.get("clearance_min_m", 0.0))

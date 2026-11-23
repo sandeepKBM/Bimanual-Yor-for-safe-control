@@ -263,3 +263,11 @@ class TruthPerception:
 
     def proxy(self, sim):
         return sim
+
+
+def make_stack(sim, cfg=None, detector="depth_perc", pmap=None, client=None, rgb_res=(640, 360), score_thr=0.5, human=False, **kw):
+    """PerceptionStack whose detector is swapped AFTER construction (kept for scripts; the stack itself now accepts
+    cfg.detector in ('depth_perc', 'neural', 'fusion', 'full')).  NOT bit-identical to detector='depth' by design (that one reads the truth)."""
+    from dataclasses import replace
+    cfg = replace(cfg or PerceptionCfg(), detector=detector)
+    return PerceptionStack(sim, cfg)

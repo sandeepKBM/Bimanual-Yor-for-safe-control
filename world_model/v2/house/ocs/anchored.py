@@ -34,6 +34,7 @@ from world_model.v2.core.zono import Zonotope
 
 from world_model.v2.core.object_state import Source, Kind, Belief, ObjectState, Relation, WorldState, Producer
 from world_model.v2.house.ocs import util as U, dynamics as D
+from world_model.v2.backends.house.ocs.measurement import Measurement, MeasurementSource  # noqa: F401  (AN.Measurement / AN.MeasurementSource)
 
 EYE3 = np.eye(3)
 TICK = 0.02
@@ -67,27 +68,7 @@ class ObjectModel:
         return self.shape.linear(np.asarray(R, float), np.asarray(p, float))
 
 
-@dataclass
-class Measurement:
-    t: float
-    p: np.ndarray                           # (3,) position in the parent frame
-    r: float                                # set radius of the position [m] (calibrated or prior)
-    R: np.ndarray | None = None             # (3, 3) parent-frame rotation, if the source measures it
-    r_rot: float = 0.10                     # rotation bound [rad] (of R, or of the contact prior when R is None)
-    source: Source = Source.PRIOR
-    extra: dict = field(default_factory=dict)
-
-
 # ====================================================================================== measurement sources
-class MeasurementSource:
-    name = "source"
-    source = Source.PRIOR
-
-    def reset(self, view=None):
-        pass
-
-    def measure(self, view, ws: WorldState, model: ObjectModel, t: float) -> Measurement | None:
-        raise NotImplementedError
 
 
 class BlobPlaneSource(MeasurementSource):

@@ -42,6 +42,7 @@ import tempfile
 import time
 from collections import Counter
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Callable
 
 import numpy as np
@@ -657,7 +658,7 @@ def _phase_carry(w: _RunState):
                                                                        timeout_s=float(cb.get("timeout_s", ES.CALLBACK_TIMEOUT_S)), plan=w.cur_pd, facts=cb.get("facts"))
                 if geo_mode(c) and ch.facts is None:               # G5 leak fix: the call-back prompt must carry the facts of the set (propose.callback's default = the nominal scene's numbers)
                     ch.facts = _geo_facts(c)
-                handles["escalate"] = RR.escalation_hook(c, ch, run_state=w)
+                handles["escalate"] = RR.escalation_hook(c, ch, run_state=w, replan=lambda c_, ep_, p_, w=w: replan_from_rest(c_, ep_, p_, run_state=w))
     if cert_refusal is None:
         carry = CR.run_segments(ep, dict(segments=[]), branch_backups=True, certs=certs, handles=handles, **({} if w.pre is None else dict(part="carry")))
         cert_refusal = carry.get("refused")
@@ -837,3 +838,105 @@ def fixed_job(args, method=None, adaptive=True, make_skills=None, rule1=None, pa
     except Exception as e:
         import traceback
         return dict(task=task, i=i, seed=seed, outcome="error", error=repr(e), tb=traceback.format_exc()[-800:], wall_s=round(time.time() - t0, 1))
+
+
+# ------------------------------------------------------------------------------------------- re-admission after a landing (runtime_rules' escalation hook calls it)
+def _is_start(c, ld) -> "str | None":
+    """None when the landing equals the start the planning world (the pipeline's closures, compile's task_spec) is built for; else the reason it does not."""
+    from world_model.v2.nero.contents import runtime_rules as RR
+    from world_model.v2.backends import base_route as BR
+    w = check_world(c)
+    if geo_mode(c):                                     # G5 leak fix: the start point of the SET (GeomWorld.point(): interval midpoints), never the truth world's obj_xy
+        ox, oy = (float(v) for v in BR.default_backend().object_box(w)["xy"][:2])
+    else:
+        ox, oy = (float(w.obj_xy[0]), float(w.obj_xy[1]))
+    dxy = float(np.hypot(ld["obj_xy"][0] - ox, ld["obj_xy"][1] - oy))
+    if dxy > RR.START_TOL_M:
+        return f"the object landed {dxy * 1e3:.1f} mm from its start xy (> RR.START_TOL_M {RR.START_TOL_M * 1e3:.0f} mm, ASSUMED): planning from a moved start needs the per-world closures (Ctx.static / level / path_rows / compile start) rebuilt for the landed world; not built"
+    if "counter" not in ld["supports"] and ld["supports"] != []:
+        return f"the object rests on {ld['supports']}, not on its start support 'counter': compile_plan starts every plan on the counter; not built"
+    if not ld["supports"]:
+        return "the object touches no known support"
+    return None
+
+
+def replan_from_rest(c, ep, pend=None, run_state=None, cum=None) -> dict:
+    """D5a: the plan of a ready call-back reply, planned from the LANDED state and admitted by the normal pipeline (compile -> coverage -> static -> base level -> planned-path rows -> Rule 1,
+    probe_select._phase_admit on a state built from the landed episode; no probing, no re-ask).  -> dict(ok, done, why, landed, admission, [segments, certs, handles, pre_phases, plan_id]).
+    done: the landed object is already at the goal (no admission run).  ok False: refused, `why` says by what (the run stays at rest).
+    Supported landing: back at the start support and start xy (within RR.START_TOL_M), base at its start pose.  Anything else is refused with that reason (needs compile / prompt / closures changes)."""
+    from world_model.v2.nero.contents import runtime_rules as RR
+    from world_model.v2.stack.proposer import schema as S
+    from world_model.v2.stack.skills import catalog as CAT
+    out = dict(ok=False, done=False, why=None)
+    if geo_mode(c):                                     # G5 / design 3.7 v1: the re-measure after a slip / regrasp is not built in geometry mode; refuse, recorded (the run stays at rest)
+        out.update(refused_by=RR.GEO_REMEASURE_NOT_BUILT, why="geometry mode: re-measuring the geometry after a slip / regrasp (D5a) is not built (refused_by geo_remeasure_not_built)")
+        return out
+    try:
+        ld = out["landed"] = RR.landed_state(ep)
+    except Exception as e:
+        out["why"] = f"landed state not readable: {e!r}"
+        return out
+    if ld["at_goal"]:
+        out.update(done=True, why="landed at the goal")
+        return out
+    why = _is_start(c, ld)
+    if why is None and ld["base_pose"] is not None:
+        from world_model.v2.backends import base_route as BR
+        p0 = np.asarray(BR.default_backend().start_pose(check_world(c)), float)
+        p1 = np.asarray(ld["base_pose"], float)
+        if float(np.hypot(*(p1[:2] - p0[:2]))) > RR.START_TOL_M or abs(float(p1[2] - p0[2])) > RR.START_TOL_RAD:
+            why = f"the base is not at its start pose (moved {np.hypot(*(p1[:2] - p0[:2])) * 1e3:.1f} mm, {abs(p1[2] - p0[2]):.3f} rad): planning from a moved base needs the base start pose of the world rebuilt; not built"
+    if why is not None:
+        out["why"] = why
+        return out
+    pd = None if pend is None else pend.plan
+    if pd is None:
+        out["why"] = "no reply plan"
+        return out
+    if getattr(ep, "planner", "scripted") != "closed_chain":
+        out["why"] = "the episode does not run the closed_chain planner"
+        return out
+    base = run_state
+    try:
+        cp = c.check(pd)                                                  # compile (validation + planner build); raises PlanRejected
+    except S.PlanRejected as ex:
+        out["why"] = f"compile: {ex.stage}: {'; '.join(map(str, ex.reasons))}"[:600]
+        return out
+    except Exception as ex:
+        out["why"] = f"compile crashed: {ex!r}"[:300]
+        return out
+    cum_ = cum if cum is not None else (None if base is None else base.cum)
+    if cum_ is None:
+        from world_model.v2.stack import probing as PB
+        cum_ = PB.ProbeRun(theta_t={FIELD: tuple(float(x) for x in P.prior_contents(c.pt))})
+    w = _RunState(c=c, t0=time.time(), task=c.task, pt=c.pt, ep=ep, e=(base.e if base is not None else P.empty_mass(c.pt)), c0=(base.c0 if base is not None else tuple(P.prior_contents(c.pt))),
+                     phi=CAT.phi(c.task), cfg=(base.cfg if base is not None else (c.plan.get("proposer") or {})), M=(base.M if base is not None else P.true_mass(ep)), weigh=None, skills={},
+                     cur_pd=pd, cur_wp=cp.wp, first_wp=cp.wp, seen={pd.get("plan_id")}, cum=cum_, mode=None)
+    w.k, w.cur_cp, w.run = 0, cp, SimpleNamespace(readings=[])
+    w.att = dict(attempt=0, plan_id=pd.get("plan_id"), phenomena=pd["phenomena"], probes=list(pd["probes"]))
+    try:
+        again = _phase_admit(w)
+    except Exception as ex:
+        out["why"] = f"admission crashed (fail closed): {ex!r}"[:300]
+        return out
+    out["admission"] = clean(dict(decision=w.decision, rule1=w.att.get("rule1"), path_rows_failing=(w.decision or {}).get("path_rows_failing"), coverage=w.att.get("coverage")))
+    if again or w.r1_final is None or (w.decision or {}).get("a_admit") is None:
+        out["why"] = f"refused by {(w.decision or {}).get('refused_by') or 'the checkers'}: {(w.decision or {}).get('action')}"
+        return out
+    r1 = w.r1_final
+    wp_now = w.wp_run if c.behind else cp.wp
+    ep.wp, ep.cc = wp_now, None
+    dec = w.decision
+    ep.set_belief(0.5 * (dec["contents"][0] + dec["contents"][1]), a_plan=dec["a_admit"])
+    from world_model.v2.planners.closed_chain import ClosedChainPlanner
+    from world_model.v2.core.types import SkillCall
+    plan = ClosedChainPlanner().plan(None, SkillCall("carry_task", dict(task=ep.task, a_plan=ep.a_plan)), SimpleNamespace(episode=ep))
+    key0 = next((k for k in getattr(ep, "stored", {}) if str(k).startswith("start_")), None)
+    if key0 is None:
+        out["why"] = "no stored grasp pose to regrasp from"
+        return out
+    out.update(ok=True, segments=list(plan.segments), certs=RR.certs_from_rule1(r1["recs"]), plan_id=pd.get("plan_id"),
+               handles=dict(rule4=RR.rule4_hook(c.task, wp_now, float(r1["a"]), tilt=r1.get("tilt"), world=check_world(c))),
+               pre_phases=[("to", key0, RR.REGRASP_T_S), ("hold", 0.3), ("weld", True), ("hold", 0.3)], why="admitted")
+    return out

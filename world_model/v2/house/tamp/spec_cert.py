@@ -39,7 +39,7 @@ from world_model.v2.core.zono import Zonotope
 from world_model.v2.house.gatekeeper import checks as CK
 from world_model.v2.house.gatekeeper.traj import Traj
 from world_model.v2.house.teleop import geom as GM
-from world_model.v2.house.tamp import plan_cert as PC
+from world_model.v2.backends.house.tamp import cert_belief as PC   # the plan-time belief (plan_cert re-exports it)
 
 Z_LO, Z_HI = 0.15, 1.15                    # m, vertical extent of the footprint prism = the obstacle band of loc/mapper.MapCfg (obs_zlo, obs_zhi)
 PZ = 0.5 * (Z_LO + Z_HI)
