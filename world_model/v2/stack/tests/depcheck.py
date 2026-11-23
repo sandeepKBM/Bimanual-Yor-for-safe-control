@@ -127,6 +127,13 @@ MOVED_PREFIX = {                                     # new-layout path -> old pa
     ("envs", "table_behind", "base_episode"): ("nero", "base", "smoke"),
     ("envs", "table_behind", "worlds"): ("nero", "base", "smoke"),
     ("runs", "base_smoke"): ("nero", "base", "smoke"),
+    ("core", "worlds", "pan"): ("nero", "pan", "scene"),
+    ("core", "worlds", "contents"): ("nero", "contents", "scenes"),
+    ("core", "worlds", "objects"): ("nero", "contents", "objects"),
+    ("core", "worlds", "base_scene"): ("nero", "base", "scene"),
+    ("backends", "scenes", "pan"): ("nero", "pan", "scene"),
+    ("backends", "scenes", "contents"): ("nero", "contents", "scenes"),
+    ("backends", "scenes", "base_scene"): ("nero", "base", "scene"),
 }
 
 

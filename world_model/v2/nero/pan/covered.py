@@ -35,21 +35,7 @@ from world_model.v2.robots.nero_arm import config as C
 
 SCENE_OUT = C.scene_path("yor_nero_pan_covered")
 
-ASSUMED_COVERED = dict(                   # every value is an assumption (no real spec yet)
-    lid_t=0.0025, lid_tab=(0.008, 0.004, 0.006), lid_knob=(0.012, 0.015),   # m; tab (half x, half y, height), knob (r, h)
-    puck_r=0.025, puck_h=0.02, puck_mu=0.8,
-    hidden_mass=0.20,                      # kg, a normal hidden load
-    overload_mass=0.60,                    # kg, the overload case (placed far-centre)
-    placements={                           # (u, w) in the pan frame [m]; pan inner radius 0.09, puck radius 0.025
-        "none": None,
-        "near_handle": (0.05, 0.0),
-        "far_centre": (-0.05, 0.0),
-        "far_left": (-0.04, 0.045),
-        "far_right": (-0.04, -0.045),
-        "overload": (-0.05, 0.0),
-    },
-    counter_centre_xy=(0.56, -0.02), counter_half=(0.12, 0.10), # on-the-way counter, top at stove height; at (0.40,-0.02) it blocked the handle grasp (reach check 10-28)
-)
+from world_model.v2.core.worlds.pan import ASSUMED_COVERED   # noqa: E402  (the dict lives with the pan spec)
 
 
 @dataclass

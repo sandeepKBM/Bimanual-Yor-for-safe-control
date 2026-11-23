@@ -123,9 +123,8 @@ ARM_NYUGRIP_OUT = ASSETS / "nero_arm_nyugrip.xml"
 # nyu nut force limit [N]. MODEL (owner 11-03): XL430 stall 1.4 N m x PWM cap 300/885 (USER 11-03) x lead-screw efficiency 0.48 (friction coeff 0.2 ASSUMED)
 # x 2 pi / 6.2 mm lead (MEASURED from the mesh) = 231 N  (~25-44 N per jaw at the tip).
 NUT_FORCE_N = 231.0
-# vessel handle / tab thickness [m] (11-03 USER-approved): 0.020 ASSUMED: at the TCP (40 % of pivot-to-tip) the
-# fully closed NYU jaws leave an inner gap of 22.2 mm (gripper.jaw_gap_m), so a 14 mm bar + 2 x 2 mm clearance (18 mm) cannot be straddled; 20 mm + 4 mm = 24 mm can.
-HANDLE_T = 0.020
+# vessel handle / tab thickness [m]: defined with the pan spec (core/worlds/pan.py HANDLE_T, 0.020 ASSUMED, USER-approved 11-03; the NYU jaw-gap derivation is there).
+from world_model.v2.core.worlds.pan import HANDLE_T  # noqa: E402
 SCENE_SUFFIX = "_nyu"      # generated scene files carry this suffix (the earlier AgileX-gripper files are never rewritten)
 
 
