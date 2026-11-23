@@ -99,15 +99,13 @@ _HOOKS = (("mujoco.mj_copyData(self.dn, m, d)", "FP.begin(ctl, m, d, self.dn)"),
           ("mujoco.mj_step(m, d)", "FP.finish(ctl, m, d)"))
 
 
-def install_split_hook(cls=None) -> bool:
+def install_split_hook(cls) -> bool:
     """Standalone way to get the 2-line sim.py hook (for harnesses / the web server) BEFORE sim.py carries it: rewrites the source of
-    TeleopSim.tick (exactly the two substitutions in _HOOKS) and rebinds it.  No-op (returns False) if tick already uses FP.begin.
+    cls.tick (cls = house/teleop/sim.TeleopSim; exactly the two substitutions in _HOOKS) and rebinds it.  No-op (returns False) if tick already uses FP.begin.
     Raises if the expected source lines are not found (sim.py changed -> apply the hook by hand)."""
     import inspect
     import textwrap
     import sys
-    if cls is None:
-        from world_model.v2.house.teleop.sim import TeleopSim as cls
     if getattr(cls.tick, "_fp_hooked", False):
         return False
     src = inspect.getsource(cls.tick)

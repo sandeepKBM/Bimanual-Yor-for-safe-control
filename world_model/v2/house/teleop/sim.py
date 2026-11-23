@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 import mujoco
@@ -25,11 +25,9 @@ from world_model.v2.house.teleop import base as BS
 from world_model.v2.house.teleop import geom as GM
 from world_model.v2.house.teleop import scene as SC
 from world_model.v2.house.teleop.arm import ArmCtl, ObjectFrame, ENC_Q, ENC_V
+from world_model.v2.controllers.house.teleop_cmd import DT, N_SUB, TICK, Cmd  # noqa: F401  (re-export)
 from world_model.v2.core.config import setting
 
-DT = 0.005
-N_SUB = 4
-TICK = DT * N_SUB                 # 20 ms teleop / shield rate
 LIFT_V_MAX, LIFT_A_HW = 0.12, 1.5
 GRASP_TOL_POS, GRASP_TOL_ANG = 0.035, math.radians(6.0)
 PERSON_TORSO_R = SC.PERSON_R
@@ -48,15 +46,6 @@ class PersonPolicy:
     giveup_mode: str = "continue"
     detour_m: float = 0.8
     detour_speed: float = 0.6
-
-
-@dataclass
-class Cmd:
-    twist: np.ndarray = field(default_factory=lambda: np.zeros(3))      # body twist target (vx, vy, wz)
-    lift_v: float = 0.0                                                 # lift velocity target [m/s]
-    jog: np.ndarray = field(default_factory=lambda: np.zeros(6))        # tray-frame twist in the base frame (v3, w3)
-    grasp: bool = False
-    release: bool = False
 
 
 class TeleopSim:
@@ -144,7 +133,11 @@ class TeleopSim:
         self.occ = SC.load_occupancy(self.scene)                       # TRUTH grid: metrics / eval only when occ_source != "true"
         assert pose_source in ("truth", "est") and occ_source in ("true", "perceived"), (pose_source, occ_source)
         self.pose_source, self.occ_source = pose_source, occ_source
-        self.occ_ctrl = self.occ if occ_source == "true" else SC.load_perceived_occupancy(self.scene, occ_map)   # what the control path (shield) reads
+        if occ_source == "true":
+            self.occ_ctrl = self.occ                                     # what the control path (shield) reads
+        else:
+            from world_model.v2.house.loc.mapper import resolve_occgrid
+            self.occ_ctrl = resolve_occgrid(self.scene, occ_map)        # PERCEIVED grid (head-ZED mapping pass, estimated-pose frame)
         self.loc = None
         if pose_source == "est":
             from world_model.v2.house.loc.estimator import PoseEstimator

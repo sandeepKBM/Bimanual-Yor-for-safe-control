@@ -41,25 +41,6 @@ ASSUMPTIONS = dict(
     worlds="theta ~ uniform per cell (carry_cert.sample_world); prior box = union of the cells", perception="none (planner sees a render + facts)")
 
 
-def _wrap_edges(graph, env):
-    """tag each compiled edge's actions so drive() knows the edge id / is_recovery (wrappers only; their graph objects are not modified)."""
-    for eid, e in graph.edges.items():
-        for slot in ("left_arm_action", "right_arm_action"):
-            a = getattr(e, slot)
-            if a is None:
-                continue
-
-            def f(*args, _a=a, _id=eid, _rec=e.is_recovery, **kw):
-                env.cur_edge = (_id, bool(_rec))
-                return _a(*args, **kw)
-            f.func, f.keywords = _a_func(a), getattr(a, "keywords", {})
-            setattr(e, slot, f)
-
-
-def _a_func(a):
-    return getattr(a, "func", a)
-
-
 def run_world(args):
     """args: dict(plan, task, cell, i, seed, m_hat('prior'|'cell'), mon_period, seeds).  -> record dict (never raises)."""
     from world_model.v2.agentchord_probe.nero import shim
@@ -95,7 +76,7 @@ def run_world(args):
         from embodichain.agents.agentchord import graph_spec as GS
         from embodichain.agents.agentchord import monitor_functions as MF
         from embodichain.agents.agentchord.agent_graph import AgentTaskGraph
-        from world_model.v2.agentchord_probe.nero.atoms import ATOMS_MODULE
+        from world_model.v2.agentchord_probe.nero.atoms import ATOMS_MODULE, _wrap_edges
         bundle = GS.load_agent_graph_bundle(plan["graph"])
         graph = GS.compile_agent_graph_spec(bundle["task_graph"], bundle.get("recovery_graph"), env=env, graph_cls=AgentTaskGraph,
                                             action_module=ATOMS_MODULE, monitor_module=MF)
@@ -135,13 +116,14 @@ def run_world(args):
 
 def same_world_trial(task, i, plan_dir, mon_period=0.1, edge_settle=0.3, level=None):
     """THEIR cached compiled graph on exactly the world probe._world(task, probe._seed("e2e", task, i)) (the worlds of nero/contents/same_worlds.py).
-    U includes the payload rating: same_worlds._init_worker (strict_claw=True, T_cap=None) is applied to CarryEpisode first.  Payload feedforward
+    U includes the payload rating: backends/strict_claw.install (strict_claw=True, T_cap=None) is applied to CarryEpisode first.  Payload feedforward
     mass m_hat = prior mid-contents (ASSUMED; as baseline_ungated._trial called by same_worlds 'theirs': the planner has no estimate).
     -> dict with method='theirs', any_U, first_U {seg, kind} | None, outcome, result {success, unsafe, in_R, safe_success}, plan_id, model/reasoning (proposer), seed_e2e.
     `outcome` is run_world's (completed | plan_rejected | graph_error | budget | error); same_worlds.summary's 'carried' column is for 'ours' only.
     plan_dir: directory holding plan.json (or the plan.json path)."""
-    from world_model.v2.nero.contents import same_worlds as SW, probe as P
-    SW._init_worker()
+    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.backends import strict_claw
+    strict_claw.install()
     if task.endswith("_behind"):                                   # table-behind tasks (swerve base): behind.run_world on world i of smoke.behind_world; level = the base speed cap
         from world_model.v2.agentchord_probe.nero import behind as BH
         return BH.same_world_trial(task, i, plan_dir, level, mon_period, edge_settle)

@@ -259,12 +259,3 @@ def env_from_meta(meta: dict, a_scale=None, obs_mode=None) -> TrayRepEnv:
                       obs_noise_m=meta.get("obs_noise_m", 0.0), obs_latency_ticks=meta.get("obs_latency_ticks", 0),
                       obs_rate_hz=meta.get("obs_rate_hz", 50.0), obs_dropout_p=meta.get("obs_dropout_p", 0.0))
 
-
-def make_env(meta: dict, a_scale=None):
-    """The env that matches a dataset's meta.json. `pc_est` (point-cloud ball tracker, perception/) -> PCRepEnv; every other
-    obs mode -> `env_from_meta` exactly as before. Use this wherever a dataset's snapshots are restored (branches, closed
-    loop, oracle): the PCRepEnv restore brings back the sensor and estimator state, so the observations stay on-distribution."""
-    if meta.get("obs_mode") == "pc_est":
-        from world_model.v2.tray_rep.perception.pc_env import env_from_meta_pc
-        return env_from_meta_pc(meta if a_scale is None else dict(meta, a_scale=a_scale))
-    return env_from_meta(meta, a_scale=a_scale)

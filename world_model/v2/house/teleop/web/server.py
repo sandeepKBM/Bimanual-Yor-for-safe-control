@@ -79,7 +79,7 @@ class SimWorker(threading.Thread):
         if a.split:
             os.environ["BIMANUAL_TELEOP_SPLIT"] = "1"
             from world_model.v2.house.teleop import fastpath as FP
-            FP.install_split_hook()                              # no-op once sim.py carries the 2-line hook itself
+            FP.install_split_hook(TeleopSim)                            # no-op once sim.py carries the 2-line hook itself
         carry = a.task == "carry"
         people = getattr(a, "people", "on")
         kw = dict(scene_name=a.scene, grasped=carry, counter=not carry, desk=not carry, seed=a.seed, with_people=people != "off")

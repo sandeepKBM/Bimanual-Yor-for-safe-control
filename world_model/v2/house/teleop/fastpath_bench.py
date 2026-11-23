@@ -16,7 +16,7 @@ import world_model.v2.house.teleop.arm as A
 if not a.noise:
     S.ENC_Q = S.ENC_V = 0.0
 import world_model.v2.house.teleop.fastpath as FP
-if a.split or a.hook: print('hook installed:', FP.install_split_hook())
+if a.split or a.hook: print('hook installed:', FP.install_split_hook(S.TeleopSim))
 sim = S.TeleopSim("h5", grasped=True, seed=a.seed)
 m = sim.m
 if a.noslip is not None: m.opt.noslip_iterations = a.noslip

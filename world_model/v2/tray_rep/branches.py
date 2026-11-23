@@ -130,7 +130,8 @@ def _work(args):
     data, split, a_scale, tasks = args
     if "st" not in _W or _W["key"] != (data, split):
         _W["st"] = Store(data, split); _W["key"] = (data, split)
-        _W["env"] = E.make_env(_W["st"].meta, a_scale=a_scale)
+        from world_model.v2.tray_rep.perception.pc_env import make_env      # the env variant that matches the dataset meta
+        _W["env"] = make_env(_W["st"].meta, a_scale=a_scale)
     st, renv = _W["st"], _W["env"]
     return [(i, run_branch(renv, st, e, t0, seed)) for (i, e, t0, seed) in tasks]
 

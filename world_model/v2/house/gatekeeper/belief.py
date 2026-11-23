@@ -56,7 +56,7 @@ class GKConfig:
     # ---- OPT-IN people source (default "truth" == sim.people_state, bit-identical).  "tracker": the gatekeeper owns a people_track.PerceptionStack (CPU
     #      ray-cast head camera -> KF tracks); the belief is built from the TRACKS (see build_belief); sim.people_state is used for the metric audit only ----
     people_source: str = "truth"                       # "truth" | "tracker"
-    perception: str = "depth"                          # run_pt.parse_cond condition; CPU-only (mj_multiRay, no GL): "depth" | "seg" | "param:SIG:LAT:DROP"
+    perception: str = "depth"                          # people_track/source.parse_cond condition; CPU-only (mj_multiRay, no GL): "depth" | "seg" | "param:SIG:LAT:DROP"
     conformal: object = None                           # None -> e_p = k_sigma*sqrt(lam_max(P_pp)); else path to a ConformalMargin json (or a ConformalMargin): e_p = radius(bin)
     k_sigma: float = 2.0                               # confidence multiplier for e_p (no conformal) and e_v
     seed: int = 0                                      # perception noise seed

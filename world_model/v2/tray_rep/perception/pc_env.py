@@ -274,3 +274,12 @@ def env_from_meta_pc(meta: dict, **kw) -> PCRepEnv:
                     w_scale=meta.get("w_scale"), alpha=meta.get("alpha"), rate_hz=meta.get("rate_hz"),
                     latency_ticks=meta.get("latency_ticks"), sigma_a=meta.get("sigma_a", 1.5),
                     cam_overrides=meta.get("cam_overrides"), **kw)
+
+
+def make_env(meta: dict, a_scale=None):
+    """The env that matches a dataset's meta.json. `pc_est` (point-cloud ball tracker, perception/) -> PCRepEnv; every other
+    obs mode -> `env_from_meta` exactly as before. Use this wherever a dataset's snapshots are restored (branches, closed
+    loop, oracle): the PCRepEnv restore brings back the sensor and estimator state, so the observations stay on-distribution."""
+    if meta.get("obs_mode") == "pc_est":
+        return env_from_meta_pc(meta if a_scale is None else dict(meta, a_scale=a_scale))
+    return E.env_from_meta(meta, a_scale=a_scale)

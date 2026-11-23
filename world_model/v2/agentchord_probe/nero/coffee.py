@@ -455,10 +455,9 @@ def run_world(args):
         from embodichain.agents.agentchord import graph_spec as GS
         from embodichain.agents.agentchord import monitor_functions as MF
         from embodichain.agents.agentchord.agent_graph import AgentTaskGraph
-        from world_model.v2.agentchord_probe.nero import execute as X
         bundle = GS.load_agent_graph_bundle(plan["graph"])
         graph = GS.compile_agent_graph_spec(bundle["task_graph"], bundle.get("recovery_graph"), env=env, graph_cls=AgentTaskGraph, action_module=ATOMS, monitor_module=MF)
-        X._wrap_edges(graph, env)
+        A._wrap_edges(graph, env)
         try:
             graph.run(env=env)
             rec["outcome"] = "completed"

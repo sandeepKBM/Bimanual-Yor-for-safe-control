@@ -30,37 +30,10 @@ from world_model.v2.house.people_track import perception as PC
 from world_model.v2.house.people_track import shield_pt as SPT
 from world_model.v2.house.people_track.tracker import TrackerCfg
 from world_model.v2.house.people_track.sim_fix import TeleopSimWalking
+from world_model.v2.house.people_track.source import parse_cond  # noqa: F401  (the condition grammar lives in source.py)
 
 OUT = Path(os.environ.get("PEOPLE_TRACK_OUT", "/data/local/ss5772/molmospaces/people_track"))
 MATCH_M = 0.75
-
-
-def parse_cond(cond):
-    """-> (PerceptionCfg or None for truth, UncertaintyCfg)"""
-    base, *flags = cond.split("+")
-    smap = "raycast"
-    if "@" in base:
-        base, smap = base.split("@")
-    u = SPT.UncertaintyCfg()
-    if "noinfl" in flags:
-        u = replace(u, k_sigma=0.0, d_buffer=0.10, unseen_cap=False)     # original radius (0.30 + 0.10) on tracker output: isolates perception error from the margin policy
-    if "soft" in flags:
-        u = replace(u, soft_floor=0.05)
-    if "buf" in flags:
-        u = replace(u, d_buffer=0.10)
-    if "nocap" in flags:
-        u = replace(u, unseen_cap=False)
-    if base == "truth":
-        return None, u
-    parts = base.split(":")
-    if parts[0] == "param":
-        sig, lat, drop = float(parts[1]), int(parts[2]), float(parts[3])
-        return PC.PerceptionCfg(detector="param", sigma=sig, latency_ticks=lat, p_drop=drop), u
-    pc = PC.PerceptionCfg(detector=parts[0], static_map=smap)
-    sf = [f for f in flags if f.startswith("surf")]               # neural / fusion: '+surf' / '+surf5' = visible-surface centroid + 3 / 5 cm (no r=0.22 prior); default: the prior
-    if sf:
-        pc = replace(pc, neural_centroid="surf", neural_r_off=(float(sf[0][4:]) / 100.0 if sf[0][4:] else 0.03))
-    return pc, u
 
 
 def run_episode_pt(cond="depth", seed=0, task="carry", scene="h5", max_s=40.0, tail_s=1.0, video=None, log_every=0, with_people=True, verbose=False, walk=True, yield_m=None, stuck_s=10.0, human_mesh=None):

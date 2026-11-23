@@ -3,7 +3,7 @@ os.environ["BIMANUAL_FLMPC_IMPL"] = "rt"
 import numpy as np, mujoco
 import world_model.v2.house.teleop.sim as S
 import world_model.v2.house.teleop.fastpath as FP
-FP.install_split_hook()
+FP.install_split_hook(S.TeleopSim)
 cfgs = [("before", 0, 0, None), ("A", 1, 0, None), ("A+B", 1, 1, None), ("A+B+ns1", 1, 1, 1), ("A+B+ns0", 1, 1, 0)]
 sims = {}
 for name, fast, split, ns in cfgs:

@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from world_model.v2.house.teleop import base as BS
-from world_model.v2.house.teleop.sim import Cmd, TICK
+from world_model.v2.controllers.house.teleop_cmd import Cmd, TICK
 
 
 # ------------------------------------------------------------------------------------------------ params

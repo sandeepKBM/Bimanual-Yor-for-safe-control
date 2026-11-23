@@ -154,7 +154,8 @@ def _work(args):
     data, split, a_scale, d_holds, rows = args
     if _W.get("key") != (data, split, a_scale):
         _W["st"] = Store(data, split)
-        _W["env"] = E.make_env(_W["st"].meta, a_scale=a_scale)
+        from world_model.v2.tray_rep.perception.pc_env import make_env      # the env variant that matches the dataset meta
+        _W["env"] = make_env(_W["st"].meta, a_scale=a_scale)
         _W["key"] = (data, split, a_scale)
     st, renv = _W["st"], _W["env"]
     out = []

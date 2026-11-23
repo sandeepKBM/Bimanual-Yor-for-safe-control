@@ -103,7 +103,7 @@ class Gatekeeper:
             return self.perc
         from dataclasses import replace
         from world_model.v2.house.people_track import perception as PC
-        from world_model.v2.house.people_track.run_pt import parse_cond
+        from world_model.v2.house.people_track.source import parse_cond
         pcfg, u = parse_cond(self.gk.perception)
         assert pcfg is not None, "perception='truth' is the truth source; use people_source='truth'"
         assert pcfg.detector in ("depth", "seg", "param"), f"{pcfg.detector}: needs est pose / a GPU detector server; the gatekeeper sweeps are CPU-only"

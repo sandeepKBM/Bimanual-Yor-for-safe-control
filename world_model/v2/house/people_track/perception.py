@@ -169,7 +169,7 @@ class PerceptionStack:
             c = self.cfg = _rep(c, detector="neural" if getattr(sim, "human_mesh", None) else "depth_perc", static_map="both")
         cam_cls = CAM.HeadCamera
         if getattr(sim, "human_mesh", None):                           # visual human meshes: the depth sensor must ray-cast them (not the hidden capsule)
-            from world_model.v2.house.people_track.human_vis import HeadCameraHuman as cam_cls
+            cam_cls = sim.head_camera_cls                              # human_vis.HumanMixin (the only sim that sets human_mesh): HeadCameraHuman
         self.cam = cam_cls(sim, CAM.head_spec(W=c.W, H=c.H, rate_hz=c.rate_hz, latency_ticks=c.latency_ticks))
         self.vis = DET.Visibility(self.cam)
         self.est = getattr(sim, "loc", None) is not None             # pose_source='est': everything perceived lives in the ESTIMATED frame

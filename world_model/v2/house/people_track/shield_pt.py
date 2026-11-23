@@ -27,7 +27,7 @@ import numpy as np
 
 from world_model.v2.house.teleop import geom as GM, base as BS
 from world_model.v2.house.teleop.shield import Shield, ShieldCfg
-from world_model.v2.house.teleop.sim import Cmd, TICK
+from world_model.v2.controllers.house.teleop_cmd import Cmd, TICK
 
 
 @dataclass

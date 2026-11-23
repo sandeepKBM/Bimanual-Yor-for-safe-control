@@ -70,7 +70,7 @@ class NeroEnv:
         self.log = []                                                # per-edge records (atoms.drive appends)
         self.monitor_errors = []
         self.ik_miss = 0.0
-        self.cur_edge = (None, False)                                # (edge id, is_recovery) set by execute.py's wrappers
+        self.cur_edge = (None, False)                                # (edge id, is_recovery) set by atoms._wrap_edgespers
         self.obj_off = self.obj_pos(self.carried) - np.mean([self.init_tcp[s] for s in SIDES], axis=0)   # MODEL: constant while welded
         self.update_obj_info()
 

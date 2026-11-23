@@ -30,7 +30,6 @@ from pathlib import Path
 import numpy as np
 
 from world_model.v2.tray_rep import common as K
-from world_model.v2.tray_rep import env as E
 from world_model.v2.tray_rep.store import Store
 from world_model.v2.tray_rep.oracle import SAVABLE, K_H, load_oracle, best_sequence
 from world_model.v2.bead_rep import util as U
@@ -73,7 +72,8 @@ def evaluate(policy, data, oracle, split="test", T=50, max_states=None, a_scale=
     if isinstance(oracle, (str, Path)):
         oracle = load_oracle(oracle)
     st = Store(data, split)
-    renv = E.make_env(st.meta, a_scale=a_scale)
+    from world_model.v2.tray_rep.perception.pc_env import make_env      # the env variant that matches the dataset meta
+    renv = make_env(st.meta, a_scale=a_scale)
     sel = np.flatnonzero(oracle["label"] == label)
     if max_states is not None and max_states < len(sel):
         sel = sel[np.linspace(0, len(sel) - 1, max_states).astype(int)]

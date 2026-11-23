@@ -37,7 +37,7 @@ from world_model.v2.core import ir as IR
 
 from world_model.v2.house.teleop import base as BS
 from world_model.v2.house.teleop import geom as GM
-from world_model.v2.house.teleop.sim import Cmd, TICK
+from world_model.v2.controllers.house.teleop_cmd import Cmd, TICK
 from world_model.v2.house.teleop.arm import _log_R, _rotvec_to_R
 
 G = 9.81

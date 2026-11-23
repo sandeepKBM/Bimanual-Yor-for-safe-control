@@ -22,7 +22,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from world_model.v2.house.teleop import geom as GM
-from world_model.v2.house.teleop.sim import Cmd, TICK
+from world_model.v2.controllers.house.teleop_cmd import Cmd, TICK
 
 
 def wrap(a):

@@ -13,12 +13,6 @@
  },
  {
   "rule": "agentchord_nero_no_contents",
-  "importer": "agentchord_probe/nero/execute.py",
-  "imported": "world_model.v2.nero.contents.same_worlds",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "agentchord_nero_no_contents",
   "importer": "agentchord_probe/nero/sim_imports.py",
   "imported": "world_model.v2.nero.contents.carry",
   "reason": "pre-unification 11-09; remove in switch step"

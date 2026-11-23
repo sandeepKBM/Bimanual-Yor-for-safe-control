@@ -41,24 +41,9 @@ import time
 from world_model.v2.stack import tasks as TK
 from world_model.v2.runs import u_groups as UG
 from world_model.v2.checks import outcome as OC
+from world_model.v2.backends.strict_claw import install as _init_worker  # noqa: F401  (payload row in U; callers use SW._init_worker)
 
 CALIB = None          # default: probe.default_calib() = the CALIB of the active probe method (claw_guard: the repo copy)
-
-
-def _init_worker():
-    """payload row in U for both methods: every CarryEpisode built in this worker gets strict_claw=True (T_cap stays None)."""
-    from world_model.v2.nero.contents import carry as CR
-    base = CR.CarryEpisode
-    if getattr(base, "_same_worlds_strict", False):
-        return
-
-    class _Strict(base):
-        _same_worlds_strict = True
-
-        def __init__(self, *a, **k):
-            k["strict_claw"] = True
-            super().__init__(*a, **k)
-    CR.CarryEpisode = _Strict
 
 
 def CR_resolve():

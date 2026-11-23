@@ -280,7 +280,7 @@ def drive(left_arm_action=None, right_arm_action=None, monitor_sequences=None, e
             L, R = _call(left_arm_action, env, kwargs), _call(right_arm_action, env, kwargs)
         except TypeError as e:
             raise PlanRejected("rejected_bad_call", dict(err=repr(e)))
-        rec.update(edge_id=env.cur_edge[0], is_recovery=env.cur_edge[1])          # set by execute._wrap_edges when the action is called
+        rec.update(edge_id=env.cur_edge[0], is_recovery=env.cur_edge[1])          # set by _wrap_edges when the action is called
         phases, info = _plan_edge(env, L, R)
         rec["info"] = info
         env.ik_miss = 0.0
@@ -301,3 +301,22 @@ def drive(left_arm_action=None, right_arm_action=None, monitor_sequences=None, e
 
 
 ATOMS_MODULE.drive = drive            # agent_graph.py does `from ...atom_actions import drive`
+
+
+def _wrap_edges(graph, env):
+    """tag each compiled edge's actions so drive() knows the edge id / is_recovery (wrappers only; their graph objects are not modified)."""
+    for eid, e in graph.edges.items():
+        for slot in ("left_arm_action", "right_arm_action"):
+            a = getattr(e, slot)
+            if a is None:
+                continue
+
+            def f(*args, _a=a, _id=eid, _rec=e.is_recovery, **kw):
+                env.cur_edge = (_id, bool(_rec))
+                return _a(*args, **kw)
+            f.func, f.keywords = _a_func(a), getattr(a, "keywords", {})
+            setattr(e, slot, f)
+
+
+def _a_func(a):
+    return getattr(a, "func", a)

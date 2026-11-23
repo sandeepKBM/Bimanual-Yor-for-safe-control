@@ -354,10 +354,7 @@ def make_filter(spec, renv, seed=0, runs_root=None, model_setup="piper", dev="cp
         return F3LatentHJ(renv, seed=seed, runs_root=runs_root, model_setup=model_setup, dev=dev, **p)
     if name == "F4":
         return F4OracleLookahead(renv, **p)
-    if name == "F5":                                   # analytic set-reachability filter (sets/filter.py); lazy import: no cost for F0-F4
-        from world_model.v2.tray_rep.sets.filter import F5SetFilter
-        return F5SetFilter(renv, **p)
-    if name == "F5P":                                  # Experiment B: F5 + synthetic VLM prior / online belief resistance set (sets/vlmprior/filter.py)
-        from world_model.v2.tray_rep.sets.vlmprior.filter import F5PFilter
-        return F5PFilter(renv, **p)
+    if name in ("F5", "F5P"):                          # F5 = sets/filter.py, F5P = sets/vlmprior/filter.py (Experiment B); core/registry TRAY_FILTERS,
+        from world_model.v2.core import registry as RG # imported lazily: no cost for F0-F4
+        return RG.get("tray_filters", name)(renv, **p)
     raise ValueError(f"unknown filter {spec!r}")

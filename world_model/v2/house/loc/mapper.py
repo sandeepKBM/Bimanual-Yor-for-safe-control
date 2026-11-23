@@ -357,7 +357,8 @@ def map_path(scene, cfg: MapCfg | None = None, tag=""):
 
 
 def resolve_occgrid(scene, occ_map=None):
-    """OccGrid for the shield from: None (cache/build default), npz path, PerceivedMap, or OccGrid."""
+    """PERCEIVED static-obstacle OccGrid for the shield (same interface as teleop/scene.load_occupancy) from: None (built once per scene
+    with the default MapCfg and cached on disk), an npz path (PerceivedMap.save), a PerceivedMap, or an OccGrid."""
     from world_model.v2.house.teleop.scene import OccGrid
     if isinstance(occ_map, OccGrid):
         return occ_map

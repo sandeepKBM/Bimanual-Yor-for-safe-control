@@ -23,7 +23,7 @@ import numpy as np
 from world_model.v2.house.teleop import scene as SC
 from world_model.v2.house.people_track import camera as CAM
 from world_model.v2.house.people_track.sim_fix import TeleopSimWalking
-from world_model.v2.house.teleop.sim import TICK
+from world_model.v2.controllers.house.teleop_cmd import TICK
 
 HUMANS = Path("/data/local/ss5772/models/humans")
 ASSET = "Male_Adult_03"
@@ -83,6 +83,7 @@ class HeadCameraHuman(CAM.HeadCamera):
 class HumanMixin:
     """mixin for any TeleopSim class: visual articulated humans on every scripted person, animated kinematically (see human_sim_class)."""
     human_variant = "articulated"
+    head_camera_cls = HeadCameraHuman        # people_track/perception.PerceptionStack builds this camera when sim.human_mesh is set
 
     def __init__(self, *a, human_variant=None, **kw):
         self.human_mesh = human_variant or self.human_variant

@@ -617,7 +617,7 @@ class GraspAssist:
     def gate(self, cmd):
         """hold the base / lift / jog while the assisted grasp is in progress; lift only after both hands are verified."""
         if self.state in ACTIVE or self.state in ("FAILED", "ABORT") or self.state in PLACE_STATES:
-            from world_model.v2.house.teleop.sim import Cmd
+            from world_model.v2.controllers.house.teleop_cmd import Cmd
             lowering = self.state == "PLACE_LOWER" and self.t_state >= 0.3             # 0.3 s hold dwell first: the load calibration of the touchdown detector
             lift_v = -self.cfg.place_speed if (lowering and self.place_mode == "lift") else 0.0
             jog = np.array([0.0, 0.0, -self.cfg.place_speed, 0.0, 0.0, 0.0]) if (lowering and self.place_mode == "jog") else np.zeros(6)

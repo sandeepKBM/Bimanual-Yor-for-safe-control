@@ -56,7 +56,7 @@ def collect_one(seed, walker, dets, human_mesh=None, sock="", max_s=45.0):
     sh.docks = [wp["cafe_counter_pick"][:2]]
     stacks = {}
     for d in dets:
-        from world_model.v2.house.people_track.run_pt import parse_cond
+        from world_model.v2.house.people_track.source import parse_cond
         pcfg, _ = parse_cond(d)                                      # same cond grammar as ps_run ('fusion@both', 'neural+surf3', ...)
         stacks[d] = PC.PerceptionStack(sim, replace(pcfg, seed=seed, neural_sock=sock))
     rows = {d: [] for d in dets}
