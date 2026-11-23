@@ -3,7 +3,7 @@ both methods run (same_worlds ours + theirs).  SIMULATION ONLY.
 """
 from __future__ import annotations
 
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.nero.contents import probe as PR
 from world_model.v2.envs.table_behind.base_episode import _contents_kg  # noqa: F401  (heaviest_seed; old smoke API)
 

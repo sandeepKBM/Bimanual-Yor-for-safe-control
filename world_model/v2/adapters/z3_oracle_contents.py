@@ -72,7 +72,8 @@ class PlanNotBuildable(ValueError):
 
 # ----------------------------------------------------------------------------------------------------------------------- the plan space
 def _scene(task, world=None):
-    from world_model.v2.nero.contents import carry_cert as CC, scenes as SC
+    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.scenes import contents as SC
     w = world if world is not None else CC.world_default(task)
     return w, SC.support_tops(w)
 

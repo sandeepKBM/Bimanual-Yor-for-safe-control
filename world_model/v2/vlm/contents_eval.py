@@ -70,7 +70,7 @@ PRIOR_FILL, PRIOR_BOX = _TK.prior_box("tray2"), _TK.prior_box("box")      # one 
 
 # ------------------------------------------------------------------ facts / truth
 def facts_and_truth(task, w):
-    from world_model.v2.nero.contents.objects import TRAY, CUP, BOX
+    from world_model.v2.core.worlds.objects import TRAY, CUP, BOX
     if task.startswith("tray"):
         n = w.n_cups
         fills = [float(f) for f in w.fills_kg]
@@ -101,8 +101,9 @@ def _cam(spec):
 def cmd_render(a):
     os.environ.setdefault("MUJOCO_GL", "osmesa")
     import mujoco, imageio.v2 as iio
-    from world_model.v2.nero.contents import carry_cert as CC, scenes as SC
-    from world_model.v2.nero.pan import scene as PS
+    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.scenes import contents as SC
+    from world_model.v2.backends.scenes import pan as PS
     out = pathlib.Path(a.out); (out / "img").mkdir(parents=True, exist_ok=True)
     recs = []
     for task in a.tasks:

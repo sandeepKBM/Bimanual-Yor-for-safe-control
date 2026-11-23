@@ -3,7 +3,8 @@ Finding: NO.  snapshot() stores off_floor / max_off / flagged / flagged_ever and
 (a new window keeps the debounce running); that is a window semantic, not a leak across restore."""
 import numpy as np
 
-from world_model.v2.nero.contents import carry as CR, scenes as SC
+from world_model.v2.nero.contents import carry as CR
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.robots.yor_base import monitors as MON
 
 

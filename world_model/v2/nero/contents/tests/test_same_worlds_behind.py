@@ -53,7 +53,7 @@ def test_support_row_is_on_counter2_for_behind_tasks():
     w = SM.task_world("tray6")
     spec = P.interval_spec("tray6", *P.prior_contents("tray6"))
     row = CC.support_row("tray6_behind", spec, spec.contents, w, None)
-    from world_model.v2.nero.base import scene as BS
+    from world_model.v2.backends.scenes import base_scene as BS
     c2 = BS.support_tops_behind(w)["counter2"]
     assert row["support"]["x"] == c2["x"] and row["support"]["y"] == c2["y"]       # counter 2, not counter 1
     assert row["ok"] in (True, False) and "margin_m" in row

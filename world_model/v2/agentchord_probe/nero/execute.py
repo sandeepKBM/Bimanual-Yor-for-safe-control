@@ -80,7 +80,7 @@ def run_world(args):
         rec["seed"] = seed
         m_hat = args.get("m_hat_kg")                               # same_world_trial: prior mid-contents (as baseline_ungated._trial); else None = prior centre (CarryEpisode default; the planner knows no contents)
         if args.get("m_hat") == "cell":                            # as baseline_ungated: the contents mass the cell centre implies
-            from world_model.v2.nero.contents import objects as OB
+            from world_model.v2.core.worlds import objects as OB
             n = int(task[4:]) if task.startswith("tray") else 0
             m_hat = n * (OB.CUP["empty"] + 0.5 * (cell[0] + cell[1])) if n else 0.5 * (cell[0] + cell[1])
         ep = CR.CarryEpisode(w, a_plan=E.A_NOM, m_hat=m_hat, planner="scripted")       # physics defaults = config.carry_physics() (item 6); AgentChord runs its own plans (11-05: immune to BIMANUAL_PLANNER)

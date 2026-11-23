@@ -48,8 +48,8 @@ from world_model.v2.runs import u_groups as _UG
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.nero.contents import envelope as E
-from world_model.v2.nero.contents import objects as OB
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.core.worlds import objects as OB
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.nero.contents import thresholds as TH
 from world_model.v2.core.config import config
 

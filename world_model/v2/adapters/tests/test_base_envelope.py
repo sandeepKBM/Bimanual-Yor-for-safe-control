@@ -5,8 +5,8 @@ import pytest
 
 from world_model.v2.adapters import base_envelope as BE
 from world_model.v2.adapters import base_tip_model as BT
-from world_model.v2.nero.contents import objects as OB
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.core.worlds import objects as OB
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.checks import base_motion as BM
 
 TASK = "box_behind"        # 11-21: the welded behind task (the nominal tray default hold refuses, claw-vs-mug 5 mm); tray-specific rows keep the tray below

@@ -89,7 +89,8 @@ def canon(x, exclude, dropped):
 # ------------------------------------------------------------------------------------------------------------------------------ the four smokes
 def smoke_carry():
     import numpy as np
-    from world_model.v2.nero.contents import carry as CR, scenes as SC
+    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.scenes import contents as SC
     w = SC.sample_tray_world(2, np.random.default_rng(3), fill_max=0.1)
     return CR.world_trial(w, "t", branch_backups=False), set()
 

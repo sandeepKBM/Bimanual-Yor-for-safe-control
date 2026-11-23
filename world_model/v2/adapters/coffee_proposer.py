@@ -58,7 +58,8 @@ def install():
     def task_spec(task, world=None):
         if task != TASK:
             return ts0(task, world)
-        from world_model.v2.nero.contents import objects as OB, scenes as SC
+        from world_model.v2.core.worlds import objects as OB
+        from world_model.v2.backends.scenes import contents as SC
         w = world if world is not None else CF.CoffeeWorld()
         top = w.counter_top
         sup = {"counter": dict(top=round(float(top), 4), x=[round(float(w.counter_centre[0] - w.counter_half[0]), 4), round(float(w.counter_centre[0] + w.counter_half[0]), 4)],

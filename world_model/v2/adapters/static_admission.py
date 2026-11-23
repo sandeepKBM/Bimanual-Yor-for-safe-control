@@ -13,7 +13,7 @@ import numpy as np
 from world_model.v2.adapters import contents_specs as CS
 from world_model.v2.adapters import payload_envelope as PE
 from world_model.v2.nero.contents import envelope as E
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.stack import tasks as TK
 from world_model.v2.checks import admit as AD
 

@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from world_model.v2.nero.contents.objects import Contents
+from world_model.v2.core.worlds.objects import Contents
 from world_model.v2.checks import base_motion as BM
 from world_model.v2.checks.base_tip import Accel
 

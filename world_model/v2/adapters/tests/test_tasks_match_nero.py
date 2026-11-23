@@ -40,8 +40,8 @@ def test_plans_and_goal_dxy():
 
 
 def test_behind_goal_matches_scene():
-    from world_model.v2.nero.base import scene as BS
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import base_scene as BS
+    from world_model.v2.backends.scenes import contents as SC
     for n, w in (("tray6_behind", SC.TrayWorld(n_cups=6)), ("box_behind", SC.BoxWorld(shelf=False))):
         t = TK.task(n)
         d = BS.place_pose_xy(w) - np.asarray(w.obj_xy)
@@ -60,14 +60,15 @@ def test_prior_has_one_copy_and_matches_contents():
         t = TK.task(n)
         assert (t.prior.lo, t.prior.hi) == TK.prior_box(n)
         if n == "pot":
-            from world_model.v2.nero.contents import scenes as SC
+            from world_model.v2.backends.scenes import contents as SC
             assert TK.prior_box(n) == tuple(SC.POT_CONTENTS_KG)          # scenes.POT_CONTENTS_KG = pan/theta.py THETA mass (the sim's own range)
         # total-mass prior = probe.prior_contents
         assert CS.prior_total(n) == pytest.approx(probe.prior_contents(n))
 
 
 def test_object_dims_and_support_shape():
-    from world_model.v2.nero.contents import objects as OB, scenes as SC
+    from world_model.v2.core.worlds import objects as OB
+    from world_model.v2.backends.scenes import contents as SC
     assert TK.task("box").shape == TK.Rect(OB.BOX["lx"], OB.BOX["ly"]) and TK.task("tray2").shape == TK.Rect(OB.TRAY["lx"], OB.TRAY["ly"])
     assert TK.task("pot").shape.r == pytest.approx(SC.PS.ASSUMED["pan_radius"] + SC.PS.ASSUMED["pan_wall_t"])
     assert TK.task("box").empty_mass == OB.BOX["mass"] and TK.task("box").empty_com == (0.0, 0.0, OB.BOX["lz"] / 2)
@@ -208,7 +209,7 @@ def test_probe_rung_equals_old():
 
 
 def test_open_content_limit_matches_objects():
-    from world_model.v2.nero.contents import objects as OB
+    from world_model.v2.core.worlds import objects as OB
     from world_model.v2.checks import open_content as OCN
     assert OCN.G == OB.G
     assert OCN.spill_limit(0.08, 0.095, 0.06) == OB.cup_spill_limit(0.08, 0.095, 0.06)

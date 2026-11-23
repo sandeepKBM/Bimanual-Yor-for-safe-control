@@ -34,8 +34,8 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.robots.nero_arm import gripper as GR
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import envelope as E
-from world_model.v2.nero.contents import objects as OB
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.core.worlds import objects as OB
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.nero.contents import thresholds as TH
 
 TRAY_FILL_CELLS = ((0.0, 0.05), (0.05, 0.125), (0.125, 0.25))   # kg per mug, ASSUMED cell split
@@ -100,7 +100,7 @@ def support_row(task, spec, contents, world, disp=None):
     td = TK.TASKS.get(task)
     o_ref = TH.o_ref(world)                        # 11-19: the run world's object reference point (the nominal one at the nominal world)
     if td is not None and td.base:                 # table-behind task (11-09): the goal support (counter2) of the swerve scene; dest = the goal xy (MODEL: scene.place_pose_xy)
-        from world_model.v2.nero.base import scene as BS
+        from world_model.v2.backends.scenes import base_scene as BS
         from world_model.v2.planners import base_route as BR
         be = BR.default_backend()
         sup = be.supports(world)[td.goal_support]

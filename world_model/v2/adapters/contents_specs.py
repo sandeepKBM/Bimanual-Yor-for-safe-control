@@ -6,8 +6,8 @@ import importlib
 
 import numpy as np
 
-from world_model.v2.nero.contents import objects as OB
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.core.worlds import objects as OB
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.stack import tasks as TK
 from world_model.v2.checks.open_content import spill_limit
 

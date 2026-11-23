@@ -39,7 +39,7 @@ def kind(task):
 def pot_facts():
     """facts text of the pot (contents_eval.facts_and_truth has no pot branch and is not edited here): empty mass MODEL (scenes.pot_empty_props),
     contents unknown; same style as the box text (no mass range, no truth)."""
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     return (f"a covered cooking pot with two side handles and a loose lid (empty pot with lid {SC.pot_empty_props()[0]:.2f} kg), "
             "holding hidden contents as one load.")
 
@@ -82,8 +82,8 @@ def render_rgb(world, view="torso"):
     import os
     os.environ.setdefault("MUJOCO_GL", "osmesa")
     import mujoco
-    from world_model.v2.nero.contents import scenes as SC
-    from world_model.v2.nero.pan import scene as PS
+    from world_model.v2.backends.scenes import contents as SC
+    from world_model.v2.backends.scenes import pan as PS
     from world_model.v2.vlm import contents_eval as CE
     m = PS.apply_sim_defaults(SC.build_spec(world).compile())
     d = mujoco.MjData(m)

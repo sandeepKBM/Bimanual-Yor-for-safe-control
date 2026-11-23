@@ -23,7 +23,7 @@ def test_polygon_from_pivots_and_offsets():
 
 
 def test_mass_model_matches_sim_truth():
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.nero.contents.nyu_hold import GraspUnreachable
     with pytest.raises(GraspUnreachable) as e:                                             # 11-21: the nominal tray's default hold refuses (claw-vs-mug 5 mm)
         BT.mass_model("tray6_behind")

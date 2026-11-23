@@ -18,10 +18,10 @@ import numpy as np
 import mujoco
 
 from world_model.v2.adapters import contents_specs as CS
-from world_model.v2.nero.base import scene as BS
+from world_model.v2.backends.scenes import base_scene as BS
 from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.nero.contents import carry as CA
-from world_model.v2.nero.contents import objects as OB
+from world_model.v2.core.worlds import objects as OB
 from world_model.v2.stack import tasks as TK
 from world_model.v2.checks.base_tip import Accel, MassModel, Polygon
 
@@ -218,7 +218,7 @@ def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measur
 
 def true_contents(task: str, world):
     """the contents of `world` as a one-point Contents (true mass, true COM in the object frame): sim truth, for comparisons only."""
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     ep = _episode(world)
     t = SC.object_truth(ep.m, ep.d)
     return OB.Contents(t["contents_mass"], t["contents_mass"], np.asarray(t["contents_com"], float)[None, :], labels=dict(m="sim truth", P="sim truth"))

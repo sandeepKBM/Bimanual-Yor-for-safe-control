@@ -125,7 +125,7 @@ def room4_cameras(m, d, world):
     """the four lab-fixed room cameras (USER 11-19) -> [dict(label, pos (3,), look_at (3,))], order front (+x wall), left (+y), back (-x, behind the robot), right (-y).
     Room = the work-area box (work_area_xy(m)) grown by ROOM_MARGIN_M; one camera at the middle of each wall at ROOM_CAM_H_M, all aimed at (work-area centre x, y, counter top z).
     Pure apart from reading m / d (d must be forwarded)."""
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     (x0, y0), (x1, y1) = work_area_xy(m, d)
     cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
     look = np.array([cx, cy, float(SC.support_tops(world)["counter"]["top"])])
@@ -161,8 +161,8 @@ def render_world(world, mode, size=SIZE, info=None):
     """-> [(camera label, HxWx3 uint8)] for a world object (a task world of nero/contents/scenes), from its initial settled state.  CPU or EGL per MUJOCO_GL.
     info (room4): a dict that receives cameras and work_area_xy."""
     import mujoco
-    from world_model.v2.nero.base import scene as BS
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import base_scene as BS
+    from world_model.v2.backends.scenes import contents as SC
     if mode == "none":
         return []
     spec = BS.build_spec(world)

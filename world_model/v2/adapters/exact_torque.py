@@ -46,7 +46,7 @@ import numpy as np
 
 from world_model.v2.nero import adapters as NA
 from world_model.v2.robots.nero_arm import config as C
-from world_model.v2.nero.contents import objects as OB
+from world_model.v2.core.worlds import objects as OB
 from world_model.v2.checks import payload as PAY
 from world_model.v2.checks.row import Row
 from world_model.v2.planners import closed_chain as CC

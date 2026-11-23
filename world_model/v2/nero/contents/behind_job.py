@@ -198,7 +198,7 @@ def behind_job(args, method=None, adaptive=True):
 def true_com(ep):
     """the TRUE contents COM [x, y, z] in the object frame (scenes.object_truth): for the oracle_theta arm only."""
     import mujoco
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     mujoco.mj_forward(ep.m, ep.d)
     return tuple(float(v) for v in SC.object_truth(ep.m, ep.d)["contents_com"])
 

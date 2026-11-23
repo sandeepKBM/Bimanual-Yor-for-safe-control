@@ -15,8 +15,8 @@ import numpy as np
 import pytest
 
 from world_model.v2.adapters import contents_specs as CS
-from world_model.v2.nero.base import scene as BS
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.backends.scenes import base_scene as BS
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.stack import tasks as TK
 
 TASK = "box_bookcase"

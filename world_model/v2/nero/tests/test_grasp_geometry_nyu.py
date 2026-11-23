@@ -37,7 +37,8 @@ def test_opening_for_width_hits_the_target_gap_and_flags_infeasible():
 
 def test_welded_contact_rule_toggles_only_that_gripper_object_pairs():
     import mujoco
-    from world_model.v2.nero.contents import carry as CR, scenes as SC
+    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.scenes import contents as SC
     ep = CR.CarryEpisode(SC.TrayWorld())
     wc, m = ep.wc, ep.m
     assert wc.active and wc.pairs_off(ep.d) == {"left": 0, "right": 0}          # both welded at t = 0: no gripper<->object pair

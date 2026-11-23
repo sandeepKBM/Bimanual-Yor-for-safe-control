@@ -32,7 +32,7 @@ import mujoco
 from world_model.v2.nero import adapters as NA
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.robots.nero_arm import gripper as G
-from world_model.v2.nero.base import scene as BS
+from world_model.v2.backends.scenes import base_scene as BS
 from world_model.v2.envs.table_behind import base_episode as SM
 from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.robots.nero_arm import clearance as CL
@@ -40,7 +40,7 @@ from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN          # 5 
 from world_model.v2.runs.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin
 ARM_TRACK_PAIR_MARGIN = _arm_track_travel_pair_margin()   # MEASURED nero/results/arm_track_2026-11-21/CARD.json (per arm geom, travel leg, max over n); None until installed; read by stack/planners/approach.py
 from world_model.v2.nero.contents import envelope as E
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.stack import tasks as TK
 
 DMAX = 0.10               # m: distance cut-off (pairs farther than this are skipped / reported as DMAX; = clearance._DMAX)
@@ -130,7 +130,8 @@ def hold_q(world=None, grasp=None):
     (side / roll_deg / pitch_deg).  A world with a base_dpose (the planning world after a pre-grasp base_move) is solved as the NOMINAL world with base_pose = its base_dpose, so the
     base geoms are in the clearance check (nyu_hold.solve base_pose; the model is the same as the dpose world's)."""
     from dataclasses import replace
-    from world_model.v2.nero.contents import nyu_hold as NH, scenes as SC
+    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.scenes import contents as SC
     w = world if world is not None else SC.TrayWorld()
     dp = tuple(float(v) for v in getattr(w, "base_dpose", (0.0, 0.0, 0.0)))
     if dp != (0.0, 0.0, 0.0):
@@ -166,7 +167,7 @@ def object_box(world):
     """MODEL: the carried object at the start: dict(xy, yaw, half=(hx, hy, hz)) (crate: world.box_outer; tray: objects.TRAY lx, ly)."""
     bo = getattr(world, "box_outer", None)
     if bo is None:
-        from world_model.v2.nero.contents import objects as OB
+        from world_model.v2.core.worlds import objects as OB
         # tray height = the highest point of the loaded tray above the counter (11-20 user: the rim and the mug tops count).  MODEL: scenes.TrayWorld: the base plate (base_t) carries the
         # rim (rim_h above it) and the mugs (cup_H tall, standing on the plate): base_t + max(rim_h, cup_H if any mug).
         tw = world if hasattr(world, "base_t") else None

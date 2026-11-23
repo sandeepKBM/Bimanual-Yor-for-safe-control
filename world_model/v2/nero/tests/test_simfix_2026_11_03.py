@@ -9,7 +9,8 @@ import pytest
 
 from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import config as C
-from world_model.v2.nero.contents import carry as CR, scenes as SC
+from world_model.v2.nero.contents import carry as CR
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.nero.democ import kin as K
 
 LEFT = lambda m, g: (m.body(m.geom_bodyid[g]).name or "").startswith("left_arm_")

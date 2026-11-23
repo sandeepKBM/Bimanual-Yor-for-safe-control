@@ -187,7 +187,7 @@ class PlanInputs:
         sk = getattr(self.world, "set_key_data", None)
         if callable(sk):                                                               # M6 (11-20): a set world (adapters/geom_world.GeomWorld): the key is over the SET, never a true value
             return self._key_set(sk())
-        from world_model.v2.nero.contents import scenes as SC
+        from world_model.v2.backends.scenes import contents as SC
         w = self.world
         tops = SC.support_tops(w)
         d = dict(task=self.task, obj_xy=list(w.obj_xy), tops={k: dict(top=v["top"], x=list(v["x"]), y=list(v["y"])) for k, v in tops.items()},
@@ -343,7 +343,8 @@ def planning_world_route(world, route, backend=None):
 def inputs_for_world(task, world, wp=None):
     """PlanInputs of `task` in the RUN world (its geometry), hold pose of contents/capture_nyu.json.  Table-behind: the compiled swerve scene of the world (geometry backend);
     other tasks: SC.compose(world).  Cached per (task, world, wp)."""
-    from world_model.v2.nero.contents import envelope as E, scenes as SC
+    from world_model.v2.nero.contents import envelope as E
+    from world_model.v2.backends.scenes import contents as SC
     be = _BASE_BACKEND or BR.default_backend()                                         # M3: a set backend's compose() is the GROWN scene (the collision rows then run on it)
     k = (str(task), repr(world), wp, getattr(be, "__name__", repr(be)))
     if k not in _WORLD_INPUTS:
@@ -357,7 +358,8 @@ def inputs_for_world(task, world, wp=None):
 @functools.lru_cache(maxsize=None)
 def _nominal_inputs(task, wp=None):
     """default world of the task + the hold pose of contents/capture_nyu.json (what the static admission uses)."""
-    from world_model.v2.nero.contents import envelope as E, scenes as SC
+    from world_model.v2.nero.contents import envelope as E
+    from world_model.v2.backends.scenes import contents as SC
     k = kind_of(task)
     if is_base_task(task):                                                         # table-behind: the task's own world (n_cups, world_kw) and the two-table swerve scene
         be = BR.default_backend()
@@ -374,7 +376,7 @@ def _nominal_inputs(task, wp=None):
 # ----------------------------------------------------------------------------------------------------------------------- object path
 def _tops(inp):
     """support tops of the plan's world: the geometry backend for a table-behind task (a set backend's world is not a sim-world dataclass), contents.scenes.support_tops otherwise."""
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     if is_base_task(inp.task_name):
         return (_BASE_BACKEND or BR.default_backend()).supports(inp.world)
     return SC.support_tops(inp.world)
@@ -382,7 +384,7 @@ def _tops(inp):
 
 def object_path(inp: PlanInputs, dy):
     """-> (nodes (4,3) object offsets S, C1, C2, G; info).  Offsets from the start pose of obj_ref."""
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     w, task = inp.world, inp.task
     tops = _tops(inp)
     t0 = tops["counter"]["top"]
@@ -401,7 +403,7 @@ def object_path(inp: PlanInputs, dy):
 
 def _collides(inp: PlanInputs, nodes, n=400):
     """object volume (AABB of the box, bloated LAT_CLEAR laterally; CLEAR_M[task] above the slab except on the landing move) vs the shelf slab along the polyline.  -> first colliding offset or None."""
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     w = inp.world
     tops = _tops(inp)
     if inp.task != "box" or "shelf" not in tops:

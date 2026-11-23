@@ -149,7 +149,7 @@ def write_prompts(out):
 
 def render_image(world):
     """MuJoCo torso view of the swerve two-table scene (the camera sees what is in front; counter 2 is behind it)."""
-    from world_model.v2.nero.base import scene as BS
+    from world_model.v2.backends.scenes import base_scene as BS
     with BS.use_swerve_scene():
         return T.render_rgb(world)
 
@@ -256,7 +256,7 @@ ROUTE_TOL = 1e-6        # ASSUMED: two routes are "the same" when every segment 
 
 def _support_behind(env, x, y):
     """(name, top) of the support under world (x, y): counter2 / counter by their world extents (scene.support_tops_behind, MODEL), else the counter."""
-    from world_model.v2.nero.base import scene as BS
+    from world_model.v2.backends.scenes import base_scene as BS
     for nm, s in BS.support_tops_behind(env.ep.world).items():
         if nm in ("counter2", "counter") and s["x"][0] <= x <= s["x"][1] and s["y"][0] <= y <= s["y"][1]:
             return nm, float(s["top"])

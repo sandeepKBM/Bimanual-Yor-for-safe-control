@@ -5,7 +5,8 @@ import mujoco
 import numpy as np
 import pytest
 
-from world_model.v2.nero.contents import carry as CR, carry_cert as CC, probe as PR, scenes as SC
+from world_model.v2.nero.contents import carry as CR, carry_cert as CC, probe as PR
+from world_model.v2.backends.scenes import contents as SC
 
 
 def _pot(**kw):

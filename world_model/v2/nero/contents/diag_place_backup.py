@@ -47,7 +47,7 @@ def _touch_support(ep):
 def make_runner(sink, world_tag):
     """-> runner(ep, seg, tr, phases): runs the backup phase by phase, logging; appends one dict to `sink`."""
     from world_model.v2.nero.contents import carry as CR
-    from world_model.v2.nero.base import scene as BS
+    from world_model.v2.backends.scenes import base_scene as BS
 
     def runner(ep, seg, tr, phases):
         rec = dict(world=world_tag, seg=seg, branch_t=tr, phases=[list(map(_j, p)) for p in phases], jretreat=None, obj=None)

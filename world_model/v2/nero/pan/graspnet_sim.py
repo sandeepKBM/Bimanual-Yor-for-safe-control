@@ -24,7 +24,7 @@ import numpy as np
 import mujoco
 
 from world_model.v2.nero.pan import covered as CV
-from world_model.v2.nero.pan import scene as S
+from world_model.v2.backends.scenes import pan as S
 from world_model.v2.nero.pan import handle_grasp as H
 
 GN_PY = "/data/local/ss5772/graspnet/env/bin/python"

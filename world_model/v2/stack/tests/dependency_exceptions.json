@@ -2,7 +2,7 @@
  {
   "rule": "agentchord_nero_no_contents",
   "importer": "agentchord_probe/nero/execute.py",
-  "imported": "world_model.v2.nero.contents.objects",
+  "imported": "world_model.v2.core.worlds.objects",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
@@ -32,7 +32,7 @@
  {
   "rule": "agentchord_nero_no_contents",
   "importer": "agentchord_probe/nero/sim_imports.py",
-  "imported": "world_model.v2.nero.contents.scenes",
+  "imported": "world_model.v2.backends.scenes.contents",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
@@ -50,7 +50,7 @@
  {
   "rule": "agentchord_nero_no_contents",
   "importer": "agentchord_probe/nero/tasks.py",
-  "imported": "world_model.v2.nero.contents.scenes",
+  "imported": "world_model.v2.backends.scenes.contents",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
@@ -122,7 +122,7 @@
  {
   "rule": "stack_engine_no_episode",
   "importer": "stack/producers.py",
-  "imported": "world_model.v2.nero.contents.objects",
+  "imported": "world_model.v2.core.worlds.objects",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
@@ -140,13 +140,13 @@
  {
   "rule": "stack_engine_no_episode",
   "importer": "stack/proposer/prompt.py",
-  "imported": "world_model.v2.nero.contents.objects",
+  "imported": "world_model.v2.core.worlds.objects",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
   "importer": "stack/proposer/schema.py",
-  "imported": "world_model.v2.nero.contents.objects",
+  "imported": "world_model.v2.core.worlds.objects",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {

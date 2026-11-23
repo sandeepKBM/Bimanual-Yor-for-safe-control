@@ -23,8 +23,8 @@ from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.nero.ik import ArmIK
 from world_model.v2.nero.democ import kin as K
-from world_model.v2.nero.pan import scene as PS
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.backends.scenes import pan as PS
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.core.config import config, env_snapshot
 

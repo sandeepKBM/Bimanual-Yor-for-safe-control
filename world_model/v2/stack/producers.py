@@ -43,10 +43,10 @@ class ContentsTruthProducer(Producer):
         params = {k: Belief(b.lo, b.hi, None, None, Source.PRIOR, f"{b.tag}: {b.src}") for k, b in tb.fields.items()
                   if k in ("fill_kg", "contents_kg", "contents_x", "contents_y", "cup_x", "cup_y")}
         if task.startswith("tray"):
-            from world_model.v2.nero.contents import objects as OB
+            from world_model.v2.core.worlds import objects as OB
             half = np.array([OB.TRAY["lx"] / 2, OB.TRAY["ly"] / 2, 0.004])
         else:
-            from world_model.v2.nero.contents import objects as OB
+            from world_model.v2.core.worlds import objects as OB
             half = np.array([OB.BOX["lx"] / 2, OB.BOX["ly"] / 2, OB.BOX["lz"] / 2])
         ws.objects = {"obj": ObjectState(
             "obj", Kind.PAYLOAD, BoxShape(half), Pose(np.asarray(d.xmat[ep.obj], float).reshape(3, 3).copy(), np.asarray(d.xpos[ep.obj], float).copy()),

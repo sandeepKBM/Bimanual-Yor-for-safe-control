@@ -42,7 +42,7 @@ from world_model.v2.robots.nero_arm import weldcontact as WC
 from world_model.v2.nero.ik import ArmIK
 from world_model.v2.nero.democ import kin as K
 from world_model.v2.nero.pan import covered as CV
-from world_model.v2.nero.pan import scene as S
+from world_model.v2.backends.scenes import pan as S
 from world_model.v2.nero.pan.handle_grasp import (DT, LIFT, FINGER_OPEN, LEFT_APPROACH, LEFT_JAW, TwoCtl, find_pregrasp, _set_fingers, handle_point,
                           _arm_contacts)
 from world_model.v2.nero.pan.rim_geometry import RIGHT_APPROACH, RIGHT_JAW, APPROACH_IN, EDGE_CLEAR, _perturb_pose

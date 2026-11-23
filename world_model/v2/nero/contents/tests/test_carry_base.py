@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 
 from world_model.v2.adapters import contents_specs as CS
-from world_model.v2.nero.contents import carry as CR, scenes as SC
+from world_model.v2.nero.contents import carry as CR
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.stack import tasks as TK
 
 

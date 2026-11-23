@@ -1,5 +1,6 @@
 """tests for contents/carry_cert.py: arm-side rows only by default (user 11-02 pm), fixed per-cell seeds."""
-from world_model.v2.nero.contents import carry_cert as CC, envelope as E, scenes as SC
+from world_model.v2.nero.contents import carry_cert as CC, envelope as E
+from world_model.v2.backends.scenes import contents as SC
 
 
 def test_cell_seed_depends_only_on_task_cell_index():

@@ -2,4 +2,4 @@
 import mujoco                                                            # noqa: F401
 from world_model.v2.nero.contents import carry as CR                     # noqa: F401
 from world_model.v2.nero.contents import envelope as E                   # noqa: F401
-from world_model.v2.nero.contents import scenes as SC                    # noqa: F401
+from world_model.v2.backends.scenes import contents as SC                    # noqa: F401

@@ -11,7 +11,8 @@ import pytest
 from world_model.v2.adapters import base_sweep as BSW
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.envs.table_behind import worlds as SM
-from world_model.v2.nero.contents import objects as OB, scenes as SC
+from world_model.v2.core.worlds import objects as OB
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.planners import approach as AP
 
 N_TUCK = 10

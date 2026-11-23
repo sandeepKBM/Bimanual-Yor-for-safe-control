@@ -44,7 +44,8 @@ def nominal_theta() -> dict:
 def build_model(world: dict, obj: str = "pot"):
     """compiled model + data for a world dict (theta.world_from_theta): covered pan/pot scene, weld equalities (inactive), friction scaling, settled,
     pose perturbation applied.  Mirrors segments.Episode.__init__ (pan/pot branch, grasp='weld')."""
-    from world_model.v2.nero.pan import covered as CV, scene as SC
+    from world_model.v2.nero.pan import covered as CV
+    from world_model.v2.backends.scenes import pan as SC
     from world_model.v2.nero.pan.rim_geometry import _perturb_pose
     from world_model.v2.nero.pan.segments import POT_HANDLE2_LEN
     cp = CV.CoveredParams(placement=world["placement"])

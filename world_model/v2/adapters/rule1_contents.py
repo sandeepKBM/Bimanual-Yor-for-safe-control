@@ -35,8 +35,8 @@ from world_model.v2.adapters import payload_envelope as PE
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.nero.contents import envelope as E
-from world_model.v2.nero.contents import objects as OB
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.core.worlds import objects as OB
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.nero.contents import thresholds as THR
 from world_model.v2.stack import tasks as TK
 from world_model.v2.core import types as TY

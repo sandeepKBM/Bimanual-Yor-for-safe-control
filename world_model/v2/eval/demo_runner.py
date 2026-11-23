@@ -117,7 +117,7 @@ def build_world(spec):
     from world_model.v2.envs.table_behind import worlds as SM
     if "i" in spec:
         return SM.behind_world(spec["task"], int(spec["i"]))
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.stack import tasks as TK
     kg = float(spec["contents_kg"])
     x, y = (float(v) for v in spec["contents_xy"])
@@ -135,7 +135,8 @@ def build_world(spec):
 def d1_grid():
     """the D1 box grid: total mass x load offset along the claw axis -> list of explicit specs.  The claw-to-claw axis of the box carry is y of the box frame (scenes.py shelf comment: claws at
     |dy| = 0.186); a test checks the claw sites.  Offsets: 0, half and the full interior reach hy (block touching the wall)."""
-    from world_model.v2.nero.contents import objects as OB, scenes as SC
+    from world_model.v2.core.worlds import objects as OB
+    from world_model.v2.backends.scenes import contents as SC
     b0 = SC.BoxWorld()
     hy = b0.box_outer[1] / 2 - b0.wall_t - b0.contents_half[1]
     off = dict(centre=0.0, half=0.5 * hy, wall=hy)

@@ -216,7 +216,7 @@ def test_members_eleven(base_world):
     assert len(corner) == 8
     assert all(m.base_dpose == (0.0, 0.0, 0.0) for m in ms)
     # the goal support stays where the set puts it: the bookcase world position (mirror of the crate + bc_dxy) is the same for every member
-    from world_model.v2.nero.base import scene as BS
+    from world_model.v2.backends.scenes import base_scene as BS
     pos = []
     for m in ms:
         mc = BS.mirror_centre(BS.BC_RETREAT_M, BS.BC_ADVANCE_M)

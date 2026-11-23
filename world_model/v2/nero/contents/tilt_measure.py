@@ -162,7 +162,7 @@ def _plan_world(task, cell, seed, geom=None):
     import numpy as np
     from dataclasses import replace
     from world_model.v2.nero.contents import carry_cert as CC
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.stack import tasks as TK
     bt = TK.fixed_task(task)
     cw = SC.BoxWorld(box_outer=tuple(geom["box_outer"])) if geom and "box_outer" in geom and bt == "box" else None

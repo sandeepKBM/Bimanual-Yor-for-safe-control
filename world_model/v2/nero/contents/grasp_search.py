@@ -41,7 +41,8 @@ from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.ik import ArmIK
 from world_model.v2.nero.democ import kin as K
-from world_model.v2.nero.contents import nyu_hold as NH, scenes as SC
+from world_model.v2.nero.contents import nyu_hold as NH
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.nero.base import geom_prior as GP
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.stack.kin.srs_ik import SRSArm
@@ -102,7 +103,7 @@ class Ctx:
         self.obj_body = [g for g in self.obj if not nn(m, g).startswith("tab")]
         self.bid = m.body("base").id
         self.p0, self.q0 = m.body_pos[self.bid].copy(), m.body_quat[self.bid].copy()
-        from world_model.v2.nero.base import scene as BS
+        from world_model.v2.backends.scenes import base_scene as BS
         self.c = np.asarray(BS.base_geometry()[0], float)           # rotation centre (xy) of the swerve base (MODEL, nero/base/scene.py)
         self.base_geoms = NH._base_geoms(m)
         self.set_base((0.0, 0.0, 0.0))

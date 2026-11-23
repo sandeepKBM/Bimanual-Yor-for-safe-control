@@ -30,7 +30,7 @@ from world_model.v2.nero.ik import ArmIK
 from world_model.v2.nero.democ import kin as K
 from world_model.v2.nero.democ import payload as PL
 from world_model.v2.nero.pan import covered as CV
-from world_model.v2.nero.pan import scene as S
+from world_model.v2.backends.scenes import pan as S
 
 DT = 0.005
 T_SETTLE, T_CLOSE, T_SETTLE2, T_LIFT, T_HOLD = 0.5, 0.7, 0.3, 1.5, 2.0

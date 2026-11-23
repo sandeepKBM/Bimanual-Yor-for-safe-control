@@ -33,7 +33,8 @@ def task_spec(task, world=None):
     """the task input: -> dict(instruction, start_xy, goal_xy, goal_support, goal_top, goal_tol_m, supports {name: dict(top, x, y)}, object {...}).  Frames: world."""
     if is_set_world(world):                                   # G3 11-20: a measured set (adapters/geom_world.GeomWorld): the spec is read from the set backend, never from a sim world
         return geo_set_spec(task, world)
-    from world_model.v2.nero.contents import objects as OB, scenes as SC
+    from world_model.v2.core.worlds import objects as OB
+    from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.planners import closed_chain as CCP
     from world_model.v2.stack import tasks as TK
     if str(task) == "box_bookcase":
@@ -75,7 +76,8 @@ def task_spec(task, world=None):
 def _task_spec_behind(task, world=None):
     """table-behind tasks (tray6_behind, box_behind; docs/status/table_behind_design_2026-11-09.md section 2 "Proposer prompt").  Goal = TaskDef.goal_dxy on TaskDef.goal_support
     (counter2), world frame.  Two counters with their world extents (MODEL: nero/base/scene mirror), the base start pose.  Skill facts (what base_move does, what the planner refuses) are in the skill cards, not here.  NO contents prior and no sanity ranges (user 11-08: skills supply numbers, the model names phenomena)."""
-    from world_model.v2.nero.contents import objects as OB, scenes as SC
+    from world_model.v2.core.worlds import objects as OB
+    from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.stack import tasks as TK
     from world_model.v2.planners import base_route as BR
     td = TK.task(str(task))
@@ -113,7 +115,8 @@ def _task_spec_bookcase(task, world=None):
     """box_bookcase (USER 11-16): GOAL ONLY ("we do not need to tell what skills to use", "we should not give steps"): one goal sentence + map facts (supports, the
     bookcase boards' world extents, the base start pose, the crate size and grasp tabs).  No skill or step hints, no known-good route, no turning hint (the system
     prompt already lists the skills and their limits).  Images (torso camera) are attached by the caller (nero/contents/plan_images.py)."""
-    from world_model.v2.nero.contents import objects as OB, scenes as SC
+    from world_model.v2.core.worlds import objects as OB
+    from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.stack import tasks as TK
     from world_model.v2.planners import base_route as BR
     td = TK.task(str(task))

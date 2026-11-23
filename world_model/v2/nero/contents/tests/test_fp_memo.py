@@ -1,8 +1,9 @@
 """solver_fingerprint memo is keyed on the callable objects, never on id() (address reuse gave a wrong model hash in ~2% of processes)."""
 import gc
 
-from world_model.v2.nero.base import scene as BS
-from world_model.v2.nero.contents import nyu_hold as NH, scenes as SC
+from world_model.v2.backends.scenes import base_scene as BS
+from world_model.v2.nero.contents import nyu_hold as NH
+from world_model.v2.backends.scenes import contents as SC
 
 
 def test_same_args_same_object_and_fingerprint():

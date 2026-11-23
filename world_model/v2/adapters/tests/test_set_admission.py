@@ -20,7 +20,7 @@ from world_model.v2.adapters import base_sweep as BSW
 from world_model.v2.adapters import contents_specs as CS
 from world_model.v2.adapters import grasp_rows as GRR
 from world_model.v2.adapters import static_admission as SA
-from world_model.v2.nero.contents import objects as OB
+from world_model.v2.core.worlds import objects as OB
 from world_model.v2.nero.contents import probe as PR
 from world_model.v2.checks.row import Row
 

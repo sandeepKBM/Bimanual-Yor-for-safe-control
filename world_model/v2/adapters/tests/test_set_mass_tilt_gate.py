@@ -83,7 +83,7 @@ def _eval_member(args):
     pw, size = args
     from world_model.v2.nero.contents import nyu_hold as NH
     from world_model.v2.adapters import base_envelope as BE, base_tip_model as BT, contents_specs as CS
-    from world_model.v2.nero.contents import objects as OB
+    from world_model.v2.core.worlds import objects as OB
     from world_model.v2.checks import base_tip as BTIP
     from world_model.v2.checks import base_motion as BM
     w = dataclasses.replace(pw, box_outer=tuple(float(x) for x in size))
@@ -207,7 +207,7 @@ def test_worst_vertex_vs_random_members():
 
 def test_wrappers_return_the_worst():
     from world_model.v2.adapters import base_envelope as BE, base_tip_model as BT, contents_specs as CS
-    from world_model.v2.nero.contents import objects as OB
+    from world_model.v2.core.worlds import objects as OB
     gw = _gw(1)           # world 1: every size vertex has a hold pose (world 0 has none at its midpoint)
     sv = CS.size_vertices(gw)
     contents = OB.boxed(*CELLS["light"]).contents

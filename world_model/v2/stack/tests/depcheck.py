@@ -26,7 +26,7 @@ STACK_ENGINE_PARTS = {"planners", "kin", "proposer", "eval", "executor", "produc
 ROBOT_MODEL = {
     "world_model.v2.robots.nero_arm.config",
     "world_model.v2.nero.democ.scene",
-    "world_model.v2.nero.contents.scenes",
+    "world_model.v2.backends.scenes.contents",
     "world_model.v2.nero.contents.envelope",
     "world_model.v2.robots.nero_arm.nyu_gripper",
 }

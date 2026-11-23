@@ -23,9 +23,9 @@ TASK = "box_bookcase"
 
 def _scene_numbers(i):
     import mujoco
-    from world_model.v2.nero.base import scene as BS
+    from world_model.v2.backends.scenes import base_scene as BS
     from world_model.v2.envs.table_behind import worlds as SM
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     _, w = SM.behind_world(TASK, i)
     m = BS.build_spec(w).compile()
     d = mujoco.MjData(m)

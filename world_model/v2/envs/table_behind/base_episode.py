@@ -13,11 +13,11 @@ import numpy as np
 import mujoco
 
 from world_model.v2.robots.nero_arm import config as C
-from world_model.v2.nero.contents import scenes as SC
-from world_model.v2.nero.pan import scene as PS
+from world_model.v2.backends.scenes import contents as SC
+from world_model.v2.backends.scenes import pan as PS
 from world_model.v2.nero.contents import carry as CA
 from world_model.v2.nero.contents import probe as PR
-from world_model.v2.nero.base import scene as BS
+from world_model.v2.backends.scenes import base_scene as BS
 from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.robots.yor_base import drive as DR
 

@@ -82,7 +82,8 @@ def test_claw_axis_is_y_and_true_com_matches_world():
 
 # ------------------------------------------------------------------------------------------------------------------------------ additive COM point
 def test_interval_spec_com_is_additive():
-    from world_model.v2.nero.contents import objects as OB, probe as P
+    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.core.worlds import objects as OB
     a, b = P.interval_spec("box", 1.0, 2.0), OB.boxed(1.0, 2.0)
     assert np.array_equal(a.contents.P, b.contents.P) and a.contents.P.shape == (8, 3)
     s = P.interval_spec("box", 1.5, 1.5, com=(0.0, 0.04, 0.055))

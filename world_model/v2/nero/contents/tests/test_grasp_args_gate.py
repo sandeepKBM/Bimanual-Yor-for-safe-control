@@ -17,7 +17,8 @@ import pytest
 
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.envs.table_behind import worlds as SM
-from world_model.v2.nero.contents import nyu_hold as NH, scenes as SC
+from world_model.v2.nero.contents import nyu_hold as NH
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core.config import cleared
 
 BASE_COMMIT = "3a87585"

@@ -45,11 +45,11 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.robots.nero_arm import weldcontact as WC
 from world_model.v2.nero.democ import kin as K
-from world_model.v2.nero.pan import scene as PS
+from world_model.v2.backends.scenes import pan as PS
 from world_model.v2.nero.pan.handle_grasp import TwoCtl, _set_fingers
 from world_model.v2.nero.contents import envelope as E
-from world_model.v2.nero.contents import objects as OB
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.core.worlds import objects as OB
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core import contracts as CT
 from world_model.v2.core.config import config
 
@@ -279,7 +279,7 @@ class CarryEpisode(CT.Episode):
         self.world, self.task = world, ("tray" if isinstance(world, SC.TrayWorld) else ("pot" if isinstance(world, SC.PotWorld) else "box"))
         self.a_plan, self.strict_claw = float(a_plan), bool(strict_claw)
         if base == "swerve":
-            from world_model.v2.nero.base import scene as BS            # late: base.scene imports contents.scenes (not carry)
+            from world_model.v2.backends.scenes import base_scene as BS            # late: base.scene imports contents.scenes (not carry)
             spec = BS.build_spec(world)
         else:
             spec = SC.build_spec(world)
@@ -382,7 +382,7 @@ class CarryEpisode(CT.Episode):
 
     def _init_base(self):
         """swerve base: controller, driver (step hook), U-flag monitors; goal support top (MODEL: scene.support_tops_behind)."""
-        from world_model.v2.nero.base import scene as BS
+        from world_model.v2.backends.scenes import base_scene as BS
         from world_model.v2.robots.yor_base import drive as DR
         from world_model.v2.robots.yor_base import monitors as MON
         from world_model.v2.robots.yor_base import swerve as SW
@@ -928,7 +928,7 @@ class CarryEpisode(CT.Episode):
         if _tilt_deg(d.xmat[self.obj].reshape(3, 3)) > R_TILT_OBJ:
             why.append("obj_tilt")
         if self.goal_support:                                      # table-behind: at rest on the start counter (a refusal / set_down there) or on the goal support; the goal itself is checked separately
-            from world_model.v2.nero.base import scene as BS
+            from world_model.v2.backends.scenes import base_scene as BS
             sup = {m.geom("counter").id, m.geom(BS.goal_geom(self.goal_support)).id}
         else:
             sup = {m.geom("counter").id} | ({m.geom("shelf").id} if self.task == "box" and getattr(self.world, "shelf", False) else set())

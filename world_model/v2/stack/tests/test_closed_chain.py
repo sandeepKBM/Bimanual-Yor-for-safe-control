@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.nero.contents import carry as CR
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.planners import closed_chain as CC
 from world_model.v2.planners.scripted import ScriptedPlanner
 from world_model.v2.core.types import SIDES, SkillCall

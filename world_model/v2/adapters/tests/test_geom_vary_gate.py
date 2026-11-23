@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.nero.base import geom_prior as GPR
-from world_model.v2.nero.base import scene as BS
+from world_model.v2.backends.scenes import base_scene as BS
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.stack import tasks as TK
 from world_model.v2.planners import base_route as BR
@@ -69,7 +69,7 @@ def _overlap(P, Q):
 
 def test_nominal_and_draw_separation():
     w0, wn = _world(0), _world(0, nominal=True)
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     dflt = SC.BoxWorld()
     for f in ("box_outer", "obj_yaw", "bc_dxy", "bc_yaw", "bc_l1_h"):
         assert getattr(wn, f) == getattr(dflt, f), f

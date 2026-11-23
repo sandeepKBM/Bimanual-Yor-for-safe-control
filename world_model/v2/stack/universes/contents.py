@@ -16,8 +16,8 @@ SETS = ("cert", "corners")
 def _imports():
     from world_model.v2.nero.contents import carry as CR
     from world_model.v2.nero.contents import carry_cert as CC
-    from world_model.v2.nero.contents import objects as OB
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.core.worlds import objects as OB
+    from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.nero.contents import tilt_sweep as TS
     return CR, CC, OB, SC, TS
 

@@ -33,7 +33,8 @@ def _pin():
 def _acc(job):
     _pin()
     import mujoco
-    from world_model.v2.nero.pan import covered as CV, scene as S, observe_pose as O, under_rim as U
+    from world_model.v2.nero.pan import covered as CV, observe_pose as O, under_rim as U
+    from world_model.v2.backends.scenes import pan as S
     tag, th, noises, seed = job
     try:
         cp = CV.CoveredParams(placement=th["placement"])

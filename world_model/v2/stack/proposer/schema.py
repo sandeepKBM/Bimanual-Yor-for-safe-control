@@ -141,7 +141,8 @@ def _fixed(task):
 # ---- hidden parameters (belief) ---------------------------------------------------------------------------------------------------
 def params(task):
     """{name: dict(range=(lo, hi), unit, doc, probed, tag)} -- sanity range of each hidden parameter of the task (NOT the prior box)."""
-    from world_model.v2.nero.contents import objects as OB, scenes as SC
+    from world_model.v2.core.worlds import objects as OB
+    from world_model.v2.backends.scenes import contents as SC
     task = _fixed(task)
     if task == "box":
         w = SC.BoxWorld()
@@ -166,7 +167,7 @@ def params(task):
 
 def probe_offset(task):
     """contents-mass interval of the probe (total contents mass c, nero/contents/probe.py) -> value of the probed belief parameter: (param name, offset subtracted)."""
-    from world_model.v2.nero.contents import objects as OB
+    from world_model.v2.core.worlds import objects as OB
     task = _fixed(task)
     if task == "box":
         return "contents_kg", 0.0

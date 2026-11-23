@@ -243,7 +243,8 @@ def scene_image(path, placement="none"):
     """RGB image of the settled NOMINAL covered-pan scene from the same head camera (the image both proposers see)."""
     import mujoco as mj
     from PIL import Image
-    from world_model.v2.nero.pan import covered as CV, scene as S
+    from world_model.v2.nero.pan import covered as CV
+    from world_model.v2.backends.scenes import pan as S
     cp = CV.CoveredParams(placement=placement)
     m = CV.compose(cp)
     d = mj.MjData(m)

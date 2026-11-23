@@ -38,7 +38,7 @@ from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.ik import ArmIK
 from world_model.v2.nero.democ import kin as K
-from world_model.v2.nero.contents import objects as OB
+from world_model.v2.core.worlds import objects as OB
 
 G_VEC = np.array([0.0, 0.0, -OB.G])
 TAU_LIM = C.tau_limit()                           # config.tau_limit(): MJCF 100 Nm (USER 11-05)

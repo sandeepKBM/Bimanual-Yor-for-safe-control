@@ -9,8 +9,8 @@ import numpy as np
 
 from world_model.v2.adapters import contents_specs as CS
 from world_model.v2.nero.contents import envelope as E
-from world_model.v2.nero.contents import objects as OB
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.core.worlds import objects as OB
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.nero.contents import thresholds as TH
 from world_model.v2.stack import tasks as TK
 from world_model.v2.checks.admit import PathSamples, path_offsets

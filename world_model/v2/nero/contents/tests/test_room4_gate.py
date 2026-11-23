@@ -22,10 +22,10 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")
 import imageio.v2 as iio
 import mujoco
 
-from world_model.v2.nero.base import scene as BS
+from world_model.v2.backends.scenes import base_scene as BS
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.nero.contents import plan_images as PI
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.backends.scenes import contents as SC
 
 TASK, I = "box_bookcase", 2
 LABELS = ["room_front", "room_left", "room_back", "room_right"]

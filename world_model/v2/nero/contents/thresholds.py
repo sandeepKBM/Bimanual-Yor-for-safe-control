@@ -28,7 +28,7 @@ import numpy as np
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.democ import kin as K
 from world_model.v2.nero.contents import envelope as E
-from world_model.v2.nero.contents import objects as OB
+from world_model.v2.core.worlds import objects as OB
 
 CAP_FILE = E.CAP_FILE
 RESULTS = E.RESULTS.parent / "contents_thresholds_2026-11-02"
@@ -46,7 +46,7 @@ def o_ref(world=None):
     """object reference point [m] at the start: the captured nominal one (midpoint of the two captured claw TCPs minus GRASP_DZ), moved by the world's object xy / counter
     height relative to the nominal scene (MODEL: with the claws on the tabs, the tab TCPs are symmetric about the object centre, so o_ref follows the object; 0 shift at the
     nominal world, so the nominal value is unchanged).  PotWorld: the nominal one (pot tasks are out of scope)."""
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     caps = json.loads(CAP_FILE.read_text())["pot"]
     tl, tr = np.asarray(caps["tcp"]["W0_liftoff"]["left"]), np.asarray(caps["tcp"]["W0_liftoff"]["right"])
     o = 0.5 * (tl + tr) - np.array([0, 0, GRASP_DZ])

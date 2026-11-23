@@ -16,7 +16,7 @@ import pytest
 
 from world_model.v2.adapters import base_sweep as BSW
 from world_model.v2.envs.table_behind import worlds as SM
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.planners import approach as AP
 from world_model.v2.planners import base_route as BR
 from world_model.v2.planners import closed_chain as CCP
@@ -190,7 +190,7 @@ def test_tucked_pose_clear_at_start():
         assert r["min_dist"] >= CL.CLEARANCE_MIN, (i, r["worst"])
     # claws inside the footprint (MODEL: wheel-module bounding box)
     import mujoco
-    from world_model.v2.nero.base import scene as BS
+    from world_model.v2.backends.scenes import base_scene as BS
     m = BS.compose(SM.behind_world(TASK, 0)[1])
     d = mujoco.MjData(m)
     for s in ("left", "right"):

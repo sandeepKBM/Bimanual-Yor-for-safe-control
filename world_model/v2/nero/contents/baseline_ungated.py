@@ -26,7 +26,7 @@ import numpy as np
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.nero.contents import envelope as E
-from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.backends.scenes import contents as SC
 
 MON_STEP = 0.01          # m, their single-step "object moved" threshold (lower end of 1-2 cm, verified in their code 10-27)
 

@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from world_model.v2.nero.base import scene as BS
+from world_model.v2.backends.scenes import base_scene as BS
 from world_model.v2.envs.table_behind import base_episode as SM
 from world_model.v2.robots.yor_base import drive as DR
 from world_model.v2.robots.yor_base import monitors as MON
@@ -32,7 +32,7 @@ def test_driver_dt_is_the_carry_dt():
 
 
 def test_support_tops_behind_mirrors_the_counter():
-    from world_model.v2.nero.contents import scenes as SC
+    from world_model.v2.backends.scenes import contents as SC
     w = SC.TrayWorld(n_cups=6)
     t = BS.support_tops_behind(w)
     assert t["counter"]["top"] == t["counter2"]["top"] == w.counter_top
