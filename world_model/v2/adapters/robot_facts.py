@@ -143,7 +143,7 @@ FACTS = [
     ("claw_jaw_gap_closed_m", lambda: round(float(_grip().jaw_gap_m(_nyu().THETA_MAX_RAD)), 4), "m", "MODEL", "robots/nero_arm/gripper.py:jaw_gap_m"),
     ("claw_jaw_tip_depth_m", lambda: _nyu().JAW_TIP_Z_OPEN_M, "m", "MEASURED", "robots/nero_arm/nyu_gripper.py:JAW_TIP_Z_OPEN_M"),
     ("claw_tcp_fraction", lambda: _nyu().TCP_FRAC, "-", "ASSUMED", "robots/nero_arm/nyu_gripper.py:TCP_FRAC"),
-    ("claw_handle_thickness_m", lambda: _cfg().HANDLE_T, "m", "ASSUMED", "robots/nero_arm/config.py:HANDLE_T"),
+    ("claw_handle_thickness_m", lambda: _cfg().HANDLE_T, "m", "ASSUMED", "core/worlds/pan.py:HANDLE_T"),
     ("claw_grasp_clearance_per_side_m", lambda: _nyu().GRASP_CLEARANCE_M, "m", "ASSUMED", "robots/nero_arm/nyu_gripper.py:GRASP_CLEARANCE_M"),
     # ---- swerve base (four steered, driven wheel modules)
     ("base_level_L1", _level("L1"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "robots/yor_base/swerve.py:LEVELS"),
