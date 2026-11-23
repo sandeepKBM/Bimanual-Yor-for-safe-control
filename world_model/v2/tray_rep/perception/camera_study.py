@@ -31,7 +31,7 @@ from world_model.v2.tray_rep import gen_nominal as GN
 from world_model.v2.tray_rep.perception import pc_env as PC
 from world_model.v2.tray_rep.perception import ball_estimator as BE
 from world_model.v2.tray_rep.perception import depth_sim as D
-from world_model.v2.testbeds.b_tray_ball import tray_env as TE
+from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
 
 OUT = K.ROOT / "perception"
 TMP = OUT / "tmp"

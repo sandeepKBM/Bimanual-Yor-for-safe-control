@@ -3,8 +3,15 @@ import numpy as np
 import pytest
 
 from world_model.v2.core import ir
-from world_model.v2.constraints import common as C, ir_ext, geom_ref
-from world_model.v2.constraints.tasks import t1_tray, t2_cup, t3_stack, t4_bibox, t5_door, t6_pour
+from world_model.v2.core.constraints import geom_ref
+from world_model.v2.core.constraints import ir_ext
+from world_model.v2.core.constraints import common as C
+from world_model.v2.envs.constraints.tasks import t6_pour
+from world_model.v2.envs.constraints.tasks import t5_door
+from world_model.v2.envs.constraints.tasks import t4_bibox
+from world_model.v2.envs.constraints.tasks import t3_stack
+from world_model.v2.envs.constraints.tasks import t2_cup
+from world_model.v2.envs.constraints.tasks import t1_tray
 
 N = 60
 

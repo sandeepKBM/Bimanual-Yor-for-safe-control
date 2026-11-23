@@ -25,7 +25,7 @@ from world_model.v2.tray_rep.store import Store
 from world_model.v2.tray_rep.sets import reach as RC
 from world_model.v2.tray_rep.sets.estimate import BallKF
 from world_model.v2.tray_rep.bridge import episode as EP
-from world_model.v2.testbeds.b_tray_ball.tray_env import HX, HY
+from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY
 
 OUT = K.ROOT / "sets"
 

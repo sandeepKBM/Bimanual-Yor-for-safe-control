@@ -28,7 +28,7 @@ import mujoco  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
-from world_model.v2.testbeds.b_tray_ball import tray_env as TE  # noqa: E402
+from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE  # noqa: E402
 from world_model.v2.data import contents as C  # noqa: E402
 
 MATERIAL_TABLE = {   # name: (rgba, mu_roll [m], mu)

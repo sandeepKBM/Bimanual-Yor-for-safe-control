@@ -431,7 +431,7 @@ class Executor:
         return d.xpos[bid][:2].copy(), R, (2 * float(m.geom_size[gid][0]), 2 * float(m.geom_size[gid][1])), top
 
     def _check_place(self, args):
-        from world_model.v2.testbeds.b_tray_ball import tray_env as TE
+        from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
         sim = self.sim
         d = sim.d
         o, p, g, q, s = args

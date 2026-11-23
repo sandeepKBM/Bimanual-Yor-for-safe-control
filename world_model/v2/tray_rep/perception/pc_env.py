@@ -28,7 +28,7 @@ from world_model.v2.tray_rep import common  # noqa: F401
 from world_model.v2.tray_rep import env as E
 from world_model.v2.tray_rep.perception import depth_sim as D
 from world_model.v2.tray_rep.perception import ball_estimator as BE
-from world_model.v2.testbeds.b_tray_ball.tray_env import STRIDE, DT_WM
+from world_model.v2.backends.testbeds.b_tray_ball.tray_env import STRIDE, DT_WM
 
 PC_OBS_DIM = 16
 K_CLOUD = 128

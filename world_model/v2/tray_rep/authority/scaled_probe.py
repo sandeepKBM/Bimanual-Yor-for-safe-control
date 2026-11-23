@@ -29,10 +29,10 @@ import numba as nb
 REPO = Path(__file__).resolve().parents[4]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
-from world_model.v2.testbeds.b_tray_ball import probe as P                      # noqa: E402
-from world_model.v2.testbeds.b_tray_ball import analytic as AN                  # noqa: E402
-from world_model.v2.testbeds.b_tray_ball.carry import make_carry, G              # noqa: E402
-from world_model.v2.testbeds.b_tray_ball.tray_env import TrayEnv, DT_WM, ST_OFF, ST_TUNNEL, STRIDE, _kin_step_nb  # noqa: E402
+from world_model.v2.backends.testbeds.b_tray_ball import probe as P                      # noqa: E402
+from world_model.v2.backends.testbeds.b_tray_ball import analytic as AN                  # noqa: E402
+from world_model.v2.backends.testbeds.b_tray_ball.carry import make_carry, G              # noqa: E402
+from world_model.v2.backends.testbeds.b_tray_ball.tray_env import TrayEnv, DT_WM, ST_OFF, ST_TUNNEL, STRIDE, _kin_step_nb  # noqa: E402
 
 OUT = Path("/common/users/ss5772/bimanual_data/tray_rep/authority")
 ALPHA_DEFAULT = 10.0            # rad/s^2 angular-rate slew (from recommend.py / grid.py; see report)
@@ -65,7 +65,7 @@ def stretch(cr, f):
 
 def carry_u_scaled(cr, t, c, a_cap, w_cap):
     """as b_tray_ball.carry.carry_u, but accel clip a_cap (3,) and tilt-rate clip w_cap (scalar)."""
-    from world_model.v2.testbeds.b_tray_ball.carry import mj_acc
+    from world_model.v2.backends.testbeds.b_tray_ball.carry import mj_acc
     a = np.zeros(3)
     for (t0, T, Dv) in cr["segs"]:
         if t0 <= t < t0 + T:

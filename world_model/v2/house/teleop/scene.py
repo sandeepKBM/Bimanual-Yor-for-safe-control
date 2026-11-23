@@ -265,7 +265,7 @@ def build_rig(scene: SceneSpec, spawn_xy, yaw, dt=0.005, with_people=True, count
     import sim_common as sc
     house = scene.spec_loader() if scene.spec_loader else B.load_house_spec(scene.house, True)
     robot = mujoco.MjSpec.from_string(B.YOR_MJCF.read_text())
-    from world_model.v2.testbeds.b_tray_ball import tray_env as TE
+    from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
     tray_spec = mujoco.MjSpec.from_string(TE.tray_xml(TE.BallParams(mu=MU_TRUE), lip=False, home=(0.0, 0.0, 5.0)))
     if finger_contact:
         # ASSUMED handle strips (friction-grasp rig only): a 6 mm plate cannot be pinched robustly (measured: 10-20 mm creep, lost grips), so the

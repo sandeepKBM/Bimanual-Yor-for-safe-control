@@ -25,7 +25,7 @@ REPO = Path(__file__).resolve().parents[4]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 from world_model.v2.tray_rep.authority import robot_authority as RA  # noqa: E402
-from world_model.v2.testbeds.b_tray_ball import probe as P  # noqa: E402
+from world_model.v2.backends.testbeds.b_tray_ball import probe as P  # noqa: E402
 
 U85 = P.U85
 FULL = [u for u in U85 if np.hypot(u[0], u[1]) > 4.9 or (np.hypot(u[0], u[1]) < 1e-9 and np.hypot(u[3], u[4]) > 0)]

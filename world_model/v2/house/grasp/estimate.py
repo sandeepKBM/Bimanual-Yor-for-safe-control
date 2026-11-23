@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from world_model.v2.testbeds.b_tray_ball.tray_env import HX, HY
+from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY
 
 EPS_IN = 0.0025
 MARGIN = 0.004

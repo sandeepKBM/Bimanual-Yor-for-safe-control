@@ -106,7 +106,7 @@ def restore(m, d, s):
 
 def run_tracking(C, traj, keys, seed=0, dist_every=10, progress=None):
     """FL-MPC carry along traj (mocap base).  Returns (summary, frames) ; frames = list of dict(snapshot, t, info) every FRAME_EVERY steps."""
-    from world_model.v2.testbeds.b_tray_ball import tray_env as TE
+    from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
     m, d = C.m, C.d
     rng = np.random.default_rng(seed)
     ctl = P2.Ctl2(C, tilt=True)

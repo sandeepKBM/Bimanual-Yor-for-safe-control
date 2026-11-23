@@ -25,7 +25,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from world_model.v2.tray_rep import common  # noqa: F401
-from world_model.v2.testbeds.b_tray_ball.tray_env import HX, HY, DT_WM
+from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY, DT_WM
 
 RADIUS = 0.03
 PAYLOAD_LEN = 10

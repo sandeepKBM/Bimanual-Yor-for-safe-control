@@ -155,7 +155,7 @@ def compose(idx: int, spawn_xy, yaw: float = 0.0, with_tray: bool = True, static
 
     tray = None
     if with_tray:
-        from world_model.v2.testbeds.b_tray_ball import tray_env as TE
+        from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
         tray = mujoco.MjSpec.from_string(TE.tray_xml(TE.BallParams(), lip=False, home=(0.0, 0.0, 5.0)))
     clash = _names(house) & _names(robot)
     if tray is not None:
@@ -363,7 +363,7 @@ def set_hold_state(C: Composed, tray_local=(0.45, -0.21, 0.85), mode="side", fin
         ta = m.jnt_qposadr[m.joint("tray_free").id]
         d.qpos[ta:ta + 3] = tray_c
         d.qpos[ta + 3:ta + 7] = yaw_quat(yaw + (np.pi / 2 if across else 0.0))
-        from world_model.v2.testbeds.b_tray_ball import tray_env as TE
+        from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
         bp = TE.BallParams()
         ba = m.jnt_qposadr[m.joint("ball_free").id]
         d.qpos[ba:ba + 3] = tray_c + np.array([0.0, 0.0, bp.radius + 0.0005])

@@ -167,7 +167,7 @@ def set_hold_state(m, d, tray_local=TRAY_LOCAL, finger=FINGER_OPEN, q_post=None,
     ta = m.jnt_qposadr[m.joint("tray_free").id]
     d.qpos[ta:ta + 3] = c
     d.qpos[ta + 3:ta + 7] = [np.cos(np.pi / 4), 0, 0, np.sin(np.pi / 4)]          # yaw +90 deg: long axis across the robot
-    from world_model.v2.testbeds.b_tray_ball import tray_env as TE
+    from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
     bp = TE.BallParams()
     ba = m.jnt_qposadr[m.joint("ball_free").id]
     d.qpos[ba:ba + 3] = c + np.array([0.0, 0.0, bp.radius + 0.0005])

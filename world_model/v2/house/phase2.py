@@ -154,7 +154,7 @@ def run_episode(house, traj, seed, door_bodies=(), tau_cap=None, tilt=True, dist
     """One carry. traj = dict(t,x,y,yaw) at DT (None + static_s => stationary carry of that many seconds).
     Returns (summary dict, arrays dict).  hash_state: returns sha256 over every step's qpos/qvel/warmstart/mocap/tau."""
     import hashlib as _h
-    from world_model.v2.testbeds.b_tray_ball import tray_env as TE
+    from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
     rng = np.random.default_rng(seed)
     if traj is None:
         n_t = int(round(static_s / DT))

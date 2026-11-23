@@ -105,7 +105,7 @@ def run_episode(sc, args, use_planner, planner=None, prob=None, pinfo=None, mu_l
     from world_model.v2.house import phase2 as P2
     from world_model.v2.house.zono_rows.ctl import ZonoCtl
     from world_model.v2.house.zono_rows import base_filter as BF
-    from world_model.v2.testbeds.b_tray_ball import tray_env as TE
+    from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
     C, EX, traj, keys = sc["C"], sc["EX"], sc["traj"], sc["keys"]
     m, d = C.m, C.d
     EX.restore(m, d, sc["snap0"]); d.qfrc_applied[:] = 0

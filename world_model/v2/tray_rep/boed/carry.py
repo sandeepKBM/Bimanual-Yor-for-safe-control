@@ -21,7 +21,7 @@ import numpy as np
 from world_model.v2.tray_rep import common as K          # noqa: F401
 from world_model.v2.tray_rep import env as E
 from world_model.v2.tray_rep import gen_nominal as GN
-from world_model.v2.testbeds.b_tray_ball.carry import make_carry
+from world_model.v2.backends.testbeds.b_tray_ball.carry import make_carry
 
 DT = E.DT_WM
 MJ_PEAK = 5.7735                          # peak of mj_acc(s) = 60 s - 180 s^2 + 120 s^3 on [0, 1]

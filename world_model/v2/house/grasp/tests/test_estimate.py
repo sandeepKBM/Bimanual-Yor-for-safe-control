@@ -5,7 +5,7 @@ import numpy as np
 
 from world_model.v2.house.grasp import estimate as E
 from world_model.v2.house.grasp.wrist import WristFrame
-from world_model.v2.testbeds.b_tray_ball.tray_env import HX, HY
+from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY
 
 
 def _rz(a):

@@ -79,7 +79,7 @@ def run_one(C, traj, keys, zonos, names, args, with_rows, seed=0, frames=None):
     from world_model.v2.house import phase2 as P2
     from world_model.v2.house.zed_demo import execute as EX
     from world_model.v2.house.zono_rows.ctl import ZonoCtl
-    from world_model.v2.testbeds.b_tray_ball import tray_env as TE
+    from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
     m, d = C.m, C.d
     rng = np.random.default_rng(seed)
     ctl = ZonoCtl(C, zonos=zonos if with_rows else None, names=names, margin=args.margin, alpha1=args.alpha, alpha2=args.alpha,

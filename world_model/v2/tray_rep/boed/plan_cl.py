@@ -28,7 +28,7 @@ import numpy as np
 
 from world_model.v2.tray_rep import env as E
 from world_model.v2.tray_rep.boed import carry as CA
-from world_model.v2.testbeds.b_tray_ball.carry import G
+from world_model.v2.backends.testbeds.b_tray_ball.carry import G
 
 DT = E.DT_WM
 OMEGA = 4.0

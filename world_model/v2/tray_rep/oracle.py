@@ -38,7 +38,7 @@ from world_model.v2.tray_rep import common as K
 from world_model.v2.tray_rep import env as E
 from world_model.v2.tray_rep.store import Store
 from world_model.v2.bead_rep import util as U
-from world_model.v2.testbeds.b_tray_ball.probe import lib_sequences, run_seq   # unchanged library search
+from world_model.v2.backends.testbeds.b_tray_ball.probe import lib_sequences, run_seq   # unchanged library search
 
 K_H = 100
 D_HOLD = 10

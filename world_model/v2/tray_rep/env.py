@@ -41,8 +41,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from world_model.v2.tray_rep import common  # noqa: F401  (thread pins, sys.path)
-from world_model.v2.testbeds.b_tray_ball import tray_env as TE
-from world_model.v2.testbeds.b_tray_ball.tray_env import (TrayEnv, BallParams, B, DT_WM, STRIDE, ST_OK, ST_OFF,
+from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
+from world_model.v2.backends.testbeds.b_tray_ball.tray_env import (TrayEnv, BallParams, B, DT_WM, STRIDE, ST_OK, ST_OFF,
                                                           ST_TUNNEL, HX, HY, M_LO, M_HI)
 
 MU_LO, MU_HI = 5e-4, 6e-3

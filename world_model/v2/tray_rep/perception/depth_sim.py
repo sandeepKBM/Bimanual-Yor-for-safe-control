@@ -33,7 +33,7 @@ import numpy as np
 import mujoco
 
 from world_model.v2.tray_rep import common  # noqa: F401  (thread pins, sys.path)
-from world_model.v2.testbeds.b_tray_ball.tray_env import HX, HY, TRAY_T, LIP_H, LIP_T, DT_WM
+from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY, TRAY_T, LIP_H, LIP_T, DT_WM
 
 RADIUS = 0.03
 

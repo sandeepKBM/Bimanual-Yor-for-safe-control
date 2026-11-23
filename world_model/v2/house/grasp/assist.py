@@ -30,7 +30,7 @@ import numpy as np
 
 from world_model.v2.house.teleop import base as BS
 from world_model.v2.house.teleop.arm import _log_R, _rotvec_to_R
-from world_model.v2.testbeds.b_tray_ball.tray_env import HX, HY
+from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY
 from world_model.v2.house.grasp import estimate as E
 from world_model.v2.house.grasp import util as U
 from world_model.v2.house.grasp import proprio as PR

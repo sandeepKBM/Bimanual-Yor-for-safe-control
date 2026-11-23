@@ -43,7 +43,7 @@ import numpy as np
 from world_model.v2.tray_rep import common as K
 from world_model.v2.tray_rep import env as E
 from world_model.v2.bead_rep import util as U
-from world_model.v2.testbeds.b_tray_ball.carry import make_carry, carry_u, mj_acc, G
+from world_model.v2.backends.testbeds.b_tray_ball.carry import make_carry, carry_u, mj_acc, G
 
 DT_WM = E.DT_WM
 SEED0 = 100_000

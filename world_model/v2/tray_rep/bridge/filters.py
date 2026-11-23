@@ -26,7 +26,7 @@ import numpy as np
 
 from world_model.v2.tray_rep import common as K          # thread pins, sys.path
 from world_model.v2.tray_rep import env as E
-from world_model.v2.testbeds.b_tray_ball.tray_env import HX, HY
+from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY
 
 DT = E.DT_WM
 H = DT / 4.0                         # physics step (4 per tick)

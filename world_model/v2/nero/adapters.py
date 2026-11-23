@@ -64,7 +64,7 @@ def compose_scene(with_tray: bool = True, lift: bool = False, gravcomp: bool = F
     if floor:
         spec.worldbody.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05], contype=1, conaffinity=1)
     if with_tray:
-        from world_model.v2.testbeds.b_tray_ball import tray_env as TE
+        from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
         tray = mujoco.MjSpec.from_string(TE.tray_xml(TE.BallParams(), lip=False, home=(0.0, 0.0, 5.0)))
         f2 = spec.worldbody.add_frame(pos=[0, 0, 5.0])
         f2.attach_body(tray.body("tray"), "", "")

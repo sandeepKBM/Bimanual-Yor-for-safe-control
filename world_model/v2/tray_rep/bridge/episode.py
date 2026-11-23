@@ -19,7 +19,7 @@ import numpy as np
 from world_model.v2.tray_rep import common as K          # noqa: F401
 from world_model.v2.tray_rep import env as E
 from world_model.v2.tray_rep import gen_nominal as GN
-from world_model.v2.testbeds.b_tray_ball.carry import make_carry, carry_u
+from world_model.v2.backends.testbeds.b_tray_ball.carry import make_carry, carry_u
 from world_model.v2.tray_rep.bridge.metrics import PathProgress
 
 DT_WM = E.DT_WM

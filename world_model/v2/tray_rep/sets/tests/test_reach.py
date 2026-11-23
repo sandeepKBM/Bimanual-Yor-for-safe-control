@@ -4,7 +4,7 @@ import pytest
 
 from world_model.v2.tray_rep import env as E
 from world_model.v2.tray_rep.sets import reach as RC
-from world_model.v2.testbeds.b_tray_ball import analytic as AN
+from world_model.v2.backends.testbeds.b_tray_ball import analytic as AN
 
 
 def run_model(x0, c0, vt0, w0, U, mu_eff):
