@@ -46,6 +46,7 @@ from world_model.v2.nero.pan import scene as S
 from world_model.v2.nero.pan.handle_grasp import (DT, LIFT, FINGER_OPEN, LEFT_APPROACH, LEFT_JAW, TwoCtl, find_pregrasp, _set_fingers, handle_point,
                           _arm_contacts)
 from world_model.v2.nero.pan.rim_geometry import RIGHT_APPROACH, RIGHT_JAW, APPROACH_IN, EDGE_CLEAR, _perturb_pose
+from world_model.v2.core import contracts as CT
 
 SIDES = C.SIDES
 SEGMENTS = ("pinch", "push", "clamp", "lift")
@@ -357,7 +358,7 @@ def world_seed(tag):
     return zlib.crc32(str(tag).encode()) & 0x7FFFFFFF
 
 
-class Episode:
+class Episode(CT.Episode):
     """One world theta, one plan, with the robot's policy (observe_pose re-aim). Snapshot/restore for branching backups."""
 
     def __init__(self, world, push=0.07, grasp_frac=0.65, grip_force=10.0, observe="zed", obs_seed=0, retries=3,

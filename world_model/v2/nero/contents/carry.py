@@ -50,6 +50,7 @@ from world_model.v2.nero.pan.handle_grasp import TwoCtl, _set_fingers
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import scenes as SC
+from world_model.v2.core import contracts as CT
 
 _QD_MAX = np.radians(np.asarray(C.MANUAL["joint_speed_deg_s"], float))     # MEASURED/OFFICIAL: NERO manual joint speed [rad/s] (config.MANUAL)
 
@@ -239,7 +240,7 @@ def _tilt_deg(R):
     return float(np.degrees(np.arccos(np.clip(R[2, 2], -1.0, 1.0))))
 
 
-class CarryEpisode:
+class CarryEpisode(CT.Episode):
     def __init__(self, world, a_plan=E.A_NOM, m_hat=None, share=0.5, ctl="lever", strict_claw=False,
                  fric_comp=PHYS_DEFAULT, coop=None, weld_solref=PHYS_DEFAULT, planner=None, wp=None, base="", goal_support="", hold_q=None, start=None, claw_open=1.0):
         """start (11-20 B4): "held" = today's episode (the claws on the world's tabs, both welds on, the payload model on).  "free" = the grasp is part of the plan: the arms at their pre-grasp travel pose

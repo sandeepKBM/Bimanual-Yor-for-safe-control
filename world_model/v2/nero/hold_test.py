@@ -19,6 +19,7 @@ import mujoco
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
 from world_model.v2.nero import ik as IK
+from world_model.v2.core import contracts as CT
 
 FL_KW = dict(NC=4, L=8, W_POS_EGO=3000.0, W_VEL_EGO=15.0)       # == house/phase1.FL_KW (== latent_hj.scenario.FL_KW)
 
@@ -41,7 +42,7 @@ class _MeasureOnlyPairs:
         return getattr(self._pb, name)
 
 
-class Ctl:
+class Ctl(CT.Controller):
     """Driver around the BASIC FL-MPC skill (flmpc.basic.FLMPCBasic, NV=7): holds q_hold for both arms."""
 
     def __init__(self, m, hold_q, tau_vec, **kw):

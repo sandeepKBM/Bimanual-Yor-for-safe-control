@@ -23,6 +23,7 @@ import numpy as np
 import mujoco
 
 from world_model.v2.house import build as B
+from world_model.v2.core import contracts as CT
 
 HERE = Path(__file__).resolve().parent
 REPO = B.REPO
@@ -93,7 +94,7 @@ def robot_house_min_distance(m, d, cls, radius=3.0, distmax=3.0):
 
 
 # ------------------------------------------------------------------------------------------ controller plumbing
-class Ctl:
+class Ctl(CT.Controller):
     """Thin driver around the unmodified FLMPC: holds q_hold for both arms, applies qfrc_applied."""
 
     def __init__(self, C, dt_ctrl=None):

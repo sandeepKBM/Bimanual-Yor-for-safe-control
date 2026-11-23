@@ -21,6 +21,8 @@ import numpy as np
 
 from world_model.v2.robots.yor_base import monitors as MON
 from world_model.v2.robots.yor_base import swerve as SW
+from world_model.v2.core.route import nominal_end, route_to_segments  # noqa: F401  (the route geometry)
+from world_model.v2.core import contracts as CT
 
 DT = 0.005                 # = carry.DT (checked by the base tests)
 GAP_S = 0.5                # ASSUMED s: rest after each route segment (G0 smoke)
@@ -31,34 +33,11 @@ PRE_STEER_MAX_S = 1.0      # ASSUMED s (USER 11-17 "wait for wheels"): the base 
 ACC_WIN_STEPS = 10         # ASSUMED: achieved base acceleration = |v(t) - v(t - 0.05 s)| / 0.05 s of the base freejoint xy velocity (recording only; one step is contact-noisy)
 
 
-def route_to_segments(route):
-    """[["line", d_m] | ["turn", deg], ...] -> [("line", d_m) | ("turn", rad), ...]; validated."""
-    out = []
-    for seg in route:
-        kind, a = seg[0], float(seg[1])
-        if kind in ("line", "shift"):                       # "shift" (11-17, internal: the executor's holonomic sideways correction) = a line at rel_heading +pi/2
-            out.append((str(kind), a))
-        elif kind == "turn":
-            out.append(("turn", float(np.radians(a))))
-        else:
-            raise ValueError(f"route segment must be line, shift or turn, got {kind!r}")
-    return out
 
 
-def nominal_end(p0, route):
-    """nominal end pose (x, y, yaw) of `route` from the base pose p0 = (x, y, yaw): lines along the current heading, turns add to it."""
-    x, y, yaw = float(p0[0]), float(p0[1]), float(p0[2])
-    for kind, a in route_to_segments(route):
-        if kind == "line":
-            x, y = x + a * np.cos(yaw), y + a * np.sin(yaw)
-        elif kind == "shift":                                # +a = along the base's own +y (left)
-            x, y = x - a * np.sin(yaw), y + a * np.cos(yaw)
-        else:
-            yaw += a
-    return np.array([x, y, yaw])
 
 
-class BaseDriver:
+class BaseDriver(CT.BaseDriver):
     """step hook; registered by CarryEpisode(base="swerve") at the END of its constructor (so it runs after the carry step, like smoke.BaseDrive)."""
 
     def __init__(self, ep, sb):

@@ -53,6 +53,7 @@ from __future__ import annotations
 import numpy as np
 from numba import njit
 from world_model.v2.controllers.flmpc import _sc as sc  # 2026-11-03: was `import sim_common as sc` (sys.path); same 5 items, see _sc.py
+from world_model.v2.core import contracts as CT
 
 
 def di_coeffs(NC, L, NP, DT):
@@ -198,7 +199,7 @@ def _assemble_fl(Phi_q_all, Phi_qd_all,
     return H, f, a_ineq, b_ineq
 
 
-class FLMPC:
+class FLMPC(CT.MPC):
     def __init__(self, model, NC=3, L=8, NV=6, DT=None,
                  W_POS_EGO=3000.0, W_VEL_EGO=15.0, W_POS_INT=600.0, W_VEL_INT=8.0,
                  R_ACC=1e-4, W_JERK=1e-3, K_PAIRS=4, H_MARGIN=0.02,

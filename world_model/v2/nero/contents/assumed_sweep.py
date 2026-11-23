@@ -258,21 +258,11 @@ def _cells(max_cells):
 
 
 def cell_route(w0, cell):
-    """the pre-grasp route that moves the base by the world-frame offset `cell` = (dx m, dy m, dyaw deg): turn to the drive direction, line, turn to the final yaw (as stack/proposer/mock._oracle_plan)."""
+    """the pre-grasp route that moves the base by the world-frame offset `cell` = (dx m, dy m, dyaw deg) from world w0's start pose
+    (core/route.turn_line_turn)."""
     from world_model.v2.adapters import base_sweep as BSW
-    c0 = BSW.start_pose(w0)
-    dx, dy, dyaw = (float(v) for v in cell)
-    rt = []
-    if abs(dx) + abs(dy) > 1e-9:
-        phi = math.degrees(math.atan2(dy, dx)) - math.degrees(c0[2])
-        phi = (phi + 180.0) % 360.0 - 180.0
-        rt = [("turn", round(phi, 4)), ("line", round(math.hypot(dx, dy), 4))]
-        back = (dyaw - phi + 180.0) % 360.0 - 180.0
-    else:
-        back = dyaw
-    if abs(back) > 1e-9:
-        rt.append(("turn", round(back, 4)))
-    return tuple(rt)
+    from world_model.v2.core.route import turn_line_turn
+    return turn_line_turn(BSW.start_pose(w0), cell)
 
 
 def _plan_dict(w, pre_route, arms):
