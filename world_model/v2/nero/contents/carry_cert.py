@@ -32,6 +32,7 @@ import numpy as np
 
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.core import types as TY
+from world_model.v2.core import registry as RG
 from world_model.v2.robots.nero_arm import gripper as GR
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import envelope as E
@@ -160,7 +161,7 @@ def _static_path_memo(task, wp, world):
     import copy
 
     from world_model.v2.backends import base_route as BR
-    from world_model.v2.planners import closed_chain as CCP
+    CCP = RG.planner_module("closed_chain")
     be = BR.default_backend()
     k = (str(task), None if world is None else repr(world), wp, getattr(be, "__name__", repr(be)))
     hit = _STATIC_PATH_MEMO.get(k)
@@ -187,7 +188,7 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
     planner = "closed_chain" if wp is not None else CR.resolve_planner(planner)
     caps = json.loads(TH.CAP_FILE.read_text())
     if planner == "closed_chain":
-        from world_model.v2.planners import closed_chain as CCP
+        CCP = RG.planner_module("closed_chain")
         try:
             offs, per_seg, cap, disp = _static_path_memo(task, wp, world)
         except TY.PlanRefused as e:
@@ -370,7 +371,7 @@ def cell_accel(task, a, planner=None):
     if a is None:
         return None
     if CR.resolve_planner(planner) == "closed_chain":
-        from world_model.v2.planners import closed_chain as CCP
+        CCP = RG.planner_module("closed_chain")
         return CCP.accel_records(task, a)
     return {seg: CR.commanded_accel(float(np.linalg.norm(dl)), a) for seg, dl in CR.plan_moves(plan_key(task))}
 

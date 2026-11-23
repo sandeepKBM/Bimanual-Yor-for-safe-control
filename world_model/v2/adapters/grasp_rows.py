@@ -34,10 +34,9 @@ import numpy as np
 
 from world_model.v2.checks import rule1 as R1
 from world_model.v2.checks.row import Row, missing
+from world_model.v2.core import registry as RG
 from world_model.v2.core import types as TY
-from world_model.v2.planners import approach as AP
 from world_model.v2.backends import base_route as BR
-from world_model.v2.planners import closed_chain as CCP
 
 CARD = Path(__file__).resolve().parents[1] / "nero/results/base_end_error_2026-11-22/CARD.json"      # written by the owner when the end-pose error is measured
 REASON_MISSING = "missing_card"
@@ -138,7 +137,7 @@ def _tip_unloaded(task, q_arm, level, arms="tucked", card_path=None):
     return row
 
 
-def pre_base_rows(world, plan, task=None, backend=None, tip=True, unloaded_card_path=None):
+def pre_base_rows(world, plan, task=None, backend=None, tip=True, unloaded_card_path=None, planner="closed_chain"):
     """rows of the base_move before the grasp (see the module doc).  [] when the plan has no pre-grasp base_move.  A planner refusal (grasp unreachable, route out of range, sweep below
     the clearance) is a FAILING row with the refusal's reason and evidence, never an exception."""
     wp = _wp(plan)
@@ -146,6 +145,7 @@ def pre_base_rows(world, plan, task=None, backend=None, tip=True, unloaded_card_
         return []
     task = _task(task, world)
     route, level, arms = wp.pre_base[0]
+    CCP, AP = RG.planner_module(planner), RG.planner_module("approach")       # the caller's planner (name or module) and its approach planner
     rows = []
     try:
         wpl = CCP.planning_world(world, wp)
@@ -232,7 +232,7 @@ def _shifted_sweep(be, wpl, Q, p_nom, ex, load_rides, claw, skip_pair=None, clea
                     **({} if pair_margin is None else dict(pair_margin=pair_margin)))
 
 
-def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=None, arm_track_card_path=None, arm_margin=None):
+def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=None, arm_track_card_path=None, arm_margin=None, planner="closed_chain"):
     """rows of the approach and the hold for every base pose in the end-pose error box (module doc).  base_box None = read CARD; a missing / malformed card -> rows that FAIL CLOSED with
     reason "missing_card".  [] when the plan has no grasp step."""
     wp = _wp(plan)
@@ -250,6 +250,7 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
         if base_box is None:
             return [_fail("grasp_approach", why, REASON_MISSING), _fail("grasp_hold", why, REASON_MISSING)]
     be = backend or BR.default_backend()
+    CCP, AP = RG.planner_module(planner), RG.planner_module("approach")       # the caller's planner (name or module) and its approach planner
     from world_model.v2.nero.contents import nyu_hold as NH
     clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
     from world_model.v2.runs import arm_track_card as ATC
@@ -324,19 +325,20 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ Rule 1 shaped records
-def _rec(task, ix, seg, rows, base=None):
+def _rec(task, ix, seg, rows, base=None, planner="closed_chain"):
     ok = bool(rows) and all(r["ok"] for r in rows)
     ws = [r["guarantee"] for r in rows]
     g = "refuted" if any(x == "refuted" for x in ws) else ("missing" if (not rows or any(x == "missing" for x in ws)) else ("sampled" if "sampled" in ws else "proof"))
     bad = [r for r in rows if not r["ok"]]
-    rec = dict(base or {}, task=task, step=ix, seg=seg, rows=rows, admitted=ok, guarantee=g, program=None, planner="closed_chain")
+    rec = dict(base or {}, task=task, step=ix, seg=seg, rows=rows, admitted=ok, guarantee=g, program=None, planner=planner if isinstance(planner, str) else planner.NAME)
     if not ok:
         rec["refusal"] = "; ".join(f"{r['name']}: {r['why']}" for r in bad) if bad else f"no row evaluated for the {seg} step"
         rec["refusal_tag"] = ("MISSING:" if g == "missing" else "REFUTED:") + ",".join(r["name"] for r in bad)
     return rec
 
 
-def pre_records(world, plan, base_box=None, task=None, backend=None, card_path=None, theta_0=None, unloaded_card_path=None, arm_track_card_path=None, arm_margin=None):
+def pre_records(world, plan, base_box=None, task=None, backend=None, card_path=None, theta_0=None, unloaded_card_path=None, arm_track_card_path=None, arm_margin=None,
+                planner="closed_chain"):
     """Rule 1 shaped step records of the pre-grasp phase over Theta_0 (the pre-grasp phase happens BEFORE the probe, so the object's contents are the whole prior: the rows here do not depend on them
     except through the unloaded tip row, which has no load).  Steps: index 0 `pre_base_move` (only when the plan has one), then `grasp`: the step indices are the proposer's (steps_of).  Each record: dict(step,
     seg, admitted, rows [row dicts: name, ok, margin, unit, guarantee, n, worst, assumptions, why], guarantee, refusal, refusal_tag, ...).  Never raises for a planner refusal."""
@@ -348,7 +350,7 @@ def pre_records(world, plan, base_box=None, task=None, backend=None, card_path=N
     base = dict(theta_0=theta_0)
     ix = 0
     if wp.pre_base:
-        recs.append(_rec(task, ix, "pre_base_move", pre_base_rows(world, plan, task, backend, unloaded_card_path=unloaded_card_path), base))
+        recs.append(_rec(task, ix, "pre_base_move", pre_base_rows(world, plan, task, backend, unloaded_card_path=unloaded_card_path, planner=planner), base, planner))
         ix += 1
-    recs.append(_rec(task, ix, "grasp", grasp_rows(world, plan, base_box, task, backend, card_path, arm_track_card_path, arm_margin), base))
+    recs.append(_rec(task, ix, "grasp", grasp_rows(world, plan, base_box, task, backend, card_path, arm_track_card_path, arm_margin, planner=planner), base, planner))
     return recs

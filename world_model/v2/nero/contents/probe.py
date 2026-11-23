@@ -52,6 +52,7 @@ from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.nero.contents import thresholds as TH
 from world_model.v2.core.config import config
+from world_model.v2.core import registry as RG
 
 G = OB.G
 DM = 0.25            # ASSUMED: push step between rungs [kg of feedforward]
@@ -182,7 +183,7 @@ def _rest_envelope_c(task, planner, world=None):
     spec = interval_spec(task, *prior_contents(task))
     caps = json.loads(TH.CAP_FILE.read_text())
     if planner == "closed_chain":
-        from world_model.v2.planners import closed_chain as CCP
+        CCP = RG.planner_module("closed_chain")
         offs, _, cap = CCP.static_path(task, None, world)
     else:
         offs, _ = CC.path_offsets(task)

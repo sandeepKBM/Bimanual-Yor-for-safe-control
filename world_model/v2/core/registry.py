@@ -62,5 +62,28 @@ def get(kind: str, name: str):
     return getattr(importlib.import_module(mod), attr)
 
 
+PLANNER_MODULES = {                # the planner modules whose plan geometry the rows and the episode read (plan_for, static_path, approach_for, ...)
+    "closed_chain": "world_model.v2.planners.closed_chain",
+    "scripted": "world_model.v2.planners.scripted",
+    "approach": "world_model.v2.planners.approach",
+}
+EXECUTOR = "world_model.v2.executor.executor"      # the phase / segment loop (run_phases, run_segments)
+
+
+def planner_module(planner):
+    """the planner a caller passed in: a module (or any object with the planner's functions) is returned as given; a name resolves through
+    PLANNER_MODULES.  Lower layers (rows, the episode) take the planner this way and never import planners/ by path."""
+    if not isinstance(planner, str):
+        return planner
+    if planner not in PLANNER_MODULES:
+        raise KeyError(f"planner_module: unknown planner {planner!r}; have {sorted(PLANNER_MODULES)}")
+    return importlib.import_module(PLANNER_MODULES[planner])
+
+
+def executor(ex=None):
+    """the executor a caller passed in (a module with run_phases / run_segments), or the default one."""
+    return importlib.import_module(EXECUTOR) if ex is None else ex
+
+
 def names(kind: str) -> list[str]:
     return sorted(_KINDS[kind])

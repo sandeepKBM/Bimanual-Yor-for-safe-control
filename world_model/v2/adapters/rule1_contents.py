@@ -40,6 +40,7 @@ from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.nero.contents import thresholds as THR
 from world_model.v2.stack import tasks as TK
 from world_model.v2.core import types as TY
+from world_model.v2.core import registry as RG
 from world_model.v2.checks import theta as TH
 from world_model.v2.checks import admit as AD
 from world_model.v2.checks import collision as KC
@@ -274,7 +275,7 @@ class Ctx:
         self.backend = _SharedBackend(task=task)
         self.inp = None
         if self.planner == "closed_chain":
-            from world_model.v2.planners import closed_chain as CCP
+            CCP = RG.planner_module("closed_chain")
             self.CCP = CCP
             self.inp = CCP._nominal_inputs(task, wp) if world is None else CCP.inputs_for_world(task, world, wp)      # wp: a WaypointPlan in place of the task default (z3 oracle); None = the default plan; world: the RUN world (geometry)
             self.world = self.inp.world
@@ -313,7 +314,7 @@ class Ctx:
     def backup(self, seg):
         if self.planner == "closed_chain":
             return self.CCP.backup_phases_for(seg, self.wp)
-        from world_model.v2.planners import scripted as SP
+        SP = RG.planner_module("scripted")
         return SP.backup_phases(seg)
 
     def _stop_T(self, seg):
