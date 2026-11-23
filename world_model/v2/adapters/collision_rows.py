@@ -1,6 +1,6 @@
 """adapters/collision_rows.py -- the swept collision row (checks/collision.py) built from a planned ClosedChainPlan (physics: MuJoCo kinematics only, no stepping).
 
-Per plan piece (a rest-to-rest segment at the control period CC.DT): set the carry-scene model to the sample (arm q per side, object by the grasp), mj_forward, and take
+Per plan piece (a rest-to-rest segment at the control period core/types.DT): set the carry-scene model to the sample (arm q per side, object by the grasp), mj_forward, and take
 the min distance per pair class
   arm_arm    left-arm geoms vs right-arm geoms (clearance.classify: every collidable geom of a body named left_arm* / right_arm*, grippers included)
   arm_world  arm geoms vs the world geoms of clearance.classify (names table / counter / shelf / stove) and vs the floor plane(s) (hull min z vs the plane height)
@@ -53,9 +53,10 @@ import mujoco
 
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.checks import collision as K
-from world_model.v2.planners import closed_chain as CC
+from world_model.v2.core import types as TY
+from world_model.v2.stack import tasks as TK
 
-SIDES = CC.SIDES
+SIDES = TY.SIDES
 CLASSES = K.CLASSES
 
 
@@ -149,10 +150,10 @@ def d_min_table():
 def load_margin_of(inp):
     """M3: [m] by which the carried crate of the measured set can sit from the POINT pose the scene (the grown scene of a set backend) holds it at: the geometry backend's load_margin(world).
     0.0 for the truth backend, for a test double without the call and for a non-base task (a set backend exists for the crate tasks only)."""
-    if not CC.is_base_task(getattr(inp, "task_name", inp.task)):
+    if not TK.is_base_task(getattr(inp, "task_name", inp.task)):
         return 0.0
     from world_model.v2.planners import base_route as BR
-    be = CC._BASE_BACKEND or BR.default_backend()
+    be = BR.default_backend()
     f = getattr(be, "load_margin", None)
     return float(f(inp.world)) if f is not None else 0.0
 
@@ -493,7 +494,7 @@ def piece_distances(plan, sg, sc=None):
             D, al = dd[c]
             Dall[c][k] = np.where(al, sc.cap[c], D)
         X[k], R[k] = sc.geom_state()
-    dt = float(t[1] - t[0]) if n > 1 else CC.DT
+    dt = float(t[1] - t[0]) if n > 1 else TY.DT
     sp = _geom_speeds(sc, X, R, dt)
     res = {}
     for c in CLASSES:

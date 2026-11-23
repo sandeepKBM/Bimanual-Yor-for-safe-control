@@ -254,6 +254,20 @@ def task(name: str) -> TaskDef:
     return TASKS[name]
 
 
+def is_base_task(name) -> bool:
+    """a table-behind task (its TaskDef has a base move)."""
+    return bool(getattr(TASKS.get(str(name)), "base", ""))
+
+
+def kind_of(name) -> str:
+    """the object kind of a task name: a *_behind task's kind comes from its TaskDef (its goal is TaskDef.goal_dxy on goal_support, never the fixed-base
+    GOAL_DXY: the plan is a base WaypointPlan); otherwise "tray" for tray*, "pot" for pot, "box" for the rest."""
+    t = str(name)
+    if is_base_task(t):
+        return task(t).kind
+    return "tray" if t.startswith("tray") else ("pot" if t == "pot" else "box")
+
+
 def of_kind(kind: str, backend: str = "carry") -> TaskDef:
     """a TaskDef of this kind ("tray" | "box" | "pot"): the facts every task of a kind shares (goal support, goal offset, U / R tables)."""
     return next(t for t in TASKS.values() if t.kind == kind and t.backend == backend)

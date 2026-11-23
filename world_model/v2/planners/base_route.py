@@ -82,7 +82,7 @@ def z_under_worst(be, world, off_z, goal_key):
 
 
 def _refuse(msg, **info):
-    from world_model.v2.planners.closed_chain import PlanRefused
+    from world_model.v2.core.types import PlanRefused
     raise PlanRefused(msg, **info)
 
 

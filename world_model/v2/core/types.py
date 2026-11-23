@@ -26,6 +26,16 @@ SIDES = ("left", "right")
 # ASSUMED-value sweep import this module and it imports no nero code.  Read AT CALL TIME as `TY.STOP_T_S` (never a default argument / import-time copy) so a patch takes effect.
 STOP_T_S = 0.3  # ASSUMED: duration of a backup's stop phase (Hermite stop, constant deceleration v / T)
 
+DT = 0.005      # control period [s] of the carry stack (= nero/contents/carry.DT, the planners' sample period)
+
+
+class PlanRefused(RuntimeError):
+    """the goal is not reachable under the planner's checks; .info says where.  Raised by the planners and by the rows that rebuild a plan's inputs."""
+
+    def __init__(self, msg, **info):
+        super().__init__(msg)
+        self.info = info
+
 
 # ----------------------------------------------------------------------------------------------------------------------- bounds / worlds
 @dataclass(frozen=True)

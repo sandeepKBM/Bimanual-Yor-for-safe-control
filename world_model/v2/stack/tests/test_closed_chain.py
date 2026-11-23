@@ -172,7 +172,7 @@ def _old_key(inp):
              params=dict(CLEAR_M=CC.CLEAR_M[inp.task], GOAL=TK.GOAL_DXY[inp.task], LAT=CC.LAT_CLEAR, DY=list(map(float, CC.DY_GRID)), MW=CC.MARGIN_WANT, MG=CC.M_GOOD,
                          DS=CC.DS, PSI=CC.PSI_STEP_DEG, DQ=CC.DQ_MAX, SS=list(CC.SMOOTH_SIGMAS), SL=CC.SMOOTH_MARGIN_LOSS, LAT_LEG=True, SM_LEG=False), v=4)
     if CC.is_base_task(inp.task_name):
-        be = CC._BASE_BACKEND or BR.default_backend()
+        be = BR.default_backend()
         d["geo"] = dict(obj_xy=list(w.obj_xy), obj_yaw=float(getattr(w, "obj_yaw", 0.0)), box_outer=list(getattr(w, "box_outer", ()) or ()),
                         counter_top=float(w.counter_top), bc_dxy=list(getattr(w, "bc_dxy", ())), bc_yaw=float(getattr(w, "bc_yaw", 0.0)), bc_l1_h=getattr(w, "bc_l1_h", None),
                         c2_dxy=list(getattr(w, "c2_dxy", ())), goal=be.goal(w),

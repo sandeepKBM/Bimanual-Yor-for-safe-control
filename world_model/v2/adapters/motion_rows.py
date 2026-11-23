@@ -15,9 +15,10 @@ import numpy as np
 
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.checks import motion as M
-from world_model.v2.planners import closed_chain as CC
+from world_model.v2.core import types as TY
+from world_model.v2.robots.nero_arm import chain_kin as CK
 
-SIDES = CC.SIDES
+SIDES = TY.SIDES
 
 
 def _limits():
@@ -30,7 +31,7 @@ def _limits():
 def piece_arrays(plan, sg):
     """-> t (n+1,), q {side}, qd {side}, p (n+1,3) of one piece."""
     pc = plan.pieces[sg]
-    t = np.arange(pc.p.shape[0]) * CC.DT
+    t = np.arange(pc.p.shape[0]) * TY.DT
     return t, {s: np.asarray(pc.q[s], float) for s in SIDES}, {s: np.asarray(pc.qd[s], float) for s in SIDES}, np.asarray(pc.p, float)
 
 
@@ -48,7 +49,7 @@ def _fk_arrays(plan, q, p):
         T0inv = np.linalg.inv(T0)
         for i in range(len(p)):
             T = arm.fk(q[s][i])
-            Tt = CC._tcp_pose(T0, p[i])
+            Tt = CK.tcp_pose(T0, p[i])
             pe[s][i] = np.linalg.norm(T[:3, 3] - Tt[:3, 3])
             re[s][i] = float(M.rot_angle(Tt[:3, :3].T @ T[:3, :3]))
             To[s][i] = T @ T0inv @ T_obj0
@@ -62,7 +63,7 @@ def _knot_miss(plan, sg):
     i0, i1 = g.bounds[sg]
     pe, re = np.zeros(i1 - i0 + 1), np.zeros(i1 - i0 + 1)
     for s in SIDES:
-        a, b = CC._fk_check(inp.arms[s], inp.T0[s], g.offs[i0:i1 + 1], g.q[s][i0:i1 + 1])
+        a, b = CK.fk_check(inp.arms[s], inp.T0[s], g.offs[i0:i1 + 1], g.q[s][i0:i1 + 1])
         pe, re = np.maximum(pe, a), np.maximum(re, b)
     return pe, re, np.arange(i0, i1 + 1)
 

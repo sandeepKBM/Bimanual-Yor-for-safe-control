@@ -39,11 +39,11 @@ from world_model.v2.stack import tasks as TK
 from world_model.v2.stack.kin.srs_ik import SRSArm
 from world_model.v2.planners import base_route as BR
 from world_model.v2.core import types as TY
-from world_model.v2.core.types import SIDES, BimanualPlan, Segment, SkillCall, TaskSpec
+from world_model.v2.core.types import DT, SIDES, BimanualPlan, PlanRefused, Segment, SkillCall, TaskSpec  # noqa: F401  (DT, PlanRefused: re-exported names)
+from world_model.v2.robots.nero_arm.chain_kin import fk_check as _fk_check, tcp_pose as _tcp_pose  # noqa: F401  (re-exported names)
 from world_model.v2.core.config import config
 
 NAME = "closed_chain"
-DT = 0.005                                  # control period [s] (= carry.DT)
 SEGS = ("lift", "carry", "place", "release")
 MOVES = ("lift", "carry", "place")
 
@@ -66,14 +66,6 @@ QDD_MAX = 6.0    # ASSUMED (USER confirmed 11-17) [rad/s^2]: joint acceleration 
 RAMP_T_S = 0.15     # ASSUMED (USER confirmed 11-17) [s]: the TOPP-RA path acceleration s-ddot(t) is smoothed with a box filter of this width (jerk-limited ramps at piece start/end and at the accel->decel flip); +RAMP_T_S to every piece.
 BIG_VEL = 1e3                               # sentinel for the object-offset dimensions' speed (no object speed limit)
 CACHE_DIR = config().plan_cache
-
-
-class PlanRefused(RuntimeError):
-    """the goal is not reachable under the planner's checks; .info says where."""
-
-    def __init__(self, msg, **info):
-        super().__init__(msg)
-        self.info = info
 
 
 @dataclasses.dataclass(frozen=True)
@@ -137,15 +129,7 @@ class WaypointPlan:
         return cls(tuple(w["names"]), tuple(tuple(x) for x in w["deltas"]), tuple(w["backups"]), bool(w["lands"]), base, grasp, pre)
 
 
-def kind_of(task):
-    t = str(task)
-    if getattr(TK.TASKS.get(t), "base", ""):       # a *_behind task: its kind from the TaskDef; its goal is TaskDef.goal_dxy on goal_support, never the fixed-base GOAL_DXY (the plan is a base WaypointPlan)
-        return TK.task(t).kind
-    return "tray" if t.startswith("tray") else ("pot" if t == "pot" else "box")
-
-
-def is_base_task(task):
-    return bool(getattr(TK.TASKS.get(str(task)), "base", ""))
+kind_of, is_base_task = TK.kind_of, TK.is_base_task      # the task table owns them
 
 
 def vlim():
@@ -196,7 +180,7 @@ class PlanInputs:
                  params=dict(CLEAR_M=CLEAR_M[self.task], GOAL=TK.GOAL_DXY[self.task], LAT=LAT_CLEAR, DY=list(map(float, DY_GRID)), MW=MARGIN_WANT, MG=M_GOOD,
                              DS=DS, PSI=PSI_STEP_DEG, DQ=DQ_MAX, SS=list(SMOOTH_SIGMAS), SL=SMOOTH_MARGIN_LOSS, LAT_LEG=True, SM_LEG=False), v=4)
         if is_base_task(self.task_name):                                               # every geometry field of the world (cache key), from the geometry backend
-            be = _BASE_BACKEND or BR.default_backend()
+            be = BR.default_backend()
             d["geo"] = dict(obj_xy=list(w.obj_xy), obj_yaw=float(getattr(w, "obj_yaw", 0.0)), box_outer=list(getattr(w, "box_outer", ()) or ()),
                             counter_top=float(w.counter_top), bc_dxy=list(getattr(w, "bc_dxy", ())), bc_yaw=float(getattr(w, "bc_yaw", 0.0)), bc_l1_h=getattr(w, "bc_l1_h", None),
                             c2_dxy=list(getattr(w, "c2_dxy", ())), goal=be.goal(w),
@@ -241,13 +225,10 @@ def inputs_from_episode(ep):
 
 BASE_LEVEL_DEFAULT = "L1"      # ASSUMED: base speed level written into a default plan (= today's swerve Limits); the admission / caller passes the level it picked (plan(level=...))
 BASE_STOP_MAX_S = 4.0          # ASSUMED s: base_stop timeout (= CarryEpisode.BASE_STOP_MAX_S; 11-13 F2)
-_BASE_BACKEND = None           # tests may set a backend object here (base_route.check / sweep interface); None = base_route.default_backend()
-
-
 def default_waypoint(task, world, backend=None):
     """the default plan of a table-behind task whose route passes the WHOLE-route check (planned geometry + base_route.check) in `world`: forms are tried in order, a form that
     collides is skipped, none passing = PlanRefused (reason base_route_form).  With a caller-supplied backend (tests) only the route-form pre-filter applies."""
-    if backend is not None or _BASE_BACKEND is not None:
+    if backend is not None:
         return default_waypoint_form(task, world, backend)[1]
     skip, why = [], []
     while True:
@@ -283,7 +264,7 @@ def default_waypoint_form(task, world, backend=None, skip_forms=()):
     """-> (route form, WaypointPlan).  skip_forms: route forms the caller found to fail the whole-route check.  The default plan of a table-behind task (ASSUMED shape, design section 2): lift CLEAR_M -> base_move (TaskDef route R1) -> straight down onto the goal support
     (the route puts the place pose of the object at the pick pose in the robot frame: scene.place_pose_xy), then release.  Arm-space deltas, base frame."""
     td = TK.task(str(task))
-    be = backend or _BASE_BACKEND or BR.default_backend()
+    be = backend or BR.default_backend()
     sup = be.supports(world)
     gs = sup[td.goal_support]
     t0 = float(sup["counter"]["top"])
@@ -316,7 +297,7 @@ _WORLD_INPUTS = {}
 def _hold_or_refuse(world, grasp=None):
     """claw hold pose of the world's own tabs (nyu_hold.hold_pose, MODEL, 11-19); no pose -> PlanRefused(reason="grasp_unreachable").
     grasp = None (today's grasp) | a WaypointPlan.grasp entry (side, roll_deg, pitch_deg)."""
-    be = _BASE_BACKEND or BR.default_backend()
+    be = BR.default_backend()
     hq = be.hold_q(world) if grasp is None else be.hold_q(world, TY.GraspSpec(str(grasp[0]), None if grasp[1] is None else int(grasp[1]), float(grasp[2])))
     return {s: np.asarray(q).tolist() for s, q in hq.items()}      # backend.hold_q = nyu_hold.hold_pose; GraspUnreachable is a PlanRefused (reason "grasp_unreachable")
 
@@ -332,7 +313,7 @@ def planning_world(world, wp, backend=None):
 
 def planning_world_route(world, route, backend=None):
     """planning_world for a pre-grasp route (normalized): `world` with its base at the end pose of `route` driven from the scene's start pose."""
-    be = backend or _BASE_BACKEND or BR.default_backend()
+    be = backend or BR.default_backend()
     w0 = dataclasses.replace(world, base_dpose=(0.0, 0.0, 0.0))
     p0 = be.start_pose(w0)
     pe = BR.route_end(p0, route)
@@ -345,7 +326,7 @@ def inputs_for_world(task, world, wp=None):
     other tasks: SC.compose(world).  Cached per (task, world, wp)."""
     from world_model.v2.nero.contents import envelope as E
     from world_model.v2.backends.scenes import contents as SC
-    be = _BASE_BACKEND or BR.default_backend()                                         # M3: a set backend's compose() is the GROWN scene (the collision rows then run on it)
+    be = BR.default_backend()                                         # M3: a set backend's compose() is the GROWN scene (the collision rows then run on it)
     k = (str(task), repr(world), wp, getattr(be, "__name__", repr(be)))
     if k not in _WORLD_INPUTS:
         wpl = planning_world(world, wp)                                                # a pre-grasp base_move: the planning world has the base at its end pose
@@ -378,7 +359,7 @@ def _tops(inp):
     """support tops of the plan's world: the geometry backend for a table-behind task (a set backend's world is not a sim-world dataclass), contents.scenes.support_tops otherwise."""
     from world_model.v2.backends.scenes import contents as SC
     if is_base_task(inp.task_name):
-        return (_BASE_BACKEND or BR.default_backend()).supports(inp.world)
+        return BR.default_backend().supports(inp.world)
     return SC.support_tops(inp.world)
 
 
@@ -392,7 +373,7 @@ def object_path(inp: PlanInputs, dy):
         nodes = inp.wp.nodes()
         if inp.wp.pure_rise_first:
             nodes[1, 1] += dy
-        gxy = (_BASE_BACKEND or BR.default_backend()).goal(w)["goal_xy"] if is_base_task(inp.task_name) else [float(_plan_point(w).obj_xy[0] + nodes[-1, 0]), float(_plan_point(w).obj_xy[1] + nodes[-1, 1])]
+        gxy = BR.default_backend().goal(w)["goal_xy"] if is_base_task(inp.task_name) else [float(_plan_point(w).obj_xy[0] + nodes[-1, 0]), float(_plan_point(w).obj_xy[1] + nodes[-1, 1])]
         return nodes, dict(z_c=float(nodes[:, 2].max()), goal_dz=float(nodes[-1, 2]), goal_xy=[float(gxy[0]), float(gxy[1])])
     goal_top = tops["shelf"]["top"] if (task == "box" and "shelf" in tops) else t0
     z_c = max(goal_top, t0) + CLEAR_M[task] - t0
@@ -524,12 +505,6 @@ def _best_margin(arm, T, psis):
     return float(m.max()) if m.size else -np.inf
 
 
-def _tcp_pose(T0, off):
-    T = T0.copy()
-    T[:3, 3] = T0[:3, 3] + off
-    return T
-
-
 def _reach_forward(Q, M, q0, mu, dq_max):
     """boolean reachability through the samples using only nodes with margin >= mu (sample 0 = the pinned hold q0).  -> list of boolean arrays or None."""
     alive = [np.array([True])]
@@ -656,18 +631,6 @@ def _smooth_chain(arm, T0, offs, q, psi, mg, mu_use, corners=()):
         if d2 < best["d2"]:
             best = dict(q=qn, psi=ps.copy(), margin=np.array(mn), sigma=float(sig), d2_raw=best["d2_raw"], d2=d2)
     return best
-
-
-def _fk_check(arm, T0, offs, q):
-    """MuJoCo FK of every chosen configuration vs the target pose (position miss [m], rotation miss [rad])."""
-    pe, re = np.zeros(len(offs)), np.zeros(len(offs))
-    for i in range(len(offs)):
-        T = arm.fk(q[i])
-        Tt = _tcp_pose(T0, offs[i])
-        pe[i] = np.linalg.norm(T[:3, 3] - Tt[:3, 3])
-        dR = Tt[:3, :3].T @ T[:3, :3]
-        re[i] = np.arctan2(np.linalg.norm([dR[2, 1] - dR[1, 2], dR[0, 2] - dR[2, 0], dR[1, 0] - dR[0, 1]]) / 2, (np.trace(dR) - 1) / 2)
-    return pe, re
 
 
 # ----------------------------------------------------------------------------------------------------------------------- the geometry (a_plan independent)
@@ -1092,13 +1055,13 @@ def geometry_for(inp: PlanInputs):
       try:
         g = plan_geometry(inp)
         if inp.wp is not None and inp.wp.base:                   # base route: swept clearance, height over counter 2, table-2 reach info (base_route.check; raises PlanRefused)
-            g.info = dict(g.info, base=BR.check(inp.world, inp.task_name, inp.wp, g, CLEAR_M[inp.task], backend=_BASE_BACKEND))
+            g.info = dict(g.info, base=BR.check(inp.world, inp.task_name, inp.wp, g, CLEAR_M[inp.task], backend=None))
         if inp.wp is not None and inp.wp.grasp:                  # 11-20 B3: the approach to the grasp (clearance of the arm legs) and the pre-grasp base_move sweep; raise PlanRefused
             from world_model.v2.planners import approach as AP
             ap = AP.approach_for(inp)
             g.info = dict(g.info, approach=ap.info)
             if inp.wp.pre_base:
-                g.info = dict(g.info, pre_base=BR.check_pre(inp.world, inp.wp, _BASE_BACKEND, ap.q_arm(inp.wp.pre_base[0][2]), claw_frac=ap.claw_open))
+                g.info = dict(g.info, pre_base=BR.check_pre(inp.world, inp.wp, None, ap.q_arm(inp.wp.pre_base[0][2]), claw_frac=ap.claw_open))
         _GEO[k] = g
       except PlanRefused as e:
         _GEO[k] = RefusedMemo(str(e), dict(e.info))
@@ -1247,7 +1210,7 @@ def _pre_base_segment(inp, ap, level, t0):
     backup_phases = base_stop (11-16: always on) -> hold, end_pose = the commanded end pose (the planning world's start pose)."""
     route, lv, arms = inp.wp.pre_base[0]
     lv = level or lv or BASE_LEVEL_DEFAULT
-    be = _BASE_BACKEND or BR.default_backend()
+    be = BR.default_backend()
     ref = dict(route=[[k, float(v)] for k, v in route], level=lv)
     q_arm = ap.q_arm(arms)
     phases, t = [], 0.0
@@ -1303,7 +1266,7 @@ def _base_segment(inp, cc, prev, base, level, t0):
     ref = dict(route=[[kind, value], ...], level).  meta: base_ref, accel = dict(source="base_card", level), backup_phases = [(base_stop, BASE_STOP_MAX_S), (hold, 0.5)] by default (11-16; rows: checks/base_stop.py)."""
     after, route, lv = base
     lv = level or lv or BASE_LEVEL_DEFAULT
-    be = _BASE_BACKEND or BR.default_backend()
+    be = BR.default_backend()
     ref = dict(route=[[k, float(v)] for k, v in route], level=lv)
     pc = cc.pieces[prev]
     q_end = {s: (pc.q[s][-1].copy(), np.zeros(7), np.zeros(7)) for s in SIDES}

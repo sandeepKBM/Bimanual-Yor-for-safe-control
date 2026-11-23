@@ -31,6 +31,7 @@ import time
 import numpy as np
 
 from world_model.v2.robots.nero_arm import config as C
+from world_model.v2.core import types as TY
 from world_model.v2.robots.nero_arm import gripper as GR
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.contents import envelope as E
@@ -160,19 +161,19 @@ def _static_path_memo(task, wp, world):
 
     from world_model.v2.planners import base_route as BR
     from world_model.v2.planners import closed_chain as CCP
-    be = CCP._BASE_BACKEND or BR.default_backend()
-    k = (str(task), None if world is None else repr(world), wp, getattr(be, "__name__", repr(be)), id(CCP._BASE_BACKEND))
+    be = BR.default_backend()
+    k = (str(task), None if world is None else repr(world), wp, getattr(be, "__name__", repr(be)))
     hit = _STATIC_PATH_MEMO.get(k)
     if hit is None:
         try:
             offs, per_seg, cap = CCP.static_path(task, wp, world)
             hit = ("ok", (offs, per_seg, cap, CCP.goal_offset(task, wp, world)))
-        except CCP.PlanRefused as e:
+        except TY.PlanRefused as e:
             hit = ("refused", (str(e), dict(getattr(e, "info", {}) or {})))
         _STATIC_PATH_MEMO[k] = hit
     if hit[0] == "refused":
         msg, info = hit[1]
-        raise CCP.PlanRefused(msg, **info)
+        raise TY.PlanRefused(msg, **info)
     return copy.deepcopy(hit[1])
 
 
@@ -189,7 +190,7 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
         from world_model.v2.planners import closed_chain as CCP
         try:
             offs, per_seg, cap, disp = _static_path_memo(task, wp, world)
-        except CCP.PlanRefused as e:
+        except TY.PlanRefused as e:
             return refused_static(task, cell, spec, str(e))
         from world_model.v2.adapters import static_admission as SA
         from world_model.v2.checks.admit import PathSamples

@@ -34,6 +34,7 @@ import numpy as np
 
 from world_model.v2.checks import rule1 as R1
 from world_model.v2.checks.row import Row, missing
+from world_model.v2.core import types as TY
 from world_model.v2.planners import approach as AP
 from world_model.v2.planners import base_route as BR
 from world_model.v2.planners import closed_chain as CCP
@@ -151,7 +152,7 @@ def pre_base_rows(world, plan, task=None, backend=None, tip=True, unloaded_card_
         inp = CCP.inputs_for_world(task, world, wp)
         ap = AP.approach_for(inp)                                                    # the planner's own approach (claw opening, q_pre, travel); a refusal is evidence below
         q_arm = ap.q_arm(arms)
-    except CCP.PlanRefused as e:
+    except TY.PlanRefused as e:
         return [_fail("pre_base_sweep", f"the planning world / hold pose of the plan: {e}", e.info.get("reason", "plan_refused"), **{k: v for k, v in e.info.items() if k != "reason"})]
     try:
         info = BR.check_pre(wpl, wp, backend, q_arm=q_arm, claw_frac=ap.claw_open)
@@ -159,7 +160,7 @@ def pre_base_rows(world, plan, task=None, backend=None, tip=True, unloaded_card_
         rows.append(_row(Row("pre_base_sweep", True, margin=mg, unit="m", guarantee="sampled", n=int(info["n_poses"]), worst=info["sweep_worst"],
                              assumptions=dict(model="MODEL kinematic sweep (convex-hull GJK) of the route with the arms at the plan's `arms` pose, the crate a static obstacle, claws at the approach's opening",
                                               arms=arms, claw_open=ap.claw_open, sampling=info["sampling"], tracking_margin=info["tracking_margin_tag"]))))
-    except CCP.PlanRefused as e:
+    except TY.PlanRefused as e:
         rows.append(_fail("pre_base_sweep", str(e), e.info.get("reason", "base_sweep_pre"), dist_m=e.info.get("dist_m"), pair=e.info.get("pair"), segment=e.info.get("segment")))
     if tip:
         try:
@@ -248,7 +249,7 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
         base_box, _card, why = load_card(card_path, *key)
         if base_box is None:
             return [_fail("grasp_approach", why, REASON_MISSING), _fail("grasp_hold", why, REASON_MISSING)]
-    be = backend or CCP._BASE_BACKEND or BR.default_backend()
+    be = backend or BR.default_backend()
     from world_model.v2.nero.contents import nyu_hold as NH
     clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
     from world_model.v2.runs import arm_track_card as ATC
@@ -264,7 +265,7 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
         wpl = CCP.planning_world(world, wp)
         inp = CCP.inputs_for_world(task, world, wp)
         ap = AP.approach_for(inp)
-    except CCP.PlanRefused as e:
+    except TY.PlanRefused as e:
         w = {k: v for k, v in e.info.items() if k != "reason"}
         return [_fail("grasp_approach", f"the grasp of the plan at the commanded base pose: {e}", e.info.get("reason", "plan_refused"), **w),
                 _fail("grasp_hold", f"the grasp of the plan at the commanded base pose: {e}", e.info.get("reason", "plan_refused"), **w)]
@@ -272,7 +273,6 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
     p_nom = tuple(be.start_pose(wpl))
     cs = corners(base_box)
     g = wp.grasp[0]
-    from world_model.v2.core import types as TY
     grasp = TY.GraspSpec(str(g[0]), None if g[1] is None else int(g[1]), float(g[2]))
 
     def samples(pc):                                                 # the planner's timed leg, thinned to <= JP_STEP_RAD joint steps

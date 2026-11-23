@@ -197,7 +197,7 @@ def _compile_plan(plan, task, world=None, build=True, level=None, level_pre=None
 
 
 def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
-    be = CCP._BASE_BACKEND or BR.default_backend()
+    be = BR.default_backend()
     w = world if world is not None else be.world_default(task)
     setm = PR.is_set_world(w)                                   # G3 11-20: set mode FAILS CLOSED: no point fallback for a support or a crate without set bounds
     if setm and getattr(be, "__name__", "").rsplit(".", 1)[-1] != "geom_world":
@@ -354,7 +354,7 @@ def _inputs(task, world):
     from world_model.v2.backends.scenes import contents as SC
     hq = CCP._hold_or_refuse(world)                    # 11-19: claws on the run world's tabs
     if CCP.is_base_task(task):
-        return (CCP._BASE_BACKEND or BR.default_backend()).compose(world), world, hq, task
+        return (BR.default_backend()).compose(world), world, hq, task
     return SC.compose(world), world, hq, task
 
 

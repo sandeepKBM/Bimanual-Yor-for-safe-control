@@ -29,6 +29,7 @@ ROBOT_MODEL = {
     "world_model.v2.backends.scenes.contents",
     "world_model.v2.nero.contents.envelope",
     "world_model.v2.robots.nero_arm.nyu_gripper",
+    "world_model.v2.robots.nero_arm.chain_kin",
 }
 # LLM backend modules: stack may reach at most ONE (rule single_llm_backend; today two -> exceptions)
 LLM_BACKENDS = {"world_model.v2.house.lang.backend", "world_model.v2.nero.pan.llm"}
