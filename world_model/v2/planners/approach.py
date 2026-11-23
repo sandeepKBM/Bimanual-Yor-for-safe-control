@@ -614,7 +614,7 @@ def plan_approach(inp, q_travel, standoff_m=STANDOFF_M, backend=None, check=True
 
     be = None
     if check:
-        be = backend or CCP._BASE_BACKEND or BR.default_backend()
+        be = backend or BR.default_backend()
         clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
         chk = _Check(inp, be, clr, q_travel)
 
