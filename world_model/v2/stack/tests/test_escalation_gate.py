@@ -212,7 +212,7 @@ def test_no_network_env_forces_replay_only(tmp_path, monkeypatch):
 # A FakeEp stands in for CarryEpisode: run_segments / the hook are exercised for real; stepping, certificates' physics and the replan pipeline are not (see the sim test at the end).
 import socket                                                      # noqa: E402
 
-from world_model.v2.nero.contents import runtime_rules as RR       # noqa: E402
+from world_model.v2.runs.carry import runtime_rules as RR       # noqa: E402
 
 DT = EX.CR.DT
 SPEC = TH.ReadingSpec("claw_load", "mean", {"m": 1.0}, 0.0, 0.05, "ASSUMED", "test")

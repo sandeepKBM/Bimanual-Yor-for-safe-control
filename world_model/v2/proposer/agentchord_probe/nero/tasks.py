@@ -46,20 +46,21 @@ def pot_facts():
 
 
 def cell_list(task):
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     return [c for (c,) in CC.cells(task)]
 
 
 def world_for(task, cell, i, seeds="cert"):
     """the world of (task, cell, i).  seeds='cert': carry_cert.cell_seed (the worlds the certificate samples); 'baseline': baseline_ungated.seed_of."""
-    from world_model.v2.nero.contents import baseline_ungated as BU, carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import baseline_ungated as BU
     seed = CC.cell_seed(task, cell, i) if seeds == "cert" else BU.seed_of(task, cell, i)
     return seed, CC.sample_world(task, cell, np.random.default_rng(seed))
 
 
 def rep_world(task):
     """representative world for the planner's image / facts: seed 0 over the FULL prior box (the facts text does not depend on the hidden fill)."""
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     return CC.sample_world(task, TK.prior_box(task), np.random.default_rng(0))
 
 

@@ -392,7 +392,7 @@ CARDS = {c.id: c for c in (
               (dict(name="probe", type="string", unit="-", range="measure_box"), dict(name="entity", type="string", unit="-", range="a name from your entities list"),
                dict(name="boxes", type="[u0, v0, u1, v1] per photo", unit="pixels", range="inside the photo; given in the entity")),
               "Nothing: the joints, the claws and the base keep their state; the cameras are fixed in the room and the readings are added to the geometry structure.",
-              ("room_cameras", dict(name="segmentation", value="the simulator's own segmentation", unit="-", tag="ASSUMED", src="nero/contents/geom_probe.py:SEGMENTATION"),
+              ("room_cameras", dict(name="segmentation", value="the simulator's own segmentation", unit="-", tag="ASSUMED", src="perception/carry/geom_probe.py:SEGMENTATION"),
                dict(name="reading_guarantee", value=GEOM_GUARANTEE, unit="-", tag="MEASURED", src=GEOM_NOISE_TABLE + " (the error table; sampled over the noise study's worlds)")),
               ("give an error half-width that is not in the error table: a field with no entry there gets no reading", "see the bottom of an entity that stands on a support, unless the support top is "
                "known", "give the yaw of a footprint that is nearly square", "see inside the object", "give more than a bound on a face that only one camera sees")),
@@ -402,7 +402,7 @@ CARDS = {c.id: c for c in (
               (dict(name="probe", type="string", unit="-", range="measure_support"), dict(name="entity", type="string", unit="-", range="a name from your entities list"),
                dict(name="boxes", type="[u0, v0, u1, v1] per photo", unit="pixels", range="inside the photo; given in the entity")),
               "Nothing: the joints, the claws and the base keep their state; the readings are added to the geometry structure.",
-              ("room_cameras", dict(name="segmentation", value="the simulator's own segmentation", unit="-", tag="ASSUMED", src="nero/contents/geom_probe.py:SEGMENTATION"),
+              ("room_cameras", dict(name="segmentation", value="the simulator's own segmentation", unit="-", tag="ASSUMED", src="perception/carry/geom_probe.py:SEGMENTATION"),
                dict(name="reading_guarantee", value=GEOM_GUARANTEE, unit="-", tag="MEASURED", src=GEOM_NOISE_TABLE + " (the error table; sampled over the noise study's worlds)")),
               ("give an error half-width that is not in the error table: a field with no entry there gets no reading", "see a surface hidden under an object", "see inside the support")),
     # ---- model queries (the checker's own model; no motion)

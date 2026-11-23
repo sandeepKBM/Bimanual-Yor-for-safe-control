@@ -7,11 +7,11 @@ import math
 import pytest
 
 from world_model.v2.backends import skills_contents as SK
-from world_model.v2.nero.contents import carry_cert as CC
-from world_model.v2.nero.contents import probe as P
+from world_model.v2.backends.carry import carry_cert as CC
+from world_model.v2.backends.carry import probe as P
 from world_model.v2.runs import probe_run as PRUN
-from world_model.v2.nero.contents import probe_select as PS
-from world_model.v2.nero.contents import same_worlds as SW
+from world_model.v2.runs.carry import probe_select as PS
+from world_model.v2.runs.carry import same_worlds as SW
 from world_model.v2.proposer import probing as PB
 from world_model.v2.proposer import propose as PP
 
@@ -60,7 +60,7 @@ class Shows(LowerBound):
 
 
 def test_weigh_limit_row_is_the_probe_rung_row():
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     w = P._world("box", P._seed("e2e", "box", 0))
     ep = P._episode(w)
     wg = SK.Weigh(ep, "box", *EPS, method="poslift")

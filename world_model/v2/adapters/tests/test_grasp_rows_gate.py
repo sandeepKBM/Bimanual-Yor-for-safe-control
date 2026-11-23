@@ -22,8 +22,8 @@ from world_model.v2.backends import grasp_rows as GR
 from world_model.v2.adapters.tests import test_pregrasp_world_gate as T
 from world_model.v2.envs.table_behind import base_episode as SM
 from world_model.v2.envs.table_behind import worlds as SMW
-from world_model.v2.nero.contents import carry as CR
-from world_model.v2.nero.contents import probe_select as PS
+from world_model.v2.backends.carry import carry as CR
+from world_model.v2.runs.carry import probe_select as PS
 from world_model.v2.executor import executor as EX
 from world_model.v2.core import tasks as TK
 from world_model.v2.planners import approach as AP
@@ -184,7 +184,7 @@ def test_B_world_rows_refuse_with_evidence(tmp_path):
 
 def test_compile_unreachable_is_planner_rejection(monkeypatch):
     """11-20: a GraspUnreachable that escapes the compile is PlanRejected(stage "planner") with the planner's reason and its evidence; never a raw exception."""
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     from world_model.v2.proposer import schema as S
     from world_model.v2.proposer import compile as PC
     w10 = SMW.behind_world(TASK, 10)[1]
@@ -202,7 +202,7 @@ def test_compile_unreachable_is_planner_rejection(monkeypatch):
 def test_prompt_needs_no_hold_pose(monkeypatch):
     """11-20 (world 34): the task input of a proposer request is built even when the episode's own hold solve refuses (geometry queries never read the arms)."""
     from world_model.v2.backends import base_sweep as BSW
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     from world_model.v2.proposer import prompt as PR
     orig = SM.make_ep
 

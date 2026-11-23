@@ -24,7 +24,7 @@ from world_model.v2.backends import contents_specs as CS
 from world_model.v2.backends import payload_envelope as PE
 from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import config as C
-from world_model.v2.nero.contents import envelope as E
+from world_model.v2.backends.carry import envelope as E
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core import tasks as TK

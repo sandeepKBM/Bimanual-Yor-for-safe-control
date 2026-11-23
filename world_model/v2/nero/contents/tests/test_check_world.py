@@ -17,10 +17,10 @@ import numpy as np
 import pytest
 
 from world_model.v2.backends import geom_world as GW
-from world_model.v2.nero.contents import probe as P
-from world_model.v2.nero.contents import probe_select as PS
-from world_model.v2.nero.contents import runtime_rules as RR
-from world_model.v2.nero.contents import same_worlds as SW
+from world_model.v2.backends.carry import probe as P
+from world_model.v2.runs.carry import probe_select as PS
+from world_model.v2.runs.carry import runtime_rules as RR
+from world_model.v2.runs.carry import same_worlds as SW
 from world_model.v2.nero.contents.tests.test_probe_select import EPS, Contradict, LowerBound
 from world_model.v2.backends import base_route as BR
 from world_model.v2.proposer import prompt as PR

@@ -22,7 +22,7 @@ SIDES = TY.SIDES
 
 
 def _limits():
-    from world_model.v2.nero.contents import carry
+    from world_model.v2.backends.carry import carry
     lo, hi = C.URDF_LIMITS[:, 0], C.URDF_LIMITS[:, 1]
     qd = np.deg2rad(np.asarray(C.MANUAL["joint_speed_deg_s"], float))
     return lo, hi, qd, carry.PATH_MARGIN_MIN, carry.PATH_IK_TOL

@@ -24,7 +24,7 @@ def install():
     if _DONE:
         return
     _DONE = True
-    from world_model.v2.nero.contents import coffee as CF
+    from world_model.v2.envs.coffee import coffee as CF
     CF.install()
     S.TASKS = tuple(S.TASKS) + (TASK,)
     S.STEP_SKILLS["place_capsule"] = {}

@@ -17,7 +17,7 @@ import os
 import numpy as np
 import pytest
 
-from world_model.v2.nero.contents import assumed_sweep as AS
+from world_model.v2.runs.carry import assumed_sweep as AS
 
 
 def test_parse_worlds():

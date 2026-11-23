@@ -411,11 +411,11 @@ def _lazy():
     global SM, SMW, DR, CR, EX, AP, CCP, BSW, TK, CL, CC, MJ
     import mujoco as MJ
     from world_model.v2.robots.nero_arm import clearance as CL
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     from world_model.v2.envs.table_behind import base_episode as SM
     from world_model.v2.envs.table_behind import worlds as SMW
     from world_model.v2.robots.yor_base import drive as DR
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     from world_model.v2.core import tasks as TK
     from world_model.v2.executor import executor as EX
     from world_model.v2.planners import approach as AP, closed_chain as CCP
@@ -571,7 +571,7 @@ _ADM = {}
 
 def _contents_spec(world):
     """ObjectSpec of the variant as a POINT (c, c) with the sim block's COM (contents_xy, wall + half height) = the one the checker's rows evaluate."""
-    from world_model.v2.nero.contents import probe as PR_
+    from world_model.v2.backends.carry import probe as PR_
     com = (float(world.contents_xy[0]), float(world.contents_xy[1]), float(world.wall_t) + float(world.contents_half[2]))
     return PR_.interval_spec("box", float(world.contents_kg), float(world.contents_kg), com=com, world=world)
 

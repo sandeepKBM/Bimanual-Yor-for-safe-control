@@ -4,8 +4,8 @@ import math
 import mujoco
 import numpy as np
 
-from world_model.v2.nero.contents import arm_track as AT
-from world_model.v2.nero.contents import assumed_sweep as AS
+from world_model.v2.backends.carry import arm_track as AT
+from world_model.v2.runs.carry import assumed_sweep as AS
 
 XML = """<mujoco><worldbody>
 <body name="left_arm_link1" pos="0 1 0"><joint name="jl" type="hinge" axis="0 0 1"/><geom name="gl" type="box" size="0.5 0.05 0.05" pos="0.5 0 0" contype="1" conaffinity="1"/></body>

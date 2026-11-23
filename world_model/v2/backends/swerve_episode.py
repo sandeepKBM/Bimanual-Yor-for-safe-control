@@ -4,7 +4,7 @@ geometry backend (adapters/geom_world) run on, and the episode of the base runs 
 from __future__ import annotations
 
 from world_model.v2.backends.scenes import base_scene as BS
-from world_model.v2.nero.contents import carry as CA
+from world_model.v2.backends.carry import carry as CA
 
 
 def make_ep(world, base="swerve", second_table=True, strict_claw=True, hold_q=None):

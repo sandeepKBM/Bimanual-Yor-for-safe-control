@@ -7,7 +7,7 @@ import pytest
 
 def _setup(variant):
     os.environ["BIMANUAL_COFFEE_VARIANT"] = variant
-    from world_model.v2.nero.contents import coffee as CF
+    from world_model.v2.envs.coffee import coffee as CF
     CF.install()
     return CF
 
@@ -25,7 +25,7 @@ def test_prior_and_worlds():
 
 def test_capsule_phase_and_carry_known():
     CF = _setup("known")
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     ep = CR.CarryEpisode(CF.world_for(0), m_hat=0.0)
     start = CF.tray_ref(ep).copy()
     ep.ctl.mass = 0.0

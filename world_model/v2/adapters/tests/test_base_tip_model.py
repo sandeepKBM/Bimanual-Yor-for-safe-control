@@ -25,7 +25,7 @@ def test_polygon_from_pivots_and_offsets():
 
 def test_mass_model_matches_sim_truth():
     from world_model.v2.backends.scenes import contents as SC
-    from world_model.v2.nero.contents.nyu_hold import GraspUnreachable
+    from world_model.v2.backends.carry.nyu_hold import GraspUnreachable
     with pytest.raises(GraspUnreachable) as e:                                             # 11-21: the nominal tray's default hold refuses (claw-vs-mug 5 mm)
         BT.mass_model("tray6_behind")
     _assert_cup_refusal(e.value)
@@ -43,7 +43,7 @@ def test_measured_row_refuses_heavy_tray_hold_on_the_nominal_tray():
     """11-21: was 'G0b 11-09: heaviest tray6 world lifted the back axle at L2 (and tipped at L3), level at L1' (best == L1).  The default hold of the nominal tray refuses
     (claw-vs-mug 5 mm), so pick_level cannot build the tray model; pinned as the refusal."""
     from world_model.v2.envs.table_behind import worlds as SM
-    from world_model.v2.nero.contents.nyu_hold import GraspUnreachable
+    from world_model.v2.backends.carry.nyu_hold import GraspUnreachable
     w = SM.task_world("tray6", SM.heaviest_seed(task="tray6")[1])
     with pytest.raises(GraspUnreachable) as e:
         BT.pick_level("tray6_behind", type("S", (), {"contents": BT.true_contents("tray6_behind", w)})(), world=w)

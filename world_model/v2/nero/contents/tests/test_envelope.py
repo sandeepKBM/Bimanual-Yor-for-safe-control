@@ -6,7 +6,7 @@ import pytest
 from world_model.v2.nero import adapters as A
 from world_model.v2.nero.ik import ArmIK
 from world_model.v2.backends.pan import covered as CV
-from world_model.v2.nero.contents import envelope as E
+from world_model.v2.backends.carry import envelope as E
 from world_model.v2.core.worlds import objects as OB
 
 Q = dict(left=[0.67, -0.87, 1.97, 1.66, -0.14, -0.18, 0.82], right=[-1.03, -0.8, -1.69, 1.36, 0.0, 0.26, 1.39])   # pot pre-grasp (probe)

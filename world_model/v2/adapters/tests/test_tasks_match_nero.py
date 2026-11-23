@@ -17,7 +17,7 @@ def _u(t, q):
 
 
 def test_carry_thresholds():
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     for n in ("tray2", "tray4", "tray6", "box", "pot"):
         t = TK.task(n)
         assert t.U_dict()["obj_tilt_deg"].hi == CR.U_TILT_OBJ and t.R_dict()["obj_tilt_deg"].hi == CR.R_TILT_OBJ
@@ -30,7 +30,7 @@ def test_carry_thresholds():
 
 
 def test_plans_and_goal_dxy():
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     from world_model.v2.planners import closed_chain as CCP
     for n in ("tray2", "tray6", "box", "pot"):
         t = TK.task(n)
@@ -52,7 +52,8 @@ def test_behind_goal_matches_scene():
 
 def test_prior_has_one_copy_and_matches_contents():
     from world_model.v2.proposer.agentchord_probe.nero import tasks as AT
-    from world_model.v2.nero.contents import probe, probe_trace
+    from world_model.v2.runs.carry import probe_trace
+    from world_model.v2.backends.carry import probe
     from world_model.v2.proposer.vlm import contents_eval as CE
     assert not any(hasattr(m, "PRIOR") for m in (probe, probe_trace, AT))
     assert CE.PRIOR_FILL == TK.prior_box("tray2") and CE.PRIOR_BOX == TK.prior_box("box")
@@ -109,7 +110,7 @@ def test_coffee_tray_numbers():
 
 @pytest.mark.parametrize("task,cell", [("box", (0.5, 1.0)), ("box", (4.5, 5.0)), ("tray6", (0.125, 0.25)), ("tray2", (0.0, 0.05)), ("pot", (1.25, 1.5))])
 def test_admit_equals_static_cell(task, cell):
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     t = TK.task(task)
     w = CS.build_world(task)
     old = CC.static_cell(task, cell, w, planner="scripted")
@@ -156,13 +157,13 @@ def _closed_chain_path(task):
 #   its COM 1.9 cm inside the bottom disc (the disc binds)
 @pytest.mark.parametrize("task,cell,action", [("box", (4.5, 5.0), "refuse"), ("tray6", (0.10, 0.15), "refuse (unreachable)"), ("pot", (1.25, 1.5), "two arms")])
 def test_admit_equals_static_cell_closed_chain(task, cell, action):
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     t = TK.task(task)
     w = CS.build_world(task)
     old = CC.static_cell(task, cell, w, planner="closed_chain")
     assert old["action"].startswith(action)
     if action == "refuse (unreachable)":          # 11-20: claw-vs-mug pairs enter the 5 mm hold clearance, so tray6's default hold is refused; the planner-path side refuses identically (GraspUnreachable at path build)
-        from world_model.v2.nero.contents import nyu_hold as NH
+        from world_model.v2.backends.carry import nyu_hold as NH
         with pytest.raises(NH.GraspUnreachable):
             _closed_chain_path(task)
         return
@@ -186,7 +187,7 @@ def test_admit_equals_static_cell_closed_chain(task, cell, action):
 
 
 def test_admit_refused_counterpart():
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     spec = CS.spec_from_cell("box", 0.5, 1.0)
     old = CC.refused_static("box", (0.5, 1.0), spec, "goal unreachable")
     new = AD.refused(TK.task("box"), spec, "goal unreachable")
@@ -196,7 +197,7 @@ def test_admit_refused_counterpart():
 
 
 def test_probe_rung_equals_old():
-    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.backends.carry import probe as P
     for task, m in (("box", 2.0), ("box", 5.0), ("tray6", 4.0)):
         rest = PE.rest_backend(task)
         e = CS.empty_props(task)[0]
@@ -204,8 +205,8 @@ def test_probe_rung_equals_old():
         assert r.worst["u"] == pytest.approx(P.rung_torque_u(task, m), abs=1e-9)
         ok, d = P.Probe.admissible.__get__(type("X", (), dict(task=task, M_lo=m - 0.25))())(m)
         assert r.ok == ok
-        assert PAY.U_ADMIT == __import__("world_model.v2.nero.contents.envelope", fromlist=["E"]).U_ADMIT
-        assert AD.A_NOM == __import__("world_model.v2.nero.contents.envelope", fromlist=["E"]).A_NOM
+        assert PAY.U_ADMIT == __import__("world_model.v2.backends.carry.envelope", fromlist=["E"]).U_ADMIT
+        assert AD.A_NOM == __import__("world_model.v2.backends.carry.envelope", fromlist=["E"]).A_NOM
 
 
 def test_open_content_limit_matches_objects():

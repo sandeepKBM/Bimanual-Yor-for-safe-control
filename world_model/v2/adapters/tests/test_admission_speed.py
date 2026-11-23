@@ -10,8 +10,8 @@ import multiprocessing as mp
 import numpy as np
 import pytest
 
-from world_model.v2.nero.contents import carry_cert as CC
-from world_model.v2.nero.contents import tilt_measure as TM
+from world_model.v2.backends.carry import carry_cert as CC
+from world_model.v2.backends.carry import tilt_measure as TM
 from world_model.v2.planners import closed_chain as CCP
 
 

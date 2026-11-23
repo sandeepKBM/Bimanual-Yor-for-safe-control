@@ -5,7 +5,7 @@ import pytest
 from world_model.v2.backends import model_query as MQ
 from world_model.v2.backends import base_sweep as B
 from world_model.v2.envs.table_behind import worlds as SM
-from world_model.v2.nero.contents import nyu_hold as NH
+from world_model.v2.backends.carry import nyu_hold as NH
 from world_model.v2.core.geometry import GeometryMissing
 
 TASK = "box_bookcase"

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import math
 
-from world_model.v2.nero.contents import probe as P
+from world_model.v2.backends.carry import probe as P
 from world_model.v2.checks import probe_rung as PRG
 from world_model.v2.core.types import Reading
 

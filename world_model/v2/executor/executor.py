@@ -24,7 +24,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from world_model.v2.nero.contents import carry as CR
+from world_model.v2.backends.carry import carry as CR
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.checks import theta as TH
 from world_model.v2.core.types import SIDES, BimanualPlan

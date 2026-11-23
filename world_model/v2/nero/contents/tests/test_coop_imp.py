@@ -1,7 +1,7 @@
 """tests for contents/coop_imp.py: grasp matrix algebra, static object wrench."""
 import numpy as np
 
-from world_model.v2.nero.contents import coop_imp as CI
+from world_model.v2.backends.carry import coop_imp as CI
 
 
 def _W():

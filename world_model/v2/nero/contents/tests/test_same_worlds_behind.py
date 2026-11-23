@@ -4,7 +4,9 @@ import pytest
 
 from world_model.v2.backends import base_envelope as BE
 from world_model.v2.envs.table_behind import worlds as SM
-from world_model.v2.nero.contents import carry_cert as CC, probe as P, same_worlds as SW
+from world_model.v2.runs.carry import same_worlds as SW
+from world_model.v2.backends.carry import probe as P
+from world_model.v2.backends.carry import carry_cert as CC
 from world_model.v2.core import tasks as TK
 
 BEHIND = ("tray6_behind", "box_behind")
@@ -25,7 +27,7 @@ def test_one_world_list_for_both_methods(task):
 
 def test_pick_level_refuses_on_the_nominal_tray():
     """11-21: the nominal tray's default hold refuses (claw-vs-mug 5 mm), so the tray6_behind base-level pick cannot build its mass model."""
-    from world_model.v2.nero.contents.nyu_hold import GraspUnreachable
+    from world_model.v2.backends.carry.nyu_hold import GraspUnreachable
     lo, hi = P.prior_contents("tray6")
     with pytest.raises(GraspUnreachable) as e:
         BE.pick_level("tray6_behind", P.interval_spec("tray6", lo, lo))

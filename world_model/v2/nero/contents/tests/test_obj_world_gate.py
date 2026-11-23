@@ -14,9 +14,9 @@ import numpy as np
 import pytest
 import mujoco
 
-from world_model.v2.nero.contents import carry as CR
-from world_model.v2.nero.contents import carry_cert as CC
-from world_model.v2.nero.contents import envelope as E
+from world_model.v2.backends.carry import carry as CR
+from world_model.v2.backends.carry import carry_cert as CC
+from world_model.v2.backends.carry import envelope as E
 
 TWO_BOXES = """<mujoco><worldbody>
 <body name="a"><freejoint/><geom name="ga" type="box" size="0.10 0.05 0.02"/></body>
@@ -165,7 +165,7 @@ def test_heavy_box_near_miss_refuted_by_tilt_row(tmp_path, monkeypatch):
     -5.4 mm at t = 0.365 s).  Sampled guarantee (the tilt cover is a max over n)."""
     from world_model.v2.backends import collision_rows as RCOL
     from world_model.v2.planners import closed_chain as CCP
-    from world_model.v2.nero.contents import tilt_measure as TM
+    from world_model.v2.backends.carry import tilt_measure as TM
     monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")
     cell, a = (2.5, 3.0), 0.5
     plan = CCP.plan_for(CCP._nominal_inputs("box"), a)

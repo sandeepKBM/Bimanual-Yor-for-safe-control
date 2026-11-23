@@ -46,14 +46,14 @@ for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_
     os.environ[_k] = "1"
 
 TAG = "ASSUMED (break-even, not measured)"
-M_CARRY = "world_model.v2.nero.contents.carry"
+M_CARRY = "world_model.v2.backends.carry.carry"
 M_CC = "world_model.v2.planners.closed_chain"
 M_RC = "world_model.v2.backends.rule1_contents"
 M_R4 = "world_model.v2.backends.rule4_contents"
 M_TYPES = "world_model.v2.core.types"
-M_PROBE = "world_model.v2.nero.contents.probe"
+M_PROBE = "world_model.v2.backends.carry.probe"
 M_ADMIT = "world_model.v2.checks.admit"
-M_CERT = "world_model.v2.nero.contents.carry_cert"
+M_CERT = "world_model.v2.backends.carry.carry_cert"
 M_MOTION = "world_model.v2.checks.motion"
 M_COLROWS = "world_model.v2.backends.collision_rows"
 
@@ -276,7 +276,9 @@ def _static_rows(task, cell):
 
 def _episode_rows(task, cell, n, a_plan):
     import numpy as np
-    from world_model.v2.nero.contents import carry as CR, carry_cert as CC, tilt_measure as TM
+    from world_model.v2.backends.carry import tilt_measure as TM
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import carry as CR
     ul = TM.u_limit_deg(task)
     eps = []
     for i in range(n):
@@ -300,7 +302,7 @@ def _episode_rows(task, cell, n, a_plan):
     kinds = sorted({e["stopped_at"][1] for e in eps if e["stopped_at"]})
     clr = [e["min_obj_world_clear"] for e in eps if e["min_obj_world_clear"] is not None]
     tl = [e["tilt_max"] for e in eps if e["tilt_max"] is not None]
-    from world_model.v2.nero.contents import carry as CR2
+    from world_model.v2.backends.carry import carry as CR2
     uc = float(CR2.U_OBJ_CLEAR_M)
     rows = [dict(name="episode_U", ok=(n_stop == 0), margin=(min(clr) - uc) if clr else None, guarantee="sampled",
                  why=("" if n_stop == 0 else f"{n_stop}/{n} episodes stopped; U group(s) fired: {kinds}; min obj-world clearance {min(clr) if clr else None}")),

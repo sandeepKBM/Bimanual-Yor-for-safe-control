@@ -3,7 +3,7 @@ The first run plans the geometry (~40 s per task, SRS IK + DP) and caches it in 
 import numpy as np
 import pytest
 
-from world_model.v2.nero.contents import carry as CR
+from world_model.v2.backends.carry import carry as CR
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.planners import closed_chain as CC
 from world_model.v2.planners.scripted import ScriptedPlanner

@@ -251,7 +251,7 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
             return [_fail("grasp_approach", why, REASON_MISSING), _fail("grasp_hold", why, REASON_MISSING)]
     be = backend or BR.default_backend()
     CCP, AP = RG.planner_module(planner), RG.planner_module("approach")       # the caller's planner (name or module) and its approach planner
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
     from world_model.v2.robots.nero_arm import arm_track_card as ATC
     if arm_margin is not None:                                       # explicit scalar margins per leg (tests; the measurement sweep that PRODUCES the card runs with zeros)

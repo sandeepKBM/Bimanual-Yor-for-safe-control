@@ -12,7 +12,7 @@ import pytest
 os.environ.setdefault("MUJOCO_GL", "osmesa")
 
 from world_model.v2.proposer.house.lang.backend import Backend, CachedVLM
-from world_model.v2.nero.contents import plan_images as PI
+from world_model.v2.perception.carry import plan_images as PI
 from world_model.v2.proposer.pan import llm as LLM
 from world_model.v2.proposer import propose as PP
 from world_model.v2.proposer import prompt as PR
@@ -113,7 +113,7 @@ def test_reasks_carry_the_same_images(rec, tmp_path):
 
 def test_probe_select_passes_images_from_proposer_cfg():
     import inspect
-    from world_model.v2.nero.contents import probe_select as PS
+    from world_model.v2.runs.carry import probe_select as PS
     src = inspect.getsource(PS)
     assert 'images=cfg.get("images")' in src and 'image_note=cfg.get("image_note")' in src
 

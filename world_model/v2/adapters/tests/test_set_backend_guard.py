@@ -42,7 +42,7 @@ def test_measure_reads_truth_goal_under_set_override(monkeypatch):
 
 def test_tilt_measure_episodes_run_on_truth_backend(monkeypatch, tmp_path):
     """the per-plan tilt episodes are true-world records/physics: the set override of run_world must not be active inside them (the guard would raise on their BoxWorld)"""
-    from world_model.v2.nero.contents import tilt_measure as TM
+    from world_model.v2.backends.carry import tilt_measure as TM
     seen = []
     monkeypatch.setattr(TM, "_plan_episode", lambda j: (seen.append(BR.default_backend()) or dict(i=j[5], tilt_max=1.0, tilt_seg={}, stopped_at=None)))
     try:

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 def install():
     """wrap nero/contents/carry.CarryEpisode once per process (idempotent: the marker `_same_worlds_strict`)."""
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     base = CR.CarryEpisode
     if getattr(base, "_same_worlds_strict", False):
         return

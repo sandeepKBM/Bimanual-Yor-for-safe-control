@@ -17,9 +17,9 @@ import time
 import numpy as np
 
 from world_model.v2.runs import u_groups as _UG
-from world_model.v2.nero.contents import carry as CR
-from world_model.v2.nero.contents import envelope as E
-from world_model.v2.nero.contents import probe as P
+from world_model.v2.backends.carry import carry as CR
+from world_model.v2.backends.carry import envelope as E
+from world_model.v2.backends.carry import probe as P
 
 
 def _calib_job(args, method=None):
@@ -77,7 +77,7 @@ def _e2e_job(args, method=None, adaptive=True):
     A schema-v2 plan (plan["plan_dict"] with phenomena + probes) runs probe_select.fixed_job instead; any other plan dict (wp / fallback / belief, e.g. coffee_run's compiled job_plan) runs the code below."""
     task, i, eps_lo, eps_free, *rest = args
     plan = rest[0] if rest else None
-    from world_model.v2.nero.contents import probe_select as PS
+    from world_model.v2.runs.carry import probe_select as PS
     if PS.is_v2(plan):                                       # schema-v2 plan (11-09): the LLM's probes -> coverage -> Rule 1 -> Rule 2 re-ask -> carry (probe_select.run_world)
         return PS.fixed_job((task, i, eps_lo, eps_free, plan), method=method, adaptive=adaptive)
     wp = plan["wp"] if plan else None

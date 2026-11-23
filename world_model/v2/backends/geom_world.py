@@ -421,7 +421,8 @@ def _make_ep(world, point):
     pose needs >= 5 mm clearance there, and the grown boards can take it away; sweep() sets the arm joints itself)."""
     import json
     from world_model.v2.robots.nero_arm import config as C
-    from world_model.v2.nero.contents import nyu_hold as NH, envelope as E
+    from world_model.v2.backends.carry import nyu_hold as NH
+    from world_model.v2.backends.carry import envelope as E
     try:
         if tuple(getattr(point, "base_dpose", (0.0, 0.0, 0.0))) != (0.0, 0.0, 0.0):
             raise NH.GraspUnreachable("planning world with a moved base: the episode is only a geometry carrier")      # as base_sweep._episode: the hold of a moved base is solved by hold_q
@@ -511,7 +512,7 @@ def hold_report(world, q=None, grasp=None, base_pose=None):
     `q` is accepted for the call shape of the design and NOT used: each member re-solves its own hold (nyu_hold.hold_report has no q argument).  base_pose (dx m, dy m, dyaw deg from the nominal
     base) overrides world.base_dpose when given; without it the world's base_dpose is the base pose.  -> nyu_hold.hold_report's dict + guarantee = "sampled", n = len(members),
     worst_member (index), per_member [(ok, clear_min_m)]; q / margin_by_joint are the PLANNING POINT member's (index 0)."""
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     bp = tuple(float(v) for v in (base_pose if base_pose is not None else world.base_dpose))
     reps = []
     for mw in members(world):

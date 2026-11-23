@@ -21,7 +21,7 @@ from world_model.v2.backends import contents_specs as CS
 from world_model.v2.backends import grasp_rows as GRR
 from world_model.v2.backends import static_admission as SA
 from world_model.v2.core.worlds import objects as OB
-from world_model.v2.nero.contents import probe as PR
+from world_model.v2.backends.carry import probe as PR
 from world_model.v2.checks.row import Row
 
 HW = (0.012, 0.010, 0.005)
@@ -84,7 +84,7 @@ def test_tip_corner_worst_is_below_every_corner_and_random_point():
 # ------------------------------------------------------------------------------------------------------------------------------ the payload torque row (a real envelope)
 def test_torque_corner_worst_is_above_every_random_point():
     from world_model.v2.backends import payload_envelope as PE
-    from world_model.v2.nero.contents import envelope as E
+    from world_model.v2.backends.carry import envelope as E
     path = PE.scripted_path("box")
     keys = list(path.offs)
     base = dataclasses.replace(OB.boxed(0.5, 4.0), com_offset_hw=HW)

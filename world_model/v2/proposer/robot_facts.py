@@ -50,7 +50,7 @@ def _br():
 
 
 def _probe():
-    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.backends.carry import probe as P
     return P
 
 
@@ -172,21 +172,21 @@ FACTS = [
     ("grasp_standoff_m", lambda: _appr().STANDOFF_M, "m", "ASSUMED", "planners/approach.py:STANDOFF_M"),
     ("grasp_close_time_s", lambda: _appr().CLOSE_T_S, "s", "ASSUMED", "planners/closed_chain.py:CLOSE_T_S"),
     ("recovery_stop_time_s", lambda: _types().STOP_T_S, "s", "ASSUMED", "core/types.py:STOP_T_S"),
-    ("recovery_object_accel_m_s2", lambda: _carry().A_BACKUP, "m/s^2", "ASSUMED", "nero/contents/carry.py:A_BACKUP"),
+    ("recovery_object_accel_m_s2", lambda: _carry().A_BACKUP, "m/s^2", "ASSUMED", "backends/carry/carry.py:A_BACKUP"),
     ("release_retreat_m", lambda: _cc().RETREAT_M, "m", "ASSUMED", "planners/closed_chain.py:RETREAT_M"),
     # ---- weigh probe (claw_guard; nero/contents/probe.py)
-    ("probe_torque_noise_Nm", lambda: _probe().TAU_NOISE, "Nm", "ASSUMED", "nero/contents/probe.py:TAU_NOISE"),
-    ("probe_height_step_m", lambda: _probe().DZ, "m", "ASSUMED", "nero/contents/probe.py:DZ"),
-    ("probe_height_cap_m", lambda: _probe().Z_MAX, "m", "ASSUMED", "nero/contents/probe.py:Z_MAX"),
-    ("probe_height_step_min_m", lambda: _probe().DZ_MIN, "m", "ASSUMED", "nero/contents/probe.py:DZ_MIN"),
-    ("probe_hold_per_step_s", lambda: _probe().T_HOLD_POSLIFT, "s", "ASSUMED", "nero/contents/probe.py:T_HOLD_POSLIFT"),
+    ("probe_torque_noise_Nm", lambda: _probe().TAU_NOISE, "Nm", "ASSUMED", "backends/carry/probe.py:TAU_NOISE"),
+    ("probe_height_step_m", lambda: _probe().DZ, "m", "ASSUMED", "backends/carry/probe.py:DZ"),
+    ("probe_height_cap_m", lambda: _probe().Z_MAX, "m", "ASSUMED", "backends/carry/probe.py:Z_MAX"),
+    ("probe_height_step_min_m", lambda: _probe().DZ_MIN, "m", "ASSUMED", "backends/carry/probe.py:DZ_MIN"),
+    ("probe_hold_per_step_s", lambda: _probe().T_HOLD_POSLIFT, "s", "ASSUMED", "backends/carry/probe.py:T_HOLD_POSLIFT"),
     # ---- geometry probes
     ("room_cameras", _cameras, "names", "MODEL", "proposer/skills/catalog.py:GEOM_CAMERAS"),
 ]
 
 
 def _carry():
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     return CR
 
 

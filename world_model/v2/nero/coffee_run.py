@@ -21,7 +21,11 @@ OUT_DEFAULT = "/common/users/ss5772/bimanual_data/contents/coffee_tray_nero_2026
 
 def _bind_theirs(ACC):
     """AgentChord's coffee module gets the sim modules from here (dependency rule: agentchord_probe/nero does not import nero/contents)."""
-    from world_model.v2.nero.contents import carry as CR, coffee as CF, envelope as E, probe as P, same_worlds as SW
+    from world_model.v2.runs.carry import same_worlds as SW
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import envelope as E
+    from world_model.v2.envs.coffee import coffee as CF
+    from world_model.v2.backends.carry import carry as CR
     ACC.bind(CF, CR, E, P, SW)
     return ACC
 
@@ -58,7 +62,9 @@ def cmd_plan_theirs(a):
 def _ours_job(args):
     """one ours episode: capsule phase -> (probe -> admission) -> carry of the proposer's compiled plan, via runs/probe_run._e2e_job (stack rule: probe only when the prior is not admissible)."""
     import numpy as np
-    from world_model.v2.nero.contents import coffee as CF, same_worlds as SW, probe as P
+    from world_model.v2.runs.carry import same_worlds as SW
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.envs.coffee import coffee as CF
     from world_model.v2.runs import probe_run as PRUN
     CF.install_ours()
     SW._init_worker()
@@ -121,7 +127,7 @@ def cmd_run(a):
     tag = f"p{int(round(100 * a.p)):02d}"
     jobs = [dict(method=m, i=i, p=a.p, dir=str(d), variant=a.variant) for i in range(a.first, a.first + a.n) for m in a.methods.split(",")]
     (d / f"CONFIG_{tag}.json").write_text(json.dumps(dict(variant=a.variant, p=a.p, n=a.n, first=a.first, methods=a.methods, spec=a.spec, procs=a.procs, date=time.strftime("%Y-%m-%d"),
-                                                          assumptions=__import__("world_model.v2.nero.contents.coffee", fromlist=["x"]).ASSUMPTIONS), indent=1, default=str))
+                                                          assumptions=__import__("world_model.v2.envs.coffee.coffee", fromlist=["x"]).ASSUMPTIONS), indent=1, default=str))
     print(f"{len(jobs)} jobs", flush=True)
     t0 = time.time()
     with mp.get_context("spawn").Pool(a.procs, maxtasksperchild=3) as pool, open(d / f"trials_{tag}.jsonl", "a") as f:

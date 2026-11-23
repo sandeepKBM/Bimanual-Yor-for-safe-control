@@ -2,7 +2,7 @@
 import gc
 
 from world_model.v2.backends.scenes import base_scene as BS
-from world_model.v2.nero.contents import nyu_hold as NH
+from world_model.v2.backends.carry import nyu_hold as NH
 from world_model.v2.backends.scenes import contents as SC
 
 

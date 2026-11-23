@@ -325,7 +325,7 @@ def planning_world_route(world, route, backend=None):
 def inputs_for_world(task, world, wp=None):
     """PlanInputs of `task` in the RUN world (its geometry), hold pose of contents/capture_nyu.json.  Table-behind: the compiled swerve scene of the world (geometry backend);
     other tasks: SC.compose(world).  Cached per (task, world, wp)."""
-    from world_model.v2.nero.contents import envelope as E
+    from world_model.v2.backends.carry import envelope as E
     from world_model.v2.backends.scenes import contents as SC
     be = BR.default_backend()                                         # M3: a set backend's compose() is the GROWN scene (the collision rows then run on it)
     k = (str(task), repr(world), wp, getattr(be, "__name__", repr(be)))
@@ -340,7 +340,7 @@ def inputs_for_world(task, world, wp=None):
 @functools.lru_cache(maxsize=None)
 def _nominal_inputs(task, wp=None):
     """default world of the task + the hold pose of contents/capture_nyu.json (what the static admission uses)."""
-    from world_model.v2.nero.contents import envelope as E
+    from world_model.v2.backends.carry import envelope as E
     from world_model.v2.backends.scenes import contents as SC
     k = kind_of(task)
     if is_base_task(task):                                                         # table-behind: the task's own world (n_cups, world_kw) and the two-table swerve scene
@@ -1336,7 +1336,7 @@ def assumptions():
 def static_path(task, wp=None, world=None):
     """(offs {key: object offset}, per_seg {seg: [keys]}, cap) for carry_cert.static_cell: the planned path samples (N_STATIC per move, evenly in path
     parameter, both ends) with the planned joint configurations of both arms.  cap = capture_nyu 'pot' dict with q / tcp replaced (same layout as thresholds.capture_path)."""
-    from world_model.v2.nero.contents import envelope as E
+    from world_model.v2.backends.carry import envelope as E
     inp = _nominal_inputs(task, wp) if world is None else inputs_for_world(task, world, wp)
     g = geometry_for(inp)
     caps = json.loads(E.CAP_FILE.read_text())["pot"]

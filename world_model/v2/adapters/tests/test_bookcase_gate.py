@@ -70,7 +70,7 @@ def plan(wp):
 def tilt(wp, tmp_path_factory):
     """the per-plan load tilt, MEASURED as probe_select measures it (n = 20 ASSUMED, sim only)."""
     from world_model.v2.backends import collision_rows as RCOL
-    from world_model.v2.nero.contents import tilt_measure as TM
+    from world_model.v2.backends.carry import tilt_measure as TM
     tab, info = TM.measure_plan(TASK, wp, (1.0, 1.5), 0.5, n=20, procs=1, out_dir=tmp_path_factory.mktemp("tilt"), plan_id="bookcase_gate")   # procs=1: spawn workers would not see the synthetic END card (production refuses loaded missing_card)
     return RCOL.tilt_from_table(tab, TM.cell_key(TASK, (1.0, 1.5)), 0.5, source=info["table_path"])
 

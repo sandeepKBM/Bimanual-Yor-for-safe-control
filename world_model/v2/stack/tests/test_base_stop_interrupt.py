@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.backends import contents_specs as CS
-from world_model.v2.nero.contents import carry as CR
+from world_model.v2.backends.carry import carry as CR
 from world_model.v2.executor import executor as EX
 from world_model.v2.backends import base_route as BR
 from world_model.v2.planners import closed_chain as CCP

@@ -104,7 +104,7 @@ class _FakeGP:
 def test_run_probe_fails_closed(monkeypatch):
     fields = {f: dict(value=0.5, observed=(f != "sz"), faces_used=[]) for f in G.FIELDS}
     fake = _FakeGP(fields)
-    from world_model.v2.nero.contents import geom_probe as GPm             # run_probe imports it late: patch the module itself
+    from world_model.v2.perception.carry import geom_probe as GPm             # run_probe imports it late: patch the module itself
     for name in ("lab_clouds", "entity_geoms", "measure_box"):
         monkeypatch.setattr(GPm, name, getattr(fake, name))
     gs = G.GeometrySet()

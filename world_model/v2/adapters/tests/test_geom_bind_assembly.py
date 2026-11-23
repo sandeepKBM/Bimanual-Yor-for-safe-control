@@ -73,7 +73,7 @@ def test_goal_support_role_with_no_box_still_refused():
 def bookcase_model():
     os.environ.setdefault("MUJOCO_GL", "osmesa")
     from world_model.v2.envs.table_behind import worlds as SM
-    from world_model.v2.nero.contents import box_score as BSC
+    from world_model.v2.runs.carry import box_score as BSC
     _, world = SM.behind_world("box_bookcase", 1)
     m, d = BSC._settled(world)
     return m, d
@@ -89,7 +89,7 @@ def test_assembly_ids_from_the_compiled_model(bookcase_model):
     assert asm["crate"] == "body:obj" and asm["counter"] == "static:counter" and asm["pan_table"] == "static:pan_table"
     assert len(set(asm.values())) == 4
     # the table is consistent with the model: every static entity is on the world weld root; the 8 bookcase boards form ONE touching cluster (graph connected, distance <= 1 mm)
-    from world_model.v2.nero.contents import geom_probe as GP
+    from world_model.v2.perception.carry import geom_probe as GP
     for n in book + ["counter", "pan_table"]:
         assert {int(m.body_weldid[m.geom_bodyid[g]]) for g in GP.entity_geoms(m, n)} == {0}
     fr = np.zeros(6)

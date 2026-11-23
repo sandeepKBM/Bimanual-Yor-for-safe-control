@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from world_model.v2.nero.contents import proposer_compare as PCmp
+from world_model.v2.runs.carry import proposer_compare as PCmp
 from world_model.v2.proposer.pan import llm as LLM
 
 

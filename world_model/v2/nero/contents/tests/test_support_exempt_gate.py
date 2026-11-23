@@ -7,8 +7,8 @@ are still evaluated."""
 import numpy as np
 import pytest
 
-from world_model.v2.nero.contents import carry as CR
-from world_model.v2.nero.contents import carry_cert as CC
+from world_model.v2.backends.carry import carry as CR
+from world_model.v2.backends.carry import carry_cert as CC
 
 
 def _ep(monkeypatch):

@@ -30,7 +30,7 @@ def record(plan, task, cell_idx, i, out, seeds="baseline", fps=25, w=640, h=480)
     import cv2
     import imageio.v2 as imageio
     import mujoco
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     from world_model.v2.proposer.vlm import contents_eval as CE
     from world_model.v2.proposer.agentchord_probe.nero.execute import run_world
 

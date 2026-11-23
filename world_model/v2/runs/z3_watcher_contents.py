@@ -181,7 +181,7 @@ class Watcher:
         self._cost, self._cost_clear = [0.0, 0.0, 0], [0.0, 0]
         self._last_clear = None
         self.pz = None
-        from world_model.v2.nero.contents import probe as PR
+        from world_model.v2.backends.carry import probe as PR
         self.tau_noise = PR.TAU_NOISE
         self.log = []                                                          # every firing (capped), for the suggestions
         self._trace = None                                                     # optional per-step trace (set to [] to enable)
@@ -423,7 +423,7 @@ class Injector:
 # ----------------------------------------------------------------------------------------------------------------------- driver
 def run_watched(task="box", cell=(1.0, 1.5), seed=0, plan_vals=None, inject=None, continue_through_u=False):
     """see _run_watched.  carry.U_OBJ_CLEAR_M is restored afterwards (owner fix 11-16: continue_through_u used to leave it at 0 for the rest of the process)."""
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     saved = CR.U_OBJ_CLEAR_M
     try:
         return _run_watched(task, cell, seed, plan_vals, inject, continue_through_u)
@@ -434,7 +434,8 @@ def run_watched(task="box", cell=(1.0, 1.5), seed=0, plan_vals=None, inject=None
 def _run_watched(task="box", cell=(1.0, 1.5), seed=0, plan_vals=None, inject=None, continue_through_u=False):
     """build the world, the closed_chain episode (as carry.world_trial does), attach the watcher, run the hold and all segments (no counterfactual branches), return the watch record.
     plan_vals = z3 plan knobs (zc, place_dx, place_dy, a, recovery; z3_oracle_contents.to_waypoint) or None = the default plan.  inject = dict(kind="extra_load", kg, t) | dict(kind="shift_obj", dx, t)."""
-    from world_model.v2.nero.contents import carry as CR, carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import carry as CR
     if continue_through_u:
         # executor.run_segments stops at the first segment with a U flag; this keeps the run going to collect the watcher record (the clearance U threshold is set to 0 for this process: only
         # penetration counts).  Everything else is unchanged.  Default False: the U monitors act as in every other run.

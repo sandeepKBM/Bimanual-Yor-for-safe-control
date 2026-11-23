@@ -12,7 +12,7 @@ import numpy as np
 
 from world_model.v2.backends import contents_specs as CS
 from world_model.v2.backends import payload_envelope as PE
-from world_model.v2.nero.contents import envelope as E
+from world_model.v2.backends.carry import envelope as E
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core import tasks as TK
 from world_model.v2.checks import admit as AD
@@ -75,7 +75,7 @@ def _admit_one(task: str, cell, world, spec, path: AD.PathSamples, planner: str,
         d = np.asarray(path.disp, float).copy()
         end_xy = plan_end_xy(task, world, wp)                               # USER 11-17: the support row at the PLAN's end pose
         if end_xy is None:                                                  # no plan end pose = MISSING = refused (never an admission)
-            from world_model.v2.nero.contents import carry_cert as CCT
+            from world_model.v2.backends.carry import carry_cert as CCT
             return CCT.refused_static(task, cell, spec, "support_dest: the plan's end pose is not available (MISSING): " + ("no waypoint plan" if wp is None else "no base move in the plan"))
         d[:2] = end_xy - be.o_ref()[:2]
         path = AD.PathSamples(path.offs, path.per_seg, path.cap, d)

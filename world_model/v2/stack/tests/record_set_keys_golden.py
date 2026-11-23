@@ -39,7 +39,7 @@ def load():
 
 
 def main():
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     tag = NH._cpu_tag()
     data = load()
     data[tag] = compute()

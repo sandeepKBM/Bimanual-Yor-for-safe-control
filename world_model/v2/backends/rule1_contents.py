@@ -32,12 +32,12 @@ import numpy as np
 from world_model.v2.backends import collision_rows as RCOL
 from world_model.v2.backends import contents_specs as CS
 from world_model.v2.backends import payload_envelope as PE
-from world_model.v2.nero.contents import carry as CR
-from world_model.v2.nero.contents import carry_cert as CC
-from world_model.v2.nero.contents import envelope as E
+from world_model.v2.backends.carry import carry as CR
+from world_model.v2.backends.carry import carry_cert as CC
+from world_model.v2.backends.carry import envelope as E
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
-from world_model.v2.nero.contents import thresholds as THR
+from world_model.v2.backends.carry import thresholds as THR
 from world_model.v2.core import tasks as TK
 from world_model.v2.core import types as TY
 from world_model.v2.core import registry as RG
@@ -107,7 +107,7 @@ def claw_read_spec(task: str, nb: float) -> TH.ReadingSpec:
       nb        ASSUMED: the probe's propagated joint-torque noise, TAU_NOISE (0.05 Nm per joint, ASSUMED, probe.py) through |pinv(J^T)_z| of both arms, summed over joints and arms,
                 = probe.read()'s nb formula, here the MAX over this task's path samples (Ctx.read_nb).
     The calibration must contain the task (per_task): box, tray6, pot today; tray2 / tray4 / *_behind have none -> NoCalibration."""
-    from world_model.v2.nero.contents import probe as PR
+    from world_model.v2.backends.carry import probe as PR
     path = pathlib.Path(PR.NEW_CALIB["claw_guard"])
     cal = json.loads(path.read_text())
     if task not in cal.get("per_task", {}):
@@ -750,7 +750,7 @@ class Ctx:
 
     def read_nb(self, model) -> float:
         """probe.read()'s noise bound nb [kg] = TAU_NOISE * sum over both arms of sum_j |pinv(J^T)_z,j| / g, MAX over this task's path samples (J = the TCP-site Jacobian of envelope.Arms)."""
-        from world_model.v2.nero.contents import probe as PR
+        from world_model.v2.backends.carry import probe as PR
         terms = self.env(model.a).arms.terms
         best = 0.0
         for k in model.order:

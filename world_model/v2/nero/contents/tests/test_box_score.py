@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from world_model.v2.nero.contents import box_score as BX
+from world_model.v2.runs.carry import box_score as BX
 
 CUBE = dict(cx=0.0, cy=0.0, cz=0.5, sx=1.0, sy=1.0, sz=1.0, yaw=0.0)
 
@@ -177,7 +177,7 @@ def test_extras_and_role_dup():
 
 
 def test_geo_photo_size_is_room_size():
-    from world_model.v2.nero.contents import plan_images as PI
+    from world_model.v2.perception.carry import plan_images as PI
     from world_model.v2.proposer import prompt as PR
     w, h = PI.room_size()
     assert f"{w} x {h} pixels" in PR.geo_first_prompt("box_bookcase")
@@ -191,7 +191,7 @@ def world0():
 
 
 def test_truth_boxes_world0(world0):
-    from world_model.v2.nero.contents import geom_probe as GP
+    from world_model.v2.perception.carry import geom_probe as GP
     t = BX.truth_boxes(world0)
     m, d = BX._settled(world0)
     assert t["size"] == [2208, 1242] and t["photos"] == PH and set(t["elements"]) == {e["name"] for e in BX.ELEMENTS}
@@ -227,7 +227,7 @@ class _NoAsk:
 
 
 def test_missing_photo(tmp_path, monkeypatch):
-    from world_model.v2.nero.contents import plan_images as PI
+    from world_model.v2.perception.carry import plan_images as PI
     files = []
     for k in range(4):
         p = tmp_path / f"p{k}.png"

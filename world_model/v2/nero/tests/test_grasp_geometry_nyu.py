@@ -37,7 +37,7 @@ def test_opening_for_width_hits_the_target_gap_and_flags_infeasible():
 
 def test_welded_contact_rule_toggles_only_that_gripper_object_pairs():
     import mujoco
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     from world_model.v2.backends.scenes import contents as SC
     ep = CR.CarryEpisode(SC.TrayWorld())
     wc, m = ep.wc, ep.m
@@ -54,6 +54,6 @@ def test_welded_contact_rule_toggles_only_that_gripper_object_pairs():
 
 def test_nyu_hold_cache_has_5mm_clearance():
     import json
-    from world_model.v2.nero.contents import envelope as E
+    from world_model.v2.backends.carry import envelope as E
     pv = json.loads(E.CAP_FILE.read_text())["pot"]["provenance"]
     assert pv["clearance_at_hold"]["min"] >= 0.005 and pv["clearance_at_lift"]["min"] >= 0.005

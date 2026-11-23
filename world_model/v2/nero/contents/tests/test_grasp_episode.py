@@ -16,7 +16,7 @@ import pytest
 
 from world_model.v2.adapters.tests import test_pregrasp_world_gate as T
 from world_model.v2.envs.table_behind import worlds as SM
-from world_model.v2.nero.contents import carry as CR
+from world_model.v2.backends.carry import carry as CR
 from world_model.v2.executor import executor as EX
 from world_model.v2.core import tasks as TK
 from world_model.v2.planners import approach as AP

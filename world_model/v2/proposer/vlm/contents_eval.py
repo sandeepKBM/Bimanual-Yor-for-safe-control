@@ -101,7 +101,7 @@ def _cam(spec):
 def cmd_render(a):
     os.environ.setdefault("MUJOCO_GL", "osmesa")
     import mujoco, imageio.v2 as iio
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.backends.scenes import pan as PS
     out = pathlib.Path(a.out); (out / "img").mkdir(parents=True, exist_ok=True)

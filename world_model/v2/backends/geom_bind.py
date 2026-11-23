@@ -68,13 +68,13 @@ class Binding:
 
 def segmentation_views(m, d, world, size=None):
     """-> [dict(label, gimg)] for the four room cameras: see nero.contents.geom_probe.segmentation_views."""
-    from world_model.v2.nero.contents import geom_probe as GP
+    from world_model.v2.perception.carry import geom_probe as GP
     return GP.segmentation_views(m, d, world, size=size)
 
 
 def sim_geom_map(m):
     """-> {geom_id: sim entity name} over geom_probe.ENTITY_NAMES present in the model."""
-    from world_model.v2.nero.contents import geom_probe as GP
+    from world_model.v2.perception.carry import geom_probe as GP
     out = {}
     for n in GP.ENTITY_NAMES:
         try:

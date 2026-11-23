@@ -149,7 +149,7 @@ def box_records(tmp_path_factory):
 
 @pytest.mark.skip(reason="RETIRED (USER 11-19): fixed-base task, out of scope; with the measured load tilt its nominal plan is refused at lift (4.4 mm < 5 mm, n=4 tilt). Listed in docs/status/checker_measured_set_plan_2026-11-19.md Part 3")
 def test_rule1_admits_only_inside_the_static_admission(box_records):
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     w = CC.world_default("box")
     for cell, recs in box_records.items():
         static = CC.static_cell("box", cell, w, planner="closed_chain")

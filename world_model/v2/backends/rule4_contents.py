@@ -36,7 +36,7 @@ import math
 import numpy as np
 
 from world_model.v2.backends import rule1_contents as RC
-from world_model.v2.nero.contents import carry_cert as CC
+from world_model.v2.backends.carry import carry_cert as CC
 from world_model.v2.checks import theta as TH
 from world_model.v2.core import registry as RG
 from world_model.v2.core import types as TY

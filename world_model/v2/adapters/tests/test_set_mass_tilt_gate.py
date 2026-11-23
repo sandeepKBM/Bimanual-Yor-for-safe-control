@@ -81,7 +81,7 @@ def _gw(w, drop=None):
 def _eval_member(args):
     """(point world pw, crate size) -> {level: {"base_tip": margin, "base_torque": margin}} on the single sim world pw with box_outer = size (the truth-backend rows, unchanged code)."""
     pw, size = args
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     from world_model.v2.backends import contents_specs as CS
     from world_model.v2.backends import base_tip_model as BT
     from world_model.v2.backends import base_envelope as BE
@@ -248,7 +248,7 @@ def test_wrappers_return_the_worst():
 
 # ------------------------------------------------------------------------------------------------------------------------------ M5
 def test_members_in_set_and_seeds():
-    from world_model.v2.nero.contents import tilt_measure as TM
+    from world_model.v2.backends.carry import tilt_measure as TM
     gw = _gw(1)
     cell = (1.0, 1.5)
     n = TM.N_PLAN_DEFAULT
@@ -279,7 +279,7 @@ def test_members_in_set_and_seeds():
 
 def test_members_positive_size_redraw():
     """MODEL: a physical size is > 0.  Widen the counter / crate sz interval below 0: every random member has all sx/sy/sz > 0, the redraw count is recorded and deterministic from the seeds."""
-    from world_model.v2.nero.contents import tilt_measure as TM
+    from world_model.v2.backends.carry import tilt_measure as TM
     gw = _gw(1)
     n = 12
     seeds = TM.plan_seeds(TASK, TM.GEOM_PLAN_ID, (1.0, 1.5), n)
@@ -291,7 +291,9 @@ def test_members_positive_size_redraw():
 
 def test_grasp_unreachable_in_episode_is_refused(monkeypatch):
     """a GraspUnreachable raised inside the plan-episode path (CarryEpisode build) lands in n_refused, not n_errors; a stored error record with the class repr prefix counts too."""
-    from world_model.v2.nero.contents import carry as CR, nyu_hold as NH, tilt_measure as TM
+    from world_model.v2.backends.carry import nyu_hold as NH
+    from world_model.v2.backends.carry import tilt_measure as TM
+    from world_model.v2.backends.carry import carry as CR
     from world_model.v2.core import tasks as TK
 
     def boom(*a, **k):
@@ -313,7 +315,7 @@ def test_grasp_unreachable_in_episode_is_refused(monkeypatch):
 
 
 def test_missing_field_refuses():
-    from world_model.v2.nero.contents import tilt_measure as TM
+    from world_model.v2.backends.carry import tilt_measure as TM
     gw = _gw(1, drop=(CRATE, "sz"))
     with pytest.raises(G.GeometryMissing):
         TM.set_members(gw, 4, TM.plan_seeds(TASK, TM.GEOM_PLAN_ID, (1.0, 1.5), 4))
@@ -321,7 +323,7 @@ def test_missing_field_refuses():
 
 def test_measure_plan_small_run(tmp_path):
     """measure_plan on members of G: n = N_TILT carries per method (two plan ids), same seeds and members.  Plan = the default carry plan of the box_bookcase planning point (closed_chain)."""
-    from world_model.v2.nero.contents import tilt_measure as TM
+    from world_model.v2.backends.carry import tilt_measure as TM
     from world_model.v2.planners import closed_chain as CCP
     gw = _gw(M5_WORLD)
     wp = CCP.default_waypoint(TASK, GW.point_world(gw))          # the plan of the set's planning point (midpoint); world 1's point world does not compile (grasp approach / SRS limit), world 2's does
@@ -361,7 +363,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     t0 = time.time()
     if a.mode == "m5":
-        from world_model.v2.nero.contents import tilt_measure as TM
+        from world_model.v2.backends.carry import tilt_measure as TM
         from world_model.v2.planners import closed_chain as CCP
         gw = _gw(a.world)
         wp = CCP.default_waypoint(TASK, GW.point_world(gw))

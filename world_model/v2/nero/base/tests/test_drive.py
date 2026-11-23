@@ -27,7 +27,7 @@ def test_smoke_imports_the_moved_monitors():
 
 
 def test_driver_dt_is_the_carry_dt():
-    from world_model.v2.nero.contents import carry as CA
+    from world_model.v2.backends.carry import carry as CA
     assert DR.DT == CA.DT
 
 

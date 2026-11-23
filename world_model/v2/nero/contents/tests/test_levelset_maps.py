@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from world_model.v2.nero.contents import levelset_maps as LM
+from world_model.v2.runs.carry import levelset_maps as LM
 
 BOX = [(0.5, 5.0), (0.05, 5.0)]
 

@@ -69,7 +69,7 @@ def test_tray_rows_refuse_at_the_hold_on_the_nominal_tray():
     """11-21: was 'L1 measured: tray light admitted (u_tau 0.098 vs sim 0.101, static Fz 0.42 vs 0.55; open row spill)'.  The default hold of the nominal tray refuses (claw-vs-mug 5 mm),
     so neither the tray torque row nor the open (spill) row can be built; the box rows below are unchanged."""
     from world_model.v2.envs.table_behind import worlds as SM
-    from world_model.v2.nero.contents.nyu_hold import GraspUnreachable
+    from world_model.v2.backends.carry.nyu_hold import GraspUnreachable
     w = SM.task_world("tray6", None)
     with pytest.raises(GraspUnreachable) as e:
         BT.true_contents("tray6_behind", w)

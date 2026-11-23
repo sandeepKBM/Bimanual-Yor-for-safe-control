@@ -5,7 +5,7 @@ import types
 import numpy as np
 import pytest
 
-from world_model.v2.nero.contents import probe as PR
+from world_model.v2.backends.carry import probe as PR
 
 
 # ------------------------------------------------------------------------------------------------- task keys (B11)

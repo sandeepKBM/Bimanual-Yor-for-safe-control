@@ -1,6 +1,6 @@
 """robots/nero_arm/arm_track_card.py -- reader of the MEASURED arm path-tracking deviation card (11-21).  JSON only: no physics import (the planner may read the margin through a backend).
 
-CARD = nero/results/arm_track_2026-11-21/CARD.json, written by `python -m world_model.v2.nero.contents.assumed_sweep grasp_settle ...` (summary -> CARD.json) and installed by the owner.
+CARD = nero/results/arm_track_2026-11-21/CARD.json, written by `python -m world_model.v2.runs.carry.assumed_sweep grasp_settle ...` (summary -> CARD.json) and installed by the owner.
     {"schema": "arm_track/1", "tag": "MEASURED world_model/v2/nero/results/arm_track_2026-11-21", "arm_dev": {"max_m", "p50", "p95", "n", "statistic": "max over n",
      "by_leg": {"travel": {"max_m", "p50", "p95", "n"}, "final": {...}}, "by_side": {...},
      "per_geom": {"travel": {"<full arm geom name>": {"max_m", "p95_m", "n", "statistic": "max over n"}, ...}, "final": {...}}}, ...}

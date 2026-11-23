@@ -25,7 +25,7 @@ GOAL_TOL_M = 0.03                 # ASSUMED (11-03 handoff "goal tolerance 3 cm"
 def _world(task, world=None):
     if world is not None:
         return world
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     return CC.world_default(task)
 
 

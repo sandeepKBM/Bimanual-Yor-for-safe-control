@@ -143,7 +143,7 @@ def displacement_bound(U, sw, tw):
 
 
 def d_min_table():
-    from world_model.v2.nero.contents import carry
+    from world_model.v2.backends.carry import carry
     return dict(arm_arm=CL.CLEARANCE_MIN, arm_world=CL.CLEARANCE_MIN, obj_world=carry.U_OBJ_CLEAR_M)
 
 
@@ -180,7 +180,7 @@ class _Scene:
 
     def __init__(self, plan, tilt=None):
         """tilt: a TiltSpec (the per-plan measurement) or None.  With a TiltSpec, set_state(..., tilt=(sw, tw, de)) makes obj_world the cover-set bound."""
-        from world_model.v2.nero.contents import carry
+        from world_model.v2.backends.carry import carry
         self.carry = carry
         self.tilt, self.cur = tilt, None
         self.plan, self.inp = plan, plan.inp

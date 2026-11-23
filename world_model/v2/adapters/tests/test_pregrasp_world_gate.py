@@ -43,7 +43,7 @@ def test_start_pose_follows(w6):
     assert wpl.base_dpose != (0.0, 0.0, 0.0) and w6.base_dpose == (0.0, 0.0, 0.0)
     assert CCP.planning_world(w6, None) is w6
     # the compiled model carries the move: spec edit == nyu_hold base_pose edit
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     m1, _ = NH._model(w6, wpl.base_dpose)
     m2, _ = NH._model(wpl)
     b1, b2 = m1.body("base").id, m2.body("base").id
@@ -323,7 +323,7 @@ def test_hold_opening_ends_at_hold_geometry(w2_inp, monkeypatch):
     """the LAST opening candidate is the hold's own jaw state: (1) AP.hold_open_frac gives the same jaw joint state as nyu_hold.set_grip at the hold (nut + both jaws, both sides); (2) with it the
     final leg ends exactly at the solved hold pose q0 (claws in that state), the method is labelled "hold", and the own-tab threshold is the realized hold gap (<= GRASP_CLEARANCE_M)."""
     import mujoco
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     from world_model.v2.robots.nero_arm import nyu_gripper as ng
     from world_model.v2.robots.nero_arm import gripper as G
     w2, inp = w2_inp
@@ -375,7 +375,7 @@ def test_sweep_without_pair_fails_closed(w2_inp):
 def test_final_sample_equals_hold_certificate(wi):
     """the final-leg checker and nyu_hold measure ONE geometry: at the last sample of the final leg (the hold pose, the hold's jaw state) the clearance of _Pairs equals nyu_hold._pose_clear on the
     same scene (same min pair, |diff| < 1e-6 m), and it is >= the hold_report clearance (that one is the min over the hold AND the lift pose)."""
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     w = SM.behind_world(TASK, wi)[1]
     wp = dataclasses.replace(CCP.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),))
     inp = CCP.inputs_for_world(TASK, w, wp)

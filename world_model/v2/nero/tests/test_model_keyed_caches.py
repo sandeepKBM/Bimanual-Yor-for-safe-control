@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.robots.nero_arm import clearance as CL
-from world_model.v2.nero.contents import coop_imp as CI
+from world_model.v2.backends.carry import coop_imp as CI
 from world_model.v2.backends.pan import segments as SG
 
 

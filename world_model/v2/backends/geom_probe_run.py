@@ -48,7 +48,7 @@ def run_probe(request, m, d, world, gs, err_table, noise="clean", rng=None, mapp
     """run one probe request; write the readings into `gs` and return them.
     request: dict(probe="measure_box"|"measure_support", entity=<Codex's name>, target=<sim entity name> optional; else mapping[entity]); optional support_top_z (m).
     err_table {target: {field: half_width}}; n_table {target: {field: n}} (optional, goes into Reading.n).  clouds: reuse a lab_clouds result (else rendered here)."""
-    from world_model.v2.nero.contents import geom_probe as GP
+    from world_model.v2.perception.carry import geom_probe as GP
     probe, entity = request.get("probe"), request.get("entity")
     if probe not in PROBES:
         raise ValueError(f"unknown probe {probe!r}; have {PROBES}")
@@ -132,7 +132,7 @@ def _circ_median_90(a):
 def measure_scene(clouds, m, entities=SCENE_ENTITIES, rng=None):
     """-> (derived, info).  derived = {entity: {field: dict(value, how)}} for the fields of G.FIELDS (+ 'top_z' where the entity's own fit observes it); a field that cannot be built is absent (MISSING).
     info = dict(psi, floor_z, notes) for the report.  No hidden truth is read: `m` is used for the segmentation ids only."""
-    from world_model.v2.nero.contents import geom_probe as GP
+    from world_model.v2.perception.carry import geom_probe as GP
     ents = [e for e in entities if e in SCENE_ENTITIES]
     ids = {e: GP.entity_geoms(m, e) for e in ents}
     der = {e: {} for e in ents}
@@ -292,7 +292,7 @@ def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None,
     no reading, no field.  -> list of (entity, field, Reading).  Never reads the true box (m / d only render and segment).
     probe_entity (a model entity name, e.g. the entity of a requested probe): restrict the measurement to the assembly of that entity's sim target (probe_group): only the model entities whose
     target is in the group are measured and written; the others get no reading from this probe.  None = every entity of gs (the whole scene)."""
-    from world_model.v2.nero.contents import geom_probe as GP
+    from world_model.v2.perception.carry import geom_probe as GP
     mapping = mapping or {}
     tgt = {e: mapping.get(e, e) for e in gs.entities}
     if probe_entity is not None:

@@ -179,7 +179,7 @@ def _hold_one(NH, w, obj_pose, off, grasp):
 
 
 def _hold_query(name, p, backend, world):
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     off = _base_offset(backend, world, p["base_pose"])
     ws = members(backend, world)
     rs = [_hold_one(NH, w, p.get("object_pose"), off, p["grasp"]) for w in ws]

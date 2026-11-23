@@ -73,7 +73,7 @@ def _inp(gw):
 
 # ----------------------------------------------------------------------------------------------------------------------- truth keys
 def test_truth_keys_golden(tmp_path, monkeypatch):
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     from world_model.v2.stack.tests import record_set_keys_golden as REC
     tag = NH._cpu_tag()
     gold = REC.load().get(tag)
@@ -176,7 +176,7 @@ def test_obj_static_reads_point(base_world, monkeypatch):
 def test_hold_open_frac_reads_point(base_world, monkeypatch):
     from world_model.v2.planners import approach as AP
     seen = {}
-    NH = AP.importlib.import_module("world_model.v2.nero.contents.nyu_hold")
+    NH = AP.importlib.import_module("world_model.v2.backends.carry.nyu_hold")
     monkeypatch.setattr(NH, "hold_opening", lambda *a, **kw: seen.update(kw) or dict(frac=0.5))
     gw = _gw(base_world)
     inp = _inp(gw)

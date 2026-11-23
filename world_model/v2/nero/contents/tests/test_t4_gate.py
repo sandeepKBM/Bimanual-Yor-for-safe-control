@@ -19,8 +19,8 @@ import pathlib
 
 import pytest
 
-from world_model.v2.nero.contents import probe as P
-from world_model.v2.nero.contents import probe_select as PS
+from world_model.v2.backends.carry import probe as P
+from world_model.v2.runs.carry import probe_select as PS
 from world_model.v2.nero.contents.tests.test_probe_select import EPS, plan_for
 from world_model.v2.checks import fixability as FX
 from world_model.v2.proposer import mock as MK

@@ -11,7 +11,7 @@ from pathlib import Path
 V2 = Path(__file__).resolve().parents[2]
 
 IMPLEMENTATIONS = [                       # (file, class, contract)
-    ("nero/contents/carry.py", "CarryEpisode", "Episode"),
+    ("backends/carry/carry.py", "CarryEpisode", "Episode"),
     ("backends/pan/segments.py", "Episode", "Episode"),
     ("robots/yor_base/drive.py", "BaseDriver", "BaseDriver"),
     ("controllers/flmpc/mpc_fl.py", "FLMPC", "MPC"),

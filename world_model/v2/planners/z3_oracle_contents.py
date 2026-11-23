@@ -72,7 +72,7 @@ class PlanNotBuildable(ValueError):
 
 # ----------------------------------------------------------------------------------------------------------------------- the plan space
 def _scene(task, world=None):
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     from world_model.v2.backends.scenes import contents as SC
     w = world if world is not None else CC.world_default(task)
     return w, SC.support_tops(w)
@@ -304,7 +304,8 @@ class Oracle:
 
         # ---- b. static admission (for all theta in [lo, hi])
         ts = time.time()
-        from world_model.v2.nero.contents import carry_cert as CC, probe as PR
+        from world_model.v2.backends.carry import probe as PR
+        from world_model.v2.backends.carry import carry_cert as CC
         from world_model.v2.checks import payload as PAY
         st = CC.static_cell(self.task, (float(theta.lo), float(theta.hi)), self.world if self.world is not None else CC.world_default(self.task),
                             spec=PR.interval_spec(self.task, float(theta.lo), float(theta.hi)), wp=wp, planner="closed_chain")
@@ -440,7 +441,7 @@ class Oracle:
 
         # ---- e. tilt (default plan on a measured cell only)
         ts = time.time()
-        from world_model.v2.nero.contents import carry as CR
+        from world_model.v2.backends.carry import carry as CR
         from world_model.v2.checks import tilt as TL
         from world_model.v2.checks.row import missing
         key = f"{self.task}|{float(theta.lo)}-{float(theta.hi)}"

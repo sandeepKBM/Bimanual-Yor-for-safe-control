@@ -8,19 +8,19 @@
  {
   "rule": "agentchord_nero_no_contents",
   "importer": "proposer/agentchord_probe/nero/execute.py",
-  "imported": "world_model.v2.nero.contents.probe",
+  "imported": "world_model.v2.backends.carry.probe",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "agentchord_nero_no_contents",
   "importer": "backends/agentchord_probe/nero/sim_imports.py",
-  "imported": "world_model.v2.nero.contents.carry",
+  "imported": "world_model.v2.backends.carry.carry",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "agentchord_nero_no_contents",
   "importer": "backends/agentchord_probe/nero/sim_imports.py",
-  "imported": "world_model.v2.nero.contents.envelope",
+  "imported": "world_model.v2.backends.carry.envelope",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
@@ -32,13 +32,13 @@
  {
   "rule": "agentchord_nero_no_contents",
   "importer": "proposer/agentchord_probe/nero/tasks.py",
-  "imported": "world_model.v2.nero.contents.baseline_ungated",
+  "imported": "world_model.v2.backends.carry.baseline_ungated",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "agentchord_nero_no_contents",
   "importer": "proposer/agentchord_probe/nero/tasks.py",
-  "imported": "world_model.v2.nero.contents.carry_cert",
+  "imported": "world_model.v2.backends.carry.carry_cert",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
@@ -50,12 +50,12 @@
  {
   "rule": "agentchord_nero_no_contents",
   "importer": "runs/agentchord_probe/nero/video.py",
-  "imported": "world_model.v2.nero.contents.carry",
+  "imported": "world_model.v2.backends.carry.carry",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "nero_contents_no_forbidden",
-  "importer": "nero/contents/same_worlds.py",
+  "importer": "runs/carry/same_worlds.py",
   "imported": "world_model.v2.proposer.agentchord_probe.nero.execute",
   "reason": "pre-unification 11-09; remove in switch step"
  },
@@ -86,25 +86,25 @@
  {
   "rule": "stack_engine_no_episode",
   "importer": "runs/eval/harness.py",
-  "imported": "world_model.v2.nero.contents.carry",
+  "imported": "world_model.v2.backends.carry.carry",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
   "importer": "runs/eval/harness.py",
-  "imported": "world_model.v2.nero.contents.carry_cert",
+  "imported": "world_model.v2.backends.carry.carry_cert",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
   "importer": "executor/executor.py",
-  "imported": "world_model.v2.nero.contents.carry",
+  "imported": "world_model.v2.backends.carry.carry",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_engine_no_episode",
   "importer": "planners/scripted.py",
-  "imported": "world_model.v2.nero.contents.carry",
+  "imported": "world_model.v2.backends.carry.carry",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
@@ -128,7 +128,7 @@
  {
   "rule": "stack_engine_no_episode",
   "importer": "proposer/prompt.py",
-  "imported": "world_model.v2.nero.contents.carry_cert",
+  "imported": "world_model.v2.backends.carry.carry_cert",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {

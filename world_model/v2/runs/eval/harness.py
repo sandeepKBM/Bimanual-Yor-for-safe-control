@@ -47,8 +47,8 @@ def _universe(spec):
 # ----------------------------------------------------------------------------------------------------------------------- contents job
 def _contents_job(uni, world, spec):
     from world_model.v2.robots.nero_arm import config as C
-    from world_model.v2.nero.contents import carry as CR
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.backends.carry import carry_cert as CC
     from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.runs.eval import schema
     t0 = time.time()

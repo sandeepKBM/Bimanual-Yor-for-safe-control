@@ -1,5 +1,6 @@
 """tests for contents/carry_cert.py: arm-side rows only by default (user 11-02 pm), fixed per-cell seeds."""
-from world_model.v2.nero.contents import carry_cert as CC, envelope as E
+from world_model.v2.backends.carry import envelope as E
+from world_model.v2.backends.carry import carry_cert as CC
 from world_model.v2.backends.scenes import contents as SC
 
 

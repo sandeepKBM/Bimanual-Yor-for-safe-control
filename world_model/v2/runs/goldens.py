@@ -89,7 +89,7 @@ def canon(x, exclude, dropped):
 # ------------------------------------------------------------------------------------------------------------------------------ the four smokes
 def smoke_carry():
     import numpy as np
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     from world_model.v2.backends.scenes import contents as SC
     w = SC.sample_tray_world(2, np.random.default_rng(3), fill_max=0.1)
     return CR.world_trial(w, "t", branch_backups=False), set()
@@ -103,7 +103,8 @@ def smoke_base_route():
 
 
 def smoke_rows():
-    from world_model.v2.nero.contents import carry_cert as CC, probe as P
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import carry_cert as CC
     out = {}
     for task in ("tray2", "box"):
         cs = CC.cells(task)
@@ -119,7 +120,7 @@ def smoke_rows():
 
 def smoke_run3_mock(world=0):
     """one Run 3 geometry world with the oracle mock proposer: world 0 is refused at the grasp (rounds); world 2 carries."""
-    from world_model.v2.nero.contents import run3_geo as R3
+    from world_model.v2.runs.carry import run3_geo as R3
     base = Path(tempfile.mkdtemp(prefix="goldens_run3_", dir=os.environ.get("TMPDIR") or None))
     SUBST.insert(0, (str(base), "<tmp>"))
     os.environ["BIMANUAL_PLAN_CACHE"] = str(base / "plancache")

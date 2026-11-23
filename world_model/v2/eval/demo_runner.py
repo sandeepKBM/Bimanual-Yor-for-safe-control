@@ -216,7 +216,7 @@ def parse_arms(spec):
 
 def check_probe_method(name):
     """unknown probe method -> ValueError (probe.METHODS is the factory's own list; methods built on other branches appear there when merged)."""
-    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.backends.carry import probe as P
     if name is not None and name not in P.METHODS:
         raise ValueError(f"probe method {name!r} not in {P.METHODS}")
 
@@ -293,7 +293,8 @@ _ACTIVE = [None]          # the tracker the next CarryEpisode of this process at
 
 def install_tracking():
     """wrap carry.CarryEpisode (on top of same_worlds._init_worker's strict_claw wrapper) so that every episode built while _ACTIVE[0] is set gets the tracker.  Idempotent."""
-    from world_model.v2.nero.contents import carry as CR, same_worlds as SW
+    from world_model.v2.runs.carry import same_worlds as SW
+    from world_model.v2.backends.carry import carry as CR
     SW._init_worker()
     base = CR.CarryEpisode
     if getattr(base, "_demo_tracked", False):
@@ -315,7 +316,7 @@ PLAN_ITEMS = {}           # task -> same_worlds._proposer_plans item; filled in 
 
 def load_plans(tasks, out, plan_cache=None, plan_spec=None):
     """the proposer's accepted plan per task from the OFFLINE cache (same_worlds._proposer_plans with offline=True: a miss raises, never the network)."""
-    from world_model.v2.nero.contents import same_worlds as SW
+    from world_model.v2.runs.carry import same_worlds as SW
     ns = argparse.Namespace(plan_spec=plan_spec or PLAN_SPEC, plan_cache=str(plan_cache or PLAN_CACHE), offline=True, outside_b="refuse", reask_limit=None)
     need = [t for t in tasks if t not in PLAN_ITEMS]
     if need:
@@ -328,7 +329,7 @@ def load_plans(tasks, out, plan_cache=None, plan_spec=None):
 
 
 def calib_eps(method):
-    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.backends.carry import probe as P
     cal = P.load_calib(P.default_calib(method), method)["eps"]
     return float(cal["EPS_LO"]), float(cal["EPS_FREE"])
 
@@ -339,7 +340,9 @@ _VERDICTS = {}
 
 def _verdict(task, w, wp, c_lo, c_hi, com=None):
     from world_model.v2.backends import base_envelope as BE
-    from world_model.v2.nero.contents import behind_job as BJ, carry as CR, probe as P
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.runs.carry import behind_job as BJ
     bt = BJ.base_task(task)
     st = BJ._static(task, c_lo, c_hi, w, wp, com=com)
     lvl = None
@@ -350,7 +353,9 @@ def _verdict(task, w, wp, c_lo, c_hi, com=None):
 
 def _world_com(task, w):
     """true contents COM [x, y, z] (object frame) of the world, from a fresh episode (no physics stepped)."""
-    from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.runs.carry import behind_job as BJ
     from world_model.v2.core import tasks as TK
     ep = CR.CarryEpisode(w, m_hat=0.0, fric_comp=True, weld_solref=CC.WELD_STIFF, wp=PLAN_ITEMS[task]["plan"]["wp"], base="swerve", goal_support=TK.task(task).goal_support)
     return list(BJ.true_com(ep))
@@ -359,7 +364,8 @@ def _world_com(task, w):
 def verdicts(spec, task, w, wp, theta_total, M_true):
     """the checker's verdict on (a) the arm's Theta (prior COM set), (b) the TRUE contents mass (prior COM set), (c) theta* = true mass AND the true COM point (box only).  On the plan the
     ours-arms run (wp); recorded for every arm, obeyed only by the arm that should.  (b) and (c) are cached per world within a process."""
-    from world_model.v2.nero.contents import behind_job as BJ, probe as P
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.runs.carry import behind_job as BJ
     bt = BJ.base_task(task)
     e = P.empty_mass(bt)
     c_true = M_true - e
@@ -383,7 +389,7 @@ def _fl(segments):
 
 
 def run_ours_family(arm, spec, seed, w, tr, dry=False):
-    from world_model.v2.nero.contents import behind_job as BJ
+    from world_model.v2.runs.carry import behind_job as BJ
     task = spec["task"]
     method = arm.probe or DEFAULT_PROBE
     check_probe_method(method)
@@ -404,7 +410,10 @@ def run_ours_family(arm, spec, seed, w, tr, dry=False):
 def run_checker_off(arm, spec, seed, w, tr, dry=False):
     """forced_admit.job's body on an arbitrary world: the probe runs (Theta recorded), no admission, belief = the true contents mass, a_plan = A_PLAN, base level forced."""
     from world_model.v2.backends import outcome_carry as OCC
-    from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC, probe as P
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.runs.carry import behind_job as BJ
     from world_model.v2.core import tasks as TK
     from world_model.v2.proposer import compile as PC
     task, level = spec["task"], arm.level
@@ -485,7 +494,7 @@ def job(args):
     t0 = time.time()
     base = dict(world_id=spec["id"], arm=armstr, spec=spec, task=spec.get("task"))
     try:
-        from world_model.v2.nero.contents import carry as CR
+        from world_model.v2.backends.carry import carry as CR
         arm = parse_arm(armstr)
         install_tracking()
         tr = PhaseTracker()

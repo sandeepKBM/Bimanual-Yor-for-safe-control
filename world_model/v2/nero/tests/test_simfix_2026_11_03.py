@@ -9,7 +9,7 @@ import pytest
 
 from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import config as C
-from world_model.v2.nero.contents import carry as CR
+from world_model.v2.backends.carry import carry as CR
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.backends.democ import kin as K
 
@@ -125,7 +125,7 @@ def test_certify_sampled_no_world_is_not_a_pass():
 
 
 def test_carry_cert_counts_pre_hold_viol():
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     ce = dict(ok=True, n_worlds=4, eps_conf=0.95, counterexamples=[])
     recs = [dict(tag="a", pre_hold_viol=None), dict(tag="b", pre_hold_viol=dict(kind="tau_sat", t=0.1))]
     CC._count_pre_hold(ce, recs)

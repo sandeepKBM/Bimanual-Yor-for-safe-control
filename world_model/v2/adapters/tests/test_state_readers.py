@@ -7,7 +7,7 @@ from world_model.v2.backends import contents_specs as CS
 from world_model.v2.backends.state_carry import from_carry
 from world_model.v2.backends.state_embodichain import from_embodichain
 from world_model.v2.backends.state_pan import from_pan
-from world_model.v2.nero.contents import carry as CR
+from world_model.v2.backends.carry import carry as CR
 from world_model.v2.backends.pan import segments as S
 from world_model.v2.backends import goal as GL
 from world_model.v2.core import tasks as TK
@@ -130,7 +130,7 @@ def test_embodichain_unrounded_xy_err():
 def test_local_tilt_and_dt_equal_carry():
     import numpy as np
     from world_model.v2.backends import state_carry as SCY
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     assert SCY.DT == CR.DT
     R = np.array([[1, 0, 0], [0, 0.8, -0.6], [0, 0.6, 0.8]])
     assert SCY._tilt_deg(R) == CR._tilt_deg(R)

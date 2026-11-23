@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from world_model.v2.nero.contents import geom_loop as GL
-from world_model.v2.nero.contents import run3_geo as R3
+from world_model.v2.runs.carry import geom_loop as GL
+from world_model.v2.runs.carry import run3_geo as R3
 from world_model.v2.nero.contents.tests.test_geom_loop_gate import aimed_motion
 from world_model.v2.backends import base_route as BR
 from world_model.v2.proposer import mock as MK
@@ -130,7 +130,8 @@ def test_no_true_number_in_prompts(e2e):
     """true scene numbers = the 7 fields of every scene entity of the TRUE world 2 (geom_probe.true_box).  A prompt number within 1e-4 of one is a leak unless the same number is explained by the
     robot's own output in the record (a reading, a set bound, a query answer) within 2e-4 (formatting).  Numbers of the first prompt (robot card, schema) are static content and excluded."""
     from world_model.v2.envs.table_behind import worlds as SM
-    from world_model.v2.nero.contents import box_score as BSC, geom_probe as GP
+    from world_model.v2.perception.carry import geom_probe as GP
+    from world_model.v2.runs.carry import box_score as BSC
     out = e2e
     rec = json.loads((out / "worlds" / "w02.json").read_text())
     _, w = SM.behind_world("box_bookcase", 2)

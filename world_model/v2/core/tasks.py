@@ -28,7 +28,7 @@ from world_model.v2.core.task_types import INF, Disc, Lim, Rect, TaskDef, lb, ub
 # ----------------------------------------------------------------------------------------------------------------------- shared numbers
 _AC_SRC = "AgentChord ac_success (execute.py:25,157), adopted USER 11-09 (success = their rule, both methods)"
 _ASM = "ASSUMED"
-_CARRY = "nero/contents/carry.py"
+_CARRY = "backends/carry/carry.py"
 _PAN = "backends/pan/segments.py"
 
 

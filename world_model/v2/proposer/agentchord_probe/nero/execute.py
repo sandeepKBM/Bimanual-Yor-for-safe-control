@@ -121,7 +121,7 @@ def same_world_trial(task, i, plan_dir, mon_period=0.1, edge_settle=0.3, level=N
     -> dict with method='theirs', any_U, first_U {seg, kind} | None, outcome, result {success, unsafe, in_R, safe_success}, plan_id, model/reasoning (proposer), seed_e2e.
     `outcome` is run_world's (completed | plan_rejected | graph_error | budget | error); same_worlds.summary's 'carried' column is for 'ours' only.
     plan_dir: directory holding plan.json (or the plan.json path)."""
-    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.backends.carry import probe as P
     from world_model.v2.backends import strict_claw
     strict_claw.install()
     if task.endswith("_behind"):                                   # table-behind tasks (swerve base): behind.run_world on world i of smoke.behind_world; level = the base speed cap

@@ -155,7 +155,7 @@ def _tab_edge(inp, side):
 def hold_open_frac(inp):
     """the opening fraction of the hold's own jaw state: nyu_hold.hold_opening (the opening set_grip gives the claws at the hold: the most closed jaw angle whose pad gap is >= tab thickness +
     2 GRASP_CLEARANCE_M at every depth of the tab, for the world's tab and the grasp pitch).  Read from the code, no copied number.  (gripper.opening_for_width(tab) alone puts the jaws inside the tab, see nyu_hold.hold_finger_frac.)"""
-    NH = importlib.import_module("world_model.v2.nero.contents.nyu_hold")
+    NH = importlib.import_module("world_model.v2.backends.carry.nyu_hold")
     w = CCP._plan_point(inp.world)
     kw = {}
     if inp.wp is not None and inp.wp.grasp and inp.wp.grasp[0][2] is not None and float(inp.wp.grasp[0][2]) != 0.0:
@@ -337,7 +337,7 @@ class _Pairs:
     floor = None          # own-tab threshold floor (hold jaw state only, see own_tab_at_hold)
 
     def __init__(self, inp):
-        self.NH = NH = importlib.import_module("world_model.v2.nero.contents.nyu_hold")
+        self.NH = NH = importlib.import_module("world_model.v2.backends.carry.nyu_hold")
         self.CL, self.G, self.ng, self.mj = NH.CL, NH.G, importlib.import_module("world_model.v2.robots.nero_arm.nyu_gripper"), NH.mujoco
         wset = inp.world
         dp = tuple(float(v) for v in getattr(wset, "base_dpose", (0.0, 0.0, 0.0)))

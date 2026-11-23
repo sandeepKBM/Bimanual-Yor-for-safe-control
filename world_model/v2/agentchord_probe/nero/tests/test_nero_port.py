@@ -122,7 +122,7 @@ def test_model_config_recorded(tmp_path):
 @pytest.mark.parametrize("task", ["box", "tray6", "pot"])
 def test_same_world_trial(tmp_path, task):
     from world_model.v2.proposer.agentchord_probe.nero.execute import same_world_trial
-    from world_model.v2.nero.contents import probe as PR
+    from world_model.v2.backends.carry import probe as PR
     _plan(tmp_path, "two_arm", task)
     r = same_world_trial(task, 0, tmp_path / "plan_two_arm")
     assert r["method"] == "theirs" and r["seed_e2e"] == PR._seed("e2e", task, 0)
@@ -132,7 +132,7 @@ def test_same_world_trial(tmp_path, task):
     assert {"success", "unsafe", "in_R", "safe_success"} <= set(r["result"]) and r["result"]["unsafe"] == r["any_U"] if r["outcome"] != "error" else True
     assert r["plan_model"] == "canned" and (r["first_U"] is None) == (not r["any_U"])
     assert r["any_U"] is False or {"seg", "kind"} <= set(r["first_U"])
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     assert getattr(CR.CarryEpisode, "_same_worlds_strict", False)            # payload row in U
     print(task, {k: r[k] for k in ("outcome", "any_U", "first_U", "result")})
 
@@ -141,7 +141,7 @@ def test_goal_from_task_spec_and_tau_note():
     """11-07 (clarity report (f)9, (f)10): the goal comes from the task spec (same numbers as the scripted plan), the torque note from config."""
     from world_model.v2.proposer.agentchord_probe.nero.execute import ASSUMPTIONS
     from world_model.v2.robots.nero_arm import config as NC
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     for task in ("tray6", "box", "pot"):
         w = T.rep_world(task)
         d = np.sum([np.asarray(dl, float) for _, dl in CR.plan_moves(T.kind(task))], axis=0)

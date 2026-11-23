@@ -350,7 +350,7 @@ def build_geometry(cp, world=None):
 
 
 def _inputs(task, world):
-    from world_model.v2.nero.contents import envelope as E
+    from world_model.v2.backends.carry import envelope as E
     from world_model.v2.backends.scenes import contents as SC
     hq = CCP._hold_or_refuse(world)                    # 11-19: claws on the run world's tabs
     if CCP.is_base_task(task):

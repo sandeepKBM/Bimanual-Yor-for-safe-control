@@ -5,8 +5,8 @@ import pathlib
 import numpy as np
 import pytest
 
-from world_model.v2.nero.contents import probe as PR
-from world_model.v2.nero.contents import probe_al as AL
+from world_model.v2.backends.carry import probe as PR
+from world_model.v2.runs.carry import probe_al as AL
 
 CALIB_ROWS = pathlib.Path("/data/local/ss5772/contents/probe_calib_2026-11-03/calib.jsonl")
 EPS_LO, EPS_FREE, M_UMAX = 0.05, 0.08, 2.5
@@ -120,7 +120,7 @@ def test_decision_objective_not_more_rungs_than_fixed_with_oracle_prior():
 
 
 def test_fixed_schedule_equals_probe_run_on_real_sim():
-    from world_model.v2.nero.contents import carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
     w = CC.sample_world("box", (1.0, 1.0001), np.random.default_rng(3))
     a = PR.make_probe(PR._episode(w), "box", EPS_LO, EPS_FREE, noise=False, method="ladder")
     a.run(M_stop=None)

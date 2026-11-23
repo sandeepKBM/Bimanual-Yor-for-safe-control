@@ -65,7 +65,9 @@ def test_world_list_hash_and_freeze(tmp_path):
 def test_claw_axis_is_y_and_true_com_matches_world():
     """the D1 offset is along the claw-to-claw axis: the claw sites differ in y (not x) in the object frame; the true COM point equals the world's contents_xy."""
     import mujoco
-    from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.runs.carry import behind_job as BJ
     from world_model.v2.core import tasks as TK
     spec = dict(id="t", task="box_behind", contents_kg=1.5, contents_xy=[0.0, 0.0425])
     _, w = DR.build_world(spec)
@@ -82,7 +84,7 @@ def test_claw_axis_is_y_and_true_com_matches_world():
 
 # ------------------------------------------------------------------------------------------------------------------------------ additive COM point
 def test_interval_spec_com_is_additive():
-    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.backends.carry import probe as P
     from world_model.v2.core.worlds import objects as OB
     a, b = P.interval_spec("box", 1.0, 2.0), OB.boxed(1.0, 2.0)
     assert np.array_equal(a.contents.P, b.contents.P) and a.contents.P.shape == (8, 3)
@@ -119,14 +121,14 @@ def test_unknown_probe_method_raises():
     DR.check_probe_method(None)
     with pytest.raises(ValueError):
         DR.check_probe_method("no_such_probe")
-    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.backends.carry import probe as P
     with pytest.raises(ValueError):
         P.make_probe(None, "box", 0.1, 0.1, method="no_such_probe")
 
 
 def test_ctx_defaults_off():
     """the additive Ctx fields default to the unchanged path."""
-    from world_model.v2.nero.contents import probe_select as PS
+    from world_model.v2.runs.carry import probe_select as PS
     f = {x.name: x.default for x in __import__("dataclasses").fields(PS.Ctx)}
     assert f["theta_mode"] is None and f["on_phase"] is None and f["dry"] is False and f["coverage_mode"] == "enforce"
 
@@ -305,7 +307,10 @@ class FakeWeigh:
 
 @pytest.mark.parametrize("mode", [None, "estimate", "oracle_mass", "no_probe"])
 def test_theta_modes_dry(mode, tmp_path, monkeypatch):
-    from world_model.v2.nero.contents import carry_cert as CC, probe as P, probe_select as PS, same_worlds as SW
+    from world_model.v2.runs.carry import same_worlds as SW
+    from world_model.v2.runs.carry import probe_select as PS
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import carry_cert as CC
     from world_model.v2.proposer import compile as PC
     monkeypatch.setenv("BIMANUAL_NO_NETWORK", "1")
     monkeypatch.setattr(P, "PROBE_METHOD", "poslift")

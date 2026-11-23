@@ -8,10 +8,10 @@ import json
 import numpy as np
 
 from world_model.v2.backends import contents_specs as CS
-from world_model.v2.nero.contents import envelope as E
+from world_model.v2.backends.carry import envelope as E
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
-from world_model.v2.nero.contents import thresholds as TH
+from world_model.v2.backends.carry import thresholds as TH
 from world_model.v2.core import tasks as TK
 from world_model.v2.checks.admit import PathSamples, path_offsets
 

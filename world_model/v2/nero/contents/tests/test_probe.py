@@ -2,9 +2,9 @@
 import numpy as np
 import pytest
 
-from world_model.v2.nero.contents import carry as CR
-from world_model.v2.nero.contents import carry_cert as CC
-from world_model.v2.nero.contents import probe as PR
+from world_model.v2.backends.carry import carry as CR
+from world_model.v2.backends.carry import carry_cert as CC
+from world_model.v2.backends.carry import probe as PR
 
 
 def test_interval_spec_tray_one_mug_may_hold_all_fill():

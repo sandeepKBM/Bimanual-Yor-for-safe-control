@@ -5,8 +5,8 @@ import pytest
 from world_model.v2.core import registry
 from world_model.v2.runs.eval import schema
 from world_model.v2.envs.universes.contents import ContentsUniverse
-from world_model.v2.nero.contents import carry as CR
-from world_model.v2.nero.contents import carry_cert as CC
+from world_model.v2.backends.carry import carry as CR
+from world_model.v2.backends.carry import carry_cert as CC
 
 
 @pytest.mark.parametrize("task,k", [("tray2", 1), ("box", 2)])

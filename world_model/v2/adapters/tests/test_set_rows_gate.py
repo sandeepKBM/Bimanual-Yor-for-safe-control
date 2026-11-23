@@ -339,7 +339,7 @@ def _route_poses(gw):
 def test_grown_sweep_lower_bounds_member_sweeps():
     """8: the base sweep on the grown scene (load margin subtracted) <= the sweep of a sampled member (its own boards, its own crate size and pose).  Same poses, same arm pose (the
     point world's hold pose), crate lifted 6 cm.  n = N_SWEEP_WORLDS sets x N_SWEEP_MEMBERS members."""
-    from world_model.v2.nero.contents import nyu_hold as NH
+    from world_model.v2.backends.carry import nyu_hold as NH
     rows, picked = [], []
     for rec in RECS:                                  # the first 2 clean and the first 1 zed2i_lab set whose POINT world has a hold pose (some prior worlds are GraspUnreachable)
         if sum(r["noise"] == rec["noise"] for r in picked) < (2 if rec["noise"] == "clean" else 1):

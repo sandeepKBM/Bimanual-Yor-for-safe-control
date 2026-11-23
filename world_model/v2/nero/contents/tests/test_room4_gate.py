@@ -24,7 +24,7 @@ import mujoco
 
 from world_model.v2.backends.scenes import base_scene as BS
 from world_model.v2.envs.table_behind import worlds as SM
-from world_model.v2.nero.contents import plan_images as PI
+from world_model.v2.perception.carry import plan_images as PI
 from world_model.v2.backends.scenes import contents as SC
 
 TASK, I = "box_bookcase", 2

@@ -28,7 +28,7 @@ ROBOT_MODEL = {
     "world_model.v2.robots.nero_arm.config",
     "world_model.v2.backends.democ.scene",
     "world_model.v2.backends.scenes.contents",
-    "world_model.v2.nero.contents.envelope",
+    "world_model.v2.backends.carry.envelope",
     "world_model.v2.robots.nero_arm.nyu_gripper",
     "world_model.v2.robots.nero_arm.chain_kin",
 }
@@ -41,7 +41,7 @@ FORBIDDEN_FOR_ADAPTERS = {"flmpc", "teleop"}
 TRANSITIVE_TARGETS = {"flmpc", "teleop"}
 # agentchord_nero -> nero_contents modules that are allowed: {imported module: reason}
 ALLOW_AGENTCHORD_NERO_TO_CONTENTS: dict[str, str] = {}
-PROBE_MODULE_FILE = "nero/contents/probe.py"        # the only file that may assign PROBE_METHOD
+PROBE_MODULE_FILE = "backends/carry/probe.py"        # the only file that may assign PROBE_METHOD
 
 RULES = {
     "stack_pure_no_outside": "stack_pure (types,tasks,goal,state,outcome,registry,checks,theta) imports only stack_pure",

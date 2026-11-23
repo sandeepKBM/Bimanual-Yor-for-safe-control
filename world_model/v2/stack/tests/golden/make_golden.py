@@ -90,7 +90,9 @@ def guarded(fn, *a, **k):
 
 # ------------------------------------------------------------------------------------------------- 1. contents admission
 def admission():
-    from world_model.v2.nero.contents import carry as CR, carry_cert as CC, probe as P
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import carry as CR
     from world_model.v2.planners import closed_chain as CCP
     out = dict(planners=list(PLANNERS), tasks=list(TASKS), cells={}, support_row={}, c_admit_max={})
     for task in TASKS:
@@ -121,7 +123,8 @@ def admission():
 # ------------------------------------------------------------------------------------------------- 2. probe admission
 def probe_admission():
     import types
-    from world_model.v2.nero.contents import envelope as E, probe as P
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import envelope as E
     from world_model.v2.planners import closed_chain as CCP  # noqa: F401 (import side effects as in the probe)
     out = dict(consts=dict(U_ADMIT=E.U_ADMIT, A_NOM=E.A_NOM, O_MAX=P.O_MAX), rung_torque_u={}, admissible={}, interval={})
     for planner in PLANNERS:
@@ -181,7 +184,7 @@ def _instrument(log):
     SAMPLE_EVERY-th call and at every first U entry; also in_R at the sampled steps.  Reads only; the original runs unchanged."""
     import mujoco
     import numpy as np
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     base = CR.CarryEpisode
     orig_check, orig_init = base._check, base.__init__
     if getattr(base, "_golden", False):
@@ -223,7 +226,9 @@ def episode_job(args):
     try:
         import mujoco
         import numpy as np
-        from world_model.v2.nero.contents import carry as CR, probe as P, same_worlds as SW
+        from world_model.v2.runs.carry import same_worlds as SW
+        from world_model.v2.backends.carry import probe as P
+        from world_model.v2.backends.carry import carry as CR
         from world_model.v2.proposer.agentchord_probe.nero import execute as X
         log = []
         SW._init_worker()                                                  # strict_claw payload row in U, as both methods run in same_worlds
