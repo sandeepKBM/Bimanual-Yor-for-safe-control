@@ -7,8 +7,8 @@ import re
 import numpy as np
 import pytest
 
-from world_model.v2.house.pick import assign as A
-from world_model.v2.house.pick import planner as PL
+from world_model.v2.checks.house.pick import assign as A
+from world_model.v2.planners.house.pick import planner as PL
 from world_model.v2.proposer.vlm.ftdata import labels as L
 from world_model.v2.proposer.vlm.ftdata import priors as P
 from world_model.v2.runs.data.vlm.ftdata import split as S
@@ -120,7 +120,7 @@ def test_prompts_are_the_planners_own():
 
 
 def test_head_constants_match_fp_render():
-    from world_model.v2.house.ocs import fp_render as FR
+    from world_model.v2.backends.house.ocs import fp_render as FR
     assert (L.HEAD_X, L.HEAD_Y, L.HEAD_Z) == pytest.approx(tuple(FR.HEAD_POS))
     from world_model.v2.runs.data.vlm.ftdata import gen
     assert gen.PITCH_DEG == FR.HEAD_PITCH_DEG and gen.FOVY == FR.HEAD_FOVY
@@ -188,7 +188,7 @@ def test_sample_cam_hits_pixel_target():
 
 def test_box_matches_session_crop_png(tmp_path):
     cv2 = pytest.importorskip("cv2")
-    from world_model.v2.house.pick import session as SE
+    from world_model.v2.executor.house.pick import session as SE
     from world_model.v2.runs.data.vlm.ftdata import gen
     rng = np.random.default_rng(0)
     rgb = rng.integers(0, 255, (360, 640, 3), dtype=np.uint8)

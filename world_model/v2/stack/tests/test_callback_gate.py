@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from world_model.v2.house.lang.backend import CachedVLM
+from world_model.v2.proposer.house.lang.backend import CachedVLM
 from world_model.v2.proposer import mock as MK
 from world_model.v2.proposer import propose as PP
 from world_model.v2.proposer import prompt as PR

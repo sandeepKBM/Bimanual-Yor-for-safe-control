@@ -21,7 +21,7 @@ import numpy as np
 
 from world_model.v2.backends.tray_rep.perception import depth_sim as D
 from world_model.v2.perception.house.people_track import camera as CAM
-from world_model.v2.house.grasp import wrist as WR
+from world_model.v2.backends.house.grasp import wrist as WR
 from world_model.v2.perception.house.gpusense import core as C
 from world_model.v2.backends.house.gpusense.proc import SenseProc
 

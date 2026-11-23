@@ -13,9 +13,9 @@ import numpy as np
 import pytest
 
 from world_model.v2.house.gatekeeper import check1, check2, plan_candidate, backup_from
-from world_model.v2.house.tamp import plan_cert as PC
-from world_model.v2.house.tamp import spec_cert as SC
-from world_model.v2.house.tamp import spec_default as SD
+from world_model.v2.planners.house.tamp import plan_cert as PC
+from world_model.v2.planners.house.tamp import spec_cert as SC
+from world_model.v2.planners.house.tamp import spec_default as SD
 
 N_RANDOM = 300
 PEOPLE_KEYS = ("person", "person_exit", "rest_person")
@@ -27,7 +27,7 @@ P_STAND = (np.array([2.134 - 1.32, 3.5]), np.zeros(2))
 @pytest.fixture(scope="module")
 def world():
     from world_model.v2.house.teleop.sim import TeleopSim
-    from world_model.v2.house.tamp import world as W
+    from world_model.v2.backends.house.tamp import world as W
     sim = TeleopSim("h5", grasped=False, seed=0, with_people=False, counter=True, desk=True)
     return W.world_from_sim(sim)
 
@@ -208,9 +208,9 @@ def run_wall_comparison(world, zonos, n=100, seed=0):
     return rows
 
 
-@pytest.mark.skipif(not __import__("os").path.exists(ZONO_FILE), reason="run: python -m world_model.v2.house.tamp.spec_zono perceive")
+@pytest.mark.skipif(not __import__("os").path.exists(ZONO_FILE), reason="run: python -m world_model.v2.runs.house.tamp.spec_zono perceive")
 def test_zonotope_walls_vs_grid_walls_on_random_trajectories(world, capsys):
-    from world_model.v2.house.tamp import spec_zono as SZ
+    from world_model.v2.runs.house.tamp import spec_zono as SZ
     zonos = SZ.load_zonos(ZONO_FILE)
     rows = run_wall_comparison(world, zonos, 40, 1)
     fs = [r["i"] for r in rows if r["wall_ok_zono"] and not r["wall_ok_grid"]]

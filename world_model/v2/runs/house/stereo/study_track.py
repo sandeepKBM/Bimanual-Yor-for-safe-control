@@ -19,7 +19,7 @@ import numpy as np
 
 from world_model.v2.core.ir import Pose
 from world_model.v2.core.object_state import WorldState, RobotState, Kind
-from world_model.v2.house.ocs import util as U
+from world_model.v2.backends.house.ocs import util as U
 from world_model.v2.perception.house.people_track import camera as CAM
 from world_model.v2.perception.house.stereo.cfg import StereoCfg
 from world_model.v2.backends.house.stereo.twin import OUT
@@ -41,7 +41,7 @@ class _View:
 
 
 def run_source(tags, prefix, spec, out_root=OUT, tracker_cfg=None, r_max=RMAX, gate=(0.5, 1.0), min_pts=None):
-    from world_model.v2.house.ocs.producers import PeopleProducer
+    from world_model.v2.backends.house.ocs.producers import PeopleProducer
     per_tag = []
     for tag in tags:
         files = sorted((Path(out_root) / "cache" / tag).glob("fr_*.npz"))

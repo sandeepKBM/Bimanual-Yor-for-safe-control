@@ -5,7 +5,10 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.scenarios import (ScenSim, ScenarioError, corridor as C, occlusion as O, patched, dist_to_route, run_scen as RS)
+from world_model.v2.house.scenarios import ScenSim, ScenarioError, patched, dist_to_route
+from world_model.v2.runs.house.scenarios import run_scen as RS
+from world_model.v2.envs.house.scenarios import occlusion as O
+from world_model.v2.envs.house.scenarios import corridor as C
 from world_model.v2.house.teleop import run as RUN, scene as SC
 from world_model.v2.house.teleop.sim import Cmd, TeleopSim
 

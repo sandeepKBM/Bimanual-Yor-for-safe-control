@@ -36,7 +36,7 @@ def run(cond, max_s, seed=0, scene="h5", map_hz=5.0, cam_hz=30.0):
     from world_model.v2.house.teleop.sim import TeleopSim
     from world_model.v2.house.teleop import operator as OP, shield as SH
     from world_model.v2.perception.house.people_track import camera as CAM
-    from world_model.v2.house.grasp import wrist as WR
+    from world_model.v2.backends.house.grasp import wrist as WR
     from world_model.v2.backends.house.loc import mapper as MP
     sim = TeleopSim(scene, grasped=True, seed=seed, with_people=True, counter=False, desk=False)
     sc = sim.scene

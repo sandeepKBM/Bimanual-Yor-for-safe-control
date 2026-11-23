@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from world_model.v2.house.gatekeeper import GKConfig, Gatekeeper, backup_from, check1
-from world_model.v2.house.gatekeeper.belief import CUP_FREE_MARGIN, cup_attached
-from world_model.v2.house.gatekeeper.traj import Traj
+from world_model.v2.backends.house.gatekeeper.belief import CUP_FREE_MARGIN, cup_attached
+from world_model.v2.core.house.gatekeeper.traj import Traj
 from world_model.v2.house.gatekeeper.tests.test_gatekeeper import FakeSim, build_belief_for
 
 CUP_ON_COUNTER = np.array([1.5 + 3.3, 5.0 + 1.78, 0.0])        # ~3.75 m from the robot (the h5 failing state)

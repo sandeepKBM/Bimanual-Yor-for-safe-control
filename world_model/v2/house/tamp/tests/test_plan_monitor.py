@@ -8,14 +8,14 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.gatekeeper.belief import GKConfig
-from world_model.v2.house.gatekeeper.traj import Traj
-from world_model.v2.house.tamp import plan_monitor as PM
-from world_model.v2.house.tamp import seg_gate as SG
-from world_model.v2.house.tamp import segments as SEG
-from world_model.v2.house.tamp import streams as ST
-from world_model.v2.house.tamp import world as W
-from world_model.v2.house.tamp.types import Conf
+from world_model.v2.backends.house.gatekeeper.belief import GKConfig
+from world_model.v2.core.house.gatekeeper.traj import Traj
+from world_model.v2.backends.house.tamp import plan_monitor as PM
+from world_model.v2.executor.house.tamp import seg_gate as SG
+from world_model.v2.planners.house.tamp import segments as SEG
+from world_model.v2.planners.house.tamp import streams as ST
+from world_model.v2.backends.house.tamp import world as W
+from world_model.v2.core.house.tamp.types import Conf
 from world_model.v2.house.teleop import base as BS
 from world_model.v2.house.teleop.sim import Cmd, TICK
 

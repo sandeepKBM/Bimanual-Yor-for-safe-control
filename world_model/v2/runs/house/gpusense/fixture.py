@@ -13,7 +13,7 @@ def build(out=OUT):
     from world_model.v2.house.teleop.sim import TeleopSim
     from world_model.v2.house.teleop import operator as OP
     from world_model.v2.perception.house.people_track import camera as CAM
-    from world_model.v2.house.grasp.wrist import WristCam
+    from world_model.v2.backends.house.grasp.wrist import WristCam
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     sim = TeleopSim("h5", seed=0)

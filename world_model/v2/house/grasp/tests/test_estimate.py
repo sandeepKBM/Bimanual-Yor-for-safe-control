@@ -3,8 +3,8 @@ import math
 
 import numpy as np
 
-from world_model.v2.house.grasp import estimate as E
-from world_model.v2.house.grasp.wrist import WristFrame
+from world_model.v2.backends.house.grasp import estimate as E
+from world_model.v2.backends.house.grasp.wrist import WristFrame
 from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY
 
 

@@ -109,7 +109,7 @@ def sample_cam(rng, ctr, Pw, maxdim):
 # ------------------------------------------------------------------------------------------------------------------ box drawing (identical to session._crop_png)
 def draw_selected_box(rgb, box2d):
     """RGB frame -> RGB frame with the planner's yellow selection box (pick.propose.draw_boxes, selected, no labels)."""
-    from world_model.v2.house.pick import propose as PR
+    from world_model.v2.planners.house.pick import propose as PR
     return PR.draw_boxes(rgb, [dict(id=0, box2d=list(box2d), label="", mode="")], selected=0, labels=False)
 
 

@@ -62,13 +62,13 @@
  {
   "rule": "single_llm_backend",
   "importer": "proposer/mock.py",
-  "imported": "world_model.v2.house.lang.backend",
+  "imported": "world_model.v2.proposer.house.lang.backend",
   "reason": "two LLM backends; unify later"
  },
  {
   "rule": "single_llm_backend",
   "importer": "proposer/propose.py",
-  "imported": "world_model.v2.house.lang.backend",
+  "imported": "world_model.v2.proposer.house.lang.backend",
   "reason": "two LLM backends; unify later"
  },
  {

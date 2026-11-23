@@ -36,7 +36,7 @@ def sensors():
     from world_model.v2.house.teleop.sim import TeleopSim
     from world_model.v2.house.teleop import operator as OP
     from world_model.v2.perception.house.people_track import camera as CAM
-    from world_model.v2.house.grasp import wrist as WR
+    from world_model.v2.backends.house.grasp import wrist as WR
     from world_model.v2.perception.house.gpusense import core as C
     from world_model.v2.backends.house.gpusense.adapters import Hub, GpuHeadCamera, GpuWristCam
     TMP.mkdir(parents=True, exist_ok=True)

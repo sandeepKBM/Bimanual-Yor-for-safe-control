@@ -5,7 +5,8 @@ import time
 
 import numpy as np
 
-from world_model.v2.house.pick import assign as A, planner as PL
+from world_model.v2.checks.house.pick import assign as A
+from world_model.v2.planners.house.pick import planner as PL
 
 EST_BOTTLE = dict(extent=(0.056, 0.056, 0.22), centroid=np.array([0.6, 0.08, 0.83]), yaw=0.0)
 EST_CRATE = dict(extent=(0.30, 0.20, 0.14), centroid=np.array([0.5, -0.21, 0.79]), yaw=math.pi / 2)
@@ -20,7 +21,7 @@ def _wait(gp, k):
 
 
 def _planner(mode, rules):
-    from world_model.v2.house.lang import backend as BE
+    from world_model.v2.proposer.house.lang import backend as BE
     gp = PL.GraspPlanner(planner=mode, backend="mock")
     gp._be = BE.MockVLM(rules=rules, use_default=False)
     return gp

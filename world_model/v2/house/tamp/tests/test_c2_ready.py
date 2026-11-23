@@ -8,9 +8,9 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.tamp import segments as SEG
-from world_model.v2.house.tamp import streams as ST
-from world_model.v2.house.tamp import world as W
+from world_model.v2.planners.house.tamp import segments as SEG
+from world_model.v2.planners.house.tamp import streams as ST
+from world_model.v2.backends.house.tamp import world as W
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +92,7 @@ def test_rank_prefers_a_ready_shorter_commitment_near_a_person(world, route):
     assert off[0] is not None and on[0] is not None
     assert off[4] == 0.3 and on[4] == 0.1 and on[1]["ready"] == on[1]["ready_n"] == 2
     path, s_stop, _ = route
-    from world_model.v2.house.gatekeeper.ready import ready_score
+    from world_model.v2.backends.house.gatekeeper.ready import ready_score
     sc_off = ready_score(off[0], bel, gk_on, SEG._ready_moves(path, False, off[1]["s_end"], s_stop, gk_on))[0]
     assert sc_off < on[1]["ready"]
     # the ranked candidate is one the plain loop also admits
@@ -150,7 +150,7 @@ def test_constant_offset_is_tracked_and_tapers_to_the_route_end(world, route):
 
 
 def Traj_poses(res, pose0, gk):
-    from world_model.v2.house.gatekeeper.traj import Traj
+    from world_model.v2.core.house.gatekeeper.traj import Traj
     n = int(round(res["t_sw"] / gk.h))
     P = Traj(res["V"][:n + 1], gk.h).poses()
     c, s = math.cos(pose0[2]), math.sin(pose0[2])

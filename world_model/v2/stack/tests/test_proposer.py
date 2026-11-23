@@ -111,7 +111,7 @@ def test_offline_real_spec_never_builds_a_network_backend(tmp_path, monkeypatch)
     with pytest.raises(PP.ProposerCacheMiss):                                                         # env BIMANUAL_NO_NETWORK=1 (autouse) does the same without offline=
         PP.propose("box", backend_spec="codex:gpt-5.6-sol:high", cache_dir=tmp_path / "c")
     # a recorded codex reply replays: write it through a mock-made CachedVLM entry keyed like the real one
-    from world_model.v2.house.lang.backend import CachedVLM
+    from world_model.v2.proposer.house.lang.backend import CachedVLM
     be = PP.make_backend("codex:gpt-5.6-sol:high", tmp_path / "c2", offline=True)
     assert isinstance(be, CachedVLM) and be.mode == "ro" and be.inner.model == "gpt-5.6-sol"
 

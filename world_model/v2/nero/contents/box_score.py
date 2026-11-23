@@ -592,7 +592,7 @@ def default_specs():
 
 def call_record(spec, be, key, out, wall, system, user, paths, labels):
     """one row's call part (the score part is added by run).  Own record, not propose._record (that one writes plan-specific fields)."""
-    from world_model.v2.house.lang.backend import CachedVLM
+    from world_model.v2.proposer.house.lang.backend import CachedVLM
     from world_model.v2.proposer.pan import llm as LLM
     info = LLM.info(spec)
     out = out or {}

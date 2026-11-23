@@ -98,7 +98,7 @@ def make_people_producer(spec, min_pts=MIN_PTS_STEREO, **kw):
     cluster size: SGBM leaves scattered gross outliers (depth-edge flying pixels, repeated texture) that form 6-40-point clusters; a person has hundreds
     (min_pts 40 chosen on seeds 0-1: false clusters' 90th percentile = 27-42 pts, true detections keep 96 %; evaluated on held-out seeds 2-3).  min_pts=6 = the
     ray-cast default (people_track.DepthDetector)."""
-    from world_model.v2.house.ocs.producers import PeopleProducer, _ReplayCam
+    from world_model.v2.backends.house.ocs.producers import PeopleProducer, _ReplayCam
     pp = PeopleProducer(**kw)
     pp.spec = spec
     pp.cam = _ReplayCam(spec)

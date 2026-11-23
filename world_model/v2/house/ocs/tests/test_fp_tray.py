@@ -5,8 +5,8 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.ocs import fp_tray as FT
-from world_model.v2.house.ocs import util as U
+from world_model.v2.runs.house.ocs import fp_tray as FT
+from world_model.v2.backends.house.ocs import util as U
 
 
 def _camera_rays(W=320, H=180, fovy=70.0):

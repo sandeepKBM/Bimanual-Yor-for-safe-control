@@ -3,8 +3,8 @@ import itertools
 import numpy as np
 import pytest
 
-from world_model.v2.house.checkers import grasp3 as g
-from world_model.v2.house.pick import assign as A
+from world_model.v2.checks.house.checkers import grasp3 as g
+from world_model.v2.checks.house.pick import assign as A
 
 
 def names(rep):

@@ -4,7 +4,8 @@ import types
 
 import numpy as np
 
-from world_model.v2.house.pick import skill as SK, props as PP
+from world_model.v2.executor.house.pick import skill as SK
+from world_model.v2.backends.house.pick import props as PP
 
 TICK = SK.TICK
 

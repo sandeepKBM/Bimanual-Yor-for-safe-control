@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from world_model.v2.house.pick import propose as PR
+from world_model.v2.planners.house.pick import propose as PR
 
 
 def _box_cloud(c, size, yaw=0.0, n=4000, seed=0, front_only=True):

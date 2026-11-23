@@ -7,10 +7,10 @@ import os
 import numpy as np
 import pytest
 
-from world_model.v2.house.tamp import planner as TP
-from world_model.v2.house.tamp import streams as ST
-from world_model.v2.house.tamp import world as W
-from world_model.v2.house.tamp.types import Conf
+from world_model.v2.planners.house.tamp import planner as TP
+from world_model.v2.planners.house.tamp import streams as ST
+from world_model.v2.backends.house.tamp import world as W
+from world_model.v2.core.house.tamp.types import Conf
 
 pytestmark = pytest.mark.skipif(not os.path.isdir(os.path.join(TP.PDDLSTREAM_ROOT, "downward", "builds", "release")),
                                 reason="PDDLStream / Fast Downward not built at PDDLSTREAM_ROOT")
@@ -92,7 +92,7 @@ def test_shift_variants(world):
 
 def test_recovery_none_plan_unchanged(world):
     """legacy stream config (--recovery none): same plan as the default streams in the no-people world, and no near-people detail."""
-    from world_model.v2.house.tamp import run_tamp as RT
+    from world_model.v2.runs.house.tamp import run_tamp as RT
     res0 = TP.solve_task(world, "(On tray desk)", max_time=60, streams=ST.Streams(world, near_m=0.0, lateral_offsets=()))
     res1 = TP.solve_task(world, "(On tray desk)", max_time=60)
     assert res0["solved"] and res1["solved"]

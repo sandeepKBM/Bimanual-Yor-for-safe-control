@@ -24,7 +24,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from world_model.v2.house.lang.backend import Backend, CachedVLM
+from world_model.v2.proposer.house.lang.backend import Backend, CachedVLM
 
 DEFAULT = "codex:gpt-5.6-sol:high"
 CLAUDE_DEFAULT_MODEL = "claude-sonnet-5-5"

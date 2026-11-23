@@ -15,7 +15,7 @@ import argparse, json, math, os, random, subprocess, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from world_model.v2.house.pick.planner import parse_vlm_plan
+from world_model.v2.planners.house.pick.planner import parse_vlm_plan
 
 MODEL = "gpt-5.6-luna"
 SCHEMA = {"type": "object", "additionalProperties": False,
@@ -55,7 +55,7 @@ def ask_codex(rec, effort="high", timeout_s=900):
 def ask_svc(rec, timeout_s=900):
     """same record through the running file-queue daemon (Qwen / Cosmos); identical prompt text, the pick answer budget of the planner."""
     from world_model.v2.vlm_service.vlm import service
-    from world_model.v2.house.pick.planner import ASK_TOKENS
+    from world_model.v2.planners.house.pick.planner import ASK_TOKENS
     naming = _is_naming(rec)
     o = service.ask(rec["messages"][1]["content"][1]["text"], images=[rec["messages"][1]["content"][0]["image"]], system=rec["messages"][0]["content"],
                     max_new_tokens=40 if naming else ASK_TOKENS, temperature=0.0, timeout_s=timeout_s)

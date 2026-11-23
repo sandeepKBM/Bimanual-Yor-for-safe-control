@@ -7,8 +7,8 @@ import pytest
 
 from world_model.v2.house.teleop import geom as GM, shield as SH
 from world_model.v2.house.gatekeeper import GKConfig, Gatekeeper, plan_candidate, check1, check2
-from world_model.v2.house.gatekeeper import gate as GATE
-from world_model.v2.house.gatekeeper.monitor import falsification_monitor
+from world_model.v2.executor.house.gatekeeper import gate as GATE
+from world_model.v2.executor.house.gatekeeper.monitor import falsification_monitor
 from world_model.v2.house.gatekeeper.tests.test_gatekeeper import FakeSim, bel, GK
 
 CUP = dataclasses.replace(GK, runtime_rows="cup")
@@ -76,7 +76,7 @@ def test_cup_mode_still_enforces_the_cup_row_and_the_rest_condition():
     tr = plan_candidate(np.zeros(3), np.array([0.9, 0, 0]), 1.0, bel(mu_lo=0.35), GK)
     o, m, why, _ = check1(tr, bel(mu_lo=0.05), CUP)                         # planned for a grippy cup, run on a slippery one
     assert (not o) and why == "cup" and m < 0
-    from world_model.v2.house.gatekeeper.traj import Traj
+    from world_model.v2.core.house.gatekeeper.traj import Traj
     moving = Traj(np.array([[0.0, 0, 0], [0.2, 0, 0], [0.2, 0, 0]]), 0.05)
     o2, _, why2, _ = check2(moving, bel(), CUP)
     assert (not o2) and why2 == "no_rest"
@@ -187,7 +187,7 @@ def test_pred_exit_rule_exit_margin_is_the_smallest_distance_step():
     ok, mg, _ = _pred_case(P_INSIDE, (-0.3, 0, 0), 1.0)
     b = bel(people=(np.asarray(P_INSIDE, float),), people_vel=(np.zeros(2),), person_model="pred", e_v=0.0, a_p=0.0)
     tr = plan_candidate(np.zeros(3), np.array([-0.3, 0, 0]), 1.0, b, GK)
-    from world_model.v2.house.gatekeeper.checks import _pred_series, world_poses, _slack, _rect_far
+    from world_model.v2.backends.house.gatekeeper.checks import _pred_series, world_poses, _slack, _rect_far
     n_mov = tr.i_rest
     Pp = world_poses(tr.poses()[:n_mov], b.pose_people)
     vfar, _ = _slack(tr, _rect_far(b.fp))

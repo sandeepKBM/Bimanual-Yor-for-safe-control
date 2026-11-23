@@ -5,7 +5,8 @@ import time
 
 import numpy as np
 
-from world_model.v2.house.pick import assign as A, planner as PL
+from world_model.v2.checks.house.pick import assign as A
+from world_model.v2.planners.house.pick import planner as PL
 
 EST_BASKET = dict(extent=(0.34, 0.22, 0.18), centroid=np.array([0.55, -0.21, 0.8]), yaw=math.pi / 2)        # prior 1.35 kg, bimanual
 EST_LIGHT = dict(extent=(0.34, 0.22, 0.06), centroid=np.array([0.55, -0.21, 0.8]), yaw=math.pi / 2)         # prior 0.45 kg, bimanual by width only
@@ -13,7 +14,7 @@ EST_BIG = dict(extent=(0.40, 0.40, 0.40), centroid=np.array([0.55, -0.21, 0.8]),
 
 
 def _planner(mode, answer, veto_mode=None):
-    from world_model.v2.house.lang import backend as BE
+    from world_model.v2.proposer.house.lang import backend as BE
     gp = PL.GraspPlanner(planner=mode, backend="mock", veto_mode=veto_mode)
     gp._be = BE.MockVLM(rules=[(r"Boxed object", lambda *a: json.dumps(answer)), (r"valid JSON", lambda *a: json.dumps(answer))], use_default=False)
     return gp

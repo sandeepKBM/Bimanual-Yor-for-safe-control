@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from world_model.v2.house.tamp import spec_zono as SZ
+from world_model.v2.runs.house.tamp import spec_zono as SZ
 from world_model.v2.house.teleop.scene import OccGrid
 
 

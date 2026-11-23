@@ -17,10 +17,10 @@ import pytest
 import torch
 
 from world_model.v2.house.gatekeeper import check1, check2
-from world_model.v2.house.tamp import plan_cert as PC
-from world_model.v2.house.tamp import world as W
-from world_model.v2.house.tamp.rh import mppi_prop as MP
-from world_model.v2.house.tamp.rh.api import RHConfig, State, admit, plan_gk
+from world_model.v2.planners.house.tamp import plan_cert as PC
+from world_model.v2.backends.house.tamp import world as W
+from world_model.v2.planners.house.tamp.rh import mppi_prop as MP
+from world_model.v2.planners.house.tamp.rh.api import RHConfig, State, admit, plan_gk
 
 GPU = torch.cuda.is_available() and os.environ.get("MPPI_GPU_TESTS") == "1"
 POSE_SO = (2.14, 3.56, -1.578)

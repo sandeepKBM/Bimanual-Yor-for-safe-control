@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from world_model.v2.house.tamp.rh import shadow as SH
+from world_model.v2.planners.house.tamp.rh import shadow as SH
 
 
 def test_se2_roundtrip_and_place():
@@ -79,9 +79,9 @@ GOLD = Path(__file__).parent / "golden_truth_s0_4s.json"
 @pytest.mark.skipif(not os.environ.get("RH_SLOW"), reason="short episode (~1.5 min); set RH_SLOW=1")
 def test_observe_truth_unchanged():
     """observe='truth' (the default) = the pre-change loop: first admit_log rows + counters of a 4 s lattice seed-0 run match a golden recorded from the unmodified loop.py."""
-    from world_model.v2.house.tamp.rh import loop as LP
-    from world_model.v2.house.tamp.rh.api import RHConfig
-    from world_model.v2.house.tamp.rh.lattice import LatticeProposer
+    from world_model.v2.runs.house.tamp.rh import loop as LP
+    from world_model.v2.planners.house.tamp.rh.api import RHConfig
+    from world_model.v2.planners.house.tamp.rh.lattice import LatticeProposer
     g = json.loads(GOLD.read_text())
     sc = LP.load_scenario(0)
     walker = dict(delay_s=sc["walker_delay"], speed=sc["walker_speed"], x0=sc["walker_x0"])

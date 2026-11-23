@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from world_model.v2.house.lang.backend import Backend, CachedVLM
+from world_model.v2.proposer.house.lang.backend import Backend, CachedVLM
 from world_model.v2.proposer.pan import llm as LLM
 from world_model.v2.proposer import mock as MK
 from world_model.v2.proposer import prompt as PR

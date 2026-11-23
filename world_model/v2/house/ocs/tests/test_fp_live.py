@@ -6,7 +6,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from world_model.v2.house.ocs import fp_live as FL, anchored as AN, producers as P, util as U
+from world_model.v2.backends.house.ocs import util as U
+from world_model.v2.backends.house.ocs import producers as P
+from world_model.v2.backends.house.ocs import fp_live as FL
+from world_model.v2.backends.house.ocs import anchored as AN
 from world_model.v2.core.object_state import Kind, WorldState, RobotState
 
 

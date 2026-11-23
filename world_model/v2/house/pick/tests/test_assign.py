@@ -1,7 +1,7 @@
 """assignment rule (pure python, no sim / GPU)."""
 import math
 
-from world_model.v2.house.pick import assign as A
+from world_model.v2.checks.house.pick import assign as A
 
 
 def test_spec_constants():

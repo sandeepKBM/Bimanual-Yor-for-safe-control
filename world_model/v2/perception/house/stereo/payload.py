@@ -25,7 +25,7 @@ from scipy.optimize import least_squares
 from world_model.v2.core.ir import Pose, Unc, BoxShape, ZonoShape
 from world_model.v2.core.zono import Zonotope
 from world_model.v2.core.object_state import Source, Kind, Belief, ObjectState, Relation, Producer
-from world_model.v2.house.ocs import util as U
+from world_model.v2.backends.house.ocs import util as U
 from world_model.v2.perception.house.stereo.cfg import StereoCfg, head_axes
 
 

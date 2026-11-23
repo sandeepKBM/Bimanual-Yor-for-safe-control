@@ -4,7 +4,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from world_model.v2.house.ocs import anchored as AN, producers as P, util as U
+from world_model.v2.backends.house.ocs import util as U
+from world_model.v2.backends.house.ocs import producers as P
+from world_model.v2.backends.house.ocs import anchored as AN
 from world_model.v2.core.object_state import Kind, Source, Belief, WorldState, RobotState
 from world_model.v2.core.ir import Pose
 
@@ -80,7 +82,7 @@ needs_rec = pytest.mark.skipif(not ((REC / "carry_s4.pkl.gz").exists() and CAL.e
 
 @needs_rec
 def test_blob_source_matches_cupwrist_while_visible():
-    from world_model.v2.house.ocs.views import Recording
+    from world_model.v2.backends.house.ocs.views import Recording
     rec = Recording.load(REC / "carry_s4.pkl.gz")
     cal = P.Calib.load(CAL)
     ck = U.cup_kind_for_scene(rec.meta["scene"])
@@ -105,7 +107,7 @@ def test_blob_source_matches_cupwrist_while_visible():
 @needs_rec
 def test_seed4_hidden_slide_is_covered():
     """held-out seed 4: the cup slides out of the wrist view during a hard brake (t ~ 4.5 s) and stays hidden; the frozen estimate is 3.1 cm off."""
-    from world_model.v2.house.ocs.views import Recording
+    from world_model.v2.backends.house.ocs.views import Recording
     rec = Recording.load(REC / "carry_s4.pkl.gz")
     cal = P.Calib.load(CAL)
     pipe = P.perception_pipeline(cal, people=False, names=False, cup_kind=U.cup_kind_for_scene(rec.meta["scene"]), cup_tracker="anchored")
@@ -129,7 +131,7 @@ def test_seed4_hidden_slide_is_covered():
 
 def test_recorded_fp_source_reads_and_fuses(tmp_path):
     import json
-    from world_model.v2.house.ocs.fp_source import RecordedFPSource
+    from world_model.v2.backends.house.ocs.fp_source import RecordedFPSource
     Rz = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
     p = np.full((2, 2, 3), np.nan)
     R = np.full((2, 2, 3, 3), np.nan)

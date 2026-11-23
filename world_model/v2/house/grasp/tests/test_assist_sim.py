@@ -9,9 +9,9 @@ import pytest
 
 from world_model.v2.house.teleop import scene as SC
 from world_model.v2.house.teleop.sim import TeleopSim, Cmd, TICK
-from world_model.v2.house.grasp import util as U
-from world_model.v2.house.grasp.hands import HandServo
-from world_model.v2.house.grasp.wrist import WristCam
+from world_model.v2.backends.house.grasp import util as U
+from world_model.v2.backends.house.grasp.hands import HandServo
+from world_model.v2.backends.house.grasp.wrist import WristCam
 
 
 @pytest.fixture(scope="module")
@@ -131,7 +131,7 @@ def test_gate_holds_base_lift_jog_while_assisting(fric):
 
 @pytest.mark.skipif(not os.environ.get("GRASP_SLOW"), reason="end-to-end assisted grasp takes ~3 min (GRASP_SLOW=1)")
 def test_assisted_grasp_end_to_end():
-    from world_model.v2.house.grasp import smoke
+    from world_model.v2.runs.house.grasp import smoke
     r = smoke.run_episode(0, seg="depth", drive_s=3.0, verbose=False)
     assert r["grasp_state"] == "HOLD", r.get("fail_reason")
     assert r["success"]

@@ -7,8 +7,8 @@ import dataclasses
 
 import numpy as np
 
-from world_model.v2.house.tamp import people_pred as PP
-from world_model.v2.house.tamp.world import World, runtime_belief_at
+from world_model.v2.checks.house.tamp import people_pred as PP
+from world_model.v2.backends.house.tamp.world import World, runtime_belief_at
 
 TIGHT_BY_CONSTRUCTION = ("rest_speed", "hw_slew")
 

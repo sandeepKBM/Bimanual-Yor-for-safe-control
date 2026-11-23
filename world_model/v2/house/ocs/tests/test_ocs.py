@@ -13,7 +13,10 @@ from world_model.v2.core.ir import Pose, Unc, BoxShape, ZonoShape, Point
 from world_model.v2.core.zono import Zonotope
 
 from world_model.v2.house.ocs import (Source, Kind, Belief, ObjectState, RobotState, WorldState)
-from world_model.v2.house.ocs import util as U, consumers as C, dynamics as D, producers as P
+from world_model.v2.backends.house.ocs import util as U
+from world_model.v2.backends.house.ocs import producers as P
+from world_model.v2.backends.house.ocs import dynamics as D
+from world_model.v2.backends.house.ocs import consumers as C
 
 EYE = np.eye(3)
 

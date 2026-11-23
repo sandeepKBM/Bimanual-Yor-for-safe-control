@@ -320,7 +320,7 @@ def build_rig(scene: SceneSpec, spawn_xy, yaw, dt=0.005, with_people=True, count
             extra_own.append(p.name)
     pick_names = []
     if pick_props:
-        from world_model.v2.house.pick import props as PP
+        from world_model.v2.backends.house.pick import props as PP
         pick_names = PP.add_pick_props(house, spawn_xy, yaw, pick_props)
         house.worldbody.add_camera(name="pick_head", pos=[0, 0, 0], fovy=70.0)
     sc._patch_real_collision_geoms(house)

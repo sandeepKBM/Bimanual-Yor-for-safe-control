@@ -89,7 +89,7 @@ class TeleopSim:
             ty = pick[1] + s * SC.TRAY_LOCAL[0] + c * SC.TRAY_LOCAL[1]
             tray_at = (tx, ty, pick[2] + math.pi / 2, SC.TRAY_HOLD_Z)
         if task == "pick":                   # stow the tray (+cup) on the pick table, left end (robot frame fwd 0.80, lat +0.22), table-top height
-            from world_model.v2.house.pick import props as PP
+            from world_model.v2.backends.house.pick import props as PP
             tw = PP.robot_to_world(spawn[:2], spawn[2], 0.80, 0.22)
             tray_at = (float(tw[0]), float(tw[1]), spawn[2] + math.pi / 2, PP.TABLE_TOP_Z + 0.006)
         self.rig = SC.new_rig(scene_name, spawn=spawn, grasped=grasped, dt=DT, with_people=with_people,
@@ -99,13 +99,13 @@ class TeleopSim:
         m, d = self.rig.m, self.rig.d
         self.m, self.d = m, d
         if task == "pick":
-            from world_model.v2.house.pick import props as PP
+            from world_model.v2.backends.house.pick import props as PP
             PP.place_props(m, d, self.rig.info["spawn"], self.rig.info["yaw"])
             PP.set_ready(self.rig)
         self.grasped = grasped
         self.with_people = with_people
         if grasp_mode == "friction" or task == "pick":
-            from world_model.v2.house.grasp.ctl import FFArmCtl       # FL-MPC + base-acceleration / payload feed-forward (dynamic base); task="pick": its joint-friction feed-forward (the static base adds no other term)
+            from world_model.v2.controllers.house.grasp.ctl import FFArmCtl       # FL-MPC + base-acceleration / payload feed-forward (dynamic base); task="pick": its joint-friction feed-forward (the static base adds no other term)
             self.ctl = FFArmCtl(self.rig, tilt=False)
         else:
             self.ctl = ArmCtl(self.rig, tilt=tilt and grasped)     # the tray-tilt cone is only meaningful while a tray is held
@@ -160,7 +160,7 @@ class TeleopSim:
         mujoco.mj_forward(m, d)
         self.assist = None
         if grasp_mode == "friction":
-            from world_model.v2.house.grasp.assist import GraspAssist
+            from world_model.v2.backends.house.grasp.assist import GraspAssist
             self.assist = GraspAssist(self)
 
     # ------------------------------------------------------------------ helpers

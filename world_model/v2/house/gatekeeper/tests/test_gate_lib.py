@@ -12,8 +12,8 @@ from world_model.v2.house.gatekeeper.tests import test_gatekeeper as TG
 from world_model.v2.house.gatekeeper.tests.test_gatekeeper import FakeSim, GK
 from world_model.v2.house.gatekeeper.tests.test_gatekeeper import bel as _bel
 from world_model.v2.house.gatekeeper.tests.test_tracker_source import FakePerc, _ti
-from world_model.v2.house.gatekeeper.gate_lib import LibGatekeeper
-from world_model.v2.house.checkers.library import Library
+from world_model.v2.executor.house.gatekeeper.gate_lib import LibGatekeeper
+from world_model.v2.proposer.house.checkers.library import Library
 from world_model.v2.backends.house.people_track.look import Looker, LookCfg
 from world_model.v2.house.teleop.sim import TICK
 
@@ -134,7 +134,7 @@ def test_direct_recovery_trajectory_passes_check1_check2_and_mismatch_is_counted
     # force a mismatch: the checker rejects -> refused, counted, nothing committed
     g2 = LibGatekeeper(grow=None, debug=True)
     g2.lib = rest_lib()
-    import world_model.v2.house.gatekeeper.gate_lib as GL
+    import world_model.v2.executor.house.gatekeeper.gate_lib as GL
     monkeypatch.setattr(GL, "check1", lambda *a, **k: (False, -1.0, "x", {}))
     g2._recover(sim, b, np.zeros(3), 3.0)
     assert g2.n_rec_direct == 1 and g2.n_rec_mismatch == 1 and g2.n_rec_commit == 0 and g2.traj is None

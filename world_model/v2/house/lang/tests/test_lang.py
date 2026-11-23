@@ -6,7 +6,12 @@ import pickle
 import numpy as np
 import pytest
 
-from world_model.v2.house.lang import backend as BE, grounding as GR, authoring as AU, prior as PR, session as SE, hooks as HK
+from world_model.v2.proposer.house.lang import session as SE
+from world_model.v2.proposer.house.lang import prior as PR
+from world_model.v2.proposer.house.lang import hooks as HK
+from world_model.v2.proposer.house.lang import grounding as GR
+from world_model.v2.proposer.house.lang import backend as BE
+from world_model.v2.proposer.house.lang import authoring as AU
 from world_model.v2.backends.tray_rep.sets import tray_spec as TS
 from world_model.v2.core import ir as IR
 
@@ -311,7 +316,7 @@ def test_lang_perception_service_inflates_named_zonotopes_and_calls_shield():
 @needs_pkl
 def test_web_lang_thread_mock_snapshot(tmp_path):
     import time
-    from world_model.v2.house.lang import web as LW
+    from world_model.v2.proposer.house.lang import web as LW
     w = LW.WebLang("mock", cache_dir=str(tmp_path / "c"), out_dir=str(tmp_path / "o"), source="snapshot", log=lambda s: None)
     assert w.state()["status"] == "idle" and not w.submit("   ")
     assert w.submit("bring it to my desk and keep it away from the monitor\x00\x1b")

@@ -166,8 +166,8 @@ class StereoOCS:
     def __init__(self, sim, cfg: StereoCfg, mode="async", calib=None, loc=None, spec_kw=None, people=True, payload=True, seed=0, pcfg=None, det_occ=None):
         """det_occ (opt-in, default None = unchanged): an OccGrid (e.g. the stereo-BUILT perceived map) for the people detector's static-background rejection.  Given: the
         render-based background subtraction (people-free twin = the TRUE house model) is switched OFF and the detector rejects returns near occupied cells of det_occ instead."""
-        from world_model.v2.house.ocs.views import LiveView
-        from world_model.v2.house.ocs.producers import Pipeline, BaseProducer, TrayFKProducer
+        from world_model.v2.backends.house.ocs.views import LiveView
+        from world_model.v2.backends.house.ocs.producers import Pipeline, BaseProducer, TrayFKProducer
         from world_model.v2.perception.house.loc.estimator import PoseEstimator
         self.sim = sim
         self.sensors = StereoSensors(sim, cfg, mode=mode, seed=seed, static_bg=det_occ is None)
@@ -214,7 +214,7 @@ def _add_prior_cup(ws, t):
     from world_model.v2.core.ir import Pose, Unc, ZonoShape
     from world_model.v2.core.zono import Zonotope
     from world_model.v2.core.object_state import Source, Kind, ObjectState
-    from world_model.v2.house.ocs import util as U
+    from world_model.v2.backends.house.ocs import util as U
     if "cup" in ws.objects:
         return
     ws.objects["cup"] = ObjectState("cup", Kind.CONTENT, ZonoShape(U.cup_shape()), Pose(np.eye(3), np.array([-0.045, 0.0, 0.0])),
@@ -223,7 +223,7 @@ def _add_prior_cup(ws, t):
 
 
 def _stereo_view_cls():
-    from world_model.v2.house.ocs.views import LiveView
+    from world_model.v2.backends.house.ocs.views import LiveView
 
     class StereoLiveView(LiveView):
         def stereo_frame(self):

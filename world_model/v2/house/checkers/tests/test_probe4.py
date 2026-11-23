@@ -1,8 +1,8 @@
 """Checker 4 (probe decision value): admissibility over set beliefs, probe selection, infeasible, monotonicity / soundness.  Pure python, no sim."""
 import itertools
 
-from world_model.v2.house.checkers import probe4 as PB
-from world_model.v2.house.pick import assign as A
+from world_model.v2.checks.house.checkers import probe4 as PB
+from world_model.v2.checks.house.pick import assign as A
 
 SINGLE = PB.Candidate("single", "left", 0.05)
 BIM = PB.Candidate("bimanual", "both", 0.34, 0.0)

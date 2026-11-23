@@ -9,9 +9,9 @@ import pytest
 
 from world_model.v2.house.teleop import geom as GM, shield as SH
 from world_model.v2.house.gatekeeper import GKConfig
-from world_model.v2.house.gatekeeper import belief as BL
+from world_model.v2.backends.house.gatekeeper import belief as BL
 from world_model.v2.house.gatekeeper.tests.test_gatekeeper import FakeSim
-from world_model.v2.house.ocs import producers as PR
+from world_model.v2.backends.house.ocs import producers as PR
 from world_model.v2.core.object_state import WorldState, Source
 
 CFG = SH.ShieldCfg()

@@ -22,9 +22,9 @@ import time
 
 import numpy as np
 
-from world_model.v2.house.gatekeeper.checks import world_poses
-from world_model.v2.house.tamp import plan_cert as PC
-from world_model.v2.house.tamp.rh.api import RHConfig, State, admit, plan_gk
+from world_model.v2.backends.house.gatekeeper.checks import world_poses
+from world_model.v2.planners.house.tamp import plan_cert as PC
+from world_model.v2.planners.house.tamp.rh.api import RHConfig, State, admit, plan_gk
 
 SCEN = "/data/local/ss5772/molmospaces/tamp/run_tamp/sweep_1022c2/scenarios.json"
 ROWS = ("person", "person_exit", "rest_person", "wall", "cup")
@@ -32,7 +32,7 @@ ROWS = ("person", "person_exit", "rest_person", "wall", "cup")
 
 def build_world(seed: int = 0):
     from world_model.v2.house.teleop.sim import TeleopSim
-    from world_model.v2.house.tamp import world as W
+    from world_model.v2.backends.house.tamp import world as W
     sim = TeleopSim("h5", grasped=False, seed=seed, with_people=False, counter=True, desk=True)
     return sim, W.world_from_sim(sim)
 
@@ -44,7 +44,7 @@ def snapshot(name: str, sim, t_obs: float = 0.0):
         pose = (2.14, 3.56, -1.578)
         people = [(np.array([2.6, 3.8]), np.zeros(2)), (np.array([2.13449 - 1.32, 3.5]), np.zeros(2))]
     elif name == "start_seed0":
-        from world_model.v2.house.tamp import run_tamp as RT
+        from world_model.v2.runs.house.tamp import run_tamp as RT
         from world_model.v2.house.teleop import scene as SC
         sc = next(s for s in json.load(open(SCEN)) if s["seed"] == 0)
         spec = RT._h5_with_walker(delay_s=sc["walker_delay"], speed=sc["walker_speed"], x0=sc["walker_x0"], stand_offset=sc["stand_offset"])()
@@ -103,7 +103,7 @@ def main():
     cfg = RHConfig(horizon_s=a.horizon, e_v=a.e_v)
     state, goal = snapshot(a.snapshot, sim, a.t_obs)
     print(f"[snap] {a.snapshot}: pose={tuple(round(float(x), 3) for x in state.pose)} v={state.v} goal={tuple(goal.round(3))} people={[(c.round(2).tolist(), v.round(2).tolist()) for c, v in state.people]}", flush=True)
-    from world_model.v2.house.tamp.rh.mppi_prop import MPPIProposer
+    from world_model.v2.planners.house.tamp.rh.mppi_prop import MPPIProposer
     t0 = time.perf_counter()
     prop = MPPIProposer(world, cfg, K=a.K, n_extra=a.n_extra, goal_xy=goal[:2], use_graph=not a.no_graph)
     print(f"[snap] proposer ready in {time.perf_counter() - t0:.1f} s (planner warm-up {prop.warmup_ms:.0f} ms)", flush=True)

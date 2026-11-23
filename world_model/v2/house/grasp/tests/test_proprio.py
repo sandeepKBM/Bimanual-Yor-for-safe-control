@@ -6,8 +6,8 @@ import mujoco
 import numpy as np
 import pytest
 
-from world_model.v2.house.grasp import proprio as PR
-from world_model.v2.house.grasp.wrist import WristCam
+from world_model.v2.backends.house.grasp import proprio as PR
+from world_model.v2.backends.house.grasp.wrist import WristCam
 from world_model.v2.core.config import override
 
 

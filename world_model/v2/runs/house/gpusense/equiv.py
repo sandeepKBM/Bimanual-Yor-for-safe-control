@@ -30,7 +30,7 @@ def sensors():
     import mujoco
     from world_model.v2.perception.house.gpusense import core as C
     from world_model.v2.perception.house.people_track import camera as CAM
-    from world_model.v2.house.grasp import wrist as WR
+    from world_model.v2.backends.house.grasp import wrist as WR
     F = pickle.load(open(OUT / "fix.pkl", "rb"))
     fix = F["fix"]
     m = mujoco.MjModel.from_binary_path(str(OUT / "h5.mjb"))

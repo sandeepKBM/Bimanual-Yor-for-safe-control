@@ -83,7 +83,7 @@ def select(items, kinds, shard, limit_per_kind, tasks=None):
 
 
 def send(a):
-    from world_model.v2.house.lang.backend import CachedVLM
+    from world_model.v2.proposer.house.lang.backend import CachedVLM
     from world_model.v2.proposer.pan import llm as LLM
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -180,7 +180,7 @@ def analyze(a):
         for ln in (out / "errors.jsonl").read_text().splitlines():
             e = json.loads(ln)
             errs[e["key"]] = e
-    from world_model.v2.house.lang.backend import CachedVLM, Backend
+    from world_model.v2.proposer.house.lang.backend import CachedVLM, Backend
 
     class _K(Backend):
         model = a.spec.split(":")[1]

@@ -40,7 +40,7 @@ import json
 import re
 from pathlib import Path
 
-from world_model.v2.house.lang.backend import Backend
+from world_model.v2.proposer.house.lang.backend import Backend
 from world_model.v2.proposer import schema as S
 
 KINDS = ("fixture", "malformed", "unknown_skill", "omit_ph1", "wrong_skill", "new_phenomenon", "numeric", "t2_reask", "pregrasp", "geo")

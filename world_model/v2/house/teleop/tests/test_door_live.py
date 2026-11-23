@@ -140,7 +140,7 @@ def test_freeze_people():
 
 
 def test_ego_camera_matches_head_spec():
-    from world_model.v2.house.ocs import fp_render as FR
+    from world_model.v2.backends.house.ocs import fp_render as FR
     assert np.allclose(RP.EGO_POS, FR.HEAD_POS) and RP.EGO_PITCH_DEG == FR.HEAD_PITCH_DEG and RP.EGO_FOVY == FR.HEAD_FOVY
     import mujoco
     cam = mujoco.MjvCamera()

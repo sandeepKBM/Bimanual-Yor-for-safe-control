@@ -16,8 +16,8 @@ import math
 
 import numpy as np
 
-from world_model.v2.house.pick import assign as A
-from world_model.v2.house.pick import planner as PL
+from world_model.v2.checks.house.pick import assign as A
+from world_model.v2.planners.house.pick import planner as PL
 
 from world_model.v2.proposer.vlm.ftdata import priors as P
 

@@ -1,7 +1,8 @@
 """tests for the pure-geometry parts of ocs/fp_render.py (no GL, no GPU, no recordings).  SIMULATION ONLY."""
 import numpy as np
 
-from world_model.v2.house.ocs import fp_render as FR, util as U
+from world_model.v2.backends.house.ocs import util as U
+from world_model.v2.backends.house.ocs import fp_render as FR
 
 
 def _rot(rng):

@@ -6,10 +6,10 @@ import os
 import numpy as np
 import pytest
 
-from world_model.v2.house.tamp import planner as TP
-from world_model.v2.house.tamp import streams as ST
-from world_model.v2.house.tamp import world as W
-from world_model.v2.house.tamp.types import Cert, Conf, Grasp
+from world_model.v2.planners.house.tamp import planner as TP
+from world_model.v2.planners.house.tamp import streams as ST
+from world_model.v2.backends.house.tamp import world as W
+from world_model.v2.core.house.tamp.types import Cert, Conf, Grasp
 
 pytestmark = pytest.mark.skipif(not os.path.isdir(os.path.join(TP.PDDLSTREAM_ROOT, "downward", "builds", "release")),
                                 reason="PDDLStream / Fast Downward not built at PDDLSTREAM_ROOT")

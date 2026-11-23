@@ -7,8 +7,8 @@ import os
 
 import pytest
 
-from world_model.v2.house.tamp import planner as TP
-from world_model.v2.house.tamp import world as W
+from world_model.v2.planners.house.tamp import planner as TP
+from world_model.v2.backends.house.tamp import world as W
 
 pytestmark = pytest.mark.skipif(not os.path.isdir(os.path.join(TP.PDDLSTREAM_ROOT, "downward", "builds", "release")),
                                 reason="PDDLStream / Fast Downward not built at PDDLSTREAM_ROOT")
@@ -72,7 +72,7 @@ def test_too_heavy_is_rejected_by_C3(world):
 def test_uncertifiable_route_blocks_plan(world, monkeypatch):
     # In h5 the dock check (C2 at rest) already fails from sigma* >= 0.25 m, before any route is tried, and no sigma* makes
     # only the route fail (sweep 2026-10-21).  So accept docks unchecked here, to test that the ROUTE certificate blocks.
-    import world_model.v2.house.tamp.streams as ST
+    import world_model.v2.planners.house.tamp.streams as ST
 
     def dock_unchecked(self, s):
         self._rec("s-dock", (s,), True, "unchecked (test)")
@@ -91,7 +91,7 @@ def test_uncertifiable_route_blocks_plan(world, monkeypatch):
 
 def test_no_executor_skill_no_plan(world, monkeypatch):
     monkeypatch.setitem(W.SKILLS, "tray", ())
-    import world_model.v2.house.tamp.streams as ST
+    import world_model.v2.planners.house.tamp.streams as ST
     monkeypatch.setitem(ST.SKILLS, "tray", ())
     res = TP.solve_task(world, "(On tray desk)", max_time=20)
     assert not res["solved"]

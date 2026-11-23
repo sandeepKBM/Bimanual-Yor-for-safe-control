@@ -7,7 +7,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from world_model.v2.house.ocs import dynamics as D, evalcore as EC, util as U
+from world_model.v2.backends.house.ocs import util as U
+from world_model.v2.backends.house.ocs import evalcore as EC
+from world_model.v2.backends.house.ocs import dynamics as D
 from world_model.v2.house.ocs.tests.test_ocs import _tray_ws
 from world_model.v2.house.teleop import base as BS
 
@@ -114,7 +116,7 @@ def test_default_path_unchanged_and_hold_branch_identical():
     assert _same(base, hold)
     assert all("perc_cont" not in r for r in base["pred"])
     # reference computed the old way: perception rollout with robot_plan=None
-    from world_model.v2.house.ocs import consumers as C
+    from world_model.v2.backends.house.ocs import consumers as C
     tr = D.rollout(wsp[0], 1.0, 0.1, robot_plan=None)
     ref, ref_ast = EC._pred_perc(tr, base["mapping"], 10)
     assert _same(base["pred"][0]["perc"], ref) and base["pred"][0]["perc_astat"] == ref_ast

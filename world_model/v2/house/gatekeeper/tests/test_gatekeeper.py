@@ -11,8 +11,8 @@ from world_model.v2.house.teleop import base as BS, geom as GM, shield as SH
 from world_model.v2.house.teleop.scene import OccGrid
 from world_model.v2.house.teleop.sim import TICK
 from world_model.v2.house.gatekeeper import GKConfig, Belief, Gatekeeper, plan_candidate, backup_from, check1, check2
-from world_model.v2.house.gatekeeper.traj import cup_safe_target, acup_series
-from world_model.v2.house.gatekeeper.checks import person_radii, t_touch_accel, _rect_dist, world_poses
+from world_model.v2.core.house.gatekeeper.traj import cup_safe_target, acup_series
+from world_model.v2.backends.house.gatekeeper.checks import person_radii, t_touch_accel, _rect_dist, world_poses
 
 GK = GKConfig()
 R_CUP = np.array([0.35, -0.20])

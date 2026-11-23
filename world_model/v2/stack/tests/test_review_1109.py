@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from world_model.v2.house.lang.backend import Backend, CachedVLM
+from world_model.v2.proposer.house.lang.backend import Backend, CachedVLM
 from world_model.v2.core import tasks as TK
 
 

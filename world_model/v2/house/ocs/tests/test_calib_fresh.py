@@ -2,7 +2,7 @@
 SIMULATION ONLY, synthetic records."""
 import numpy as np
 
-from world_model.v2.house.ocs import exp_e234 as E
+from world_model.v2.runs.house.ocs import exp_e234 as E
 
 
 def _row(raw, uv, fresh, vis, side="right"):

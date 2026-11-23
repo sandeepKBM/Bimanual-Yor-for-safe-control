@@ -7,8 +7,8 @@ import pytest
 
 from world_model.v2.house.teleop import base as BS, shield as SH
 from world_model.v2.house.gatekeeper import GKConfig, Belief, Gatekeeper, plan_candidate, check1
-from world_model.v2.house.gatekeeper.monitor import disc_enclose, PersonSetFilter
-from world_model.v2.house.gatekeeper.traj import acup, acup_chord, acup_series
+from world_model.v2.executor.house.gatekeeper.monitor import disc_enclose, PersonSetFilter
+from world_model.v2.core.house.gatekeeper.traj import acup, acup_chord, acup_series
 from world_model.v2.house.gatekeeper.tests.test_gatekeeper import FakeSim, bel, R_CUP, GK
 
 
@@ -145,7 +145,7 @@ def test_monitor_flags_observation_outside_predicted_set():
 
 
 def test_monitor_ignores_unmatched_person_that_cannot_reach_the_motion():
-    from world_model.v2.house.gatekeeper.monitor import falsification_monitor
+    from world_model.v2.executor.house.gatekeeper.monitor import falsification_monitor
     g, sim = _setup("monitor", person=(6.0, 9.0))
     for _ in range(3):
         sim.step(g.traj.u_at(0.1))
@@ -163,7 +163,7 @@ def test_monitor_pose_falsification():
     g.gk.latency_s = 0.0
     # off-plan pose: shift by 0.3 m
     sim.base.x += 0.3
-    from world_model.v2.house.gatekeeper.monitor import falsification_monitor
+    from world_model.v2.executor.house.gatekeeper.monitor import falsification_monitor
     ok, why = falsification_monitor(g._cb[0], g._cb[1], g._cb[2], g.traj.shifted(0.1), g.last_bel, ([], []), sim.pose(), 0.1, g.gk)
     assert not ok and why == "pose_xy"
 
@@ -186,7 +186,7 @@ def test_monitor_end_to_end_no_false_alarm_when_assumptions_hold():
 def test_cup_chord_reduces_margin_by_the_bound_and_is_sound():
     b = bel()
     V = np.array([[0.0, 0.0, 0.0], [0.07, 0.03, 0.10]])                      # one segment, big alpha and a_b
-    from world_model.v2.house.gatekeeper.traj import Traj
+    from world_model.v2.core.house.gatekeeper.traj import Traj
     tr = Traj(V, 0.05)
     off = check1(tr, b, GK)[3]["cup"]
     on = check1(tr, b, dataclasses.replace(GK, cup_chord=True))[3]["cup"]

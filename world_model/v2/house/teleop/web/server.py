@@ -113,7 +113,7 @@ class SimWorker(threading.Thread):
         self.gf = None
         if getattr(a, "lang", "off") != "off":                    # language layer (flag-gated): instruction box -> grounding + spec + mu prior -> shield
             if self.lang is None:
-                from world_model.v2.house.lang import web as LW
+                from world_model.v2.proposer.house.lang import web as LW
                 self.lang = LW.WebLang(a.lang, cache_dir=a.lang_cache, source=a.lang_source, snapshot=a.lang_snapshot, log=lambda m: print(m, flush=True))
             elif self.lang.last is not None:                      # episode reset: the new shield keeps the language-authored spec / mu set
                 self.shield.set_lang(self.lang.last)

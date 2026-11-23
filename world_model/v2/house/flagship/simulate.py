@@ -105,7 +105,7 @@ def run_side(shield_on, seed=0, max_s=330.0, perception="off", out=OUT, tag=None
     if lang is not None:                     # --lang: language layer (grounding + spec authoring + mu prior at the SENSE phases); default off = bit-identical
         if not (shield_on and perception != "off"):
             raise SystemExit("--lang needs --side shield and --perception live|cached (it grounds names on the perception captures)")
-        from world_model.v2.house.lang import cli as LCLI
+        from world_model.v2.runs.house.lang import cli as LCLI
         services = lang_services = LCLI.make_lang_services(services, lang, out, sim=sim, log=lambda s: print(s, flush=True))
     op = MS.CoffeeRunOperator(seed, sim.scene, services, start_phase=start_phase)
     shield = SH.Shield(None, occ=sim.occ, a_hw=sim.a_hw) if shield_on else SH.Passthrough()

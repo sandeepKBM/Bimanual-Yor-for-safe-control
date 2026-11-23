@@ -41,7 +41,7 @@ def test_defaults_are_truth_and_unchanged():
     assert not g.tracker and "n_belief_miss" not in g.counters()
     b = Belief()
     assert b.people_e_p == () and b.people_e_v == () and b.people_stale == ()
-    from world_model.v2.house.gatekeeper import sweep
+    from world_model.v2.runs.house.gatekeeper import sweep
     assert sweep.DEFAULT_CONFIGS == ("shield_brake", "shield_escape", "gk_speed_hold", "gk_accel_hold")
     assert sweep.CONFIGS["gk_speed_hold"] == dict(person_model="speed", candidates="hold") and sweep.CONFIGS["gk_accel_hold"] == dict(person_model="accel", candidates="hold")
     assert sweep.CONFIGS["shield_brake"] is None and sweep.CONFIGS["shield_escape"] is None
@@ -183,7 +183,7 @@ def test_cpu_perception_conditions_only():
 # ------------------------------------------------------------------------------------------ new sweep configs: one short real episode each (CPU)
 @pytest.mark.parametrize("name", ["shield_brake_trk", "shield_escape_trk", "gk_accel_hold_trk"])
 def test_sweep_trk_configs_run_one_short_episode(name):
-    from world_model.v2.house.gatekeeper import sweep
+    from world_model.v2.runs.house.gatekeeper import sweep
     r = sweep._job((name, 0, 2.0, "carry", "h5"))
     assert r["error"] is None, r
     assert r["config"] == name and r.get("min_person_distance_m") is not None

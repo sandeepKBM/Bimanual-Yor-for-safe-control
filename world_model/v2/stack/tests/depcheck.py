@@ -33,7 +33,7 @@ ROBOT_MODEL = {
     "world_model.v2.robots.nero_arm.chain_kin",
 }
 # LLM backend modules: stack may reach at most ONE (rule single_llm_backend; today two -> exceptions)
-LLM_BACKENDS = {"world_model.v2.house.lang.backend", "world_model.v2.proposer.pan.llm"}
+LLM_BACKENDS = {"world_model.v2.proposer.house.lang.backend", "world_model.v2.proposer.pan.llm"}
 FORBIDDEN_FOR_ENGINE = {"nero_base", "nero_contents", "nero_pan", "agentchord_nero", "agentchord_coffee",
                         "house", "vlm", "flmpc", "teleop", "adapters"}
 FORBIDDEN_FOR_NERO_CONTENTS = {"agentchord_nero", "agentchord_coffee", "flmpc", "teleop"}

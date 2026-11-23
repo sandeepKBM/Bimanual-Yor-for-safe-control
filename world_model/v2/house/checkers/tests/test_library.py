@@ -7,7 +7,7 @@ from scipy import ndimage
 
 from world_model.v2.house.gatekeeper import GKConfig, Belief, plan_candidate, check1, check2
 from world_model.v2.house.teleop.scene import OccGrid
-from world_model.v2.house.checkers.library import Library, RouteProgress, Ctx, ctx_from_belief, contained, path_info, map_key
+from world_model.v2.proposer.house.checkers.library import Library, RouteProgress, Ctx, ctx_from_belief, contained, path_info, map_key
 
 GK = GKConfig()
 R_CUP = np.array([0.35, -0.20])

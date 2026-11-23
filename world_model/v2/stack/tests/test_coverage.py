@@ -157,7 +157,7 @@ def test_proposed_v2_plan_round_trips_into_compile(task, tmp_path):
 
 
 def test_identical_rejected_reply_loop_stops(monkeypatch):
-    from world_model.v2.house.lang.backend import Backend
+    from world_model.v2.proposer.house.lang.backend import Backend
     class Stuck(Backend):
         name, model = "stuck", "stuck-model"
         def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):

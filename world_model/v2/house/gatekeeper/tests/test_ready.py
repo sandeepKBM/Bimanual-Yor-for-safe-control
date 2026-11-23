@@ -3,9 +3,9 @@ import numpy as np
 import pytest
 
 from world_model.v2.house.gatekeeper import GKConfig
-from world_model.v2.house.gatekeeper import ready as RD
-from world_model.v2.house.gatekeeper.belief import Belief
-from world_model.v2.house.gatekeeper.traj import Traj
+from world_model.v2.backends.house.gatekeeper import ready as RD
+from world_model.v2.backends.house.gatekeeper.belief import Belief
+from world_model.v2.core.house.gatekeeper.traj import Traj
 
 H = 0.05
 

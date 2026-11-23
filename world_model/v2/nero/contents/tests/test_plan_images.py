@@ -11,7 +11,7 @@ import pytest
 
 os.environ.setdefault("MUJOCO_GL", "osmesa")
 
-from world_model.v2.house.lang.backend import Backend, CachedVLM
+from world_model.v2.proposer.house.lang.backend import Backend, CachedVLM
 from world_model.v2.nero.contents import plan_images as PI
 from world_model.v2.proposer.pan import llm as LLM
 from world_model.v2.proposer import propose as PP
