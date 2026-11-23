@@ -1,4 +1,4 @@
-"""K3 gate (owner-written, 11-16): joint / reach / closed-chain rows (stack/checks/motion.py) + the planner adapter (adapters/motion_rows.py).
+"""K3 gate (owner-written, 11-16): joint / reach / closed-chain rows (checks/motion.py) + the planner adapter (adapters/motion_rows.py).
 SIMULATION ONLY.
 
 Pure rows on synthetic arrays with known faults (each fault refuted with the right counterexample), then the adapter on the real closed-chain plans.
@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from world_model.v2.stack.checks import motion as M
+from world_model.v2.checks import motion as M
 
 
 def _rz(a):

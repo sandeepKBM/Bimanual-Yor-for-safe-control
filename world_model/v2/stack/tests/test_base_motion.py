@@ -1,10 +1,10 @@
-"""stack/checks/base_motion: analytic cases with a fake affine backend (no sim)."""
+"""checks/base_motion: analytic cases with a fake affine backend (no sim)."""
 import numpy as np
 import pytest
 
 from world_model.v2.nero.contents.objects import Contents
-from world_model.v2.stack.checks import base_motion as BM
-from world_model.v2.stack.checks.base_tip import Accel
+from world_model.v2.checks import base_motion as BM
+from world_model.v2.checks.base_tip import Accel
 
 
 class Fake:

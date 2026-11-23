@@ -1,4 +1,4 @@
-"""adapters/base_envelope.py -- MuJoCo backend of stack/checks/base_motion (rows base_torque, base_open_content).  SIMULATION ONLY.
+"""adapters/base_envelope.py -- MuJoCo backend of checks/base_motion (rows base_torque, base_open_content).  SIMULATION ONLY.
 
 BaseEnvelope(task, world)  (protocol base_motion.BaseLoads)
   hold pose = the compiled swerve scene at the episode start (as adapters/base_tip_model); arms hold their joints.
@@ -28,8 +28,8 @@ from world_model.v2.nero.contents import envelope as E
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.checks import base_motion as BM
-from world_model.v2.stack.checks import base_tip as BTIP
+from world_model.v2.checks import base_motion as BM
+from world_model.v2.checks import base_tip as BTIP
 
 G = OB.G
 Z = np.array([0.0, 0.0, 1.0])
@@ -152,7 +152,7 @@ class BaseEnvelope:
         return out
 
     def claw_fz(self, vertex, a_b, alpha, w2) -> dict:
-        """{arm: signed Fz} MODEL of the claw_dynamic row (stack/checks/base_motion docstring): Fz_{L,R} = F_z / 2 +- (T_q . n) / (2 g_y); q = claw midpoint, g_y = half span, u = claw axis (right -> left, horizontal),
+        """{arm: signed Fz} MODEL of the claw_dynamic row (checks/base_motion docstring): Fz_{L,R} = F_z / 2 +- (T_q . n) / (2 g_y); q = claw midpoint, g_y = half span, u = claw axis (right -> left, horizontal),
         n = u x z, F_z = sum m_i (a_iz + g), T_q = sum m_i (p_i - q) x (a_i + g z) over the empty crate and the contents vertex, a_i = the base motion at p_i (_accel_at)."""
         mc, cobj = float(vertex[0]), np.asarray(vertex[1], float)
         pc = self.Ro @ cobj + self.o
@@ -194,7 +194,7 @@ def torque_row(task: str, contents, level: str, source: str = "measured", world=
 
 
 def claw_row(task: str, contents, level: str, source: str = "measured", world=None):
-    """claw_dynamic row (stack/checks/base_motion.claw_dynamic_row) of `contents` on task at `level`: the per-claw payload row on the base motion, SAME acceleration boxes as base_tip (BT.accels = the MEASURED base card)."""
+    """claw_dynamic row (checks/base_motion.claw_dynamic_row) of `contents` on task at `level`: the per-claw payload row on the base motion, SAME acceleration boxes as base_tip (BT.accels = the MEASURED base card)."""
     if CS.is_set_world(world):
         sv = CS.size_vertices(world)
         return CS.worst_row([BM.claw_dynamic_row(BaseEnvelope(task, w), CS.contents_at(contents, w), BT.accels(level, source)) for _, w in sv], [l for l, _ in sv])

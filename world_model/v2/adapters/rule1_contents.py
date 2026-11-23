@@ -1,9 +1,9 @@
-"""adapters/rule1_contents.py -- the physics callables of Rule 1 (stack/checks/rule1.admit_step) for the contents carry tasks.  SIMULATION ONLY.
+"""adapters/rule1_contents.py -- the physics callables of Rule 1 (checks/rule1.admit_step) for the contents carry tasks.  SIMULATION ONLY.
 
 Tasks: box, tray2/4/6, box_behind, tray6_behind (not pot).  Planner: carry.resolve_planner() (env BIMANUAL_PLANNER, default "scripted"); the table-behind tasks
 always use the closed_chain default WaypointPlan (they have no scripted plan).
 
-What is checked (all STATIC rows are proof under MODEL = the rows of stack/checks/admit: torque / payload u <= U_ADMIT of the lever split on the arm
+What is checked (all STATIC rows are proof under MODEL = the rows of checks/admit: torque / payload u <= U_ADMIT of the lever split on the arm
 configurations of the PLANNED path, open-content limit, support at the landing; guarantee text in checks/payload.GUARANTEE):
   stop      the stored backup's ("stop", T) phase: deceleration |v_branch| / T (v from the planned object path at the branch time) at the branch pose and the
             samples just beyond it (the stop overshoots by 0.5 v T), then held still
@@ -41,16 +41,16 @@ from world_model.v2.nero.contents import thresholds as THR
 from world_model.v2.stack import tasks as TK
 from world_model.v2.core import types as TY
 from world_model.v2.checks import theta as TH
-from world_model.v2.stack.checks import admit as AD
-from world_model.v2.stack.checks import collision as KC
-from world_model.v2.stack.checks import dynamic as DY
-from world_model.v2.stack.checks import open_content as OCN
-from world_model.v2.stack.checks import payload as PAY
-from world_model.v2.stack.checks import base_stop as BS
-from world_model.v2.stack.checks import fixability as FX
-from world_model.v2.stack.checks import rule1 as R1
-from world_model.v2.stack.checks import support as SUP
-from world_model.v2.stack.checks.row import ORDER, Row, missing
+from world_model.v2.checks import admit as AD
+from world_model.v2.checks import collision as KC
+from world_model.v2.checks import dynamic as DY
+from world_model.v2.checks import open_content as OCN
+from world_model.v2.checks import payload as PAY
+from world_model.v2.checks import base_stop as BS
+from world_model.v2.checks import fixability as FX
+from world_model.v2.checks import rule1 as R1
+from world_model.v2.checks import support as SUP
+from world_model.v2.checks.row import ORDER, Row, missing
 
 TOTAL_FIELD = "total_kg"          # the theta field: TOTAL carried mass (empty object + contents) [kg] = what the claw-load reading measures (probe.py)
 BIN_WIDTH_KG = 0.5                # ASSUMED (to be raised to the user): widest reading bin; the bins are EQUAL width, n = ceil(range / BIN_WIDTH_KG), so each is <= this
@@ -1209,7 +1209,7 @@ def _base_rec(model, lv, times, rows, card, prev) -> dict:
     ok = not bad
     g = "refuted" if any((not r.ok) and r.guarantee != "missing" for r in rows) else min((r.guarantee for r in rows), key=ORDER.index)
     if g == "proof":
-        g = "sampled"                       # a 0.25 s branch grid (ASSUMED): never a proof (stack/checks/rule1.BRANCH_DT)
+        g = "sampled"                       # a 0.25 s branch grid (ASSUMED): never a proof (checks/rule1.BRANCH_DT)
     rec = dict(a_plan=model.a, base_level=lv, branch_times=times, programs=["base_stop_finish"], rows=(d if ok else bad), all_rows=d, guarantee=g,
                landings={"base_stop_finish": "set_down:goal"}, card=card, hold_pose_after=prev)
     if ok:

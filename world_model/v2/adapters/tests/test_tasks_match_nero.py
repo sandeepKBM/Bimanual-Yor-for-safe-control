@@ -7,9 +7,9 @@ import pytest
 from world_model.v2.adapters import contents_specs as CS
 from world_model.v2.adapters import payload_envelope as PE
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.checks import admit as AD
-from world_model.v2.stack.checks import payload as PAY
-from world_model.v2.stack.checks import probe_rung as PR
+from world_model.v2.checks import admit as AD
+from world_model.v2.checks import payload as PAY
+from world_model.v2.checks import probe_rung as PR
 
 
 def _u(t, q):
@@ -209,6 +209,6 @@ def test_probe_rung_equals_old():
 
 def test_open_content_limit_matches_objects():
     from world_model.v2.nero.contents import objects as OB
-    from world_model.v2.stack.checks import open_content as OCN
+    from world_model.v2.checks import open_content as OCN
     assert OCN.G == OB.G
     assert OCN.spill_limit(0.08, 0.095, 0.06) == OB.cup_spill_limit(0.08, 0.095, 0.06)

@@ -150,7 +150,7 @@ def test_unloaded_mass_model():
     unl = BT.mass_model("box_bookcase", q=q, with_object=False)
     assert unl.labels.get("unloaded") and len(unl.m) == len(loaded.m) - 1
     assert 0.0 < unl.m.sum() < loaded.m.sum() and np.isclose(unl.m.sum(), loaded.labels["robot_mass"], atol=1e-6)
-    from world_model.v2.stack.checks import base_tip as TIP
+    from world_model.v2.checks import base_tip as TIP
     assert TIP.zmp_margin(unl.m, unl.p, BT.polygons("box_bookcase")["line"], "line", BT.accels("L1", "measured")["line"])[0] > 0.0      # the unloaded base stands well inside its polygon at L1
 
 

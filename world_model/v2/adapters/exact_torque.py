@@ -1,7 +1,7 @@
 """adapters/exact_torque.py -- exact inverse-dynamics torque row of a planned ClosedChainPlan (checker step K10).  SIMULATION ONLY.
 
 OPT-IN: nothing registers or calls this module (decisions D5 torque model / split and D8 object rotation are open with the user).  The legacy
-quasi-static row stays stack/checks/payload.torque_row over nero/contents/envelope.Envelope.
+quasi-static row stays checks/payload.torque_row over nero/contents/envelope.Envelope.
 
 Model (MODEL = the MJCF arms, a rigid weld, the plan's own samples):
     tau_s(t, pi10) = ID_s(q, qd, qdd) + J_s(q)^T w_s(t, pi10)                 s in {left, right}
@@ -47,8 +47,8 @@ import numpy as np
 from world_model.v2.nero import adapters as NA
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.contents import objects as OB
-from world_model.v2.stack.checks import payload as PAY
-from world_model.v2.stack.checks.row import Row
+from world_model.v2.checks import payload as PAY
+from world_model.v2.checks.row import Row
 from world_model.v2.planners import closed_chain as CC
 
 SIDES = ("left", "right")

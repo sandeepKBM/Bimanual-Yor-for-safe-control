@@ -579,7 +579,7 @@ def _contents_spec(world):
 def admission(world, zc=None, level=None) -> dict | None:
     """the admission FILTER of a loaded variant (owner 11-21: the claw payload row; USER 11-22: plus the same row on the base motion of `level`).  1) claw_payload: MODEL static two-claw lever split of the held crate
     (claws at +-world.grasp_y on the y axis): per-claw Fz = M g (gy +- yc) / (2 gy), M = box_mass + contents_kg, yc = contents_kg * contents_y / M; refused iff max Fz > F_cap = (E.PAYLOAD_KG - gripper subtree mass) g
-    (the cap carry.py's strict_claw U uses).  2) level not None: claw_dynamic (adapters/base_envelope.claw_row = stack/checks/base_motion.claw_dynamic_row, the row pick_level checks in production) on the variant as a
+    (the cap carry.py's strict_claw U uses).  2) level not None: claw_dynamic (adapters/base_envelope.claw_row = checks/base_motion.claw_dynamic_row, the row pick_level checks in production) on the variant as a
     point (c, c), the SAME MEASURED base-card acceleration boxes as base_tip at `level`; refused iff max per-claw |Fz| over the box > F_cap.
     This is NOT the planner's static_cell torque_payload row: that row needs a planned carry path, and the planner refuses every compiled start pose for the carry (arm vs counter at the start pose,
     the nominal route from the offset start sweeps the bookcase), so it cannot be evaluated here; the arm-torque part of it is not checked.  The base tip rows are NOT part of this filter (tip_info records them).  zc is unused

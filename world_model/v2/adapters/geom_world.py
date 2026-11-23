@@ -641,7 +641,7 @@ def _bounds_dict(b_sup, crate, e_pos, footprint_lo=None):
 
 @_guard
 def support_geo_bounds(world, goal_support):
-    """the `bounds` of stack/checks/support.support_row for the GOAL landing: the support's centre / yaw / lower size, the crate's lower footprint and yaw half-width, and the crate's
+    """the `bounds` of checks/support.support_row for the GOAL landing: the support's centre / yaw / lower size, the crate's lower footprint and yaw half-width, and the crate's
     position half-widths carried through the base turn (|R(turn)| hw: the route is exact, only where the crate starts is uncertain)."""
     gb = geo_bounds(world)
     return _bounds_dict(gb["supports"][goal_support], gb["crate"], _abs_rot_hw(gb["crate"]["pos_hw"], _turn(world)))

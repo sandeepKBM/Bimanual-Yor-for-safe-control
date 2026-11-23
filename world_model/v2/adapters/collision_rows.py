@@ -52,7 +52,7 @@ import numpy as np
 import mujoco
 
 from world_model.v2.robots.nero_arm import clearance as CL
-from world_model.v2.stack.checks import collision as K
+from world_model.v2.checks import collision as K
 from world_model.v2.planners import closed_chain as CC
 
 SIDES = CC.SIDES
@@ -532,7 +532,7 @@ def collision_rows(plan, world=None, pieces=None, classes=None, tilt=None):
     """plan: closed_chain.ClosedChainPlan (world is unused: the plan's own model / world; kept for the registry signature).  -> ONE Row ('collision'); the worst piece binds
     and is named in row.worst['piece']; row.worst['by_class'] gives margin / worst case per class for that piece's worst class and 'pieces' the margin per piece.
     tilt (USER 11-17): the per-plan TiltSpec (tilt_from_table on tilt_measure.measure_plan's table).  Default ON: no TiltSpec / an incomplete one = a MISSING row."""
-    from world_model.v2.stack.checks.row import missing
+    from world_model.v2.checks.row import missing
     if tilt is None:
         return missing("collision", "no per-plan load tilt measurement passed (collision_rows(plan, tilt=tilt_from_table(...))): the load-vs-world row cannot cover the tilt "
                                     "(USER 11-17)")

@@ -1,4 +1,4 @@
-"""K5 gate (owner-written, 11-16): swept collision row (stack/checks/collision.py) + its adapter (adapters/collision_rows.py).  SIMULATION ONLY.
+"""K5 gate (owner-written, 11-16): swept collision row (checks/collision.py) + its adapter (adapters/collision_rows.py).  SIMULATION ONLY.
 
 Design K5 test: the swept lower bound is never above the dense-sampled distance.  Checked (1) on analytic 1-D motions with a known exact minimum, and
 (2) on the real closed-chain plans, choosing the intervals where the bound is weakest: the FASTEST intervals and the CLOSEST ones of each class.
@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from world_model.v2.stack.checks import collision as K
+from world_model.v2.checks import collision as K
 
 
 def test_swept_bound_analytic():

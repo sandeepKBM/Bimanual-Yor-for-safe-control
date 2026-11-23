@@ -1,4 +1,4 @@
-"""adapters/payload_envelope.py -- builds the nero/contents/envelope.Envelope backends that stack/checks/payload, probe_rung and admit are given.
+"""adapters/payload_envelope.py -- builds the nero/contents/envelope.Envelope backends that checks/payload, probe_rung and admit are given.
 SIMULATION ONLY."""
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.nero.contents import thresholds as TH
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.checks.admit import PathSamples, path_offsets
+from world_model.v2.checks.admit import PathSamples, path_offsets
 
 
 @functools.lru_cache(maxsize=1)

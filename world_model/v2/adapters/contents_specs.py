@@ -1,5 +1,5 @@
 """adapters/contents_specs.py -- ObjectSpec (contents set) builders, world builders and the pot's empty properties, for the carry tasks.  SIMULATION ONLY.
-Table keyed by TaskDef.kind; the spill formula is stack/checks/open_content.spill_limit (one copy)."""
+Table keyed by TaskDef.kind; the spill formula is checks/open_content.spill_limit (one copy)."""
 from __future__ import annotations
 
 import importlib
@@ -9,7 +9,7 @@ import numpy as np
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.checks.open_content import spill_limit
+from world_model.v2.checks.open_content import spill_limit
 
 
 def resolve(ref: str):
@@ -143,7 +143,7 @@ def worst_row(rows, labels, name=None, allowance=0.0, allowance_tag="", cap="sam
     import dataclasses
     if len(rows) == 1:
         return rows[0]
-    from world_model.v2.stack.checks.row import ORDER
+    from world_model.v2.checks.row import ORDER
     bad = [(l, r) for l, r in zip(labels, rows) if r.margin is None]
     if bad:
         l, r = bad[0]

@@ -1,4 +1,4 @@
-"""adapters/static_admission.py -- runs stack/checks/admit.admit and returns carry_cert.static_cell's dict (BIMANUAL_CHECKER=unified).  SIMULATION ONLY.
+"""adapters/static_admission.py -- runs checks/admit.admit and returns carry_cert.static_cell's dict (BIMANUAL_CHECKER=unified).  SIMULATION ONLY.
 
 The caller (nero/contents/carry_cert.static_cell) builds the PathSamples (scripted: payload_envelope.scripted_path; closed_chain: the planner's static_path;
 a PlanRefused never gets here), so this module imports no planner.  Keys, rounding, row names and the guarantee texts are the legacy dict's; the decision
@@ -15,7 +15,7 @@ from world_model.v2.adapters import payload_envelope as PE
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.nero.contents import scenes as SC
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.checks import admit as AD
+from world_model.v2.checks import admit as AD
 
 ROW_GUAR = ("proof under MODEL (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), "
             f"admit u <= {E.U_ADMIT} MODEL, USER 11-09)")      # carry_cert.static_cell's row_guar for T_cap=None

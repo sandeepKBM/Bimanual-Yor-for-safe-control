@@ -1,4 +1,4 @@
-"""T4 gate (owner-written, 11-16): Rule 1 refusals go back to the proposer, tagged FIXABLE / NOT_FIXABLE (stack/checks/fixability.py).  SIMULATION ONLY,
+"""T4 gate (owner-written, 11-16): Rule 1 refusals go back to the proposer, tagged FIXABLE / NOT_FIXABLE (checks/fixability.py).  SIMULATION ONLY,
 CPU, no network, mock proposer only.  USER 11-16: N = 3 identical failure signatures stop the loop (ASSUMED); torque/payload on the path = FIXABLE; Rule 4 out.
 
 Pure part: tags on a REAL Rule 1 row (box 1.0-1.5, place, a = 0.5: data/t4_real_place_row.json), one representative name per known family, the evidence +
@@ -22,7 +22,7 @@ import pytest
 from world_model.v2.nero.contents import probe as P
 from world_model.v2.nero.contents import probe_select as PS
 from world_model.v2.nero.contents.tests.test_probe_select import EPS, plan_for
-from world_model.v2.stack.checks import fixability as FX
+from world_model.v2.checks import fixability as FX
 from world_model.v2.stack.proposer import mock as MK
 from world_model.v2.stack.proposer import prompt as PR
 

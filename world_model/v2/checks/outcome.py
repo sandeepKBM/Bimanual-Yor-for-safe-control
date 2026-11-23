@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from world_model.v2.stack.checks.row import Row
+from world_model.v2.checks.row import Row
 
 
 @dataclass

@@ -527,7 +527,7 @@ def main(argv=None):
         f"# Peak object tilt of the nominal carry (K4)\n\nMeasured: peak object tilt (deg) over hold + lift/carry/place/release, per cell x a_plan, n={a.n} worlds per row, "
         f"worlds = carry_cert.sample_world with carry_cert.cell_seed (seeds in TABLE.json). Statistics: p50 / p95 / max over n (a max over n, not a bound).\n\n"
         f"Noise model: {NOISE}.\n\nLeaves out: {LEAVES_OUT}.\n\nplanner {planner}; git HEAD {meta['git_head']}; BIMANUAL_* env: {meta['env']}.\n"
-        f"Consumer: stack/checks/tilt.py tilt_row (next HIGHER measured level; errored / stopped-early / over-U episodes count as failures; CP bound).\n")
+        f"Consumer: checks/tilt.py tilt_row (next HIGHER measured level; errored / stopped-early / over-U episodes count as failures; CP bound).\n")
     print("wrote", out / "TABLE.json", flush=True)
 
 

@@ -293,7 +293,7 @@ def _safe_ok(ep, sg=None):
 def _decide(ep, rt, theta_new, t_b, rest_at=None):
     """Rule 3 + Rule 4 decision for a belief theta_new that arrived at branch time t_b.  No stepping.  -> dict(action, recovery, why, lookup_s, kind, certified, ...):
     kind 'continue' | 'switch' (spec) | 'fallback' (spec) | 'rule4' (record, r4) | 'uncert'.  Fail closed: anything that cannot be evaluated is 'uncert' (never a pass)."""
-    from world_model.v2.stack.checks import cover as COV
+    from world_model.v2.checks import cover as COV
     sg = rt.get("sg")
     meta = {} if sg is None else sg.meta
     adm = rt.get("admission")
@@ -579,7 +579,7 @@ def _lookahead_record(ep, rt, plan, certs, pix, th_new, rec, handles):
     """D1 look-ahead (11-20), RECORD ONLY: after Theta is recomputed at a boundary, check every later non-release step's admission on th_new (cover.lookahead).
     Appends to rec["lookahead"]; logs _event(kind="future_uncovered", step=j) for the first uncovered step; with handles["escalate"] and rt["where"] != "family" calls
     handles["escalate"].notify("future_uncovered", t_sim, ctx).  Never changes the run: any error is recorded, not raised.  -> the lookahead list ([] on error)."""
-    from world_model.v2.stack.checks import cover as COV
+    from world_model.v2.checks import cover as COV
     from world_model.v2.checks.theta import Admission
     t_sim = float(ep.k) * CR.DT
     try:
@@ -960,7 +960,7 @@ def _after_landing(ep, plan, sg, ix, tr, spec, out):
     p_now, p_end = ep.sb.pose(), sg.meta["end_pose"]
     try:
         # USER 11-17: resume = finish the PLANNED route from the landed pose
-        from world_model.v2.stack.checks import base_stop as BS
+        from world_model.v2.checks import base_stop as BS
         planned = BR.normalize_route(sg.meta["base_ref"]["route"])
         lv = sg.meta["base_ref"].get("level", "L1")
         segs = BS.segment_table(planned, BR.default_backend().levels()[lv], BR.GAP_S)

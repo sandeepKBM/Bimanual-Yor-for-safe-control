@@ -32,8 +32,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from world_model.v2.stack.checks import rule1 as R1
-from world_model.v2.stack.checks.row import Row, missing
+from world_model.v2.checks import rule1 as R1
+from world_model.v2.checks.row import Row, missing
 from world_model.v2.planners import approach as AP
 from world_model.v2.planners import base_route as BR
 from world_model.v2.planners import closed_chain as CCP
@@ -126,7 +126,7 @@ def _fail(name, why, reason, **worst):
 # ------------------------------------------------------------------------------------------------------------------------------ pre-grasp base drive
 def _tip_unloaded(task, q_arm, level, arms="tucked", card_path=None):
     from world_model.v2.adapters import base_tip_model as BT
-    from world_model.v2.stack.checks import base_tip as T
+    from world_model.v2.checks import base_tip as T
     acc = BT.accels_unloaded(level, arms, card_path)
     if acc is None:
         return missing("pre_base_tip_unloaded", f"{REASON_MISSING}: unloaded base card {card_path or BT.UNLOADED_CARD} has no valid entry for arms={arms} level={level}")

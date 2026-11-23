@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 
 from world_model.v2.robots.nero_arm import config as C
-from world_model.v2.stack.checks import motion as M
+from world_model.v2.checks import motion as M
 from world_model.v2.planners import closed_chain as CC
 
 SIDES = CC.SIDES

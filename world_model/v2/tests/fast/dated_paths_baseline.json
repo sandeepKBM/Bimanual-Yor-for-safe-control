@@ -34,6 +34,9 @@
   "results/tilt_table_2026-11-16": 1,
   "results/z3_stage0_2026-11-16": 1
  },
+ "checks/base_stop.py": {
+  "results/base_stop_card_2026-11-16": 1
+ },
  "nero/contents/arm_track.py": {
   "results/arm_track_2026-11-21": 1
  },
@@ -109,9 +112,6 @@
  },
  "runs/goldens.py": {
   "results/restructure_goldens_2026-11-22": 1
- },
- "stack/checks/base_stop.py": {
-  "results/base_stop_card_2026-11-16": 1
  },
  "stack/skills/catalog.py": {
   "results/geom_noise_2026-11-19": 1,

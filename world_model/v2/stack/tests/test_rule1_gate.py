@@ -1,4 +1,4 @@
-"""K6 gate (owner-written, 11-16): Rule 1 (stack/checks/rule1.py) -- exists ONE recovery program viable for EVERY theta in Theta_t from EVERY branch point.
+"""K6 gate (owner-written, 11-16): Rule 1 (checks/rule1.py) -- exists ONE recovery program viable for EVERY theta in Theta_t from EVERY branch point.
 SIMULATION ONLY.  Pure part: synthetic physics callables with a known truth, checked against a brute-force point oracle.  Physics part: a small
 consistency check of adapters/rule1_contents.py against the K2 static admission on box.
 
@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 
 from world_model.v2.checks import theta as TH
-from world_model.v2.stack.checks import rule1 as R1
-from world_model.v2.stack.checks.row import Row
+from world_model.v2.checks import rule1 as R1
+from world_model.v2.checks.row import Row
 
 TIMES = [0.0, 0.25, 0.5, 0.6]
 

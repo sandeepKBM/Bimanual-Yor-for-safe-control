@@ -1,11 +1,11 @@
-"""Owner gate (11-17) for stack/checks/base_stop.py and base_route.remaining_route / route_start: PURE, no physics.
+"""Owner gate (11-17) for checks/base_stop.py and base_route.remaining_route / route_start: PURE, no physics.
 USER 11-16 "go with a and build the base stop check"; USER 11-17: resume = finish the planned route, safe = on a support, in_route always adds the measured extra."""
 import math
 
 import pytest
 
-from world_model.v2.stack.checks import base_stop as BS
-from world_model.v2.stack.checks import fixability as FX
+from world_model.v2.checks import base_stop as BS
+from world_model.v2.checks import fixability as FX
 from world_model.v2.planners import base_route as BR
 
 L2 = (0.5, 0.5, 1.0, 1.0)                       # (v, a, w, alpha) of level L2 (base_sweep.levels)

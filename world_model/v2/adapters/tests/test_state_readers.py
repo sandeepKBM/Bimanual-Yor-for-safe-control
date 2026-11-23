@@ -11,8 +11,8 @@ from world_model.v2.nero.contents import carry as CR
 from world_model.v2.nero.pan import segments as S
 from world_model.v2.stack import goal as GL
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.checks import monitors as MON
-from world_model.v2.stack.checks.row import inside
+from world_model.v2.checks import monitors as MON
+from world_model.v2.checks.row import inside
 
 
 @pytest.fixture(scope="module")

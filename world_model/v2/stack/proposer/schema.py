@@ -1,6 +1,6 @@
 """stack/proposer/schema.py -- the JSON the proposer model must return, its skill vocabulary and a STRICT validator.  SIMULATION ONLY.   (11-05)
 
-SCHEMA v3 (USER 11-22; default): the reply is {failure_modes, probes, steps, recoveries, fallback}; each failure mode has a fixed `kind` (stack/checks/kinds.py KINDS or "no_row"), `depends_on` (PH ids
+SCHEMA v3 (USER 11-22; default): the reply is {failure_modes, probes, steps, recoveries, fallback}; each failure mode has a fixed `kind` (checks/kinds.py KINDS or "no_row"), `depends_on` (PH ids
 of skills/catalog.PHENOMENA, geometry fields or "none") and one handle {probe | choice | recovery | accept}; phenomena_of() gives the v2 `phenomena` list from it (kept in the plan dict). v2 replies still validate.
 SCHEMA v2 (11-09, probe-selection build spec): the reply is {phenomena, probes, steps, recoveries, fallback} -- the model NAMES the hidden-contents phenomena
 (skills/catalog.py PH1..PH8 or "NEW") with a handle each ({"measure": skill id} | {"unmeasurable": reason}) and lists the probes to run, in order; it states NO number about the contents
@@ -452,7 +452,7 @@ def _geometry_field(v):
 def _failure_modes_probes(raw_fm, raw_pr, errs, n_steps=None, recovery_ids=None):
     """validate the `failure_modes` and `probes` sections (schema v3) -> (list of normalized failure-mode dicts, probe skill ids).  n_steps / recovery_ids (the step count and the
     keys of `recoveries`) are given by validate_v3; None = those two checks are skipped."""
-    from world_model.v2.stack.checks import kinds as KD
+    from world_model.v2.checks import kinds as KD
     from world_model.v2.stack.skills import catalog as CAT
     fms, ids, measured = [], set(), {}
     if not isinstance(raw_fm, list):

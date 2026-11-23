@@ -15,7 +15,7 @@ One world, one episode (the carry continues in the episode the probe ran in).  A
               The re-ask (propose.reask_rule2_until_accepted) returns a plan that is validated + compiled (planner build; table behind at L1, the per-world level at step 4); then 1-4 again.
               FIXED POINT: a re-asked plan whose id was already tried cannot change the (deterministic) verdict: the loop stops there ("reask_fixed_point"), counted.  Not a cap.
     T4 (11-16, USER-approved): the static admission admits -> Rule 1 (adapters/rule1_contents.run_cell: per step, ONE recovery viable for
-              every theta from every branch point; n_sampled = 0, closed_chain, the plan's wp and a_admit).  A refused step's failing rows are tagged by stack/checks/fixability.  Any FIXABLE /
+              every theta from every branch point; n_sampled = 0, closed_chain, the plan's wp and a_admit).  A refused step's failing rows are tagged by checks/fixability.  Any FIXABLE /
               FIXABLE_GEOMETRY row -> re-ask (trigger "T4", evidence rule1_refusals + fixed_constraints); only NOT_FIXABLE rows -> refuse (refused_by "rule1", no re-ask).  The same failing-FIXABLE
               signature on MAX_SAME_T4_SIGNATURE (3, ASSUMED, USER 11-16) consecutive T4 attempts -> stop ("t4_repeat") and refuse.  A T4 loop that ends without a plan Rule 1 admits refuses.
     11-17 (USER "gate on all, fail closed"):
@@ -50,7 +50,7 @@ from world_model.v2.adapters import outcome_carry as OCC, skills_contents as SK
 from world_model.v2.runs import u_groups as _UG
 from world_model.v2.nero.contents import carry as CR, probe as P
 from world_model.v2.stack import probing as PB
-from world_model.v2.stack.checks import fixability as FX
+from world_model.v2.checks import fixability as FX
 from world_model.v2.stack.proposer import compile as PC, propose as PP, schema as S
 from world_model.v2.stack.skills import catalog as CAT
 
@@ -187,7 +187,8 @@ def planned_path_rows(task, wp, a, theta, level=None, plan_id="", tilt_dir=None,
     no usable measurement = a MISSING collision row.  out (dict, optional) receives "tilt_spec" (collision_rows.TiltSpec or None) for Rule 1 / Rule 4 (same plan, cell, a).
     -> [row dict]; ok False or guarantee "missing" refuses.  Raises nothing for a row failure (a crashed row is a MISSING row)."""
     from world_model.v2.adapters import collision_rows as RCOL, motion_rows as MR
-    from world_model.v2.stack.checks import collision as K, tilt as TL
+    from world_model.v2.checks import tilt as TL
+    from world_model.v2.checks import collision as K
     from world_model.v2.planners import closed_chain as CCP
     rows = []
     try:

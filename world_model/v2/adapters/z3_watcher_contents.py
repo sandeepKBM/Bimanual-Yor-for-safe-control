@@ -45,7 +45,7 @@ import mujoco
 
 from world_model.v2.adapters import collision_rows as CRW
 from world_model.v2.adapters import motion_rows as MR
-from world_model.v2.stack.checks import motion as M
+from world_model.v2.checks import motion as M
 from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.planners.z3plan.types import Learned, Theta
 

@@ -1,4 +1,4 @@
-"""adapters/rule4_contents.py -- the contents-carry binding of Rule 4 (stack/checks/rule4.py: check_target + the propose-check loop).  SIMULATION ONLY.
+"""adapters/rule4_contents.py -- the contents-carry binding of Rule 4 (checks/rule4.py: check_target + the propose-check loop).  SIMULATION ONLY.
 Not registered anywhere.  The proposer here is the MOCK only (no VLM / LLM is ever called).
 
 State = (task, planned path model, segment, branch time t): the arms are mid-step, the object is carried (a point on the closed-chain planned path).
@@ -39,12 +39,12 @@ from world_model.v2.adapters import rule1_contents as RC
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.checks import theta as TH
 from world_model.v2.core import types as TY
-from world_model.v2.stack.checks import admit as AD
-from world_model.v2.stack.checks import open_content as OCN
-from world_model.v2.stack.checks import payload as PAY
-from world_model.v2.stack.checks import rule1 as R1
-from world_model.v2.stack.checks import rule4 as R4
-from world_model.v2.stack.checks.row import Row, missing
+from world_model.v2.checks import admit as AD
+from world_model.v2.checks import open_content as OCN
+from world_model.v2.checks import payload as PAY
+from world_model.v2.checks import rule1 as R1
+from world_model.v2.checks import rule4 as R4
+from world_model.v2.checks.row import Row, missing
 from world_model.v2.stack.proposer import mock as MK
 
 # STOP_T0 (shortest stop time of the ladder) = TY.STOP_T_S: the stored backups' stop time, ONE ASSUMED source (stack/types.py), read at call time by _stop_t0()

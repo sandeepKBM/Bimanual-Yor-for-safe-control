@@ -52,9 +52,9 @@ M_RC = "world_model.v2.adapters.rule1_contents"
 M_R4 = "world_model.v2.adapters.rule4_contents"
 M_TYPES = "world_model.v2.core.types"
 M_PROBE = "world_model.v2.nero.contents.probe"
-M_ADMIT = "world_model.v2.stack.checks.admit"
+M_ADMIT = "world_model.v2.checks.admit"
 M_CERT = "world_model.v2.nero.contents.carry_cert"
-M_MOTION = "world_model.v2.stack.checks.motion"
+M_MOTION = "world_model.v2.checks.motion"
 M_COLROWS = "world_model.v2.adapters.collision_rows"
 
 # alias descriptors:  ("attr", module, name) | ("item", module, name, key) | ("kwdefault", module, func, arg) | ("dmin", module, func, keys) | ("dyrange", module, name)
@@ -249,7 +249,7 @@ def _same(a, b):
 
 def _install_recorders():
     """wrap motion.joint_pos_row to record the margin it is built with (read-back of PATH_MARGIN_MIN as the ROW used it)."""
-    from world_model.v2.stack.checks import motion as M
+    from world_model.v2.checks import motion as M
     rec = dict(joint_pos_margin=set())
     orig = M.joint_pos_row
 

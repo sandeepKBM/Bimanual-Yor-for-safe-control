@@ -96,10 +96,10 @@ def _widths(sb):
 
 def _over_all(s, sb, cx, cy, e_pos):
     """is (cx, cy) over the support for EVERY member of the measured set?  e_pos = world-axis half-widths of (cx, cy) (the crate's start-position error carried through the base turn).
-    Exact over the yaw interval (stack/checks/support.rect_margin): the point against the lower-size rectangle, centre +- hw, yaw +- hw.  A degenerate bounds entry: the legacy `_over`."""
+    Exact over the yaw interval (checks/support.rect_margin): the point against the lower-size rectangle, centre +- hw, yaw +- hw.  A degenerate bounds entry: the legacy `_over`."""
     if not sb or (not _widths(sb) and not any(float(v) > 0.0 for v in e_pos)):
         return _over(s, cx, cy)
-    from world_model.v2.stack.checks import support as SUP
+    from world_model.v2.checks import support as SUP
     e = (float(e_pos[0]) + float(sb["centre_hw"][0]), float(e_pos[1]) + float(sb["centre_hw"][1]))
     return bool(SUP.rect_margin((cx - sb["centre"][0], cy - sb["centre"][1]), e, sb["half_lo"], float(sb["yaw"]), float(sb["yaw_hw"])) >= 0.0)
 

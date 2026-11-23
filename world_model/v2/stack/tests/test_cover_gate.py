@@ -1,4 +1,4 @@
-"""K8 gate (owner-written, 11-16): Rule 3 runtime cover lookup (stack/checks/cover.py).  SIMULATION ONLY (pure).
+"""K8 gate (owner-written, 11-16): Rule 3 runtime cover lookup (checks/cover.py).  SIMULATION ONLY (pure).
 
   narrowing  any subset of the admitted recovery's verified set keeps it ("continue"), at every branch time it is listed
   switch     a set outside it but inside another listed recovery's set -> "switch" to that one
@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from world_model.v2.checks import theta as TH
-from world_model.v2.stack.checks import cover as COV
+from world_model.v2.checks import cover as COV
 
 
 def box(lo, hi):

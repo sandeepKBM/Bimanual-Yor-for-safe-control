@@ -1,7 +1,7 @@
 """adapters/skills_contents.py -- the measuring skills of the contents carry as stack ProbeSkills.  SIMULATION ONLY.   (11-09, probe-selection build step 3)
 
 `Weigh` wraps today's probe (nero/contents/probe.make_probe; default method "claw_guard" since 11-13, env BIMANUAL_PROBE) without changing a number of it:
-  limit_rows(theta_t)  the skill's own limit row BEFORE it runs: stack/checks/probe_rung.rung_row on the LIGHTEST total mass of Theta_t (the first push may not exceed it:
+  limit_rows(theta_t)  the skill's own limit row BEFORE it runs: checks/probe_rung.rung_row on the LIGHTEST total mass of Theta_t (the first push may not exceed it:
                        overshoot 0 by construction; payload at the rest pose u <= U_ADMIT, MODEL).  The probe's internal per-rung admission (Probe.admissible, rung_torque_u)
                        stays as it is.
   run(theta_t)         runs the probe (Probe.run(M_stop)) and returns probing.Reading("weigh", {"contents_mass_kg": (lo, hi)}, "interval" | "lower_bound", detail):
@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 
 from world_model.v2.nero.contents import probe as P
-from world_model.v2.stack.checks import probe_rung as PRG
+from world_model.v2.checks import probe_rung as PRG
 from world_model.v2.stack.probing import Reading
 
 FIELD = "contents_mass_kg"

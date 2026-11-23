@@ -5,7 +5,7 @@ import numpy as np
 
 from world_model.v2.robots.yor_base import drive as DR
 from world_model.v2.robots.yor_base import swerve as SW
-from world_model.v2.stack.checks import base_stop as BS
+from world_model.v2.checks import base_stop as BS
 from world_model.v2.planners import base_route as BR
 
 

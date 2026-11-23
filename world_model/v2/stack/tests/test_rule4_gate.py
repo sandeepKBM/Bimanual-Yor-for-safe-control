@@ -1,4 +1,4 @@
-"""K9 gate (owner-written, 11-16): Rule 4 (stack/checks/rule4.py) on synthetic callables.  SIMULATION ONLY (pure).
+"""K9 gate (owner-written, 11-16): Rule 4 (checks/rule4.py) on synthetic callables.  SIMULATION ONLY (pure).
 
   accepted only if the transfer AND the at-target rest (AND the next step, for an in-air target) pass on all of Theta_t
   a missing landing / missing phase is never accepted; no candidate is checked twice; refusal after max_rounds keeps the log
@@ -11,8 +11,8 @@ from dataclasses import dataclass
 import pytest
 
 from world_model.v2.checks import theta as TH
-from world_model.v2.stack.checks import rule4 as R4
-from world_model.v2.stack.checks.row import Row
+from world_model.v2.checks import rule4 as R4
+from world_model.v2.checks.row import Row
 
 TIMES = [0.0, 0.25, 0.5]
 THETA = TH.ThetaSet.box(m=(2.5, 3.0))
@@ -108,7 +108,7 @@ def test_box_trap_offgrid_set_down_is_a_safe_park(monkeypatch):
     from world_model.v2.adapters.tests.tilt_input import measured_tilt      # the recovery collision rows need the load tilt: MEASURED for the cell (n = 4 ASSUMED test choice)
     tilt = measured_tilt("box", (2.5, 3.0))
     from world_model.v2.adapters import rule4_contents as R4C
-    from world_model.v2.stack.checks import rule1 as R1
+    from world_model.v2.checks import rule1 as R1
     acc, log, tr = R4C.run_trap(True, t=0.8, tilt=tilt)
     assert tr["state"].t == 0.8
     assert acc is not None and acc.name == "set_down_start", [(e["round"], e["verdicts"]) for e in log]

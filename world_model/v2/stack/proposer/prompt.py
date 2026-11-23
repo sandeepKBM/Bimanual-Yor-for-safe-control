@@ -161,7 +161,7 @@ def scene_facts(task, world=None):
                          "Both claws are rigidly welded to the object at its handles/tabs for the whole motion (ASSUMED: grasping is not part of this task).  The object stays level."),
                   vocabulary=S.vocabulary(tuple(sp["supports"]), base=behind, grasp=grasped))
     from world_model.v2.stack.skills import catalog as CAT
-    from world_model.v2.stack.checks import kinds as KD
+    from world_model.v2.checks import kinds as KD
     c = CAT.cards(task)
     return dict(common, failure_kinds=KD.card(), phenomena=c["phenomena"], measuring_skills=c["skills"], skill_cards=CAT.skill_cards(task, ("step", "recovery")))
 
@@ -441,7 +441,7 @@ def geo_plan_prompt(task, gs):
     plan format of the system prompt refers to them), and the ask for the plan in the existing plan schema."""
     _geo_check_task(task)
     from world_model.v2.stack.skills import catalog as CAT
-    from world_model.v2.stack.checks import kinds as KD
+    from world_model.v2.checks import kinds as KD
     c = CAT.cards(task)
     return (f"TASK_ID: {task}\nTASK: {geo_task_spec(task)}\n\n"
             "ROBOT CARD (JSON):\n" + json.dumps(robot_limits(), sort_keys=True) + "\n\n"
@@ -544,7 +544,7 @@ def geo_facts(task, gs, answers=None):
     _geo_check_task(task)
     from world_model.v2.stack.skills import catalog as CAT
     sup = _support_names(gs)
-    from world_model.v2.stack.checks import kinds as KD
+    from world_model.v2.checks import kinds as KD
     c = CAT.cards(task)
     td = dict(task=task, instruction=geo_task_spec(task), supports=list(sup["all"]), goal_support=sup["goal"], start_support=sup["start"], goal_tol_m=GOAL_TOL_M)
     return dict(task=td, robot=robot_limits(), frame=_GEO_FRAME, grasp=_GEO_GRASP, vocabulary=S.vocabulary(tuple(sup["all"]), base=True, grasp=True),

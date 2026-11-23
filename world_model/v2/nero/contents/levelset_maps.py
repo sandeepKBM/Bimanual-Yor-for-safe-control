@@ -9,7 +9,7 @@ the grid, the boundary found and the agreement with the grid.  Distances are in 
     (stack/proposer/mock.oracle_plan -> compile_plan, as a0).  The loaded / arm-track cards are the SYNTHETIC test fixtures (stack/tests/synthetic_card.py), NOT measured: this map is a
     method demonstration on a fixture, not an admission result.
     f(c, a) = min( U_ADMIT - u_max , a_open - a )   [a_open term only when finite]  where u_max = env.worst(contents [c, c], every path sample, a, PAY.MODE) = the torque_payload row of
-    stack/checks/admit.py:admit (lines 91-96 build the same rows at the admitted a) and a_open from checks/open_content (admit.py:78).  `a` enters admit() as `a_nom` (admit.py:72, default A_NOM = 0.5,
+    checks/admit.py:admit (lines 91-96 build the same rows at the admitted a) and a_open from checks/open_content (admit.py:78).  `a` enters admit() as `a_nom` (admit.py:72, default A_NOM = 0.5,
     ASSUMED) and as the bisection range of payload.a_max (envelope.py:283, a_cap = 5.0) -- it is an INPUT of the torque row (payload.py:30) and an OUTPUT (a_admit) of the action rule.  The
     support_dest row (admit.py:97-98) does not depend on a and is NOT in f; it is reported per grid mass (`support_ok`).
     Box: c in probe.prior_contents("box") (ASSUMED prior, objects.BOX_CONTENTS_KG), a in (A_MIN = 0.05, 5.0 = payload a_cap).  Grid: 6 x 6.  Level set: anchor = (lightest mass, lowest a), rays reflected inward.
@@ -22,7 +22,7 @@ the grid, the boundary found and the agreement with the grid.  Distances are in 
 TILT AND CARRY ROWS (not run here: each evaluation is a set of simulated carries, minutes): f would be built as
     tilt row    f(a) = u_limit_deg - (the max over n carries of the peak object tilt, deg) at plan acceleration a, from tilt_measure.measure_plan (nero/contents/tilt_measure.py:418; n carries,
                 guarantee "MEASURED, sampled (a max over n members, not a bound over G)", lines 455-465), u_limit_deg = tilt_measure.u_limit_deg(task) (line 27); the row it feeds is
-                stack/checks/tilt.py:20 tilt_row (sampled, a >= every measured level).  A level-set over (a, c) re-measures the n carries per point; the memo of ray_bisect keeps one measurement per point.
+                checks/tilt.py:20 tilt_row (sampled, a >= every measured level).  A level-set over (a, c) re-measures the n carries per point; the memo of ray_bisect keeps one measurement per point.
     carry row   f(theta) = the carry's min row margin / U-limit margin over the carries (carry_cert.run / adapters/rule1_contents.run_cell), same sampled guarantee.
 Both are stubbed in `tilt_f` / `carry_f` (NotImplementedError).
 """
@@ -133,8 +133,8 @@ class StaticMap:
     def __init__(self, work, world=2):
         from world_model.v2.adapters import payload_envelope as PE
         from world_model.v2.stack import tasks as TK
-        from world_model.v2.stack.checks import open_content as OCN
-        from world_model.v2.stack.checks import payload as PAY
+        from world_model.v2.checks import open_content as OCN
+        from world_model.v2.checks import payload as PAY
         from world_model.v2.stack.proposer import compile as PC
         from world_model.v2.stack.proposer import mock as MK
         from world_model.v2.envs.table_behind import worlds as SM
@@ -345,7 +345,7 @@ def run_knob(out, world=100, mode="crate_only", n_draws=20, tol=0.01, step=0.05)
 # ------------------------------------------------------------------------------------------------------------------------------ stubs
 def tilt_f(*a, **k):
     raise NotImplementedError("tilt row f(a) = u_limit_deg(task) - max over n carries of the peak object tilt at plan acceleration a: tilt_measure.measure_plan "
-                              "(nero/contents/tilt_measure.py:418, guarantee 'MEASURED, sampled'; u_limit_deg line 27) feeding stack/checks/tilt.py:20 tilt_row; each point = n simulated carries (minutes): not run here")
+                              "(nero/contents/tilt_measure.py:418, guarantee 'MEASURED, sampled'; u_limit_deg line 27) feeding checks/tilt.py:20 tilt_row; each point = n simulated carries (minutes): not run here")
 
 
 def carry_f(*a, **k):

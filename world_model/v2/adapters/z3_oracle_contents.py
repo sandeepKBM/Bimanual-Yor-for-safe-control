@@ -8,7 +8,7 @@ are TRUE about the answer (stack/z3plan/types.Learned).  No new physics: it only
                measurement, which this oracle does not run, so it is MISSING (default ON): a MISSING row = NO information -> the plan is not admitted and only
                block_exact is learned (never a generalised block); stage d's Rule 1 recovery collision rows are MISSING for the same reason.
   d  rule1     adapters/rule1_contents.run_cell(..., wp=wp, fallback=False), one row per step, judged on the recovery program the plan names (vals["recovery"])
-  e  tilt      stack/checks/tilt.tilt_row on nero/results/tilt_table_2026-11-16/box_closed_chain/TABLE.json, ONLY for the default plan on a measured cell; else a
+  e  tilt      checks/tilt.tilt_row on nero/results/tilt_table_2026-11-16/box_closed_chain/TABLE.json, ONLY for the default plan on a measured cell; else a
                MISSING row (reported, NOT counted in `ok`; `tilt_missing=True` on the result)
 Knobs (domains()): zc (lift height), place_dx / place_dy (offset of the place target from the default goal), a (plan acceleration), recovery.
 
@@ -57,7 +57,7 @@ TILT_TABLE = pathlib.Path(__file__).resolve().parents[1] / "nero" / "results" / 
 EPS_A = 1e-9
 A_GE_REASON = ("a above a_admit, with a_admit set by the torque row alone (no open_content limit): a_admit = PAY.a_max = the bisected largest a with u <= U_ADMIT, so a torque row fails at a_admit + eps; "
                "block_a_ge needs utilisation non-decreasing in a: MEASURED on the default box path (z3_stage0_2026-11-16), ASSUMED for other paths and between the 0.025 grid points")
-A_GE_REASON_REFUSED = ("static refusal with a failing torque_payload row: stack/checks/admit.admit evaluates the torque rows at A_NOM (aa = a_nom when refused), NOT at the plan's a; "
+A_GE_REASON_REFUSED = ("static refusal with a failing torque_payload row: checks/admit.admit evaluates the torque rows at A_NOM (aa = a_nom when refused), NOT at the plan's a; "
                        "the refusal itself means PAY.a_max found no a >= A_MIN with u <= U_ADMIT (a_adm None or below A_MIN), so under the monotone assumption (utilisation non-decreasing in a: "
                        "MEASURED on the default box path z3_stage0_2026-11-16, ASSUMED for other paths and between grid points) every a >= A_MIN fails the torque row")
 
@@ -175,7 +175,7 @@ def to_waypoint(task, vals, world=None, scene=None):
 def reading_model(task="box") -> ReadingModel:
     """y = empty box mass + contents + n, |n| <= EPS_FREE (MEASURED, probe_calib_claw_guard) + nb (ASSUMED: TAU_NOISE through |pinv(J^T)_z|, max over the default path's samples)."""
     from world_model.v2.adapters import rule1_contents as RC
-    from world_model.v2.stack.checks import admit as AD
+    from world_model.v2.checks import admit as AD
     _require(task)
     ctx = RC.get_ctx(task, "closed_chain")
     spec = RC.claw_read_spec(task, ctx.read_nb(ctx.model(AD.A_NOM)))
@@ -303,7 +303,7 @@ class Oracle:
         # ---- b. static admission (for all theta in [lo, hi])
         ts = time.time()
         from world_model.v2.nero.contents import carry_cert as CC, probe as PR
-        from world_model.v2.stack.checks import payload as PAY
+        from world_model.v2.checks import payload as PAY
         st = CC.static_cell(self.task, (float(theta.lo), float(theta.hi)), self.world if self.world is not None else CC.world_default(self.task),
                             spec=PR.interval_spec(self.task, float(theta.lo), float(theta.hi)), wp=wp, planner="closed_chain")
         wall["b_static"] = time.time() - ts
@@ -324,7 +324,7 @@ class Oracle:
                     bad.append(x)
         refused = str(st["action"]).startswith("refuse")
         a_ad = st["a_admit"]
-        st_rows.insert(0, _row("static_action", not refused, None if a_ad is None else a_ad - a, "proof under MODEL (stack/checks/admit)",
+        st_rows.insert(0, _row("static_action", not refused, None if a_ad is None else a_ad - a, "proof under MODEL (checks/admit)",
                                f"action {st['action']!r}, a_admit {a_ad}, plan a {a}" + ("" if (not refused and a <= a_ad + EPS_A) else "; refused or a above a_admit")))
         rows.extend(st_rows)
         if refused:
@@ -438,8 +438,8 @@ class Oracle:
         # ---- e. tilt (default plan on a measured cell only)
         ts = time.time()
         from world_model.v2.nero.contents import carry as CR
-        from world_model.v2.stack.checks import tilt as TL
-        from world_model.v2.stack.checks.row import missing
+        from world_model.v2.checks import tilt as TL
+        from world_model.v2.checks.row import missing
         key = f"{self.task}|{float(theta.lo)}-{float(theta.hi)}"
         if not self._is_default(vals):
             tr = missing("obj_tilt", f"the tilt table ({TILT_TABLE.parent.name}) was measured on the DEFAULT plan only; this waypoint plan differs (zc {vals['zc']}, place offset ({vals['place_dx']}, {vals['place_dy']}))")

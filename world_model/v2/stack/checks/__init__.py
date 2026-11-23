@@ -1,2 +1,1 @@
-"""stack/checks -- the unified checks (11-09 plan): every check returns a `row.Row`; `row.combine` gives a stack.types.Verdict.
-Per-task facts come only from stack/tasks.py.  SIMULATION ONLY."""
+"""The old path of the checks package: its modules live in world_model/v2/checks/; each file here maps its old name to the new module."""

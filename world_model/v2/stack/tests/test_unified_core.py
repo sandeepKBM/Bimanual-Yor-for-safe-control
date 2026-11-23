@@ -8,13 +8,13 @@ from world_model.v2.stack import goal as GL
 from world_model.v2.checks import outcome as OC
 from world_model.v2.core import registry as REG
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.checks import dynamic as DY
-from world_model.v2.stack.checks import monitors as MON
-from world_model.v2.stack.checks import open_content as OCN
-from world_model.v2.stack.checks import plan_shape as PSH
-from world_model.v2.stack.checks import support as SUP
-from world_model.v2.stack.checks import tilt as TL
-from world_model.v2.stack.checks.row import Row, bound_margin, combine, inside, missing
+from world_model.v2.checks import dynamic as DY
+from world_model.v2.checks import monitors as MON
+from world_model.v2.checks import open_content as OCN
+from world_model.v2.checks import plan_shape as PSH
+from world_model.v2.checks import support as SUP
+from world_model.v2.checks import tilt as TL
+from world_model.v2.checks.row import Row, bound_margin, combine, inside, missing
 from world_model.v2.core.state import EndState, StepState
 from world_model.v2.core.types import Bound
 

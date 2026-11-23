@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from world_model.v2.stack.checks import kinds as KD
+from world_model.v2.checks import kinds as KD
 from world_model.v2.stack.proposer import mock as MK
 from world_model.v2.stack.proposer import prompt as PR
 from world_model.v2.stack.proposer import schema as S

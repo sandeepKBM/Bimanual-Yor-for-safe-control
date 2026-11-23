@@ -192,7 +192,7 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
         except CCP.PlanRefused as e:
             return refused_static(task, cell, spec, str(e))
         from world_model.v2.adapters import static_admission as SA
-        from world_model.v2.stack.checks.admit import PathSamples
+        from world_model.v2.checks.admit import PathSamples
         return SA.admit_static(task, cell, world, spec, PathSamples(offs, per_seg, cap, np.asarray(disp, float)), planner, wp)
     elif TK_moves(task):
         from world_model.v2.adapters import payload_envelope as PE

@@ -188,7 +188,7 @@ def required_end_pose(world, off_xy=(0.0, 0.0)):
 
 
 def support_geo(world, goal_support):
-    """MODEL: what stack/checks/support.support_row needs for the goal support of a table-behind task: the oriented support top (yaw, centre, half), the object's yaw in the world at the
+    """MODEL: what checks/support.support_row needs for the goal support of a table-behind task: the oriented support top (yaw, centre, half), the object's yaw in the world at the
     goal (start yaw + the base turn) and its footprint (the drawn crate).  None entries when the world has no such field."""
     sup = supports(world)[goal_support]
     g = goal(world)

@@ -183,7 +183,7 @@ def trap_T(dist, vmax, amax):
     return 2.0 * math.sqrt(s / amax)
 
 
-from world_model.v2.stack.checks import base_stop as _BS          # pure (no physics): the stop rows own SHIFT_YAW_SCRUB_RAD (one definition) and the mirrored PRE_STEER_MAX_S
+from world_model.v2.checks import base_stop as _BS          # pure (no physics): the stop rows own SHIFT_YAW_SCRUB_RAD (one definition) and the mirrored PRE_STEER_MAX_S
 
 SHIFT_YAW_SCRUB_RAD = _BS.SHIFT_YAW_SCRUB_RAD       # MEASURED scratchpad/swerve_shift/b.py, n=4, max over n (not a bound); see base_stop.py
 SEG_TIMEOUT_S = _BS.SEG_TIMEOUT_S       # ASSUMED USER 11-22 (one definition in base_stop; = nero/base/swerve.SEG_TIMEOUT_S, checked in tests/sim/test_base_constants.py)

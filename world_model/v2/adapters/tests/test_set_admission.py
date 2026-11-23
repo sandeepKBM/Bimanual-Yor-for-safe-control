@@ -22,7 +22,7 @@ from world_model.v2.adapters import grasp_rows as GRR
 from world_model.v2.adapters import static_admission as SA
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import probe as PR
-from world_model.v2.stack.checks.row import Row
+from world_model.v2.checks.row import Row
 
 HW = (0.012, 0.010, 0.005)
 
@@ -54,7 +54,7 @@ def test_shifted_spec_moves_empty_and_contents_together():
 
 # ------------------------------------------------------------------------------------------------------------------------------ the tip row (synthetic masses)
 def _tip_setup():
-    from world_model.v2.stack.checks import base_tip as T
+    from world_model.v2.checks import base_tip as T
     m = np.array([30.0, 5.0, 5.0, 0.25])
     p = np.array([[0.0, 0.0, 0.5], [0.1, 0.2, 0.9], [0.1, -0.2, 0.9], [0.45, 0.0, 0.95]])
     mm = T.MassModel(m, p, np.eye(3), np.array([0.45, 0.0, 0.8]), {})

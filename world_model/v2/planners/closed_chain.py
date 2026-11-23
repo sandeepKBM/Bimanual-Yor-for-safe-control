@@ -1297,7 +1297,7 @@ def _grasp_segment(inp, ap, t0):
 
 def _base_segment(inp, cc, prev, base, level, t0):
     """the Segment of a base move: mode "carry" (no new Mode literal), phases [("base_move", ref)], arms hold the last planned q of the previous move (ASSUMED A4).
-    ref = dict(route=[[kind, value], ...], level).  meta: base_ref, accel = dict(source="base_card", level), backup_phases = [(base_stop, BASE_STOP_MAX_S), (hold, 0.5)] by default (11-16; rows: stack/checks/base_stop.py)."""
+    ref = dict(route=[[kind, value], ...], level).  meta: base_ref, accel = dict(source="base_card", level), backup_phases = [(base_stop, BASE_STOP_MAX_S), (hold, 0.5)] by default (11-16; rows: checks/base_stop.py)."""
     after, route, lv = base
     lv = level or lv or BASE_LEVEL_DEFAULT
     be = _BASE_BACKEND or BR.default_backend()

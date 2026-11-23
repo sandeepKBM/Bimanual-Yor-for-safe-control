@@ -84,7 +84,8 @@ def _eval_member(args):
     from world_model.v2.nero.contents import nyu_hold as NH
     from world_model.v2.adapters import base_envelope as BE, base_tip_model as BT, contents_specs as CS
     from world_model.v2.nero.contents import objects as OB
-    from world_model.v2.stack.checks import base_motion as BM, base_tip as BTIP
+    from world_model.v2.checks import base_tip as BTIP
+    from world_model.v2.checks import base_motion as BM
     w = dataclasses.replace(pw, box_outer=tuple(float(x) for x in size))
     ctrs = {k: CS.contents_at(OB.boxed(*c).contents, w) for k, c in CELLS.items()}
     try:
@@ -149,7 +150,7 @@ def compare(n_worlds, n_random, procs, first=0, last=49):
 # ------------------------------------------------------------------------------------------------------------------------------ M4
 def test_truth_backend_unchanged():
     from world_model.v2.adapters import base_tip_model as BT, contents_specs as CS
-    from world_model.v2.stack.checks.row import Row
+    from world_model.v2.checks.row import Row
     w = CS.build_world(TASK)
     assert CS.size_vertices(w) == [("truth", w)] and CS.size_vertices(None) == [("truth", None)]
     mm = BT.mass_model(TASK, w)
@@ -214,7 +215,7 @@ def test_wrappers_return_the_worst():
     shifts = OB.com_shifts(CS.com_offset_hw(gw))       # base_tip set rows: worst over size vertices x the 8 COM corners (G2b, user 11-20); base_torque is unchanged
 
     def tip_worst(L):
-        from world_model.v2.stack.checks import base_tip as BTIP
+        from world_model.v2.checks import base_tip as BTIP
         acc, vals = BT.accels(L, "measured"), []
         for _, w in sv:
             mm0, c0 = BT.mass_model(TASK, w), CS.contents_at(contents, w)

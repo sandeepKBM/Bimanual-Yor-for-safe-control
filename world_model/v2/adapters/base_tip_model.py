@@ -1,4 +1,4 @@
-"""adapters/base_tip_model.py -- inputs of stack/checks/base_tip for the table-behind tasks, read from the compiled swerve scene.  SIMULATION ONLY.
+"""adapters/base_tip_model.py -- inputs of checks/base_tip for the table-behind tasks, read from the compiled swerve scene.  SIMULATION ONLY.
 
   mass_model(task)        MODEL: robot bodies (the base's free-joint tree, arms at the hold pose) as point masses at their COMs + the EMPTY
                           object from the ObjectSpec (empty_mass, empty_com), all in the base frame B (rotation centre on the floor, x forward).
@@ -23,7 +23,7 @@ from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.nero.contents import carry as CA
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.checks.base_tip import Accel, MassModel, Polygon
+from world_model.v2.checks.base_tip import Accel, MassModel, Polygon
 
 CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_G0c_2026-11-22/CARD.json"
 UNLOADED_CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_unloaded_2026-11-22/CARD.json"      # written by nero/base/end_error_card.py (owner installs it)
@@ -200,7 +200,7 @@ def unloaded_stop_card(level: str, arms: str, path=None):
 def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measured", world=None):
     """admission's base level for a table-behind task: the highest level whose tip row passes on spec.contents (Theta_t); None = refuse.
     Set world (GeomWorld): the row must pass at every crate-size vertex (contents_specs.size_vertices, M4); the worst vertex is the level's row."""
-    from world_model.v2.stack.checks import base_tip as T
+    from world_model.v2.checks import base_tip as T
     if CS.is_set_world(world):
         sv = CS.size_vertices(world)
         shifts = OB.com_shifts(CS.com_offset_hw(world))                  # G2b: x the corners of the crate-pose COM box (one corner, zero shift, when the set has no pose half-width)

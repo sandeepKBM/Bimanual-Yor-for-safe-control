@@ -7,7 +7,7 @@ from world_model.v2.adapters import base_envelope as BE
 from world_model.v2.adapters import base_tip_model as BT
 from world_model.v2.nero.contents import objects as OB
 from world_model.v2.nero.contents import scenes as SC
-from world_model.v2.stack.checks import base_motion as BM
+from world_model.v2.checks import base_motion as BM
 
 TASK = "box_behind"        # 11-21: the welded behind task (the nominal tray default hold refuses, claw-vs-mug 5 mm); tray-specific rows keep the tray below
 
@@ -88,7 +88,7 @@ def test_rows_on_g0b_heavy_box():
 
 
 def _zero_accs():
-    from world_model.v2.stack.checks.base_tip import Accel
+    from world_model.v2.checks.base_tip import Accel
     return {"line": Accel(a_lin=0.0, source="measured", n=1), "turn": Accel(alpha=0.0, w=0.0, source="measured", n=1)}
 
 

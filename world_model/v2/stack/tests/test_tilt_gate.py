@@ -1,4 +1,4 @@
-"""K4 gate (owner-written, 11-16): object-tilt row (stack/checks/tilt.py) on synthetic MEASURED tables.  SIMULATION ONLY (pure).
+"""K4 gate (owner-written, 11-16): object-tilt row (checks/tilt.py) on synthetic MEASURED tables.  SIMULATION ONLY (pure).
 
   level choice   the row uses the next measured level >= a_plan (never a lower one); above every level -> missing
   failures       a stopped or errored episode, or a peak >= the U limit, refutes; eps_upper counts every failure
@@ -11,8 +11,8 @@ import copy
 
 import pytest
 
-from world_model.v2.stack.checks import tilt as T
-from world_model.v2.stack.checks.dynamic import cp_upper
+from world_model.v2.checks import tilt as T
+from world_model.v2.checks.dynamic import cp_upper
 
 
 def _lvl(mx, n=20, stop=0, err=0, over=0):

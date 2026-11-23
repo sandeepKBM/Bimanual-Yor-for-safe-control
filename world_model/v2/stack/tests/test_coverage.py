@@ -7,8 +7,8 @@ import types
 import pytest
 
 from world_model.v2.stack import probing as PB
-from world_model.v2.stack.checks import admit as AD
-from world_model.v2.stack.checks import coverage as COV
+from world_model.v2.checks import admit as AD
+from world_model.v2.checks import coverage as COV
 from world_model.v2.stack.proposer import mock as MK
 from world_model.v2.stack.proposer import propose as PP
 from world_model.v2.stack.proposer import prompt as PR

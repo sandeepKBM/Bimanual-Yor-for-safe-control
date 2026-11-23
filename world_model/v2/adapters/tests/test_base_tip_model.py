@@ -5,7 +5,7 @@ import pytest
 from world_model.v2.adapters import base_tip_model as BT
 from world_model.v2.adapters import contents_specs as CS
 from world_model.v2.stack import tasks as TK
-from world_model.v2.stack.checks import base_tip as T
+from world_model.v2.checks import base_tip as T
 
 
 def _assert_cup_refusal(exc):
