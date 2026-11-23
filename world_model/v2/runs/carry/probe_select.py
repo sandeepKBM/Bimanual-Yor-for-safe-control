@@ -54,6 +54,8 @@ from world_model.v2.backends.carry import probe as P
 from world_model.v2.backends.carry import carry as CR
 from world_model.v2.proposer import probing as PB
 from world_model.v2.checks import fixability as FX
+from world_model.v2.checks import grade as GRD
+from world_model.v2.checks import kinds as KD
 from world_model.v2.proposer import schema as S
 from world_model.v2.proposer import propose as PP
 from world_model.v2.proposer import compile as PC
@@ -296,6 +298,62 @@ def t4_signature(fixable):
     return tuple(sorted({(d["step_index"], d["key"], d["pair"] or "") for d in fixable}, key=lambda x: (x[0] if x[0] is not None else -1, x[1], x[2])))
 
 
+def _norm(name, ok, margin, step=None):
+    """one normalized row (checks/grade.py): kind = kinds.kind_of(name) (it reads a "[seg]" suffix by the prefix rule), unit = KINDS[kind]["unit"] (the one source)."""
+    k = KD.kind_of(str(name))
+    m = None if margin is None or not math.isfinite(float(margin)) else float(margin)
+    return dict(name=str(name), kind=k, ok=ok, margin=m, unit=KD.KINDS[k]["unit"] if k else None, step=step)
+
+
+def normalized_rows(st=None, prows=None, rule1=None, base_why=None):
+    """owner 11-23: the ONE adapter from the admission's row shapes to the normalized rows grade() takes -> [{name, kind, ok, margin, unit, step}].  Sign: margin >= 0 passes, < 0 fails.
+      st (carry_cert.static_cell dict): torque_payload margin = U_ADMIT - u_max; open_content = a_open - a_plan; support_dest = margin_m; any other static row: margin None.  Static rows are
+        keyed by segment name and no segment -> step table exists, so step is None.  A row object that appears under two segments (support_dest) is taken once.
+      prows (planned_path_rows dicts): margin as given; a row with guarantee "missing" is NOT EVALUATED (ok None): a missing model is not a physical failure.
+      rule1 (rule1_failures dicts, all failing): margin = distance_m - d_min_m, step = step_index.
+      base_why (decision["why_base"], {level: ["row: why", ...]}): name only (ok False), margin None, step None."""
+    from world_model.v2.backends.carry import envelope as E
+    out, seen = [], set()
+    for seg, rr in ((st or {}).get("rows") or {}).items():
+        for name, r in rr.items():
+            if not isinstance(r, dict) or id(r) in seen:
+                continue
+            seen.add(id(r))
+            if name == "torque_payload" and r.get("u_max") is not None:
+                m = E.U_ADMIT - float(r["u_max"])
+            elif name == "open_content" and r.get("a_open") is not None and r.get("a_plan") is not None:
+                m = float(r["a_open"]) - float(r["a_plan"])
+            elif name == "support_dest":
+                m = r.get("margin_m")
+            else:
+                m = None
+            out.append(_norm(name, r.get("ok"), m))
+    for r in prows or []:
+        miss = r.get("guarantee") == "missing"
+        out.append(_norm(r.get("name"), None if miss else r.get("ok"), r.get("margin")))
+    for d in rule1 or []:
+        dm, dn = d.get("distance_m"), d.get("d_min_m")
+        out.append(_norm(d.get("row"), False, None if dm is None or dn is None else float(dm) - float(dn), d.get("step_index")))
+    seen_b = set()
+    for L, lst in (base_why or {}).items():
+        for t in lst:
+            nm = str(t).split(": ", 1)[0]
+            if nm not in seen_b:
+                seen_b.add(nm)
+                out.append(_norm(nm, False, None))
+    return out
+
+
+def _set_grade(w, att, **kw):
+    """grade the CURRENT plan's failure_modes against this admission's rows (v3 plans only; a v2 plan has no failure_modes and nothing is recorded) -> w.grade, att["failure_modes_graded"].
+    Called after the rows and again after Rule 1 (which adds its failing rows); the last call wins."""
+    fm = w.cur_pd.get("failure_modes")
+    if fm is None:
+        return
+    w.grade = GRD.grade(fm, normalized_rows(**kw))
+    att["failure_modes_graded"] = clean(w.grade)
+
+
 def evidence(trigger, readings, events, st, cov, shown=None, extra_rows=None, action=None, rule1_refusals=None, fixed_constraints=None):
     """the Rule 2 evidence dict (prompt.reask_evidence_block): only measurements and checker outputs (no truth)."""
     skipped = [dict(probe=e["skill"], why=e["kind"], failed_rows=e.get("failed_rows", [])) for e in events if e["kind"] in ("skipped", "no_probe_needed")]
@@ -377,6 +435,7 @@ class _RunState:
     probe_viol: object = None
     rec: dict = dataclasses.field(default_factory=dict)
     admitted: bool = False
+    grade: object = None                                                     # owner 11-23: the last admission grade of the current plan (checks/grade.grade), None for a v2 plan / not graded
     pre: object = None                                                       # 11-20 B5: the pre-grasp phase record (rows + the executed approach / grasp), None for a plan without a grasp step
 
 
@@ -412,6 +471,7 @@ def _phase_probe(w: _RunState):
     k = len(w.attempts)
     w.k = k
     w.t4_pending, w.r1_fixable, w.r1_fixed, w.t4_ev = None, [], [], {}
+    w.grade = None
     w.att = att = dict(attempt=k, plan_id=cur_pd.get("plan_id"), phenomena=cur_pd["phenomena"], probes=list(cur_pd["probes"]))
     cm = c.cmax(cur_wp)
     w.weigh.m_stop = None if cm is None else w.e + cm
@@ -454,6 +514,7 @@ def _phase_admit(w: _RunState):
     w.cov = cov = CAT.coverage(task, cum, mode=c.coverage_mode, named=named, new_names=new_names)
     c_lo, c_hi = cum.theta_t[FIELD]
     w.st, w.lvl_rows, w.wp_run = None, None, None
+    prows = None
     path_out = {}                                                        # 11-17: planned_path_rows hands its TiltSpec to Rule 1 / Rule 4 (same plan, cell, a)
     if cov.refuses:
         w.decision = decision = dict(action="refuse (uncovered)", a_admit=None, u_nom=None, contents=[c_lo, c_hi], refused_by="coverage", uncovered=cov.uncovered)
@@ -485,6 +546,8 @@ def _phase_admit(w: _RunState):
             if bad:
                 w.decision = decision = dict(decision, action=PATH_ACTION, a_admit=None, refused_by="path_rows", path_rows_failing=clean([dict(row=r["name"], guarantee=r.get("guarantee"), why=r.get("why")) for r in bad]))
     att.update(coverage=cov.to_dict(), decision=clean(decision), t1_shown=shown)
+    gkw = dict(st=w.st, prows=prows, base_why=decision.get("why_base"))
+    _set_grade(w, att, **gkw)
     w.attempts.append(att)
     if shown:
         w.trigger = "T1"
@@ -511,6 +574,7 @@ def _phase_admit(w: _RunState):
                 w.r1_final = dict(recs=r1, wp=wp_r1, a=decision["a_admit"], level=decision.get("base_level") if c.behind else None, tilt=path_out.get("tilt_spec"))
                 return False
             w.r1_fixable, w.r1_fixed, r1_untag = rule1_failures(r1)
+            _set_grade(w, att, rule1=w.r1_fixable + w.r1_fixed + r1_untag, **gkw)
         except Exception as ex:                                         # owner 11-16 / 11-17: fail CLOSED (a crashed safety check, or its failure tagging, never lets the carry run); recorded
             att["rule1"] = dict(error=repr(ex)[:300])
             w.decision, w.end_reason = dict(decision, action=RULE1_ERROR_ACTION, a_admit=None, refused_by="rule1"), "rule1_error"
@@ -553,6 +617,8 @@ def _phase_reask(w: _RunState):
         w.end_reason = "reask_limit"
         return False
     ev = evidence(trigger, w.readings, w.events, st, cov, shown, action=decision["action"], rule1_refusals=w.r1_fixable, fixed_constraints=w.r1_fixed)
+    if w.grade and w.grade["named_failed"]:
+        ev["named_failed"] = clean(w.grade["named_failed"])        # owner 11-23: re-ask evidence lines (prompt.reask_evidence_block); the rejection re-asks keep them through the evidence prefix
     if decision["refused_by"] == "base_level":
         ev["failing_rows"] = ev.get("failing_rows", []) + [dict(row="base_level", why=clean(decision.get("why_base")))]
     if cov.refuses:
@@ -727,6 +793,10 @@ def _phase_finish(w: _RunState):
         readings=[reading_json(r) for r in readings], theta_t={f: list(v) for f, v in cum.theta_t.items()}, coverage=None if cov is None else cov.to_dict(),
         n_reasks=len(reasks), reasks=reasks, reask_end=end_reason, t1_reachable=T1_REACHABLE, request_budget=(cfg.get("budget").record() if cfg.get("budget") is not None else None), t_events=w.t_events, t_counts=dict(counts), stopped=stopped, attempts=attempts,
         out_of_scope=CAT.OUT_OF_SCOPE_NOTE, guarantee="proof for the admission rows under MODEL; Theta_t from the weigh = sampled (calibration n = 20 per task)"))
+    if final_pd.get("failure_modes") is not None:                            # schema v3 plans only (a v2 record is unchanged); graded = the LAST admission grade of the final plan
+        from world_model.v2.proposer import prompt as _PR
+        rec["failure_modes"] = clean(dict(list=final_pd["failure_modes"], graded=w.grade, prompt_version=_PR.PROMPT_VERSION,
+                                          ungraded=[dict(attempt=r["attempt"], graded=None, ungraded_stage=a.get("stage")) for r in reasks for a in (r.get("rejected_attempts") or [])]))   # owner 11-23: rejected (parse/schema/compile/planner) attempts have no rows: not graded
     rec["wall_s"] = round(time.time() - w.t0, 1)
     return rec
 
