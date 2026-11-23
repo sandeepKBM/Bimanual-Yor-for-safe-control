@@ -39,8 +39,8 @@ WORLD_LISTS = {                     # task world lists: name -> function(task, i
     "table_behind": "world_model.v2.envs.table_behind.worlds:behind_world",
 }
 TRAY_FILTERS = {                    # tray_rep safety filters built on bridge/filters.Filter (tray_rep/bridge/filters.make_filter resolves these names)
-    "F5": "world_model.v2.tray_rep.sets.filter:F5SetFilter",                 # analytic set-reachability filter
-    "F5P": "world_model.v2.tray_rep.sets.vlmprior.filter:F5PFilter",        # F5 + synthetic VLM prior / online belief resistance set
+    "F5": "world_model.v2.backends.tray_rep.sets.filter:F5SetFilter",                 # analytic set-reachability filter
+    "F5P": "world_model.v2.backends.tray_rep.sets.vlmprior.filter:F5PFilter",        # F5 + synthetic VLM prior / online belief resistance set
 }
 PRODUCERS = {
     "truth": "world_model.v2.stack.producers:ContentsTruthProducer",

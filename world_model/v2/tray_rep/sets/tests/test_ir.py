@@ -6,7 +6,7 @@ import pytest
 from world_model.v2.core import ir
 from world_model.v2.core.ir import (Entity, Pose, Unc, Point, Sphere, BoxShape, Region, prism_xy, shrink)
 from world_model.v2.core.zono import Zonotope, Polytope
-from world_model.v2.tray_rep.sets import tray_spec as TS
+from world_model.v2.backends.tray_rep.sets import tray_spec as TS
 
 
 class S:

@@ -291,7 +291,7 @@ class CupWristProducer(Producer):
         self.cup = cup
         if plane_z is None:
             plane_z = U.cup_dims(cup)[1] / 2          # the blob centroid height = mid-height of the cup
-        from world_model.v2.tray_rep.perception import depth_sim as D
+        from world_model.v2.backends.tray_rep.perception import depth_sim as D
         self.spec = D.CAMERAS["wrist_l"]
         self.calib, self.plane_z, self.pos_prior, self.rot_prior = calib, plane_z, pos_prior, rot_prior
         self.mu_prior, self.hold_s, self.min_px, self.gate = mu_prior, hold_s, min_px, gate

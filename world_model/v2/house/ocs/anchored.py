@@ -80,7 +80,7 @@ class BlobPlaneSource(MeasurementSource):
 
     def __init__(self, calib=None, prefix: str = "obj", plane_z: float | None = None, gate=None, min_px: int = 3000, cam: str = "wrist_l",
                  pos_prior: float = 0.02, rot_prior: float = 0.10, blobs=None):
-        from world_model.v2.tray_rep.perception import depth_sim as DS
+        from world_model.v2.backends.tray_rep.perception import depth_sim as DS
         self.spec = DS.CAMERAS[cam]
         self.calib, self.prefix, self.plane_z, self.gate, self.min_px = calib, prefix, plane_z, gate, min_px
         self.pos_prior, self.rot_prior = pos_prior, rot_prior

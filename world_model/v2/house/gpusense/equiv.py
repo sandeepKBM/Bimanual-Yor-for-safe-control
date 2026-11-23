@@ -138,7 +138,7 @@ def mapping(nf_max=60):
     from world_model.v2.house.loc.estimator import LocCfg, PoseEstimator, scaled
     from world_model.v2.house.teleop import scene as SC, geom as GM
     from world_model.v2.house.gpusense import mapping as GMAP, core as C
-    from world_model.v2.tray_rep.perception import depth_sim as D
+    from world_model.v2.backends.tray_rep.perception import depth_sim as D
     scene = SC.get_scene("h5"); cfg = MP.MapCfg()
     m = B.load_house_spec(scene.house, True).compile(); d = mujoco.MjData(m); mujoco.mj_forward(m, d)
     path = C.snapshot_model_bytes(m, str(OUT / "h5house.mjb"))

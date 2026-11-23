@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from world_model.v2.tray_rep import env as E
-from world_model.v2.tray_rep.sets import reach as RC
+from world_model.v2.backends.tray_rep import env as E
+from world_model.v2.backends.tray_rep.sets import reach as RC
 from world_model.v2.backends.testbeds.b_tray_ball import analytic as AN
 
 

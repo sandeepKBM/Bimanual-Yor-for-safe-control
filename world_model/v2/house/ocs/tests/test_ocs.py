@@ -6,7 +6,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import tray_spec as TS, reach as RE
+from world_model.v2.backends.tray_rep.sets import tray_spec as TS
+from world_model.v2.backends.tray_rep.sets import reach as RE
 from world_model.v2.core import ir as IR
 from world_model.v2.core.ir import Pose, Unc, BoxShape, ZonoShape, Point
 from world_model.v2.core.zono import Zonotope

@@ -84,7 +84,7 @@ def test_canonical_yaw_keeps_axis_and_is_a_rotation():
 
 
 def test_wrist_depth_noise_is_seeded_and_respects_valid_range():
-    from world_model.v2.tray_rep.perception import depth_sim as D
+    from world_model.v2.backends.tray_rep.perception import depth_sim as D
     spec = D.CAMERAS["wrist_r"]
     K = FR.K_from_fovy(spec.fovy, 160, 90)
     z = np.full((90, 160), 0.4)

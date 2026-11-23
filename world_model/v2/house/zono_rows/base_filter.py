@@ -43,7 +43,7 @@ from world_model.v2.house.zono_rows.rows import ZonoSet
 for _p in (R.REPO,):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
-from world_model.v2.tray_rep.sets import qp as QP  # noqa: E402
+from world_model.v2.controllers.tray_rep.sets import qp as QP  # noqa: E402
 
 
 @dataclass

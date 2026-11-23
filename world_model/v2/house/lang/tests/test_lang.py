@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.house.lang import backend as BE, grounding as GR, authoring as AU, prior as PR, session as SE, hooks as HK
-from world_model.v2.tray_rep.sets import tray_spec as TS
+from world_model.v2.backends.tray_rep.sets import tray_spec as TS
 from world_model.v2.core import ir as IR
 
 PKL = "/data/local/ss5772/molmospaces/flagship/perception/perception_desk.pkl"

@@ -86,7 +86,7 @@ def build_model(consts, fovy, rgba_cup="0.85 0.15 0.15 0.95", rgba_ball="0.15 0.
 
 def capture_views(consts, fovy, W, H, n, dists, seed=0, noise=True):
     import mujoco
-    from world_model.v2.tray_rep.perception import depth_sim as D
+    from world_model.v2.backends.tray_rep.perception import depth_sim as D
     m = build_model(consts, fovy)
     d = mujoco.MjData(m)
     rend = FR.RGBDRenderer(m, W, H)

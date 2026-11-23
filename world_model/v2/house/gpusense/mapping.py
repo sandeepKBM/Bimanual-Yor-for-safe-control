@@ -341,7 +341,7 @@ def build_map_gpu(scene, cfg=None, loc_cfg=None, verbose=True, device="cuda", tm
     from world_model.v2.house.loc import mapper as MP
     from world_model.v2.house.loc.estimator import LocCfg, PoseEstimator, scaled
     from world_model.v2.house.teleop import scene as SC
-    from world_model.v2.tray_rep.perception import depth_sim as D
+    from world_model.v2.backends.tray_rep.perception import depth_sim as D
     from world_model.v2.house.gpusense import core as C
     cfg = cfg or MP.MapCfg()
     t0 = time.time()

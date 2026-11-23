@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from world_model.v2.tray_rep.sets import qp
+from world_model.v2.controllers.tray_rep.sets import qp
 
 osqp = pytest.importorskip("osqp")
 import scipy.sparse as sp

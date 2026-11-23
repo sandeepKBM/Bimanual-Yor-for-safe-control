@@ -2,10 +2,11 @@
 import numpy as np
 import pytest
 
-from world_model.v2.tray_rep import common as K
-from world_model.v2.tray_rep import env as E
-from world_model.v2.tray_rep.store import Store
-from world_model.v2.tray_rep.bridge import episode as EP, filters as F
+from world_model.v2.backends.tray_rep import common as K
+from world_model.v2.backends.tray_rep import env as E
+from world_model.v2.backends.tray_rep.store import Store
+from world_model.v2.backends.tray_rep.bridge import filters as F
+from world_model.v2.backends.tray_rep.bridge import episode as EP
 
 TIMING = ("wall_s", "filt_s", "sim_s", "x_f5_ms", "x_f5_ms_max", "x_f5_ms_mean")
 
@@ -84,7 +85,7 @@ def test_status_three_values_by_construction():
 
 def test_no_hardware_modules_imported():
     import sys
-    import world_model.v2.tray_rep.sets.filter  # noqa: F401
-    import world_model.v2.tray_rep.sets.validate_reach  # noqa: F401
+    import world_model.v2.backends.tray_rep.sets.filter  # noqa: F401
+    import world_model.v2.runs.tray_rep.sets.validate_reach  # noqa: F401
     bad = [m for m in sys.modules if m.startswith("YOR") or m.split(".")[0] in ("piper_sdk", "can", "xarm", "rclpy", "serial")]
     assert not bad, bad

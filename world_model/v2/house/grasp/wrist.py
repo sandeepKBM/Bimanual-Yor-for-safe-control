@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import mujoco
 import numpy as np
 
-from world_model.v2.tray_rep.perception import depth_sim as D
+from world_model.v2.backends.tray_rep.perception import depth_sim as D
 
 CUTOFF_MULT = 1.2
 MASK_GROUPS = (0, 3, 4)

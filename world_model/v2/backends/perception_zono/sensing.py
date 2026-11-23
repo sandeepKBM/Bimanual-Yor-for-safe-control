@@ -17,7 +17,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import mujoco
 
-from world_model.v2.tray_rep.perception.depth_sim import CAMERAS, RIGS, DepthCamera
+from world_model.v2.backends.tray_rep.perception.depth_sim import CAMERAS, RIGS, DepthCamera
 
 TRAY_POS = np.array([0.0, 0.0, 1.0])
 TRAY_R = np.eye(3)

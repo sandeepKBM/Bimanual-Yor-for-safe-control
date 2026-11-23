@@ -3,8 +3,8 @@ import math
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets.vlmprior import conformal as CF
-from world_model.v2.tray_rep.sets.vlmprior import prior as PR
+from world_model.v2.backends.tray_rep.sets.vlmprior import conformal as CF
+from world_model.v2.backends.tray_rep.sets.vlmprior import prior as PR
 
 
 def test_deterministic_and_seed_dependent():

@@ -25,7 +25,7 @@ from typing import Callable
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import reach as RE
+from world_model.v2.backends.tray_rep.sets import reach as RE
 from world_model.v2.core.ir import Pose, Unc
 from world_model.v2.core.zono import Zonotope
 

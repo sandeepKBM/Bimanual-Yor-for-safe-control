@@ -108,7 +108,7 @@ def inputs_equivalence(n_ticks=150, seed=0):
     from world_model.v2.house.ocs.producers import TruthProducer, Pipeline, ObstacleZonoProducer
     from world_model.v2.house.ocs.views import LiveView, Recording
     from world_model.v2.house.ocs import consumers as C
-    from world_model.v2.tray_rep.sets import tray_spec as TS
+    from world_model.v2.backends.tray_rep.sets import tray_spec as TS
     sim = TeleopSim("h5", grasped=True, seed=seed, with_people=True)
     sc = sim.scene
     wp = sc.waypoints

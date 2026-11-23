@@ -199,7 +199,7 @@ def head_cam_base(lift, pitch_deg=HEAD_PITCH_DEG, left=True):
 def head_spec(W, H):
     """depth_sim.CamSpec of the ZED head: stereo law with the ZED geometry at THIS resolution (f from fovy; native_H = H so f_native = f), refit sigma_disp 0.176 px, 4.8 mm floor,
     2 % dropout, 0.2 % outliers, 1 mm quantisation, grazing > 80 deg invalid, valid range [0.3, 5] m."""
-    from world_model.v2.tray_rep.perception import depth_sim as D
+    from world_model.v2.backends.tray_rep.perception import depth_sim as D
     return D.CamSpec(name="zed_head", mount="world", pos=(0.0, 0.0, 0.0), R=tuple(np.eye(3).ravel()), fovy=HEAD_FOVY, W=W, H=H, native_H=H, baseline=HEAD_BASELINE,
                      sigma_disp_px=HEAD_SIGMA_DISP_PX, sigma_floor=HEAD_SIGMA_FLOOR, z_min=0.30, z_max=5.0, assumed_depth=False, note="ZED head (proposed torso mount)")
 
@@ -250,7 +250,7 @@ class FPRender:
         os.environ.setdefault("MUJOCO_GL", "egl")
         import mujoco
         from world_model.v2.house.teleop.sim import TeleopSim
-        from world_model.v2.tray_rep.perception import depth_sim as D
+        from world_model.v2.backends.tray_rep.perception import depth_sim as D
         self.mj, self.W, self.H = mujoco, W, H
         sim = TeleopSim(scene, grasped=True, seed=seed, with_people=False)          # same construction as ocs.record.record_carry (people are irrelevant to a wrist view)
         self.sim = sim

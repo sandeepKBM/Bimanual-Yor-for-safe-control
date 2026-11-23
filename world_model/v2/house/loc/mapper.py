@@ -160,7 +160,7 @@ class HeadDepth:
     place them with ANY pose (the estimate)."""
 
     def __init__(self, m, d, cfg: MapCfg, seed=0):
-        from world_model.v2.tray_rep.perception import depth_sim as D
+        from world_model.v2.backends.tray_rep.perception import depth_sim as D
         self.m, self.d, self.cfg = m, d, cfg
         self.spec = D.CamSpec(name="zed_map", mount="world", pos=(0, 0, 0), R=tuple(np.eye(3).ravel()), fovy=cfg.fovy, W=cfg.W, H=cfg.H, z_max=cfg.z_map_max)
         W, H = cfg.W, cfg.H

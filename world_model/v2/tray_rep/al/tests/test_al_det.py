@@ -13,13 +13,13 @@ from pathlib import Path
 
 
 def run(policy, regime, out, n, workers, extra=()):
-    cmd = [sys.executable, "-m", "world_model.v2.tray_rep.al.run_al", "--policy", policy, "--regime", regime, "--split", "val", "--n-eps", str(n), "--workers", str(workers),
+    cmd = [sys.executable, "-m", "world_model.v2.runs.tray_rep.al.run_al", "--policy", policy, "--regime", regime, "--split", "val", "--n-eps", str(n), "--workers", str(workers),
            "--out", str(out), *extra]
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, env=os.environ.copy())
 
 
 def recs(out, regime, policy):
-    from world_model.v2.tray_rep.al.run_al import policy_tag
+    from world_model.v2.runs.tray_rep.al.run_al import policy_tag
     rs = {}
     for f in (Path(out) / regime / policy_tag(policy)).glob("AL__*.jsonl"):
         for ln in f.read_text().splitlines():

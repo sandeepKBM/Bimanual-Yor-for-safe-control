@@ -32,7 +32,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import reach as RE, tray_spec as TS, qp as QP
+from world_model.v2.controllers.tray_rep.sets import qp as QP
+from world_model.v2.backends.tray_rep.sets import tray_spec as TS
+from world_model.v2.backends.tray_rep.sets import reach as RE
 from world_model.v2.core import ir as IR
 
 from world_model.v2.house.teleop import base as BS

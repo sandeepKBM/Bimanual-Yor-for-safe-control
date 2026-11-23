@@ -35,9 +35,9 @@ from dataclasses import dataclass, replace
 import numpy as np
 import mujoco
 
-from world_model.v2.tray_rep.perception import depth_sim as D
-from world_model.v2.tray_rep.perception import ball_estimator as BE
-from world_model.v2.tray_rep.perception import pc_env as PC
+from world_model.v2.backends.tray_rep.perception import depth_sim as D
+from world_model.v2.backends.tray_rep.perception import ball_estimator as BE
+from world_model.v2.backends.tray_rep.perception import pc_env as PC
 from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY
 from world_model.v2.house import build as B
 from world_model.v2.house import assets as A

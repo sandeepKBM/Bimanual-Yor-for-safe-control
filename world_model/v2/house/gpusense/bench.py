@@ -127,7 +127,7 @@ def mapping():
     from world_model.v2.house.loc.estimator import LocCfg, PoseEstimator, scaled
     from world_model.v2.house.teleop import scene as SC, geom as GM
     from world_model.v2.house.gpusense import mapping as GMAP, core as C
-    from world_model.v2.tray_rep.perception import depth_sim as D
+    from world_model.v2.backends.tray_rep.perception import depth_sim as D
     TMP.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     scene = SC.get_scene("h5")

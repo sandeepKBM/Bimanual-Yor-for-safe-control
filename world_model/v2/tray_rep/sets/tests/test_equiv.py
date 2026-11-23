@@ -11,11 +11,11 @@ atom with a sphere ball and no shrink:  d_body = d - r_ball. That mapping is che
 import numpy as np
 import pytest
 
-from world_model.v2.tray_rep import common as K
-from world_model.v2.tray_rep import env as E
-from world_model.v2.tray_rep.store import Store
+from world_model.v2.backends.tray_rep import common as K
+from world_model.v2.backends.tray_rep import env as E
+from world_model.v2.backends.tray_rep.store import Store
 from world_model.v2.core import ir
-from world_model.v2.tray_rep.sets import tray_spec as TS
+from world_model.v2.backends.tray_rep.sets import tray_spec as TS
 from world_model.v2.backends.testbeds.b_tray_ball.tray_env import sdf_rect, HX, HY
 
 DATA = K.ROOT / "data_piper_full"

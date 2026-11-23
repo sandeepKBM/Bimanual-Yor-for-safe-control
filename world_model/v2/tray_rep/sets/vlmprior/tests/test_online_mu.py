@@ -4,8 +4,8 @@ import time
 
 import numpy as np
 
-from world_model.v2.tray_rep.sets import reach as RC
-from world_model.v2.tray_rep.sets.vlmprior import online_mu as OM
+from world_model.v2.backends.tray_rep.sets import reach as RC
+from world_model.v2.backends.tray_rep.sets.vlmprior import online_mu as OM
 
 
 def synth_stream(mu_true, T=150, amp=0.12, per=2.0, seed=0, ball0=(0.0, 0.0)):

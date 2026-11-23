@@ -22,7 +22,7 @@ REPO = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO))
 from world_model.v2.core import ir  # noqa: E402
 from world_model.v2.core.ir import Entity, Pose, Point, BoxShape, prism_xy  # noqa: E402
-from world_model.v2.tray_rep.sets.tray_spec import TRAY_SPEC_FULL  # noqa: E402
+from world_model.v2.backends.tray_rep.sets.tray_spec import TRAY_SPEC_FULL  # noqa: E402
 
 HX, HY, TT = 0.15, 0.10, 0.003
 PARAMS = dict(H=1, lo=0, r_shrink=0.0, theta_max=0.3, r_ball=0.03)   # K=1 state: horizon window collapses to the single tick

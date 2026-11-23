@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 import mujoco
 import numpy as np
 
-from world_model.v2.tray_rep.perception import depth_sim as D
+from world_model.v2.backends.tray_rep.perception import depth_sim as D
 from world_model.v2.house import perception_bridge as PB
 
 G_CAST = (3, 4, 5)
