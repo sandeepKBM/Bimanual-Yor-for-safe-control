@@ -87,6 +87,77 @@ def _vertices(contents):
     return [(float(mm), np.asarray(v, float)) for mm in sorted({contents.m_lo, contents.m_hi}) for v in contents.P]
 
 
+# ---------------------------------------------------------------------------------------------------------------------------
+# Closed-form acceleration-bound inverses of the rows below (Part C step 1; pure functions of the row's own inputs, no change to any row).
+# Each returns {"line": a_lin_max [m/s^2], "alpha": alpha_max [rad/s^2] at the given w, "w": w_max [rad/s] at the given alpha}: the largest box
+# component for which the row passes with zero margin, for the Accel boxes the row takes (line: |a_b| <= a_lin; turn: alpha in +-A, w^2 in {0, w^2}).
+# Convention: +inf = unbounded by this row; -inf = the row refuses even at zero acceleration (static load alone), no admissible a exists.
+def _line_bound(L, base, gain):
+    """largest a >= 0 with |base| + a gain <= L, elementwise arrays, min over elements; -inf if some |base| > L; +inf if all gains are 0."""
+    L, base, gain = np.broadcast_arrays(np.asarray(L, float), np.asarray(base, float), np.asarray(gain, float))
+    num = L - np.abs(base)
+    if np.any(num < 0.0):
+        return -np.inf
+    with np.errstate(divide="ignore", invalid="ignore"):
+        r = np.where(gain > 0.0, num / gain, np.inf)
+    return float(np.min(r))
+
+
+def _alpha_bound(L, t0, ga, gw, c, d, w2s):
+    """largest A >= 0 with |t0 + gw x + s ga A| + c A + d x <= L for s = +-1 and every x in w2s (the row's four turn corners).  max over s = |t0 + gw x| + |ga| A."""
+    out = np.inf
+    for x in w2s:
+        out = min(out, _line_bound(np.asarray(L, float) - d * x, np.asarray(t0, float) + gw * x, np.abs(ga) + c))
+    return out
+
+
+def _w2_bound(L, t0, ga, gw, c, d, A):
+    """largest x = w^2 >= 0 with |t0 + s ga A + gw x| + c A + d x <= L for s = +-1 (and the x = 0 corner).  The left side is convex in x, so the set is [0, x*]: each of the two
+    linear pieces b + h x + d x <= L' and -(b + h x) + d x <= L' (b = t0 + s ga A, L' = L - c A) bounds x only when its coefficient is positive."""
+    Lp = np.asarray(L, float) - c * A
+    out = np.inf
+    for sg in (-1.0, 1.0):
+        b = np.asarray(t0, float) + sg * ga * A
+        if np.any(np.abs(b) > Lp):
+            return -np.inf
+        with np.errstate(divide="ignore", invalid="ignore"):
+            r1 = np.where(gw + d > 0.0, (Lp - b) / (gw + d), np.inf)
+            r2 = np.where(d - gw > 0.0, (Lp + b) / (d - gw), np.inf)
+        out = min(out, float(np.min(r1)), float(np.min(r2)))
+    return out
+
+
+def _spread_affine(fn, vert):
+    """(z, c, d) with spread(vert, alpha, w2) = z + c alpha + d w2 for alpha, w2 >= 0 ({arm: (7,)} dicts or a float).  MODEL: every backend's spread is (alpha + w2) * const (z = 0);
+    the affine form is checked at (1,0), (0,1), (1,1), (2,0), (0,2) and (0.7,1.9) (to 1e-9 relative) and raises ValueError if the backend is not affine (the inverse would then not be closed-form)."""
+    pts = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (2.0, 0.0), (0.0, 2.0), (0.7, 1.9)]     # last: a fixed interior point
+    v = [fn(vert, a_, x_) for a_, x_ in pts]
+    z, sa, sw = v[0], v[1], v[2]
+    if isinstance(z, dict):
+        c = {k: np.asarray(sa[k], float) - np.asarray(z[k], float) for k in z}
+        d = {k: np.asarray(sw[k], float) - np.asarray(z[k], float) for k in z}
+        ok = all(np.allclose(np.asarray(vi[k], float), np.asarray(z[k], float) + c[k] * a_ + d[k] * x_, rtol=1e-9, atol=1e-12) for vi, (a_, x_) in zip(v, pts) for k in z)
+        z = {k: np.asarray(z[k], float) for k in z}
+    else:
+        c, d = float(sa) - float(z), float(sw) - float(z)
+        ok = all(abs(float(vi) - (float(z) + c * a_ + d * x_)) <= 1e-9 * max(1.0, abs(float(vi))) for vi, (a_, x_) in zip(v, pts))
+        z = float(z)
+    if not ok:
+        raise ValueError("spread is not affine in (alpha, w2): no closed-form inverse")
+    return z, c, d
+
+
+BACKOFF = 1e-9      # MODEL (numerical back-off): returned bounds are shrunk by this relative amount so the row PASSES at the returned value (the exact edge can sit a few ulps on the refusing side)
+
+
+def _bo(x):
+    return float(x) * (1.0 - BACKOFF) if (np.isfinite(x) and x > 0.0) else float(x)
+
+
+def _w_from_w2(x):
+    return -np.inf if x < 0.0 else (np.inf if np.isinf(x) else float(np.sqrt(x)))
+
+
 def torque_row(env: BaseLoads, contents, accs: dict, name="base_torque") -> Row:
     """accs: {"line": Accel, "turn": Accel}.  Worst utilisation over contents vertices x segment kinds x the acceleration box."""
     lim = np.asarray(env.tau_lim, float)
@@ -136,6 +207,34 @@ def torque_row(env: BaseLoads, contents, accs: dict, name="base_torque") -> Row:
                why="" if ok else f"utilisation {best:.3f} > {U_ADMIT} ({wv['kind']}, arm {wv['arm']}, {wv['binding']}, contents {wv['contents_m']} kg)")
 
 
+def a_torque(env: BaseLoads, contents, w: float = 0.0, alpha: float = 0.0) -> dict:
+    """Closed-form inverse of `torque_row` (MODEL): {"line": a_lin_max [m/s^2], "alpha": alpha_max [rad/s^2] for the turn box with w fixed [rad/s], "w": w_max [rad/s] with alpha fixed [rad/s^2]}.
+    The row passes iff u = max(max_j tau_j / tau_lim_j, |Fz| / F_cap) <= U_ADMIT for every contents vertex and arm, so with L_j = U_ADMIT tau_lim_j, L_F = U_ADMIT F_cap and the affine
+    loads (t0, Gt, f0, Gf) of `_affine`, the spread s = z + c alpha + d w^2 (z, c, d >= 0 per joint, `_spread_affine`):
+      line:  |t0_j| + a hypot(Gt_j0, Gt_j1) + z_j <= L_j,  |f0| + a hypot(Gf_0, Gf_1) <= L_F          ->  a = min over (vertex, arm, j) of (L - |t0| - z) / gain
+      turn:  max over s = +-1 of |t0_j + s Gt_j2 A + Gt_j3 x| + c_j A + d_j x + z_j <= L_j (x = w^2 in {0, w^2}); the claw term the same with c = d = z = 0, Gf, L_F
+             alpha: A = min over x in {0, w^2} of (L - z - d x - |t0 + Gt_j3 x|) / (|Gt_j2| + c_j)
+             w:     x* = min of (L' - b) / (Gt_j3 + d_j) [if > 0 den] and (L' + b) / (d_j - Gt_j3) [if > 0 den], b = t0 + s Gt_j2 A, L' = L - z - c A; w = sqrt(x*)
+    Monotone: the load is |affine| of the box components, convex and equal to the static value at 0, so the pass set is an interval [0, bound] in each component.  +inf = unbounded, -inf = refused at zero acceleration.
+    CONTRACT: the "alpha" and "w" entries are NOT jointly admissible: fix one component and read the other at that value (alpha_max(w=0) with w_max(alpha=0) fails).
+    Returned bounds carry the numerical back-off BACKOFF (MODEL, relative 1e-9) so the row passes at the value.  Fixed w / alpha enter by magnitude.
+    base_envelope.torque_row / claw_row take the worst over the crate-size vertices (CS.size_vertices): a caller takes the min of these inverses over the same vertex set.
+    """
+    w, alpha = abs(float(w)), abs(float(alpha))      # the row uses |alpha| in the spread and w^2: fixed components enter by magnitude
+    lim = U_ADMIT * np.asarray(env.tau_lim, float)
+    Lf = U_ADMIT * float(env.F_cap)
+    out = dict(line=np.inf, alpha=np.inf, w2=np.inf)
+    for vert in _vertices(contents):
+        aff = _affine(env, vert)
+        z, c, d = _spread_affine(env.spread, vert)
+        for arm, (t0, Gt, f0, Gf) in aff.items():
+            za, ca, da = z[arm], c[arm], d[arm]
+            out["line"] = min(out["line"], _line_bound(lim - za, t0, np.hypot(Gt[:, 0], Gt[:, 1])), _line_bound(Lf, f0, np.hypot(Gf[0], Gf[1])))
+            out["alpha"] = min(out["alpha"], _alpha_bound(lim - za, t0, Gt[:, 2], Gt[:, 3], ca, da, (0.0, w * w)), _alpha_bound(Lf, f0, Gf[2], Gf[3], 0.0, 0.0, (0.0, w * w)))
+            out["w2"] = min(out["w2"], _w2_bound(lim - za, t0, Gt[:, 2], Gt[:, 3], ca, da, alpha), _w2_bound(Lf, f0, Gf[2], Gf[3], 0.0, 0.0, alpha))
+    return dict(line=_bo(out["line"]), alpha=_bo(out["alpha"]), w=_bo(_w_from_w2(out["w2"])))
+
+
 GUARANTEE_CLAW = ("proof under MODEL: rigid crate + welds, point masses at the lumped COMs (+ a spread bound), the claws carry the n-moment as an Fz couple, flat level floor (no vertical acceleration), "
                   "the level's acceleration box; base bounce / pitch and the arm tracker's lag / vibration are NOT covered")
 
@@ -175,6 +274,32 @@ def claw_dynamic_row(env: ClawLoads, contents, accs: dict, name="claw_dynamic") 
     return Row(name, ok, margin=float(cap - best), unit="N", guarantee=g, worst=wv, n=n,
                assumptions=dict(model=GUARANTEE_CLAW, accel=srcs, f_cap="MODEL (payload 3 kg MEASURED-spec minus gripper) g = the strict_claw cap of carry.py"),
                why="" if ok else f"per-claw |Fz| {best:.1f} N > cap {cap:.1f} N ({wv['kind']}, arm {wv['arm']}, static {wv['Fz_static_N']:.1f} N, contents {wv['contents_m']} kg)")
+
+
+def a_claw_dynamic(env: ClawLoads, contents, w: float = 0.0, alpha: float = 0.0) -> dict:
+    """Closed-form inverse of `claw_dynamic_row` (MODEL): {"line": a_lin_max [m/s^2], "alpha": alpha_max [rad/s^2] with w fixed [rad/s], "w": w_max [rad/s] with alpha fixed}.
+    The row passes iff |Fz| + spread <= F_cap for every vertex and arm; Fz is affine in (a_bx, a_by, alpha, w^2) with f0 and gains G (four unit steps), spread = z + c alpha + d w^2 (scalar,
+    only added on the turn kind; the line kind has none, as in the row):
+      line:  |f0| + a hypot(G_0, G_1) <= F_cap                              ->  a = min over (vertex, arm) of (F_cap - |f0|) / hypot(G_0, G_1)
+      turn:  |f0 + s G_2 A + G_3 x| + z + c A + d x <= F_cap (s = +-1, x in {0, w^2}); same alpha / w^2 solves as `a_torque` with L = F_cap, t0 = f0, ga = G_2, gw = G_3 (scalars).
+    Convention and monotonicity as `a_torque`.
+    CONTRACT: the "alpha" and "w" entries are NOT jointly admissible: fix one component and read the other at that value (alpha_max(w=0) with w_max(alpha=0) fails).
+    Returned bounds carry the numerical back-off BACKOFF (MODEL, relative 1e-9) so the row passes at the value.  Fixed w / alpha enter by magnitude.
+    base_envelope.torque_row / claw_row take the worst over the crate-size vertices (CS.size_vertices): a caller takes the min of these inverses over the same vertex set.
+    """
+    w, alpha = abs(float(w)), abs(float(alpha))      # the row uses |alpha| in the spread and w^2: fixed components enter by magnitude
+    L = float(env.F_cap)
+    out = dict(line=np.inf, alpha=np.inf, w2=np.inf)
+    for vert in _vertices(contents):
+        z0 = env.claw_fz(vert, (0.0, 0.0), 0.0, 0.0)
+        st = [env.claw_fz(vert, (1.0, 0.0), 0.0, 0.0), env.claw_fz(vert, (0.0, 1.0), 0.0, 0.0), env.claw_fz(vert, (0.0, 0.0), 1.0, 0.0), env.claw_fz(vert, (0.0, 0.0), 0.0, 1.0)]
+        z, c, d = _spread_affine(env.claw_spread, vert)
+        for arm, f0 in z0.items():
+            G_ = np.array([s_[arm] - f0 for s_ in st], float)
+            out["line"] = min(out["line"], _line_bound(L, f0, np.hypot(G_[0], G_[1])))
+            out["alpha"] = min(out["alpha"], _alpha_bound(L - z, f0, G_[2], G_[3], c, d, (0.0, w * w)))
+            out["w2"] = min(out["w2"], _w2_bound(L - z, f0, G_[2], G_[3], c, d, alpha))
+    return dict(line=_bo(out["line"]), alpha=_bo(out["alpha"]), w=_bo(_w_from_w2(out["w2"])))
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -228,3 +353,26 @@ def open_content_base_row(mug: MugGeom, corners, accs: dict, name="base_open_con
                assumptions=dict(model=GUARANTEE_OPEN, accel=srcs, corners=np.asarray(corners, float).round(4).tolist(),
                                 mug=dict(D=mug.D, H=mug.H, fill_h_max=mug.fill_h_max, mu=mug.mu, zc_max=mug.zc_max), **(mug.labels or {})),
                why="" if ok else f"{wv['term']} limit exceeded ({wv['kind']}): |a_xy|/g {wv['ratio']:.3f} > {wv['limit']:.3f}")
+
+
+def a_open_content_base(mug: MugGeom, corners, w: float = 0.0, alpha: float = 0.0) -> dict:
+    """Closed-form inverse of `open_content_base_row` (MODEL): {"line": a_lin_max [m/s^2], "alpha": alpha_max [rad/s^2] with w fixed [rad/s], "w": w_max [rad/s] with alpha fixed}.
+    The row passes iff the worst planar acceleration a_h satisfies a_h / G <= l for every limit l in ratio_limits (spill, slide, tip), i.e. a_h <= A_lim = G min(l).
+      line:  a_h = a_lin                                              ->  a_lin = A_lim
+      turn:  a = alpha z x r - w^2 r with z x r perpendicular to r, so |a| = |r| sqrt(alpha^2 + w^4); worst corner = the largest |r| = rho:
+             alpha = sqrt((A_lim / rho)^2 - w^4),   w = ((A_lim / rho)^2 - alpha^2)^(1/4)     (-inf when the radicand is negative; +inf when rho = 0)
+    Monotone: a_h is increasing in alpha and in w^2.  Same -inf / +inf convention as `a_torque`.
+    CONTRACT: the "alpha" and "w" entries are NOT jointly admissible: fix one component and read the other at that value (alpha_max(w=0) with w_max(alpha=0) fails).
+    Returned bounds carry the numerical back-off BACKOFF (MODEL, relative 1e-9) so the row passes at the value.  Fixed w / alpha enter by magnitude.
+    base_envelope.torque_row / claw_row take the worst over the crate-size vertices (CS.size_vertices): a caller takes the min of these inverses over the same vertex set.
+    """
+    w, alpha = abs(float(w)), abs(float(alpha))
+    A_lim = G * min(ratio_limits(mug).values())
+    if A_lim < 0.0:
+        return dict(line=-np.inf, alpha=-np.inf, w=-np.inf)                  # the row refuses at zero (a negative limit; squaring would drop the sign)
+    rho = float(np.max(np.linalg.norm(np.asarray(corners, float), axis=1)))
+    if rho == 0.0:
+        return dict(line=_bo(A_lim), alpha=np.inf, w=np.inf)
+    q = (A_lim / rho) ** 2
+    al2, w4 = q - w ** 4, q - alpha ** 2
+    return dict(line=_bo(A_lim), alpha=_bo(np.sqrt(al2)) if al2 >= 0.0 else -np.inf, w=_bo(w4 ** 0.25) if w4 >= 0.0 else -np.inf)
