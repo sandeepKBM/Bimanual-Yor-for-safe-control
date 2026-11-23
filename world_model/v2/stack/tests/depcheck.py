@@ -7,6 +7,7 @@ Usage (run from the worktree root):
 from __future__ import annotations
 
 import ast
+import re
 import json
 import sys
 from collections import Counter, defaultdict, deque
@@ -164,10 +165,39 @@ OLD_TREES = {"adapters", "agentchord_probe", "bead_rep", "constraints", "data", 
 NERO_SUBTREES = {"pan", "democ", "contents", "base"}
 
 
-def old_place(p: tuple[str, ...]) -> tuple[str, ...]:
+_SHIM_RX = re.compile(r'(?:importlib\.import_module|alias_package\(__name__,)\s*\(?"world_model\.v2\.([\w.]+)"')
+_SHIM_MAP = None
+
+
+def shim_map() -> dict[tuple[str, ...], tuple[str, ...]]:
+    """new path parts -> old path parts, read from the shims move.py leaves at old paths (a whole-file redirect).  When two
+    shims point at one module (a module moved twice), the old place outside the new top folders wins."""
+    global _SHIM_MAP
+    if _SHIM_MAP is None:
+        _SHIM_MAP = {}
+        for f in iter_files():
+            t = f.read_text(errors="replace")
+            if len(t) > 600 or "Moved to" not in t:
+                continue
+            m = _SHIM_RX.search(t)
+            if not m:
+                continue
+            old = tuple(module_of(f)[len(PKG) + 1:].split("."))
+            new = tuple(m.group(1).split("."))
+            if new not in _SHIM_MAP or (_SHIM_MAP[new][0] in NEW_TOP and old[0] not in NEW_TOP):
+                _SHIM_MAP[new] = old
+    return _SHIM_MAP
+
+
+def old_place(p: tuple[str, ...], depth: int = 0) -> tuple[str, ...]:
     """the path parts a moved module had before the move.  An explicit MOVED_PREFIX entry of two or more parts wins; then a
     batch move <layer>/<old tree>/... or runs/data/<old tree>/... (USER 2026-11-23: one subfolder per old tree inside each
     layer folder; <layer>/pan, /democ, ... came from nero/<sub>/); then the one-part MOVED_PREFIX entries (checks/ = stack/checks)."""
+    sm = shim_map()
+    for k in range(len(p), 0, -1):
+        if p[:k] in sm:
+            q = sm[p[:k]] + p[k:]
+            return old_place(q, depth + 1) if q[0] in NEW_TOP and depth < 5 else q     # moved twice: follow the chain
     for new, old in MOVED_PREFIX.items():
         if len(new) > 1 and p[:len(new)] == new:
             return old + p[len(new):]
