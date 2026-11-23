@@ -5,21 +5,23 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.teleop import geom as GM, scene as SC, shield as SH
-from world_model.v2.house.teleop.arm import _rotvec_to_R
-from world_model.v2.house.teleop.web import render_proc as RP
-from world_model.v2.house.teleop.web import inputs as IN
+from world_model.v2.backends.house.teleop import shield as SH
+from world_model.v2.backends.house.teleop import scene as SC
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.controllers.house.teleop.arm import _rotvec_to_R
+from world_model.v2.backends.house.teleop.web import render_proc as RP
+from world_model.v2.backends.house.teleop.web import inputs as IN
 
 
 @pytest.fixture(scope="module")
 def sim():
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     return TeleopSim("h5", with_people=True, people_clock="time")
 
 
 def _arm_box(sim, dp, yaw):
     """live box (pad 0) of the arms at the IK reference for tray offset (dp, yaw) + the tray rectangle at that offset (the tray body itself is not moved offline)."""
-    from world_model.v2.house import build as B
+    from world_model.v2.backends.house import build as B
     import mujoco
     of, m = sim.of, sim.m
     bodies = {b for b in B._robot_tray_bodies(m) if (m.body(b).name or "") != "tray" and not (m.body(b).name or "").startswith("ball")}

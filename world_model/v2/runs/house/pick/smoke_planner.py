@@ -13,7 +13,7 @@ import time
 
 import numpy as np
 
-from world_model.v2.house.teleop import sim as S
+from world_model.v2.backends.house.teleop import sim as S
 from world_model.v2.executor.house.pick import session as SE
 from world_model.v2.runs.house.pick.smoke import LABELS
 

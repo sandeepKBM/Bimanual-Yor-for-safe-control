@@ -11,7 +11,7 @@ from world_model.v2.backends.house.ocs import util as U
 from world_model.v2.backends.house.ocs import evalcore as EC
 from world_model.v2.backends.house.ocs import dynamics as D
 from world_model.v2.house.ocs.tests.test_ocs import _tray_ws
-from world_model.v2.house.teleop import base as BS
+from world_model.v2.robots.yor_base.house.teleop import base as BS
 
 
 def _moving_ws(v=(0.9, 0.0, 0.0)):

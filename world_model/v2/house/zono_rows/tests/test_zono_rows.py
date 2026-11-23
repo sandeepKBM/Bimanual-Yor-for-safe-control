@@ -10,8 +10,8 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_
 import numpy as np
 import mujoco
 
-from world_model.v2.house.zono_rows import zono_hrep as ZH
-from world_model.v2.house.zono_rows import rows as R
+from world_model.v2.core.house.zono_rows import zono_hrep as ZH
+from world_model.v2.controllers.house.zono_rows import rows as R
 from world_model.v2.backends.perception_zono.zonoutil import halfspaces
 from world_model.v2.core.zono import Zonotope
 

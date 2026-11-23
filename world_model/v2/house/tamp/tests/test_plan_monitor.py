@@ -16,8 +16,8 @@ from world_model.v2.planners.house.tamp import segments as SEG
 from world_model.v2.planners.house.tamp import streams as ST
 from world_model.v2.backends.house.tamp import world as W
 from world_model.v2.core.house.tamp.types import Conf
-from world_model.v2.house.teleop import base as BS
-from world_model.v2.house.teleop.sim import Cmd, TICK
+from world_model.v2.robots.yor_base.house.teleop import base as BS
+from world_model.v2.backends.house.teleop.sim import Cmd, TICK
 
 STEP = 0.1                                     # gatekeeper step [s]
 PATH = SEG.Path(((0.0, 0.0), (10.0, 0.0)))
@@ -206,7 +206,7 @@ def test_predicted_state_from_a_rotated_start_pose(stub_filter):
 # ---------------------------------------------------------------------------------------------------- 7. planner side: optional start state
 @pytest.fixture(scope="module")
 def sim():
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     return TeleopSim("h5", grasped=False, seed=0, with_people=False, counter=True, desk=True)
 
 
@@ -296,7 +296,7 @@ class _InjectedFilter(SG.SegmentGatekeeper):
 
 
 def _driver(sim, world, walk_t, decision="brake"):
-    from world_model.v2.house.teleop.sim import TeleopSim  # noqa: F401
+    from world_model.v2.backends.house.teleop.sim import TeleopSim  # noqa: F401
     gk = dataclasses.replace(GKConfig(), **{**W.RUNTIME_GK, "plan_monitor": "on", "plan_r_rel": 50.0, "plan_decision": decision})
     f = _InjectedFilter(gk=gk)
     f.walk_t = walk_t
@@ -311,7 +311,7 @@ def _driver(sim, world, walk_t, decision="brake"):
 
 
 def test_no_new_segments_after_flag_and_coast_never_commits(sim, world, monkeypatch):
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     s2 = TeleopSim("h5", grasped=False, seed=0, with_people=False, counter=True, desk=True)
     w2 = W.world_from_sim(s2)
     f, route = _driver(s2, w2, walk_t=2.0)
@@ -357,7 +357,7 @@ def test_no_new_segments_after_flag_and_coast_never_commits(sim, world, monkeypa
 
 
 def test_monitor_off_never_flags(sim, world):
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     s2 = TeleopSim("h5", grasped=False, seed=0, with_people=False, counter=True, desk=True)
     w2 = W.world_from_sim(s2)
     gk = dataclasses.replace(GKConfig(), **W.RUNTIME_GK)
@@ -402,7 +402,7 @@ class _ScriptedFilter(SG.SegmentGatekeeper):
 
 
 def _scripted(people, decision="timing", L=2.0, margin=0.5):
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     s2 = TeleopSim("h5", grasped=False, seed=0, with_people=False, counter=True, desk=True)
     w2 = W.world_from_sim(s2)
     gk = dataclasses.replace(GKConfig(), **{**W.RUNTIME_GK, "plan_monitor": "on", "plan_r_rel": 50.0, "plan_decision": decision, "plan_conf_margin": margin})

@@ -56,7 +56,7 @@ def parse_res(s):
 
 
 def run_stereo(texs, ress, n, seed, every_pick):
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     from world_model.v2.perception.house.stereo.cfg import StereoCfg
     from world_model.v2.backends.house.stereo import twin as TW
     from world_model.v2.perception.house.stereo.sensor import StereoSensor
@@ -93,7 +93,7 @@ def run_stereo(texs, ress, n, seed, every_pick):
 
 
 def run_pose(res, seed, every, max_frames):
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     from world_model.v2.perception.house.stereo.cfg import StereoCfg
     from world_model.v2.backends.house.stereo import twin as TW
     from world_model.v2.perception.house.stereo.sensor import StereoSensor
@@ -148,7 +148,7 @@ def _quat(R):
 def run_scripted(res, seed, n, hz, snap_i):
     """hard tracking test: robot (camera) frozen at snapshot `snap_i`; tray + cup + beads follow a SCRIPTED rigid motion about the tray centre -- a chirp in yaw / pitch / roll
     (amplitudes 40 / 15 / 15 deg, frequency 0.15 -> ~1 Hz over the run, i.e. up to ~240 deg/s) + a +-4 cm translation.  Truth = the commanded poses."""
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     from world_model.v2.perception.house.stereo.cfg import StereoCfg
     from world_model.v2.backends.house.stereo import twin as TW
     from world_model.v2.perception.house.stereo.sensor import StereoSensor

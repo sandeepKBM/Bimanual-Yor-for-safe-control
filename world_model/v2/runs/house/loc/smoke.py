@@ -35,14 +35,14 @@ def make_kw(cond, seed, loc_scale=1.0, occ_map=None):
 
 
 def shield_cfg(cond, margin):
-    from world_model.v2.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop import shield as SH
     if cond == "est_perc_k":                    # adaptive: margin = k * the estimator's own 1-sigma proxy (1 cm floor + 2 cm/sqrt(m since the last relocalization))
         return SH.ShieldCfg(loc_margin_k=margin)
     return SH.ShieldCfg(loc_margin=margin) if cond == "est_perc_m" else None
 
 
 def run_carry(seed, cond, loc_scale=1.0, margin=0.05, max_s=30.0, occ_map=None, scene="h5"):
-    from world_model.v2.house.teleop import run as RU
+    from world_model.v2.backends.house.teleop import run as RU
     kw = make_kw(cond, seed, loc_scale, occ_map)
     t0 = time.time()
     s, rows = RU.run_episode(True, seed, "carry", scene, max_s, "closed", None, cfg=shield_cfg(cond, margin), verbose=False, loc_kw=kw or None)
@@ -60,7 +60,9 @@ def run_carry(seed, cond, loc_scale=1.0, margin=0.05, max_s=30.0, occ_map=None, 
 def run_stress(seed, cond, loc_scale=1.0, margin=0.05, push_s=7.0, occ_map=None, scene="h5"):
     """operator pushes the base (shield on, no people) forward / backward / left / right for push_s each; the shield must stop it at its wall buffer.
     Reports the TRUE footprint-to-wall clearance when stopped, the clearance the shield believed (EDT of its grid at the ESTIMATED pose), and contacts."""
-    from world_model.v2.house.teleop import sim as SM, shield as SH, geom as GM
+    from world_model.v2.backends.house.teleop import sim as SM
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop import geom as GM
     kw = make_kw(cond, seed, loc_scale, occ_map)
     sim = SM.TeleopSim(scene, grasped=True, seed=seed, with_people=False, **kw)
     sh = SH.Shield(shield_cfg(cond, margin), occ=sim.occ_ctrl, a_hw=sim.a_hw)

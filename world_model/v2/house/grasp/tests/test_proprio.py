@@ -93,8 +93,8 @@ def test_rgb_cup_threshold_ignores_other_colours():
 # ---------------------------------------------------------------------------------------------------------------- assist logic (one friction rig build)
 @pytest.fixture(scope="module")
 def fric():
-    from world_model.v2.house.teleop import scene as SC
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     sc = SC.get_scene("h5")
     return TeleopSim("h5", counter=True, seed=0, spawn=sc.waypoints["cafe_counter_pick"], grasp_mode="friction", with_people=False)
 
@@ -128,7 +128,7 @@ def test_verify_gripper_gap_effort_logic(fric):
 
 
 def test_operator_cue_uses_estimate_not_tray_body(fric):
-    from world_model.v2.house.teleop.arm import ObjectFrame
+    from world_model.v2.controllers.house.teleop.arm import ObjectFrame
     sim, a = fric, fric.assist
     of = sim.of
     pt = sim.d.xpos[sim.tray].copy()

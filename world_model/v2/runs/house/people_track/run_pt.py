@@ -23,9 +23,11 @@ from pathlib import Path
 
 import numpy as np
 
-from world_model.v2.house.teleop import base as BS, operator as OP, shield as SH
-from world_model.v2.house.teleop import run as RUN
-from world_model.v2.house.teleop.sim import TeleopSim, TICK
+from world_model.v2.robots.yor_base.house.teleop import base as BS
+from world_model.v2.backends.house.teleop import shield as SH
+from world_model.v2.controllers.house.teleop import operator as OP
+from world_model.v2.backends.house.teleop import run as RUN
+from world_model.v2.backends.house.teleop.sim import TeleopSim, TICK
 from world_model.v2.perception.house.people_track import perception as PC
 from world_model.v2.backends.house.people_track import shield_pt as SPT
 from world_model.v2.perception.house.people_track.tracker import TrackerCfg

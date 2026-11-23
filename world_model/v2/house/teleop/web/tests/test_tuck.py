@@ -1,7 +1,7 @@
 """tuck / carry presets (keys N / M, pad D-pad), server flag defaults.  No sim, no GPU.  python -m pytest -q world_model/v2/house/teleop/web/tests"""
 import numpy as np
 
-from world_model.v2.house.teleop.web import inputs as IN
+from world_model.v2.backends.house.teleop.web import inputs as IN
 from world_model.v2.house.teleop.web.tests.test_inputs import kbd, pad, run, armed_hub, TICK
 
 
@@ -83,7 +83,7 @@ def test_pad_tuck_needs_deadman():
 
 
 def test_server_defaults():
-    from world_model.v2.house.teleop.web import server as S
+    from world_model.v2.runs.house.teleop.web import server as S
     a = S.parse_args([])
     assert a.view == "ego" and a.people == "on" and a.footprint == "fixed" and a.d_wall_door is None and a.fps == 15.0
     assert S.CAMERAS[0] == "ego" and S.CAMERAS.index("chase") == 1

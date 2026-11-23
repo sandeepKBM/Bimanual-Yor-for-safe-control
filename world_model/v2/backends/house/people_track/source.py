@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from world_model.v2.house.teleop import shield as SH
+from world_model.v2.backends.house.teleop import shield as SH
 
 PEOPLE_SOURCES = ("truth", "tracker")
 

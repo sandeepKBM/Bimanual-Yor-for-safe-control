@@ -7,7 +7,7 @@ import math
 import numpy as np
 
 from world_model.v2.runs.house.tamp import spec_zono as SZ
-from world_model.v2.house.teleop.scene import OccGrid
+from world_model.v2.backends.house.teleop.scene import OccGrid
 
 
 def wall_points(p0, p1, z=(0.15, 1.15), vox=0.02, thick=0.02, rng=None):

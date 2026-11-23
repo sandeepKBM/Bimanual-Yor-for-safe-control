@@ -26,8 +26,9 @@ EVERY = 5            # 10 Hz
 
 
 def record_carry(seed, out=OUT, max_s=30.0, tail_s=1.0, people_clock="time"):
-    from world_model.v2.house.teleop.sim import TeleopSim
-    from world_model.v2.house.teleop import operator as OP, shield as SH
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.controllers.house.teleop import operator as OP
     t_wall = time.time()
     sim = TeleopSim("h5", grasped=True, seed=seed, with_people=True, people_clock=people_clock)
     sc = sim.scene

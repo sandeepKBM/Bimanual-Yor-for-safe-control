@@ -28,8 +28,8 @@ from dataclasses import dataclass, field
 import mujoco
 import numpy as np
 
-from world_model.v2.house.teleop import base as BS
-from world_model.v2.house.teleop.arm import _log_R, _rotvec_to_R
+from world_model.v2.robots.yor_base.house.teleop import base as BS
+from world_model.v2.controllers.house.teleop.arm import _log_R, _rotvec_to_R
 from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY
 from world_model.v2.backends.house.grasp import estimate as E
 from world_model.v2.backends.house.grasp import util as U

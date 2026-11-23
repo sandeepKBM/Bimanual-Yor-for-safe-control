@@ -19,8 +19,8 @@ from pathlib import Path
 import numpy as np
 
 from world_model.v2.backends.house.gatekeeper.belief import GKConfig
-from world_model.v2.house.teleop import geom as GM
-from world_model.v2.house.teleop.sim import Cmd, TICK, TeleopSim
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop.sim import Cmd, TICK, TeleopSim
 from world_model.v2.executor.house.tamp import executor as EX
 from world_model.v2.planners.house.tamp import hop as HOP
 from world_model.v2.planners.house.tamp import segments as SEG
@@ -164,7 +164,7 @@ def _h5_with_stand(offset_m):
     """h5 SceneSpec factory with p_stand moved to `offset_m` from the corridor centreline (same y = 3.5, same side, -x).
     Scenario 2 of docs/paper/experiment_plan_2026-10-16.md (livelock curve vs offset).  Default h5 = offset 1.03 m."""
     import numpy as np
-    from world_model.v2.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop import scene as SC
     base = SC._h5
 
     def make():
@@ -187,7 +187,7 @@ def _h5_with_walker(delay_s=2.0, speed=None, x0=3.6, stand_offset=None):
     the corridor out_route at x = 2.134, between door2 y=4.49 and the counter y=2.0) to (0.9, 3.8), where it stops.  Defaults reproduce the scene's h5 walker
     (delay 2 s, 8 s for 2.7 m = 0.3375 m/s, from x = 3.6).  The walker crosses the route centreline at t = delay_s + (x0 - 2.134) / speed (undisturbed).  delay_s = 0 and
     a large x0 make it already walking at t = 0 (so a constant-velocity prediction has a velocity to use).  p_stand: the scene's, or moved by `stand_offset`."""
-    from world_model.v2.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop import scene as SC
     base = _h5_with_stand(stand_offset) if stand_offset is not None else SC._h5
     v = 2.7 / 8.0 if speed is None else float(speed)
 
@@ -565,10 +565,10 @@ def run_episode(filter_kind="none", people=False, seed=0, goal="(On tray desk)",
     """walker: None (scene's) or dict(delay_s, speed, x0) -> _h5_with_walker (this process only)."""
     t_wall = time.time()
     if walker is not None:
-        from world_model.v2.house.teleop import scene as SC
+        from world_model.v2.backends.house.teleop import scene as SC
         SC.SCENES["h5"] = _h5_with_walker(stand_offset=stand_offset, **walker)
     elif stand_offset is not None:         # this process only: every get_scene("h5") (sim, rig, world) sees the moved person
-        from world_model.v2.house.teleop import scene as SC
+        from world_model.v2.backends.house.teleop import scene as SC
         SC.SCENES["h5"] = _h5_with_stand(stand_offset)
     sim = TeleopSim("h5", grasped=False, seed=seed, with_people=people, counter=True, desk=True, people_clock=people_clock)
     if cert == "segments":

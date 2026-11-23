@@ -11,7 +11,8 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_
 
 import numpy as np
 
-from world_model.v2.house.zono_rows import flagship_place as FP, rows as R
+from world_model.v2.controllers.house.zono_rows import rows as R
+from world_model.v2.backends.house.zono_rows import flagship_place as FP
 
 
 def _result(wall_y=None, with_payload=True):
@@ -43,7 +44,7 @@ def test_backend_stops_short_of_a_wall_and_reaches_a_free_spot():
 
 
 def test_backend_hook_and_fallbacks():
-    from world_model.v2.house.flagship import perception as PE
+    from world_model.v2.backends.house.flagship import perception as PE
     msgs = []
     plan = PE._zono_rows_plan(_result(wall_y=1.0), OBS, msgs.append)             # the hook the flagship already calls: must find the function, not a module
     assert plan is not None and plan["backend"] == "zono_rows"
@@ -57,15 +58,15 @@ def test_backend_hook_and_fallbacks():
 
 def test_place_guard_on_the_flagship_sim():
     import mujoco
-    from world_model.v2.house.flagship import scene as FS
-    from world_model.v2.house.office import scene as OS
+    from world_model.v2.backends.house.flagship import scene as FS
+    from world_model.v2.backends.house.office import scene as OS
     wd = OS.office_meta()["waypoints"]["lab_desk_place"]
     sim = FS.new_sim(0, cafe_walker=False, spawn=(wd["xy"][0], wd["xy"][1] - 0.15, wd["heading"]), grasped=True, counter=False)
     mujoco.mj_forward(sim.m, sim.d)
     yaw = float(sim.base.yaw)
     fwd = np.array([math.cos(yaw), math.sin(yaw)])
     tray = sim.d.xpos[sim.tray].copy()
-    from world_model.v2.house.zono_rows.flagship_place import PlaceGuard
+    from world_model.v2.backends.house.zono_rows.flagship_place import PlaceGuard
     out = {}
     for name, dist in (("far", 2.0), ("near", 0.12)):
         # a wall zonotope across the heading, `dist` m beyond the tray centre (tray half-length 0.15 along the heading is ~inside)

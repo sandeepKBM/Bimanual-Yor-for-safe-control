@@ -24,9 +24,12 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from world_model.v2.house.teleop import base as BS, operator as OP, shield as SH, geom as GM
-from world_model.v2.house.teleop import run as RUN
-from world_model.v2.house.teleop.sim import TeleopSim, TICK, PersonPolicy, PERSON_TORSO_R
+from world_model.v2.robots.yor_base.house.teleop import base as BS
+from world_model.v2.backends.house.teleop import shield as SH
+from world_model.v2.controllers.house.teleop import operator as OP
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop import run as RUN
+from world_model.v2.backends.house.teleop.sim import TeleopSim, TICK, PersonPolicy, PERSON_TORSO_R
 
 OUT = Path(os.environ.get("PEOPLE_SHIELD_OUT", "/data/local/ss5772/molmospaces/people_shield"))
 CONFORMAL_DEFAULT = Path("/data/local/ss5772/molmospaces/percept/people/calib_out/conformal.json")

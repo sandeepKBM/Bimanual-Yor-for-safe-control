@@ -248,7 +248,7 @@ def test_clearance_result_inflates_only_named_and_does_not_mutate():
 
 
 def test_shield_defaults_and_set_lang_roundtrip():
-    from world_model.v2.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop import shield as SH
     s0 = SH.Shield(None)
     assert (s0.cfg.mu_lo, s0.cfg.mu_hi) == (0.18, 0.35) and s0.ir_mon.lang is None and s0.lang is None
     spec0 = s0.ir_mon.spec
@@ -267,7 +267,7 @@ def test_shield_defaults_and_set_lang_roundtrip():
 
 def test_shield_ir_monitor_uses_the_language_spec():
     """the monitor's margin with the language spec goes negative when the tray is within d of the named object, and equals the hand spec far away."""
-    from world_model.v2.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop import shield as SH
     lr = _lr()
     cfg = SH.ShieldCfg()
     node_l, node_h = lr.monitor_spec(cfg), SH.IRMonitor(cfg).spec
@@ -290,8 +290,8 @@ def _gt_named_backend(res):
 
 @needs_pkl
 def test_lang_perception_service_inflates_named_zonotopes_and_calls_shield():
-    from world_model.v2.house.flagship.perception import PerceptionService
-    from world_model.v2.house.teleop import shield as SH
+    from world_model.v2.backends.house.flagship.perception import PerceptionService
+    from world_model.v2.backends.house.teleop import shield as SH
     res = pickle.load(open(PKL, "rb"))
     be, props, gt = _gt_named_backend(res)
     sess = SE.LangSession(be, out_dir=None, log=lambda s: None)
@@ -354,7 +354,7 @@ def test_parse_answer_lifts_misplaced_unresolved():
 @needs_pkl
 def test_clearance_changes_the_zonotope_base_filter_route():
     """the per-object clearance from the spec reaches the zono_rows base filter: padding the bottle by 15 cm shortens the filtered naive route."""
-    from world_model.v2.house.zono_rows import flagship_place as FP
+    from world_model.v2.backends.house.zono_rows import flagship_place as FP
     r = pickle.load(open(PKL, "rb"))
     obs = dict(pose=r["pose"], tray_pos=r["tray0"])
     base = FP.flagship_backend(r, obs, log=lambda s: None)

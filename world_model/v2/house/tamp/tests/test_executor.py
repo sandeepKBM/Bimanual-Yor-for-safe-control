@@ -4,8 +4,8 @@ import pytest
 
 from world_model.v2.runs.house.tamp import exec_smoke as XS
 from world_model.v2.executor.house.tamp import executor as EX
-from world_model.v2.house.teleop.sim import TeleopSim
-from world_model.v2.house.teleop import shield as SH
+from world_model.v2.backends.house.teleop.sim import TeleopSim
+from world_model.v2.backends.house.teleop import shield as SH
 
 
 def test_precondition_failure_keeps_sim_alive():

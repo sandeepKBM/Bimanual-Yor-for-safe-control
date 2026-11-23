@@ -30,8 +30,9 @@ TICK = 0.02
 
 
 def _sim(seed=0):
-    from world_model.v2.house.teleop.sim import TeleopSim
-    from world_model.v2.house.teleop import operator as OP, shield as SH
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.controllers.house.teleop import operator as OP
     sim = TeleopSim("h5", grasped=True, seed=seed, with_people=True, people_clock="time")
     sc = sim.scene
     wp = sc.waypoints

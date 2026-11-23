@@ -55,7 +55,7 @@ def pack(prefix, hf, out):
 
 
 def run(seed, tex, every, res, out_root, rate_stride=4, max_frames=None, gt=True):
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     from world_model.v2.perception.house.people_track import detectors as DET
     from world_model.v2.perception.house.people_track import camera as CAM
     from world_model.v2.backends.house.ocs.views import ArmFK

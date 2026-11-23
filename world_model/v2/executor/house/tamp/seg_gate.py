@@ -21,12 +21,12 @@ import numpy as np
 from world_model.v2.backends.house.gatekeeper.belief import GKConfig, build_belief
 from world_model.v2.executor.house.gatekeeper.gate import Gatekeeper
 from world_model.v2.executor.house.gatekeeper.monitor import falsification_monitor, observation_discs
-from world_model.v2.house.teleop.sim import TICK
+from world_model.v2.backends.house.teleop.sim import TICK
 from world_model.v2.planners.house.tamp import segments as SEG
 from world_model.v2.backends.house.gatekeeper.checks import _ev, _pe
 from world_model.v2.backends.house.gatekeeper.ready import rest_poses
 from world_model.v2.core.house.gatekeeper.traj import backup_from
-from world_model.v2.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop import geom as GM
 from world_model.v2.backends.house.tamp import plan_monitor as PMON
 from world_model.v2.backends.house.tamp.plan_monitor import PlanMonitor
 from world_model.v2.planners.house.tamp import hop as HOP

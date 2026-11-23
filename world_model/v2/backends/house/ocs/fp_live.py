@@ -333,7 +333,7 @@ class LiveFPSource(MeasurementSource):
         v_now, a = np.mean(vb[1:], 0), (np.mean(vb[1:], 0) - np.mean(vb[:-1], 0)) / TICK
         r_b = np.zeros(2)
         try:
-            from world_model.v2.house.teleop import base as BS
+            from world_model.v2.robots.yor_base.house.teleop import base as BS
             H = getattr(self.producer, "H", None)
             m = self.producer.model
             if H is not None and m.parent in ws.objects:

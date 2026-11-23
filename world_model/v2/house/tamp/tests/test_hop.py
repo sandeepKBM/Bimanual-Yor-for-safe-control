@@ -15,7 +15,7 @@ from world_model.v2.runs.house.tamp import run_tamp as RT
 from world_model.v2.executor.house.tamp import seg_gate as SG
 from world_model.v2.planners.house.tamp import segments as SEG
 from world_model.v2.backends.house.tamp import world as W
-from world_model.v2.house.teleop.sim import Cmd, TICK, TeleopSim
+from world_model.v2.backends.house.teleop.sim import Cmd, TICK, TeleopSim
 
 H = 0.05
 

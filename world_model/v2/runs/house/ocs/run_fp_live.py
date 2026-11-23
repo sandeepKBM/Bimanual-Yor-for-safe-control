@@ -52,9 +52,10 @@ def pct(v, q):
 
 
 def run(seed=3, max_s=20.0, tail_s=1.0, mode="fp", gpu=5, out=OUT, clock="lockstep", lat_scale=1.0, verbose=True, prewarm=False, holdoff=0.5):
-    from world_model.v2.house.teleop.sim import TeleopSim
-    from world_model.v2.house.teleop import operator as OP, shield as SH
-    from world_model.v2.house.teleop.arm import ENC_Q
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.controllers.house.teleop import operator as OP
+    from world_model.v2.controllers.house.teleop.arm import ENC_Q
     from world_model.v2.perception.house.loc.estimator import PoseEstimator
     from world_model.v2.backends.house.ocs import record as REC
     from world_model.v2.backends.house.ocs import producers as P

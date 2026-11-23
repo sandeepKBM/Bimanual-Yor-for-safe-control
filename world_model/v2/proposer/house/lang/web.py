@@ -35,7 +35,7 @@ def proposals_from_sim_seg(sim, cam=None, width=960, height=540, min_px=350, max
     """(rgb uint8, [Proposal], {id: gt key}) from the sim's camera.  Instance segmentation of the HOUSE geoms (robot, tray, cup excluded), one proposal per object key,
     zonotope = AABB of the object's geom points.  The gt keys (object names from the scene file) are returned for EVALUATION only."""
     import mujoco
-    from world_model.v2.house import phase1 as P1
+    from world_model.v2.backends.house import phase1 as P1
     from world_model.v2.perception.house.zed_demo import perceive as PC
     from world_model.v2.core.zono import Zonotope
     m = sim.m

@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from world_model.v2.core.house.gatekeeper.traj import Traj, _step, backup_from, cup_safe_target
-from world_model.v2.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop import geom as GM
 from world_model.v2.planners.house.tamp.segments import _integrate, wrap
 from world_model.v2.planners.house.tamp.rh.api import Candidate, RHConfig, State
 

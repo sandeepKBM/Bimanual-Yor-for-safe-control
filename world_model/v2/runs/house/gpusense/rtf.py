@@ -33,8 +33,9 @@ def due(k, hz):
 
 
 def run(cond, max_s, seed=0, scene="h5", map_hz=5.0, cam_hz=30.0):
-    from world_model.v2.house.teleop.sim import TeleopSim
-    from world_model.v2.house.teleop import operator as OP, shield as SH
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.controllers.house.teleop import operator as OP
     from world_model.v2.perception.house.people_track import camera as CAM
     from world_model.v2.backends.house.grasp import wrist as WR
     from world_model.v2.backends.house.loc import mapper as MP
@@ -134,7 +135,7 @@ def run(cond, max_s, seed=0, scene="h5", map_hz=5.0, cam_hz=30.0):
                     MP._integrate(L, cfg.res, ref.x0, ref.y0, float(o[0]), float(o[1]), float(o[2]), ex, ey, ez, hit, cfg.obs_zlo, cfg.obs_zhi, cfg.l_occ, cfg.l_free, cfg.l_clamp, fx, fy, fz, cfg.dz)
                     pm = MP.PerceivedMap(cfg.res, ref.x0, ref.y0, L, cfg.asdict(), {})
                     g = pm.to_occgrid()
-                    from world_model.v2.house.teleop import geom as GM
+                    from world_model.v2.backends.house.teleop import geom as GM
                     GM.edt_grad(g)
                     n_grid += 1
                 elif cond == "gpu":

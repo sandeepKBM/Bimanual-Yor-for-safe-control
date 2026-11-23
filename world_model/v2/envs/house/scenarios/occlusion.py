@@ -22,8 +22,8 @@ from dataclasses import dataclass, asdict
 
 import numpy as np
 
-from world_model.v2.house.teleop import scene as SC
-from world_model.v2.house.teleop.sim import PersonPolicy
+from world_model.v2.backends.house.teleop import scene as SC
+from world_model.v2.backends.house.teleop.sim import PersonPolicy
 from world_model.v2.house.scenarios import ScenarioError, scene_key, register
 
 NAME = "p_occ"

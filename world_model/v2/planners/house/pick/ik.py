@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import mujoco
 
-from world_model.v2.house import build as B
+from world_model.v2.backends.house import build as B
 
 QMARGIN = 0.03
 SITE_TO_PAD = 0.1 - 0.0908      # ee_grasp site is 0.100 m along the approach axis, the pad centres 0.0908 m (model: left_arm_link7_pad in gripper_base frame)

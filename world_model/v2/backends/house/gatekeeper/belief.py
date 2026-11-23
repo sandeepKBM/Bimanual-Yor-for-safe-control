@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from world_model.v2.house.teleop import base as BS
-from world_model.v2.house.teleop import geom as GM
+from world_model.v2.robots.yor_base.house.teleop import base as BS
+from world_model.v2.backends.house.teleop import geom as GM
 
 G = 9.81
 

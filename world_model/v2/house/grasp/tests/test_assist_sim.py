@@ -7,8 +7,8 @@ import mujoco
 import numpy as np
 import pytest
 
-from world_model.v2.house.teleop import scene as SC
-from world_model.v2.house.teleop.sim import TeleopSim, Cmd, TICK
+from world_model.v2.backends.house.teleop import scene as SC
+from world_model.v2.backends.house.teleop.sim import TeleopSim, Cmd, TICK
 from world_model.v2.backends.house.grasp import util as U
 from world_model.v2.backends.house.grasp.hands import HandServo
 from world_model.v2.backends.house.grasp.wrist import WristCam

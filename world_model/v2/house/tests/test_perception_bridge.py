@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 import mujoco
 
-from world_model.v2.house import perception_bridge as PB
-from world_model.v2.house import phase1 as P1
+from world_model.v2.backends.house import perception_bridge as PB
+from world_model.v2.backends.house import phase1 as P1
 from world_model.v2.backends.tray_rep.perception import ball_estimator as BE
 
 IDEAL = dict(sigma_floor=0.0, sigma_disp_px=0.0, p_drop=0.0, p_out=0.0, quant_m=0.0, cos_min=0.0)

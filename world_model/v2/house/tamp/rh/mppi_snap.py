@@ -31,7 +31,7 @@ ROWS = ("person", "person_exit", "rest_person", "wall", "cup")
 
 
 def build_world(seed: int = 0):
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     from world_model.v2.backends.house.tamp import world as W
     sim = TeleopSim("h5", grasped=False, seed=seed, with_people=False, counter=True, desk=True)
     return sim, W.world_from_sim(sim)
@@ -45,7 +45,7 @@ def snapshot(name: str, sim, t_obs: float = 0.0):
         people = [(np.array([2.6, 3.8]), np.zeros(2)), (np.array([2.13449 - 1.32, 3.5]), np.zeros(2))]
     elif name == "start_seed0":
         from world_model.v2.runs.house.tamp import run_tamp as RT
-        from world_model.v2.house.teleop import scene as SC
+        from world_model.v2.backends.house.teleop import scene as SC
         sc = next(s for s in json.load(open(SCEN)) if s["seed"] == 0)
         spec = RT._h5_with_walker(delay_s=sc["walker_delay"], speed=sc["walker_speed"], x0=sc["walker_x0"], stand_offset=sc["stand_offset"])()
         pose = tuple(wp["lab_start"])

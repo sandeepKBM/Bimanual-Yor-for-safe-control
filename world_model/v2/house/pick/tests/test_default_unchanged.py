@@ -3,7 +3,8 @@ import inspect
 
 import numpy as np
 
-from world_model.v2.house.teleop import scene as SC, sim as S
+from world_model.v2.backends.house.teleop import sim as S
+from world_model.v2.backends.house.teleop import scene as SC
 
 
 def test_signatures_default_off():

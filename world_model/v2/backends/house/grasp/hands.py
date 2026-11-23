@@ -14,7 +14,7 @@ import math
 import mujoco
 import numpy as np
 
-from world_model.v2.house.teleop.arm import _log_R, _rotvec_to_R
+from world_model.v2.controllers.house.teleop.arm import _log_R, _rotvec_to_R
 
 V_MAX, W_MAX = 0.10, 0.60            # target slew [m/s], [rad/s]
 

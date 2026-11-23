@@ -131,7 +131,7 @@ def main():
     a = ap.parse_args()
     assert a.gpu == 6, "this job is restricted to GPU 6"
     from world_model.v2.perception.house.foundation import masks as M
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     OUT.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     sim = TeleopSim("h5", grasped=True, seed=a.seed, with_people=False)

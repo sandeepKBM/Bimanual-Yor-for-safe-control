@@ -6,8 +6,11 @@ import numpy as np
 import pytest
 import torch
 
-from world_model.v2.house.mppi import dynamics as DY, fields as FL, cost as CO, planner as PL
-from world_model.v2.house.teleop import base as BS
+from world_model.v2.planners.house.mppi import planner as PL
+from world_model.v2.planners.house.mppi import dynamics as DY
+from world_model.v2.planners.house.mppi import fields as FL
+from world_model.v2.planners.house.mppi import cost as CO
+from world_model.v2.robots.yor_base.house.teleop import base as BS
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -129,7 +132,7 @@ def test_spill_cost_monotone_in_accel_and_robust_ge_nominal():
 
 
 def test_zono_field_matches_sd_lb():
-    from world_model.v2.house.zono_rows.zono_hrep import zono_hrep, sd_lb
+    from world_model.v2.core.house.zono_rows.zono_hrep import zono_hrep, sd_lb
     rng = np.random.default_rng(0)
     hs = [zono_hrep(rng.uniform(0, 1, 3) * [1, 1, 0.5] + [1, 1, 0.2], rng.normal(0, 0.08, (3, 6))) for _ in range(5)]
     f = FL.Zono3DField(hs, lo=(0.2, 0.2, 0.0), hi=(2.0, 2.0, 1.0), res=0.015, device=DEV)

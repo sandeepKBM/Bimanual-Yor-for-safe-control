@@ -11,8 +11,8 @@ from scipy import ndimage
 
 from world_model.v2.backends.house.gpusense import mapping as GMAP
 from world_model.v2.backends.house.loc import mapper as MP
-from world_model.v2.house.teleop import geom as GM
-from world_model.v2.house.teleop.scene import OccGrid
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop.scene import OccGrid
 
 
 def test_edt_exact_and_grad():

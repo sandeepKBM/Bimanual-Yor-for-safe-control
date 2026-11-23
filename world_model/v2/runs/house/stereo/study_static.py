@@ -29,7 +29,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tags", nargs="+", required=True)
     a = ap.parse_args()
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     for tag in a.tags:
         tex, sd, res = tag.split("_")
         seed = int(sd[1:])

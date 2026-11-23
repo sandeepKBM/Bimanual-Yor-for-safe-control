@@ -1,8 +1,8 @@
 """input mapping / deadzone / watchdog / deadman unit tests (no sim, no GPU).  python -m pytest -q world_model/v2/house/teleop/web/tests"""
 import numpy as np
 
-from world_model.v2.house.teleop import base as BS
-from world_model.v2.house.teleop.web import inputs as IN
+from world_model.v2.robots.yor_base.house.teleop import base as BS
+from world_model.v2.backends.house.teleop.web import inputs as IN
 
 TICK = 0.02
 

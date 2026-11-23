@@ -89,7 +89,7 @@ def test_empty_hands_turn_near_a_person_is_admitted_only_with_attached():
 
 # ---------------------------------------------------------------------------------------------- Shield (teleop/shield.py) uses the same rule
 def _shield_out(mode, sim, u_op):
-    from world_model.v2.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop import shield as SH
     sh = SH.Shield(SH.ShieldCfg(cup_row=mode, use_ir_veto=False), occ=sim.occ_ctrl, a_hw=sim.a_hw)
     sim.base.v = V_TURN.copy()
     u, _ = sh.filter_base(sim, np.asarray(u_op, float))
@@ -97,7 +97,7 @@ def _shield_out(mode, sim, u_op):
 
 
 def test_shield_default_is_always():
-    from world_model.v2.house.teleop.shield import ShieldCfg
+    from world_model.v2.backends.house.teleop.shield import ShieldCfg
     assert ShieldCfg().cup_row == "always"
 
 

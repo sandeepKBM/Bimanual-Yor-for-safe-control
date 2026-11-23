@@ -63,7 +63,7 @@ def test_integrate_floor_hit_not_occupied():
 
 
 def test_shield_default_is_truth_pose():
-    from world_model.v2.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop import shield as SH
 
     class S:
         def pose(self):

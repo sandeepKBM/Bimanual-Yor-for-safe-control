@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from world_model.v2.house.teleop import geom as GM
-from world_model.v2.house.teleop.sim import TeleopSim, TICK, PERSON_TORSO_R, PERSON_YIELD_M
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop.sim import TeleopSim, TICK, PERSON_TORSO_R, PERSON_YIELD_M
 
 
 class TeleopSimWalking(TeleopSim):

@@ -16,10 +16,10 @@ import numpy as np
 import mujoco
 from scipy.optimize import linprog
 
-from world_model.v2.house.zono_rows import base_filter as BF
-from world_model.v2.house.zono_rows import rows as R
-from world_model.v2.house.zono_rows.ctl import ZonoCtl
-from world_model.v2.house.zono_rows.relax import residual_slack, screen_hopeless
+from world_model.v2.controllers.house.zono_rows import base_filter as BF
+from world_model.v2.controllers.house.zono_rows import rows as R
+from world_model.v2.controllers.house.zono_rows.ctl import ZonoCtl
+from world_model.v2.controllers.house.zono_rows.relax import residual_slack, screen_hopeless
 
 REPORT = {}
 TAU = 100.0
@@ -146,7 +146,7 @@ def test_base_closed_loop_pure():
 def _scene():
     from world_model.v2.backends.house.zed_demo import rig as Z
     from world_model.v2.backends.house.zed_demo import execute as EX
-    from world_model.v2.house.zono_rows import smoke_s2 as S
+    from world_model.v2.runs.house.zono_rows import smoke_s2 as S
     C, _gt = Z.build_composed(pitch_deg=30.0, dt=EX.DT, textures=False)
     mujoco.mj_forward(C.m, C.d)
     zonos, names, _meta = S.load_zonos()
@@ -179,7 +179,7 @@ def test_fd_base_twist_rows():
         d.qvel[:] = 0.0
         d.mocap_pos[0] = (o[0] + sgn * eps * u[0], o[1] + sgn * eps * u[1], 0.0)
         # rotation about the mocap ORIGIN: body positions rotate about o only if the mocap pos is the rotation centre -> the model's root is a child of the mocap
-        from world_model.v2.house import build as B
+        from world_model.v2.backends.house import build as B
         d.mocap_quat[0] = B.yaw_quat(math.pi / 2 + sgn * eps * u[2])
         mujoco.mj_forward(m, d)
         pp, _r, _v, _nf = bf.points(d, o + sgn * eps * u[:2], math.pi / 2 + sgn * eps * u[2])
@@ -249,7 +249,7 @@ def test_old_config_bit_identical():
     # (m8, no base filter) where 1e-13 grows to different contact histories, so only the reference path can reproduce the saved run bit-for-bit
     # (test_fast_rows.py checks fast == reference row-by-row on recorded states, and the S2 bf1 outcome is identical to all printed digits).
     env = dict(os.environ, BIMANUAL_FLMPC_IMPL="rt", ZONO_ROWS_REF="1")
-    subprocess.run([sys.executable, "-m", "world_model.v2.house.zono_rows.smoke_s2", "run", "--margin", "0.02", "--alpha", "10", "--d-act", "0.15", "--max-rows", "8",
+    subprocess.run([sys.executable, "-m", "world_model.v2.runs.house.zono_rows.smoke_s2", "run", "--margin", "0.02", "--alpha", "10", "--d-act", "0.15", "--max-rows", "8",
                     "--relax", "uniform", "--refine", "0", "--only-rows", "--tag", tag], check=True, env=env, stdout=subprocess.DEVNULL)
     A = json.load(open(ref))["with_rows"]; B_ = json.load(open(f"{out}/s2_results{tag}.json"))["with_rows"]
     bad = [k for k in A if k not in ("rows", "wall_s") and not k.startswith("ctl_ms") and A[k] != B_.get(k)]

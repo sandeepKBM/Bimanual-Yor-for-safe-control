@@ -14,10 +14,10 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_
 import numpy as np
 import mujoco
 
-from world_model.v2.house import phase2 as P2
-from world_model.v2.house.zono_rows import rows as R
-from world_model.v2.house.zono_rows.ctl import ZonoCtl
-from world_model.v2.house.zono_rows.relax import relax_search
+from world_model.v2.backends.house import phase2 as P2
+from world_model.v2.controllers.house.zono_rows import rows as R
+from world_model.v2.controllers.house.zono_rows.ctl import ZonoCtl
+from world_model.v2.controllers.house.zono_rows.relax import relax_search
 
 REPORT = {}
 A1 = A2 = 10.0

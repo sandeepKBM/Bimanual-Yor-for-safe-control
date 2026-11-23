@@ -15,7 +15,7 @@ import time
 import numpy as np
 import mujoco
 
-from world_model.v2.house.teleop import sim as S
+from world_model.v2.backends.house.teleop import sim as S
 from world_model.v2.backends.house.pick import props as PP
 from world_model.v2.planners.house.pick import propose as PR
 from world_model.v2.executor.house.pick import session as SE

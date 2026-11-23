@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import mujoco
 
-from world_model.v2.house.teleop import sim as S
+from world_model.v2.backends.house.teleop import sim as S
 from world_model.v2.backends.house.grasp.hands import HandServo
 from world_model.v2.planners.house.pick import ik as IK
 from world_model.v2.backends.house.pick import props as PP

@@ -18,7 +18,7 @@ import math
 import numpy as np
 
 from world_model.v2.backends.house.gatekeeper.checks import _ev, _pe
-from world_model.v2.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop import geom as GM
 
 
 def dist_to_polyline(p, path, s0: float, s1: float) -> float:

@@ -10,8 +10,8 @@ OUT = Path("/data/local/ss5772/molmospaces/percept/gpu")
 
 
 def build(out=OUT):
-    from world_model.v2.house.teleop.sim import TeleopSim
-    from world_model.v2.house.teleop import operator as OP
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
+    from world_model.v2.controllers.house.teleop import operator as OP
     from world_model.v2.perception.house.people_track import camera as CAM
     from world_model.v2.backends.house.grasp.wrist import WristCam
     out = Path(out)

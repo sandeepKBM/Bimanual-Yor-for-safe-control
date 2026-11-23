@@ -27,7 +27,7 @@ import numpy as np
 
 from world_model.v2.backends.house.gatekeeper.checks import _ev, _pe, check1, check2
 from world_model.v2.core.house.gatekeeper.traj import Traj
-from world_model.v2.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop import geom as GM
 from world_model.v2.backends.house.tamp import plan_monitor as PMON
 from world_model.v2.planners.house.tamp import segments as SEG
 

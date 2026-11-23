@@ -89,7 +89,7 @@ class Collector:
 
 
 def _snapshot(c: Collector, sim, sensors, loc, rng, with_vis=True):
-    from world_model.v2.house.teleop.arm import ENC_Q, ENC_V
+    from world_model.v2.controllers.house.teleop.arm import ENC_Q, ENC_V
     d, ctl = sim.d, sim.ctl
     tL, tR = d.qpos[ctl.lq].copy(), d.qpos[ctl.rq].copy()
     tdL, tdR = d.qvel[ctl.ld].copy(), d.qvel[ctl.rd].copy()
@@ -111,8 +111,9 @@ def _snapshot(c: Collector, sim, sensors, loc, rng, with_vis=True):
 
 
 def record_carry(seed: int, out: Path = OUT, max_s: float = 30.0, tail_s: float = 1.0, people_clock: str = "time", verbose=True):
-    from world_model.v2.house.teleop.sim import TeleopSim
-    from world_model.v2.house.teleop import operator as OP, shield as SH
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.controllers.house.teleop import operator as OP
     from world_model.v2.perception.house.loc.estimator import PoseEstimator
     from world_model.v2.backends.house.ocs.views import Recording
     t_wall = time.time()
@@ -195,8 +196,8 @@ def truth_obstacles(sim, keys):
 
 def record_flagship(run_dir: Path, out: Path = OUT, seed: int = 0, name: str = "flagship_desk"):
     import mujoco
-    from world_model.v2.house.flagship import scene as FS
-    from world_model.v2.house.office import scene as OS
+    from world_model.v2.backends.house.flagship import scene as FS
+    from world_model.v2.backends.house.office import scene as OS
     from world_model.v2.perception.house.loc.estimator import PoseEstimator
     from world_model.v2.backends.house.ocs.views import Recording
     import pickle

@@ -33,8 +33,8 @@ def _med(f, n=15, warm=2):
 def sensors():
     import mujoco
     import torch
-    from world_model.v2.house.teleop.sim import TeleopSim
-    from world_model.v2.house.teleop import operator as OP
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
+    from world_model.v2.controllers.house.teleop import operator as OP
     from world_model.v2.perception.house.people_track import camera as CAM
     from world_model.v2.backends.house.grasp import wrist as WR
     from world_model.v2.perception.house.gpusense import core as C
@@ -122,10 +122,11 @@ def mapping():
     import mujoco
     import torch
     from scipy import ndimage
-    from world_model.v2.house import build as B
+    from world_model.v2.backends.house import build as B
     from world_model.v2.backends.house.loc import mapper as MP
     from world_model.v2.perception.house.loc.estimator import LocCfg, PoseEstimator, scaled
-    from world_model.v2.house.teleop import scene as SC, geom as GM
+    from world_model.v2.backends.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop import geom as GM
     from world_model.v2.perception.house.gpusense import core as C
     from world_model.v2.backends.house.gpusense import mapping as GMAP
     from world_model.v2.backends.tray_rep.perception import depth_sim as D
@@ -177,7 +178,7 @@ def mapping():
     pm = MP.PerceivedMap(cfg.res, true.x0, true.y0, L, cfg.asdict(), {})
     t = time.perf_counter(); mask = pm.occ_mask(); res["cpu_occ_mask_ms"] = 1e3 * (time.perf_counter() - t)
     t = time.perf_counter(); edt = ndimage.distance_transform_edt(~mask) * cfg.res; res["cpu_edt_ms"] = 1e3 * (time.perf_counter() - t)
-    from world_model.v2.house.teleop.scene import OccGrid
+    from world_model.v2.backends.house.teleop.scene import OccGrid
     g = OccGrid(cfg.res, true.x0, true.y0, mask, edt)
     t = time.perf_counter(); GM.edt_grad(g); res["cpu_grad_ms"] = 1e3 * (time.perf_counter() - t)
     res["cpu_to_occgrid_total_ms"] = res["cpu_occ_mask_ms"] + res["cpu_edt_ms"] + res["cpu_grad_ms"]

@@ -94,10 +94,10 @@ def fk_for(scene: str = "h5") -> ArmFK:
     """ArmFK of a scene's rig (built once per process; building a TeleopSim takes seconds)."""
     if scene not in _FK_CACHE:
         if scene == "flagship":
-            from world_model.v2.house.flagship import scene as FS
+            from world_model.v2.backends.house.flagship import scene as FS
             sim = FS.new_sim(0, cafe_walker=False)
         else:
-            from world_model.v2.house.teleop.sim import TeleopSim
+            from world_model.v2.backends.house.teleop.sim import TeleopSim
             sim = TeleopSim(scene, grasped=True, seed=0, with_people=False)
         _FK_CACHE[scene] = ArmFK(sim)
     return _FK_CACHE[scene]
@@ -200,7 +200,7 @@ class Recording:
 
     def occ(self):
         if self._occ is None and self.meta.get("scene") not in (None, "flagship"):
-            from world_model.v2.house.teleop import scene as SC
+            from world_model.v2.backends.house.teleop import scene as SC
             self._occ = SC.load_occupancy(SC.get_scene(self.meta["scene"]))
         return self._occ
 
@@ -291,7 +291,7 @@ class LiveView:
         return self._fk
 
     def encoders(self):
-        from world_model.v2.house.teleop.arm import ENC_Q, ENC_V
+        from world_model.v2.controllers.house.teleop.arm import ENC_Q, ENC_V
         tr = self.truth
         r = self.rng
         n = (lambda s: r.normal(0, s, 6)) if r is not None else (lambda s: np.zeros(6))

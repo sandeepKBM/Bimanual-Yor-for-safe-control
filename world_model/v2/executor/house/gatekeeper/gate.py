@@ -22,10 +22,10 @@ import time
 
 import numpy as np
 
-from world_model.v2.house.teleop import base as BS
-from world_model.v2.house.teleop import geom as GM
-from world_model.v2.house.teleop import shield as SH
-from world_model.v2.house.teleop.sim import Cmd, TICK
+from world_model.v2.robots.yor_base.house.teleop import base as BS
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop import shield as SH
+from world_model.v2.backends.house.teleop.sim import Cmd, TICK
 from world_model.v2.backends.house.gatekeeper.belief import GKConfig, build_belief
 from world_model.v2.backends.house.gatekeeper.checks import check1, check2
 from world_model.v2.executor.house.gatekeeper.monitor import PersonSetFilter, falsification_monitor, observation_discs

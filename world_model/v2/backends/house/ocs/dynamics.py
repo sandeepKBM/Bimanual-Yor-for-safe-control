@@ -82,7 +82,7 @@ def brake_plan(v0, K, dt, a_hw=None):
     applied every tick, which is also what teleop release / u_op = 0 gives at best (sim.base.advance slews at a_hw).  twists[k] = the twist at the END
     of rollout step k, so the step acceleration (v_k - v_{k-1}) / dt that drives the cup is the true brake decel (the position integral is slightly short)."""
     if a_hw is None:
-        from world_model.v2.house.teleop import base as BS
+        from world_model.v2.robots.yor_base.house.teleop import base as BS
         a_hw = BS.A_HW
     v0 = np.asarray(v0, float)
     a_hw = np.asarray(a_hw, float)
@@ -299,7 +299,7 @@ def rollout(ws: WorldState, horizon: float, dt: float = 0.1, robot_plan: RobotPl
 
     def tray_acc(tray_oid):
         """world acceleration of the tray (3,) on step k: the acceleration of the base-fixed point at the tray position (cup_accel_body)."""
-        from world_model.v2.house.teleop import base as BS
+        from world_model.v2.robots.yor_base.house.teleop import base as BS
         o = wss[0].objects[tray_oid]
         if o.parent == "robot":
             rxy = np.asarray(o.pose.p, float)[:2]

@@ -30,7 +30,7 @@ from world_model.v2.perception.house.stereo.sensor import StereoSensor
 def build_map_stereo(scene, cfg, scfg: StereoCfg, loc_cfg=None, verbose=True):
     from world_model.v2.backends.house.loc import mapper as MP
     from world_model.v2.perception.house.loc.estimator import LocCfg, PoseEstimator, scaled
-    from world_model.v2.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop import scene as SC
     t0 = time.time()
     m_house = TW.build_house_twin(scene, scfg)
     sens = StereoSensor(m_house, scfg, root=None)
@@ -75,7 +75,7 @@ def main():
     ap.add_argument("--no-raycast", action="store_true")
     a = ap.parse_args()
     from world_model.v2.backends.house.loc import mapper as MP
-    from world_model.v2.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop import scene as SC
     scene = SC.get_scene("h5")
     cfg = MP.MapCfg(W=a.res[0] // 2, H=a.res[1] // 2)
     true = SC.load_occupancy(scene)

@@ -23,8 +23,8 @@ import math
 
 import numpy as np
 
-from world_model.v2.house.teleop import geom as GM
-from world_model.v2.house.teleop.sim import TeleopSim
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop.sim import TeleopSim
 from world_model.v2.planners.house.tamp import hop as HOP
 from world_model.v2.backends.house.tamp import world as W
 

@@ -123,7 +123,7 @@ def simenv():
 
 def _place(sim, x, y, yaw):
     import mujoco
-    from world_model.v2.house import build as B
+    from world_model.v2.backends.house import build as B
     sim.d.mocap_pos[0] = (x, y, 0.0)
     sim.d.mocap_quat[0] = B.yaw_quat(yaw)
     mujoco.mj_forward(sim.m, sim.d)
@@ -185,7 +185,7 @@ def test_proxy_pairs_tracks_and_delegates(simenv):
 
 
 def test_tags_match_tracks_and_equal_original_rows_when_no_inflation(simenv):
-    from world_model.v2.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop import shield as SH
     from world_model.v2.perception.house.people_track.perception import SimProxy
     sim, perc = simenv
     pose = sim.pose()

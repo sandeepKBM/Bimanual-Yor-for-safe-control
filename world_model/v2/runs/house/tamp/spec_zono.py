@@ -32,7 +32,7 @@ from scipy import ndimage
 from world_model.v2.core import ir
 from world_model.v2.core.zono import Zonotope
 
-from world_model.v2.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop import geom as GM
 from world_model.v2.planners.house.tamp import spec_cert as SC
 
 OUT = Path("/data/local/ss5772/molmospaces/spec_cert")
@@ -50,10 +50,10 @@ MIN_PIECE = 25                       # voxels
 def perceive_cloud(scene_name="h5", est_pose=False, seed=0, frame_hz=2.0, verbose=True):
     """-> (voxel centres (n,3), hit counts (n,), meta).  See the module docstring."""
     import mujoco
-    from world_model.v2.house import build as B
+    from world_model.v2.backends.house import build as B
     from world_model.v2.backends.house.loc import mapper as MP
     from world_model.v2.perception.house.loc.estimator import LocCfg, PoseEstimator, scaled
-    from world_model.v2.house.teleop import scene as SCN
+    from world_model.v2.backends.house.teleop import scene as SCN
     sc = SCN.get_scene(scene_name)
     cfg = MP.MapCfg(seed=seed, frame_hz=frame_hz)
     spec = sc.spec_loader() if sc.spec_loader else B.load_house_spec(sc.house, True)
@@ -286,7 +286,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     out = Path(a.out)
     tag = "_est" if a.est_pose else ""
-    from world_model.v2.house.teleop import scene as SCN
+    from world_model.v2.backends.house.teleop import scene as SCN
     sc = SCN.get_scene("h5")
     if a.cmd in ("perceive", "refit"):
         if a.cmd == "perceive":
@@ -305,7 +305,7 @@ def main(argv=None):
         return
     zs = load_zonos(a.zonos or out / f"h5_zonos{tag}.npz")
     grid = SCN.load_occupancy(sc)
-    from world_model.v2.house.teleop.scene import OccGrid
+    from world_model.v2.backends.house.teleop.scene import OccGrid
     sets = {"out_route_0.2m": route_poses(sc.out_route, 0.2),
             "seed1_standoff_route": route_poses([[2.14, 3.56], [2.135, 2.0]], 0.2, yaw_end=-math.pi / 2),
             "random_corridor_200": random_corridor_poses(200, a.seed)}

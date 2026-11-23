@@ -30,7 +30,7 @@ P_STAND = (np.array([2.13449 - 1.32, 3.5]), np.zeros(2))
 
 @pytest.fixture(scope="module")
 def sim():
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     return TeleopSim("h5", grasped=False, seed=0, with_people=False, counter=True, desk=True)
 
 

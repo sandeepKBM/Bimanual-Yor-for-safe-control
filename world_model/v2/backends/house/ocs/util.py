@@ -144,7 +144,7 @@ def cup_dims(kind: str = "flagship") -> tuple:
         if kind == "sim":
             _CUP_DIMS[kind] = _sim_cup_dims()
         elif kind == "flagship":
-            from world_model.v2.house.flagship import perception as FP
+            from world_model.v2.backends.house.flagship import perception as FP
             _CUP_DIMS[kind] = (float(FP.CUP_R), float(FP.CUP_H))
         else:
             raise ValueError(f"unknown cup kind {kind!r}")

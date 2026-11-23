@@ -25,8 +25,9 @@ from pathlib import Path
 
 import numpy as np
 
-from world_model.v2.house.teleop import operator as OP, shield as SH
-from world_model.v2.house.teleop.sim import TICK
+from world_model.v2.backends.house.teleop import shield as SH
+from world_model.v2.controllers.house.teleop import operator as OP
+from world_model.v2.backends.house.teleop.sim import TICK
 from world_model.v2.perception.house.people_track import camera as CAM
 from world_model.v2.perception.house.people_track import detectors as DET
 from world_model.v2.perception.house.people_track import detect_v2 as D2

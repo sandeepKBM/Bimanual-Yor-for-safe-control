@@ -245,7 +245,7 @@ class SenseProc:
             gy = np.ndarray((ny, nx), np.float32, buffer=buf, offset=o).astype(np.float64)
             if hdr[0] == s0:
                 self._grid_ver = ver
-                from world_model.v2.house.teleop.scene import OccGrid
+                from world_model.v2.backends.house.teleop.scene import OccGrid
                 ms = self.map_spec
                 g = OccGrid(ms["cfg"].res, ms["x0"], ms["y0"], occ, edt)
                 g._grad = (gx, gy)

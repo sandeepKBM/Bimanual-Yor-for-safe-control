@@ -19,7 +19,7 @@ import os
 import mujoco
 import numpy as np
 
-from world_model.v2.house.teleop.arm import ArmCtl, TILT_MAX, CONE_FACETS
+from world_model.v2.controllers.house.teleop.arm import ArmCtl, TILT_MAX, CONE_FACETS
 from world_model.v2.core.config import config
 
 

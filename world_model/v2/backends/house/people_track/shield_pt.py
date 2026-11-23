@@ -25,8 +25,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from world_model.v2.house.teleop import geom as GM, base as BS
-from world_model.v2.house.teleop.shield import Shield, ShieldCfg
+from world_model.v2.robots.yor_base.house.teleop import base as BS
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop.shield import Shield, ShieldCfg
 from world_model.v2.controllers.house.teleop_cmd import Cmd, TICK
 
 

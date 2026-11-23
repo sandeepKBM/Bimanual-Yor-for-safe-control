@@ -3,8 +3,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from world_model.v2.house.teleop import shield as SH, scene as SC
-from world_model.v2.house.teleop.sim import TeleopSim, PersonPolicy, Cmd, TICK
+from world_model.v2.backends.house.teleop import shield as SH
+from world_model.v2.backends.house.teleop import scene as SC
+from world_model.v2.backends.house.teleop.sim import TeleopSim, PersonPolicy, Cmd, TICK
 
 
 def _walker_x(clock, n=160, **kw):

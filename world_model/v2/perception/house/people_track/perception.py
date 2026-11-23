@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from world_model.v2.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop import geom as GM
 from world_model.v2.perception.house.people_track import camera as CAM
 from world_model.v2.perception.house.people_track import detectors as DET
 from world_model.v2.perception.house.people_track.tracker import MultiTracker, TrackerCfg, Det

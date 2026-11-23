@@ -26,8 +26,9 @@ TICK = 0.02
 
 
 def run(seed, source, mode, max_s, res=(640, 360), tail_s=1.0):
-    from world_model.v2.house.teleop.sim import TeleopSim
-    from world_model.v2.house.teleop import operator as OP, shield as SH
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.controllers.house.teleop import operator as OP
     from world_model.v2.backends.house.ocs.consumers import ShieldView
     from world_model.v2.perception.house.stereo import live as LV
     sim = TeleopSim("h5", grasped=True, seed=seed, with_people=True, people_clock="time")

@@ -58,7 +58,7 @@ def main():
     ap.add_argument("--every", type=int, default=6)
     ap.add_argument("--res", type=int, nargs=2, default=[640, 360])
     a = ap.parse_args()
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     snap = np.load(TW.OUT / "snap" / f"carry_s{a.seed}.npz", allow_pickle=True)
     sim = TeleopSim("h5", grasped=True, seed=a.seed, with_people=True, people_clock="time")
     idx = list(range(0, len(snap["t"]), a.every))

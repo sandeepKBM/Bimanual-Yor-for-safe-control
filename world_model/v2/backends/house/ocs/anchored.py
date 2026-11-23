@@ -260,7 +260,7 @@ class AnchoredProducer(Producer):
             self.vbuf.append(np.asarray(rob.base_vel, float))
         a_w = np.zeros(3)
         if _chain_root(ws, m.parent) == "robot" and len(self.vbuf) >= 2:
-            from world_model.v2.house.teleop import base as BS
+            from world_model.v2.robots.yor_base.house.teleop import base as BS
             vb = list(self.vbuf)
             v_now = np.mean(vb[-self.v_window:], 0)
             v_prev = np.mean(vb[-self.v_window - 1:-1], 0)

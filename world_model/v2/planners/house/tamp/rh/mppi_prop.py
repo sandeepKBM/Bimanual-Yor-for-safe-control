@@ -37,8 +37,11 @@ import torch
 import torch.nn.functional as F
 
 from world_model.v2.core.house.gatekeeper.traj import Traj, _step, backup_from, cup_safe_target
-from world_model.v2.house.mppi import cost as CO, dynamics as DY, fields as FL, planner as PL
-from world_model.v2.house.teleop import geom as GM
+from world_model.v2.planners.house.mppi import planner as PL
+from world_model.v2.planners.house.mppi import dynamics as DY
+from world_model.v2.planners.house.mppi import fields as FL
+from world_model.v2.planners.house.mppi import cost as CO
+from world_model.v2.backends.house.teleop import geom as GM
 from world_model.v2.planners.house.tamp import plan_cert as PC
 from world_model.v2.planners.house.tamp.rh.api import Candidate, RHConfig, State
 

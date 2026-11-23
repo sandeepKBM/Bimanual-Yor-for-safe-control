@@ -34,8 +34,8 @@ import numpy as np
 
 from world_model.v2.backends.house.gatekeeper.belief import GKConfig
 from world_model.v2.core.house.gatekeeper.traj import backup_from
-from world_model.v2.house.teleop import scene as SC
-from world_model.v2.house.teleop.sim import Cmd, TICK, TeleopSim
+from world_model.v2.backends.house.teleop import scene as SC
+from world_model.v2.backends.house.teleop.sim import Cmd, TICK, TeleopSim
 from world_model.v2.runs.house.tamp import run_tamp as RT
 from world_model.v2.backends.house.tamp import world as W
 from world_model.v2.executor.house.tamp.seg_gate import SegmentGatekeeper

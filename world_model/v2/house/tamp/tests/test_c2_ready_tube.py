@@ -16,8 +16,8 @@ from world_model.v2.planners.house.tamp import segments as SEG
 from world_model.v2.planners.house.tamp import streams as ST
 from world_model.v2.backends.house.tamp import world as W
 from world_model.v2.core.house.tamp.types import Conf
-from world_model.v2.house.teleop import geom as GM
-from world_model.v2.house.teleop.sim import Cmd, TeleopSim
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop.sim import Cmd, TeleopSim
 
 
 @pytest.fixture(scope="module")

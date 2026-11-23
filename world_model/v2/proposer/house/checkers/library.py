@@ -37,7 +37,7 @@ import numpy as np
 from world_model.v2.backends.house.gatekeeper.belief import Belief, GKConfig
 from world_model.v2.backends.house.gatekeeper.checks import check1, check2, world_poses
 from world_model.v2.core.house.gatekeeper.traj import Traj, backup_from, plan_candidate
-from world_model.v2.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop import geom as GM
 
 EPS = 1e-9
 R_FAR_DEFAULT = None
@@ -813,9 +813,9 @@ def run_demo(out_dir="/data/local/ss5772/molmospaces/gatekeeper/library_demo", s
     import json
     import os
     from world_model.v2.executor.house.gatekeeper.gate import Gatekeeper
-    from world_model.v2.house.teleop import run as RUN
-    from world_model.v2.house.teleop import shield as SH
-    from world_model.v2.house.teleop.sim import TeleopSim, TICK
+    from world_model.v2.backends.house.teleop import run as RUN
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop.sim import TeleopSim, TICK
     from world_model.v2.backends.house.gatekeeper.belief import build_belief
 
     os.makedirs(out_dir, exist_ok=True)

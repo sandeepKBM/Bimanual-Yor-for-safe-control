@@ -82,7 +82,7 @@ def add_stereo_cams(spec: mujoco.MjSpec, cfg: StereoCfg):
 def build_twin_model(sim, cfg: StereoCfg | None = None) -> mujoco.MjModel:
     """compile the perception twin of a running TeleopSim (same rig arguments), assert the state layout equals the sim's."""
     import sim_common
-    from world_model.v2.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop import scene as SC
     cfg = cfg or StereoCfg()
     tex_dir = OUT / "tex" / f"p{os.getpid()}"
     tex_dir.mkdir(parents=True, exist_ok=True)
@@ -117,7 +117,7 @@ def build_twin_model(sim, cfg: StereoCfg | None = None) -> mujoco.MjModel:
 
 def build_house_twin(scene, cfg: StereoCfg | None = None) -> mujoco.MjModel:
     """house-only static twin (no robot) for the mapping pass: the camera pose is set freely by the caller."""
-    from world_model.v2.house import build as B
+    from world_model.v2.backends.house import build as B
     cfg = cfg or StereoCfg()
     tex_dir = OUT / "tex" / f"p{os.getpid()}"
     tex_dir.mkdir(parents=True, exist_ok=True)

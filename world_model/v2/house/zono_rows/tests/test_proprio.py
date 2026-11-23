@@ -5,8 +5,8 @@ import functools
 import mujoco
 import numpy as np
 
-from world_model.v2.house.zono_rows import rows as R
-from world_model.v2.house.zono_rows.ctl import ZonoCtl
+from world_model.v2.controllers.house.zono_rows import rows as R
+from world_model.v2.controllers.house.zono_rows.ctl import ZonoCtl
 
 
 @functools.lru_cache(maxsize=1)

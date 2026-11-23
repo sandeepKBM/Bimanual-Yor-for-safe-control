@@ -11,11 +11,11 @@ import time
 import numpy as np
 import mujoco
 
-from world_model.v2.house import build as B
-from world_model.v2.house import nav as N
-from world_model.v2.house import phase1 as P1
-from world_model.v2.house import phase2 as P2
-from world_model.v2.house.office import compose as CP
+from world_model.v2.backends.house import build as B
+from world_model.v2.backends.house import nav as N
+from world_model.v2.backends.house import phase1 as P1
+from world_model.v2.backends.house import phase2 as P2
+from world_model.v2.backends.house.office import compose as CP
 from world_model.v2.perception.house.zed_demo import perceive as PC
 
 DT = 0.005

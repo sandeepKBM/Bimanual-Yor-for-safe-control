@@ -5,7 +5,8 @@ import types
 import numpy as np
 import pytest
 
-from world_model.v2.house.teleop import base as BS, geom as GM
+from world_model.v2.robots.yor_base.house.teleop import base as BS
+from world_model.v2.backends.house.teleop import geom as GM
 from world_model.v2.house.gatekeeper import GKConfig, Belief, Gatekeeper, plan_candidate, check1, check2, build_belief
 from world_model.v2.house.gatekeeper.tests.test_gatekeeper import FakeSim, GRID, R_CUP, bel, admit, GK
 from world_model.v2.perception.house.people_track.conformal import ConformalMargin

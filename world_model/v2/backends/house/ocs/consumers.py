@@ -133,7 +133,7 @@ def to_occ(ws: WorldState):
     c = getattr(f, "_occ_grid", None)
     if c is None:
         from scipy import ndimage
-        from world_model.v2.house.teleop.scene import OccGrid
+        from world_model.v2.backends.house.teleop.scene import OccGrid
         occ = np.asarray(f.logodds) > 0.0
         c = OccGrid(float(f.res), float(f.origin[0]), float(f.origin[1]), occ, ndimage.distance_transform_edt(~occ) * float(f.res))
         f._occ_grid = c

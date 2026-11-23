@@ -20,7 +20,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from world_model.v2.house.teleop import scene as SC
+from world_model.v2.backends.house.teleop import scene as SC
 from world_model.v2.perception.house.people_track import camera as CAM
 from world_model.v2.backends.house.people_track.sim_fix import TeleopSimWalking
 from world_model.v2.controllers.house.teleop_cmd import TICK

@@ -21,7 +21,7 @@ os.environ.setdefault("BIMANUAL_TELEOP_FAST", "1")
 
 import numpy as np
 
-from world_model.v2.house.teleop.shield import Passthrough as _PT          # the ORIGINAL class (run_variant_fixed patches teleop.shield.Passthrough)
+from world_model.v2.backends.house.teleop.shield import Passthrough as _PT          # the ORIGINAL class (run_variant_fixed patches teleop.shield.Passthrough)
 
 OUT = Path(os.environ.get("OCS_OUT", "/data/local/ss5772/molmospaces/ocs"))
 SUMMARY = Path("/data/local/ss5772/molmospaces/teleop/carry_9seeds_summary.json")
@@ -103,8 +103,9 @@ def worst(a, b, path=""):
 
 # ====================================================================================== part A: shield inputs
 def inputs_equivalence(n_ticks=150, seed=0):
-    from world_model.v2.house.teleop.sim import TeleopSim
-    from world_model.v2.house.teleop import operator as OP, shield as SH
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.controllers.house.teleop import operator as OP
     from world_model.v2.backends.house.ocs.producers import TruthProducer, Pipeline, ObstacleZonoProducer
     from world_model.v2.backends.house.ocs.views import LiveView, Recording
     from world_model.v2.backends.house.ocs import consumers as C
@@ -194,7 +195,8 @@ def _run_job(a):
 
 def run_variant_fixed(args):
     seed, shielded, variant = args
-    from world_model.v2.house.teleop import shield as SH, run as RUN
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop import run as RUN
     if variant == "ocs":
         orig_S, orig_P = SH.Shield, SH.Passthrough
         SH.Shield = lambda *a, **k: OcsShield(orig_S(*a, **k))

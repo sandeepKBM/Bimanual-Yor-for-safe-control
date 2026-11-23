@@ -49,7 +49,7 @@ import math
 
 import numpy as np
 
-from world_model.v2.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop import geom as GM
 from world_model.v2.core.house.gatekeeper.traj import Traj, acup_series, acup_chord
 
 _BCACHE = {}

@@ -256,7 +256,7 @@ class GpuOccGrid:
 
     def to_host(self):
         """-> teleop.scene.OccGrid (numpy) with the gradient cache filled: GM.grid_lookup_grad(grid, x, y) works unchanged."""
-        from world_model.v2.house.teleop.scene import OccGrid
+        from world_model.v2.backends.house.teleop.scene import OccGrid
         g = OccGrid(self.res, self.x0, self.y0, self.occ.cpu().numpy(), self.edt.double().cpu().numpy())
         g._grad = (self.gx.double().cpu().numpy(), self.gy.double().cpu().numpy())
         return g
@@ -337,10 +337,10 @@ def build_map_gpu(scene, cfg=None, loc_cfg=None, verbose=True, device="cuda", tm
     -> (PerceivedMap, GpuMapper, timings dict)."""
     import mujoco
     import tempfile
-    from world_model.v2.house import build as B
+    from world_model.v2.backends.house import build as B
     from world_model.v2.backends.house.loc import mapper as MP
     from world_model.v2.perception.house.loc.estimator import LocCfg, PoseEstimator, scaled
-    from world_model.v2.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop import scene as SC
     from world_model.v2.backends.tray_rep.perception import depth_sim as D
     from world_model.v2.perception.house.gpusense import core as C
     cfg = cfg or MP.MapCfg()

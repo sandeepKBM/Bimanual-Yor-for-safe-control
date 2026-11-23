@@ -209,7 +209,7 @@ def build_head_model(sim):
     from the base pose + lift); asserts the state layout equals the sim's."""
     import mujoco
     import sim_common
-    from world_model.v2.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop import scene as SC
     orig = sim_common._patch_real_collision_geoms
 
     def hooked(spec):
@@ -249,7 +249,7 @@ class FPRender:
         self.sides = SIDES if cam == "wrist" else ("head",)
         os.environ.setdefault("MUJOCO_GL", "egl")
         import mujoco
-        from world_model.v2.house.teleop.sim import TeleopSim
+        from world_model.v2.backends.house.teleop.sim import TeleopSim
         from world_model.v2.backends.tray_rep.perception import depth_sim as D
         self.mj, self.W, self.H = mujoco, W, H
         sim = TeleopSim(scene, grasped=True, seed=seed, with_people=False)          # same construction as ocs.record.record_carry (people are irrelevant to a wrist view)

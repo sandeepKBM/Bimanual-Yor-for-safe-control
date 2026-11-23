@@ -17,7 +17,8 @@ import numpy as np
 os.environ.setdefault("MUJOCO_GL", "egl")
 import mujoco  # noqa: E402
 
-from world_model.v2.house import assets as A, build as B  # noqa: E402
+from world_model.v2.backends.house import assets as A
+from world_model.v2.backends.house import build as B  # noqa: E402
 from world_model.v2.backends.tray_rep.perception.depth_sim import _HEAD_POS_ROBOT, _HEAD_R  # noqa: E402
 from world_model.v2.proposer.vlm.grounding import common as C  # noqa: E402
 from world_model.v2.proposer.vlm.grounding.make_tabletop import free_cam, F_PX, W, H  # noqa: E402

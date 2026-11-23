@@ -37,7 +37,7 @@ def _job(a):
         r["job_s"] = round(time.time() - t0, 1)
         return r
     try:
-        from world_model.v2.house.teleop import run as RUN
+        from world_model.v2.backends.house.teleop import run as RUN
         from world_model.v2.backends.house.gatekeeper.belief import GKConfig
         from world_model.v2.executor.house.gatekeeper.gate import Gatekeeper
         from world_model.v2.executor.house.gatekeeper.gate_lib import LibGatekeeper

@@ -21,7 +21,7 @@ import mujoco
 import numpy as np
 
 from world_model.v2.backends.tray_rep.perception import depth_sim as D
-from world_model.v2.house import perception_bridge as PB
+from world_model.v2.backends.house import perception_bridge as PB
 
 G_CAST = (3, 4, 5)
 CUTOFF_MULT = 1.2

@@ -122,7 +122,7 @@ def test_consumer_equivalence_truth():
 
 def test_occ_roundtrip():
     from scipy import ndimage
-    from world_model.v2.house.teleop.scene import OccGrid
+    from world_model.v2.backends.house.teleop.scene import OccGrid
     occ = np.zeros((40, 50), bool)
     occ[10:15, 20:30] = True
     g = OccGrid(0.05, -1.0, -2.0, occ, ndimage.distance_transform_edt(~occ) * 0.05)
@@ -270,7 +270,7 @@ def test_cup_dims_match_sim_geometry():
     wall0 = m.geom("cup_wall_0")
     assert abs(r - math.hypot(wall0.pos[0] + wall0.size[0], wall0.size[1])) < 1e-6          # outermost wall corner
     # the flagship paper cup is a different (larger) object, read from the flagship perception module
-    from world_model.v2.house.flagship import perception as FP
+    from world_model.v2.backends.house.flagship import perception as FP
     assert U.cup_dims("flagship") == (FP.CUP_R, FP.CUP_H) and U.cup_dims("flagship")[0] > r and U.cup_dims("flagship")[1] > h
     assert U.cup_kind_for_scene("h5") == "sim"
     # the zonotope follows: the sim cup set is strictly smaller

@@ -25,7 +25,7 @@ import time
 import numpy as np
 
 from world_model.v2.proposer.house.checkers.library import Library, RouteProgress
-from world_model.v2.house.teleop.sim import Cmd
+from world_model.v2.backends.house.teleop.sim import Cmd
 from world_model.v2.backends.house.gatekeeper.checks import check1, check2
 from world_model.v2.executor.house.gatekeeper.gate import Gatekeeper
 from world_model.v2.core.house.gatekeeper.traj import Traj

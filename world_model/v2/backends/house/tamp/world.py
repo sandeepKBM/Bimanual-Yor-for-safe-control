@@ -18,8 +18,8 @@ import numpy as np
 
 from world_model.v2.checks.house.checkers import grasp3 as G3
 from world_model.v2.backends.house.gatekeeper.belief import Belief, GKConfig, build_belief
-from world_model.v2.house.teleop import geom as GM
-from world_model.v2.house.teleop import shield as SH
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop import shield as SH
 from world_model.v2.core.house.tamp.types import Conf, Item, Placement, Surface, Cert
 
 MASS_FRAC = 0.20                    # ASSUMPTION: item mass box half-width as a fraction of the model mass

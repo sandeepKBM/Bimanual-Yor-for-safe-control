@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(not os.path.isdir(os.path.join(TP.PDDLSTREAM_ROO
 
 @pytest.fixture(scope="module")
 def world():
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     sim = TeleopSim("h5", grasped=False, seed=0, with_people=True, counter=True, desk=True)
     return W.world_from_sim(sim)
 

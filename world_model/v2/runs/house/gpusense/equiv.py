@@ -133,10 +133,11 @@ def mapping(nf_max=60):
     import mujoco
     import torch
     from scipy import ndimage
-    from world_model.v2.house import build as B
+    from world_model.v2.backends.house import build as B
     from world_model.v2.backends.house.loc import mapper as MP
     from world_model.v2.perception.house.loc.estimator import LocCfg, PoseEstimator, scaled
-    from world_model.v2.house.teleop import scene as SC, geom as GM
+    from world_model.v2.backends.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop import geom as GM
     from world_model.v2.perception.house.gpusense import core as C
     from world_model.v2.backends.house.gpusense import mapping as GMAP
     from world_model.v2.backends.tray_rep.perception import depth_sim as D

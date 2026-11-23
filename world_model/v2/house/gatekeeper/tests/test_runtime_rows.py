@@ -5,7 +5,8 @@ import dataclasses
 import numpy as np
 import pytest
 
-from world_model.v2.house.teleop import geom as GM, shield as SH
+from world_model.v2.backends.house.teleop import shield as SH
+from world_model.v2.backends.house.teleop import geom as GM
 from world_model.v2.house.gatekeeper import GKConfig, Gatekeeper, plan_candidate, check1, check2
 from world_model.v2.executor.house.gatekeeper import gate as GATE
 from world_model.v2.executor.house.gatekeeper.monitor import falsification_monitor

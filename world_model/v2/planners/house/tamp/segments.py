@@ -28,7 +28,7 @@ import numpy as np
 from world_model.v2.backends.house.gatekeeper.checks import check1, check2
 from world_model.v2.backends.house.gatekeeper.ready import HYPS, ready_score, rest_poses
 from world_model.v2.core.house.gatekeeper.traj import Traj, _step, backup_from, cup_safe_target
-from world_model.v2.house.teleop import operator as OP
+from world_model.v2.controllers.house.teleop import operator as OP
 from world_model.v2.backends.house.tamp import plan_monitor as PMON
 
 SPEEDS = (0.3, 0.2, 0.12)       # ASSUMPTION: candidate route speed caps [m/s], tried fastest first

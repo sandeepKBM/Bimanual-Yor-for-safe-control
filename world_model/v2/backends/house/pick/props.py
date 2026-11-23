@@ -112,7 +112,7 @@ FINGER_OPEN = 0.035
 
 def set_ready(rig):
     """task="pick": put the arms in READY_Q with open fingers (and make it the controller's hold/reference pose).  Called by TeleopSim before the controller is built."""
-    from world_model.v2.house import build as B
+    from world_model.v2.backends.house import build as B
     m, d = rig.m, rig.d
     for side, names in (("left", B.LEFT_J), ("right", B.RIGHT_J)):
         qa, _, _ = B._jaddr(m, names)

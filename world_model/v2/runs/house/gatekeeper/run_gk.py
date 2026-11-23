@@ -16,8 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
-from world_model.v2.house.teleop import run as RUN
-from world_model.v2.house.teleop import shield as SH
+from world_model.v2.backends.house.teleop import run as RUN
+from world_model.v2.backends.house.teleop import shield as SH
 from world_model.v2.backends.house.gatekeeper.belief import GKConfig
 from world_model.v2.executor.house.gatekeeper.gate import Gatekeeper
 

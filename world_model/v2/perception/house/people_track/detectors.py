@@ -29,7 +29,7 @@ import mujoco
 import numpy as np
 from scipy import ndimage
 
-from world_model.v2.house.teleop import scene as SC
+from world_model.v2.backends.house.teleop import scene as SC
 from world_model.v2.perception.house.people_track.tracker import Det
 
 PERSON_R = SC.PERSON_R

@@ -69,7 +69,7 @@ def main():
     ap.add_argument("--dist", type=float, default=None)
     a = ap.parse_args()
     objs = a.obj or ["tray", "cup"]
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     from world_model.v2.perception.house.stereo.cfg import StereoCfg
     from world_model.v2.backends.house.stereo import twin as TW
     from world_model.v2.perception.house.stereo.sensor import StereoSensor

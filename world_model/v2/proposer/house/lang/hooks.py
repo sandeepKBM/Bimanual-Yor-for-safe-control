@@ -137,7 +137,7 @@ class LangPerceptionService:
                 self._replan(tw, r)
         plan = r["plan"]
         if inn.backend == "zono_rows":
-            from world_model.v2.house.flagship.perception import _zono_rows_plan
+            from world_model.v2.backends.house.flagship.perception import _zono_rows_plan
             plan = _zono_rows_plan(r, obs, inn.log) or plan
         if not plan.get("ok"):
             inn.log("[perception] desk plan INFEASIBLE -> operator falls back to naive")
@@ -147,7 +147,7 @@ class LangPerceptionService:
     def _replan(self, tw, r):
         """re-run the zed_demo desk planner on the inflated zonotopes (live twin only)."""
         try:
-            from world_model.v2.house.flagship.perception import zono_unpack
+            from world_model.v2.backends.house.flagship.perception import zono_unpack
             res = dict(zonos=[dict(gt_key=z["gt_key"], Zi=zono_unpack(z["Zi"])) for z in r["zonos"]])
             sup = [dict(Z=zono_unpack(z["Z"])) for z in r["zonos"] if z["kind"] == "support"]
             r["plan"] = tw._plan_desk(res, sup, np.asarray(r["tray0"], float))

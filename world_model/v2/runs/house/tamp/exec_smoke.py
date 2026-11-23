@@ -15,9 +15,9 @@ import math
 import time
 from pathlib import Path
 
-from world_model.v2.house.teleop import scene as SC
-from world_model.v2.house.teleop import shield as SH
-from world_model.v2.house.teleop.sim import TeleopSim
+from world_model.v2.backends.house.teleop import scene as SC
+from world_model.v2.backends.house.teleop import shield as SH
+from world_model.v2.backends.house.teleop.sim import TeleopSim
 from world_model.v2.executor.house.tamp import executor as EX
 from world_model.v2.core.house.tamp.types import Conf, Grasp, Placement, Route, plan_to_json
 

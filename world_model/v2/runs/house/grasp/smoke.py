@@ -20,8 +20,8 @@ import time
 
 import numpy as np
 
-from world_model.v2.house.teleop.sim import TeleopSim, Cmd, TICK
-from world_model.v2.house.teleop import scene as SC
+from world_model.v2.backends.house.teleop.sim import TeleopSim, Cmd, TICK
+from world_model.v2.backends.house.teleop import scene as SC
 from world_model.v2.backends.house.grasp import util as U
 
 

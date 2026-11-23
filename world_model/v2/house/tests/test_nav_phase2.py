@@ -2,7 +2,7 @@
    PYTHONPATH=<repo> python -m pytest world_model/v2/house/tests/test_nav_phase2.py   or   python <this file>"""
 import math
 import numpy as np
-from world_model.v2.house import nav as N
+from world_model.v2.backends.house import nav as N
 
 
 def _grid(gap=0.884, res=0.01):

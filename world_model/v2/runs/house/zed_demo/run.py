@@ -44,8 +44,8 @@ def main():
     import mujoco
     import imageio
     cv2.setNumThreads(1)
-    from world_model.v2.house import phase1 as P1
-    from world_model.v2.house.office import scene as S
+    from world_model.v2.backends.house import phase1 as P1
+    from world_model.v2.backends.house.office import scene as S
     from world_model.v2.perception.house.zed_demo import stereo as ST
     from world_model.v2.backends.house.zed_demo import viz as VZ
     from world_model.v2.runs.house.zed_demo import video as V
