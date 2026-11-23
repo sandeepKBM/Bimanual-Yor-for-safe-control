@@ -1,0 +1,107 @@
+"""closed-form a_max inverses of the base rows (checks/base_motion a_torque / a_claw_dynamic / a_open_content_base, checks/base_tip a_tip):
+round trip against the row itself (margin 0 at the bound, passes at 0.99 x, refuses at 1.01 x), on the fake backends of test_base_motion plus seeded random draws.  No sim."""
+import numpy as np
+import pytest
+
+from world_model.v2.core.worlds.objects import Contents
+from world_model.v2.checks import base_motion as BM
+from world_model.v2.checks import base_tip as T
+from world_model.v2.checks.base_tip import Accel
+from world_model.v2.stack.tests.test_base_motion import C, CD, Fake, FakeClaw
+
+NDRAW = 25
+
+
+def _accs(kind, v, w=0.0, alpha=0.0):
+    return {"line": Accel(a_lin=v)} if kind == "line" else {"turn": Accel(alpha=v, w=w)} if kind == "alpha" else {"turn": Accel(alpha=alpha, w=v)}
+
+
+def _roundtrip(row_of, bound, scale, w, alpha, tol):
+    """row_of(accs) -> Row.  bound = {"line","alpha","w"} from the inverse; margin tolerance tol is absolute."""
+    for kind, key, fixed in (("line", "line", {}), ("alpha", "alpha", dict(w=w)), ("w", "w", dict(alpha=alpha))):
+        b = bound[key]
+        assert np.isfinite(b) and b > 0.0, (kind, b)
+        r = row_of(_accs(kind, b, **fixed))
+        assert abs(r.margin) <= tol * scale, (kind, r.margin)
+        assert row_of(_accs(kind, 0.99 * b, **fixed)).ok, kind
+        r2 = row_of(_accs(kind, 1.01 * b, **fixed))
+        assert not r2.ok and r2.margin < 0.0, kind
+
+
+def test_a_torque_roundtrip_fake_and_random():
+    env = Fake()
+    b = BM.a_torque(env, C, w=1.0, alpha=0.2)
+    _roundtrip(lambda a: BM.torque_row(env, C, a), b, 1.0, 1.0, 0.2, 1e-9)
+    rng = np.random.default_rng(11)
+    for i in range(NDRAW):
+        env = Fake()
+        env.t0, env.g, env.ga, env.gw = (rng.normal(size=7), rng.normal(size=(7, 2)), rng.normal(size=7), rng.normal(size=7))
+        env.tau_lim = rng.uniform(6.0, 14.0, 7)
+        env.F_cap = rng.uniform(15.0, 40.0)
+        lo = rng.uniform(0.5, 1.5)
+        c = Contents(lo, lo + rng.uniform(0.0, 1.0), np.zeros((1, 3)))
+        w = rng.uniform(0.0, 1.5)
+        a0 = BM.a_torque(env, c, w=w)["alpha"]
+        assert a0 > 0.0
+        alpha = rng.uniform(0.05, 0.9) * min(a0, 5.0)
+        b = BM.a_torque(env, c, w=w, alpha=alpha)
+        _roundtrip(lambda a: BM.torque_row(env, c, a), b, 1.0, w, alpha, 1e-9)
+
+
+def test_a_torque_refused_at_zero_is_minus_inf():
+    env = Fake()
+    env.F_cap = 5.0                                     # static claw u = 2 > 1 (test_binding_and_refusal)
+    assert not BM.torque_row(env, C, {"line": Accel(a_lin=0.0)}).ok
+    b = BM.a_torque(env, C)
+    assert b["line"] == -np.inf and b["alpha"] == -np.inf and b["w"] == -np.inf
+
+
+def test_a_claw_dynamic_roundtrip_fake_and_random():
+    env = FakeClaw(yc=0.03)
+    b = BM.a_claw_dynamic(env, CD, w=1.0, alpha=0.5)
+    _roundtrip(lambda a: BM.claw_dynamic_row(env, CD, a), b, 25.0, 1.0, 0.5, 1e-9)
+    rng = np.random.default_rng(12)
+    for i in range(NDRAW):
+        env = FakeClaw(yc=rng.uniform(-0.05, 0.05), k=-rng.uniform(0.2, 1.0), gy=rng.uniform(0.15, 0.3))
+        env.F_cap = rng.uniform(20.0, 40.0)
+        m = rng.uniform(0.5, 2.0)
+        c = Contents(m, m + rng.uniform(0.0, 0.5), np.zeros((1, 3)))
+        w = rng.uniform(0.0, 1.5)
+        a0 = BM.a_claw_dynamic(env, c, w=w)["alpha"]
+        alpha = rng.uniform(0.05, 0.9) * a0
+        b = BM.a_claw_dynamic(env, c, w=w, alpha=alpha)
+        _roundtrip(lambda a: BM.claw_dynamic_row(env, c, a), b, env.F_cap, w, alpha, 1e-9)
+    env = FakeClaw(yc=0.06)
+    assert BM.a_claw_dynamic(env, Contents(5.0, 5.0, np.zeros((1, 3))))["line"] == -np.inf       # heavy: refused at zero (test_claw_dynamic_monotone...)
+
+
+def test_a_open_content_base_roundtrip_fake_and_random():
+    mug = BM.MugGeom(D=0.08, H=0.095, fill_h_max=0.085, mu=0.5, zc_max=0.0475)
+    corners = np.array([[0.3, 0.4], [-0.3, 0.4]])
+    b = BM.a_open_content_base(mug, corners, w=0.4, alpha=0.3)
+    assert b["line"] == pytest.approx(BM.G * 2 * 0.01 / 0.08)                     # spill binds: A_lim = G min(l)
+    _roundtrip(lambda a: BM.open_content_base_row(mug, corners, a), b, BM.G, 0.4, 0.3, 1e-9)
+    rng = np.random.default_rng(13)
+    for i in range(NDRAW):
+        D = rng.uniform(0.06, 0.1)
+        H = rng.uniform(0.08, 0.12)
+        mug = BM.MugGeom(D=D, H=H, fill_h_max=rng.uniform(0.6, 0.95) * H, mu=rng.uniform(0.3, 0.7), zc_max=rng.uniform(0.03, 0.06))
+        corners = rng.uniform(-0.6, 0.6, (rng.integers(1, 5), 2))
+        w = rng.uniform(0.0, 0.7)
+        a0 = BM.a_open_content_base(mug, corners, w=w)["alpha"]
+        alpha = rng.uniform(0.05, 0.9) * a0
+        b = BM.a_open_content_base(mug, corners, w=w, alpha=alpha)
+        _roundtrip(lambda a: BM.open_content_base_row(mug, corners, a), b, BM.G, w, alpha, 1e-9)
+
+
+def test_a_tip_roundtrip_random():
+    rng = np.random.default_rng(14)
+    none = Contents(0.0, 0.0, np.zeros((1, 3)))
+    for i in range(NDRAW):
+        poly = T.Polygon(-rng.uniform(0.08, 0.2), rng.uniform(0.08, 0.2), -rng.uniform(0.1, 0.25), rng.uniform(0.1, 0.25))
+        mm = T.MassModel(np.array([rng.uniform(5.0, 20.0)]), np.array([[rng.uniform(-0.05, 0.05), rng.uniform(-0.05, 0.05), rng.uniform(0.3, 0.8)]]), np.eye(3), np.zeros(3))
+        a = T.a_tip(mm, 0.0, [0, 0, 0], poly)
+        assert a > 0.0
+        assert abs(T.tip_row(mm, none, {"line": poly}, {"line": T.Accel(a_lin=a)}).margin) <= 1e-9
+        assert T.tip_row(mm, none, {"line": poly}, {"line": T.Accel(a_lin=0.99 * a)}).ok
+        assert not T.tip_row(mm, none, {"line": poly}, {"line": T.Accel(a_lin=1.01 * a)}).ok
