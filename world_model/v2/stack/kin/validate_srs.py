@@ -20,7 +20,7 @@ SCENE = "nero.democ.scene.compose() (NYU gripper, built in memory)"   # 11-07: w
 
 def load_model():
     """the DemoC NERO scene with the NYU gripper (the only build), compiled in memory."""
-    from world_model.v2.nero.democ import scene as DS
+    from world_model.v2.backends.democ import scene as DS
     return DS.compose()
 
 

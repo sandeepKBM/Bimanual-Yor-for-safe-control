@@ -10,7 +10,7 @@ rests against the handle end, so the push goes through the palm, not friction). 
 Timeline [s]: settle 0.5 | close left 0.7 | settle 0.3 | push PUSH along -u 1.5 | settle 0.3 | right claw moves in APPROACH_IN 1.0 |
 close right 0.7 | settle 0.3 | lift both LIFT 1.5 | hold 2.0.  The right claw waits at a stand-off pose from t=0 (initial configuration).
 
-    python -m world_model.v2.nero.pan.under_rim --placement far_centre [--push 0.07] [--out x.json]
+    python -m world_model.v2.backends.pan.under_rim --placement far_centre [--push 0.07] [--out x.json]
 """
 from __future__ import annotations
 
@@ -27,12 +27,12 @@ from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.backends.hold_ctl import Ctl
 from world_model.v2.nero.ik import ArmIK
-from world_model.v2.nero.democ import kin as K
-from world_model.v2.nero.pan import covered as CV
+from world_model.v2.backends.democ import kin as K
+from world_model.v2.backends.pan import covered as CV
 from world_model.v2.backends.scenes import pan as S
-from world_model.v2.nero.pan.handle_grasp import (DT, LIFT, FINGER_OPEN, LEFT_APPROACH, LEFT_JAW, TwoCtl, find_pregrasp, _set_fingers, _grip_force_mode)
+from world_model.v2.backends.pan.handle_grasp import (DT, LIFT, FINGER_OPEN, LEFT_APPROACH, LEFT_JAW, TwoCtl, find_pregrasp, _set_fingers, _grip_force_mode)
 
-from world_model.v2.nero.pan.rim_geometry import RIGHT_APPROACH, RIGHT_JAW, APPROACH_IN, EDGE_CLEAR, _perturb_pose   # moved 2026-11-03 (single source)
+from world_model.v2.backends.pan.rim_geometry import RIGHT_APPROACH, RIGHT_JAW, APPROACH_IN, EDGE_CLEAR, _perturb_pose   # moved 2026-11-03 (single source)
 SEG = [("settle", 0.5), ("close_L", 0.7), ("settle", 0.3), ("push", 1.5), ("settle", 0.3), ("approach_R", 1.0),
        ("close_R", 0.7), ("settle", 0.3), ("lift", 1.5), ("hold", 2.0)]
 
@@ -69,7 +69,7 @@ def run(placement="far_centre", hidden_mass=None, push=0.07, grasp_frac=0.6, gri
     S.settle(m, d, 1.0)
     handle_site_nominal = d.site_xpos[m.site("pan_handle_grasp").id].copy()     # BELIEF: planning uses the nominal pose
     if observe is not None:
-        from world_model.v2.nero.pan import observe_pose as O
+        from world_model.v2.backends.pan import observe_pose as O
         rdr = mujoco.Renderer(m, O.CAM["height"], O.CAM["width"])
         tmpl = O.template(m, d, p, renderer=rdr)
         pos0, R0 = d.xpos[m.body("pan").id].copy(), d.xmat[m.body("pan").id].reshape(3, 3).copy()

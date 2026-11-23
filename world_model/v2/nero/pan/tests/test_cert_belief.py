@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from world_model.v2.nero.pan.cert import belief as B
-from world_model.v2.nero.pan.cert import model_check as MC
+from world_model.v2.checks.pan.cert import belief as B
+from world_model.v2.checks.pan.cert import model_check as MC
 
 
 def _sample_inside(c, n, rng):

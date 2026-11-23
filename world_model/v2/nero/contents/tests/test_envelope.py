@@ -5,7 +5,7 @@ import pytest
 
 from world_model.v2.nero import adapters as A
 from world_model.v2.nero.ik import ArmIK
-from world_model.v2.nero.pan import covered as CV
+from world_model.v2.backends.pan import covered as CV
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.core.worlds import objects as OB
 

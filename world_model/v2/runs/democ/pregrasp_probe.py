@@ -11,7 +11,7 @@ Checks (all MODEL, from the compiled MJCF):
   free    with the jaws at `open`: no robot contact (kin.bad_contacts) and arm-arm proxy h >= 0.03 m (find_pregrasp's rule)
   grips   with the jaws fully closed (opening 0): BOTH jaws of EACH hand touch the box  -> the box is between the jaws
 Score = min joint-limit margin [rad] over the best passing (L, R) pair.
-Usage: python -m world_model.v2.nero.democ.pregrasp_probe --cands cands.json --out out.json [--procs 8]
+Usage: python -m world_model.v2.runs.democ.pregrasp_probe --cands cands.json --out out.json [--procs 8]
 """
 from __future__ import annotations
 
@@ -25,7 +25,8 @@ import numpy as np
 from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.robots.nero_arm import config as C
-from world_model.v2.nero.democ import kin as K, scene as S
+from world_model.v2.backends.democ import scene as S
+from world_model.v2.backends.democ import kin as K
 
 IK_TOL = 1e-6     # MODEL (collect_pose ok threshold)
 H_MIN = 0.03      # as find_pregrasp

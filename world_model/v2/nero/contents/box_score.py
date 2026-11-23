@@ -586,14 +586,14 @@ def _sha256(path):
 
 
 def default_specs():
-    from world_model.v2.nero.pan import llm as LLM
+    from world_model.v2.proposer.pan import llm as LLM
     return (SONNET, LLM.DEFAULT)
 
 
 def call_record(spec, be, key, out, wall, system, user, paths, labels):
     """one row's call part (the score part is added by run).  Own record, not propose._record (that one writes plan-specific fields)."""
     from world_model.v2.house.lang.backend import CachedVLM
-    from world_model.v2.nero.pan import llm as LLM
+    from world_model.v2.proposer.pan import llm as LLM
     info = LLM.info(spec)
     out = out or {}
     cache_file = str(Path(be.dir) / f"{key}.json") if isinstance(be, CachedVLM) and key else None
@@ -625,7 +625,7 @@ def run(worlds=WORLDS, specs=None, out_dir=None, task=TASK, offline=None, photo_
     backend_factory(spec) -> backend (tests); default PP.make_backend(spec, out_dir/llm_cache, offline, timeout_s) (CachedVLM rw; ro when offline or BIMANUAL_NO_NETWORK=1)."""
     from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.nero.contents import plan_images as PI
-    from world_model.v2.nero.pan import llm as LLM
+    from world_model.v2.proposer.pan import llm as LLM
     specs = tuple(specs) if specs else default_specs()
     out = Path(out_dir) if out_dir else RESULTS / f"box_score_{datetime.date.today().isoformat()}"
     out.mkdir(parents=True, exist_ok=True)

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from world_model.v2.nero.contents import proposer_compare as PCmp
-from world_model.v2.nero.pan import llm as LLM
+from world_model.v2.proposer.pan import llm as LLM
 
 
 def _out(result="{\"ok\": 1}", stop="end_turn", subtype="success", is_error=False):

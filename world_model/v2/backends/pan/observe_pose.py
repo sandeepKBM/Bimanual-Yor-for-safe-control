@@ -24,7 +24,7 @@ import numpy as np
 import mujoco
 from scipy.ndimage import gaussian_filter
 
-from world_model.v2.nero.pan.graspnet_sim import CAM
+from world_model.v2.backends.pan.graspnet_sim import CAM
 
 NOISE = {   # ASSUMED synthetic noise model (not a real camera; 'zed' = ~1 % of range, the ZED-class datasheet figure). Per level: i.i.d. sigma at 1 m range [m] and a spatially CORRELATED sigma at 1 m (Gaussian-smoothed field, corr_px
             # correlation length; stereo block matching gives correlated error that a median filter cannot remove); both scale with
@@ -243,7 +243,7 @@ def scene_image(path, placement="none"):
     """RGB image of the settled NOMINAL covered-pan scene from the same head camera (the image both proposers see)."""
     import mujoco as mj
     from PIL import Image
-    from world_model.v2.nero.pan import covered as CV
+    from world_model.v2.backends.pan import covered as CV
     from world_model.v2.backends.scenes import pan as S
     cp = CV.CoveredParams(placement=placement)
     m = CV.compose(cp)

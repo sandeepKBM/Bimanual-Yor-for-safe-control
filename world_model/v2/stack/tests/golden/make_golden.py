@@ -312,7 +312,7 @@ def _pan_instrument(ep, log):
 
 
 def _pan_run(tag, world, obj, segs):
-    from world_model.v2.nero.pan import segments as S
+    from world_model.v2.backends.pan import segments as S
     rec = dict(tag=tag, world=world, obj=obj, steps=[])
     ep = S.Episode(world, observe=None, obj=obj)
     log = []
@@ -339,7 +339,7 @@ def _pan_run(tag, world, obj, segs):
 def pan_job(which):
     try:
         os.environ.setdefault("MUJOCO_GL", "osmesa")
-        from world_model.v2.nero.pan import segments as S
+        from world_model.v2.backends.pan import segments as S
         if which == "pan_corner":     # the world of nero/pan/tests/test_segments.py, obj "pan"
             world = dict(placement="far_left", hidden_mass=0.4, perturb=dict(dx=0.015, dy=-0.015, yaw_deg=8.0, mu_scale=0.6))
             return san(_pan_run(which, world, "pan", ("pinch", "push")))
@@ -352,7 +352,7 @@ def pan_job(which):
 
 def pan_certify():
     """cert/admit.certify (sampled) on stored world_trials records (tracked in git: nero/results/pan_cert_v2_2026-10-29/smokeB2/raw, world_trials format with a family per segment)."""
-    from world_model.v2.nero.pan.cert import admit as AD
+    from world_model.v2.backends.pan.cert import admit as AD
     d = ROOT / "world_model/v2/nero/results/pan_cert_v2_2026-10-29/smokeB2/raw"
     out = dict(source=str(d.relative_to(ROOT)), files={}, certify={})
     recs = []

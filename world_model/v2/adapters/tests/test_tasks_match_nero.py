@@ -78,8 +78,8 @@ def test_object_dims_and_support_shape():
 
 
 def test_pan_and_goal_constants():
-    from world_model.v2.nero.pan import segments as S
-    from world_model.v2.nero.pan.handle_grasp import LIFT
+    from world_model.v2.backends.pan import segments as S
+    from world_model.v2.backends.pan.handle_grasp import LIFT
     t = TK.task("pan_lift")
     u, r = t.U_dict(), t.R_dict()
     assert (u["obj_tilt_deg"].hi, u["lid_mm"].hi, u["drop_mm"].hi, u["joint_margin_rad"].lo, u["tau_ratio"].hi) == (

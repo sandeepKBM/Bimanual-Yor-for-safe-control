@@ -1,7 +1,7 @@
 """Evaluate the built observe_pose skill (pan/observe_pose.py).  SIMULATION ONLY, CPU only (osmesa depth rendering, no GPU).
 
-    python -m world_model.v2.nero.pan.observe_eval accuracy --out DIR [--n 200] [--noise clean low mid zed zed_calib] [--procs P]
-    python -m world_model.v2.nero.pan.observe_eval closed   --out DIR [--noise clean mid zed zed_calib] [--n-interior 30] [--procs P]
+    python -m world_model.v2.backends.pan.observe_eval accuracy --out DIR [--n 200] [--noise clean low mid zed zed_calib] [--procs P]
+    python -m world_model.v2.backends.pan.observe_eval closed   --out DIR [--noise clean mid zed zed_calib] [--n-interior 30] [--procs P]
 
 accuracy (E1): theta uniform in the PREREG pose box (dx, dy +-1.5 cm, yaw +-8 deg; mu x0.6-1.2, 0-0.4 kg random placement);
   per noise level one estimate (up to 3 images while fit_ok is False) vs the measured true pan pose.  No arm motion.
@@ -33,7 +33,9 @@ def _pin():
 def _acc(job):
     _pin()
     import mujoco
-    from world_model.v2.nero.pan import covered as CV, observe_pose as O, under_rim as U
+    from world_model.v2.backends.pan import under_rim as U
+    from world_model.v2.backends.pan import observe_pose as O
+    from world_model.v2.backends.pan import covered as CV
     from world_model.v2.backends.scenes import pan as S
     tag, th, noises, seed = job
     try:
@@ -70,7 +72,7 @@ def _acc(job):
 
 def _closed(job):
     _pin()
-    from world_model.v2.nero.pan import under_rim as U
+    from world_model.v2.backends.pan import under_rim as U
     try:
         from world_model.v2.nero.pan.vizcoast import evidence as E
     except ImportError as e:      # USER 11-09: moved to branch archive/pan-history-2026-11-09

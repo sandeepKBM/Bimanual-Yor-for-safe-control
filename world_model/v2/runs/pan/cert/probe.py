@@ -12,7 +12,7 @@ The frame (u, w, pivot) is what the ROBOT knows after the pinch: handle axis = a
 claw position - (lever from grasp to the far rim) u.  Errors in that frame, the small tilt and a rim patch instead of a point
 are model error: eps = MEASURED max residual over calibration worlds + the propagated sensor-noise bound.
 
-    python -m world_model.v2.nero.pan.cert.probe calibrate --out DIR --n 40 --procs P     # measures eps (noise-free)
+    python -m world_model.v2.runs.pan.cert.probe calibrate --out DIR --n 40 --procs P     # measures eps (noise-free)
 """
 from __future__ import annotations
 
@@ -126,7 +126,7 @@ def rows(rd, M0, c0_u, c0_w, r_out):
 # ---------------- calibration (MEASURED eps) ----------------
 def _calib_world(rng):
     """a calibration theta: random pose in the prior box, friction, contents anywhere in the disc (or none)."""
-    from world_model.v2.nero.pan.cert import belief as B
+    from world_model.v2.checks.pan.cert import belief as B
     m = float(rng.uniform(0.0, B.PRIOR_M[1])) if rng.uniform() > 0.15 else 0.0
     r, a = B.C_MAX * np.sqrt(rng.uniform()), rng.uniform(0, 2 * np.pi)
     pi = (m, m * r * np.cos(a), m * r * np.sin(a))
@@ -142,7 +142,7 @@ def _job(job):
     tag, world, pi = job
     t0 = time.time()
     try:
-        from world_model.v2.nero.pan import segments as S
+        from world_model.v2.backends.pan import segments as S
         ep = S.Episode(world, observe="zed", obs_seed=S.world_seed(tag), **dict(push=0.07, grasp_frac=0.65, grip_force=10.0, clamp="v2"))
         if ep.refused:
             return dict(tag=tag, world=world, pi=pi, refused=ep.refused, wall_s=round(time.time() - t0, 1))

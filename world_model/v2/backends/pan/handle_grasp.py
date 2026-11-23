@@ -10,7 +10,7 @@ No weld, no teleport: whether the pan stays in the claw is decided by MuJoCo con
 Payload model inside FL-MPC ("nominal"): the controller knows the EMPTY covered pan (pan + lid mass at the pan body's COM),
 never the hidden weight -- that is the parameter the demo is about.  `--payload off` = unmodified FL-MPC.
 
-    python -m world_model.v2.nero.pan.handle_grasp --placement far_centre [--hidden-mass 0.2] [--out x.json]
+    python -m world_model.v2.backends.pan.handle_grasp --placement far_centre [--hidden-mass 0.2] [--out x.json]
 """
 from __future__ import annotations
 
@@ -27,9 +27,9 @@ from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.backends.hold_ctl import Ctl
 from world_model.v2.nero.ik import ArmIK
-from world_model.v2.nero.democ import kin as K
-from world_model.v2.nero.democ import payload as PL
-from world_model.v2.nero.pan import covered as CV
+from world_model.v2.backends.democ import kin as K
+from world_model.v2.backends.democ import payload as PL
+from world_model.v2.backends.pan import covered as CV
 from world_model.v2.backends.scenes import pan as S
 
 DT = 0.005
@@ -64,7 +64,7 @@ class AdaptivePanCtl(Ctl):
     the pan (left, or left + right); with two arms each arm cancels its OWN measured load (no share assumption needed)."""
 
     def __init__(self, m, hold_q, tau_vec, pan_id, grips, mass, sides, dt, share=0.5, tau_f=None, sigma_tau=None, **kw):
-        from world_model.v2.nero.pan import payload_obs as PO
+        from world_model.v2.backends.pan import payload_obs as PO
         super().__init__(m, hold_q, tau_vec, **kw)
         self.pan, self.grips, self.mass, self.sides, self.share, self.on = pan_id, grips, mass, tuple(sides), share, False
         dofs = dict(left=self.ld, right=self.rd)
@@ -372,7 +372,7 @@ def run(placement="far_centre", hidden_mass=None, payload="nominal", tau_preset=
     # HELD (smoke criterion, not a safety claim): not dropped, lifted >= 80% of LIFT, pan clear of every support, every claw's droop < 6 deg
     # and slip < 15 mm.
     if payload == "adaptive":
-        from world_model.v2.nero.pan import payload_obs as PO
+        from world_model.v2.backends.pan import payload_obs as PO
         res["payload_obs"] = dict(m_hat_end_kg={s: round(ctl.obs[s].mass_hat(m, d, gb[s]), 4) for s in sides},
                                   m_true_total_kg=statics.get("mass_total_kg"),
                                   tau_f_s=PO.TAU_F if obs_tau_f is None else obs_tau_f, sigma_tau_Nm=PO.SIGMA_TAU if obs_sigma is None else obs_sigma,

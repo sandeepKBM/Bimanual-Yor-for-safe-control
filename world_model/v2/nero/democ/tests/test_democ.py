@@ -4,8 +4,8 @@ import pytest
 import mujoco
 
 from world_model.v2.nero import adapters as A
-from world_model.v2.nero.democ import scene as S
-from world_model.v2.nero.democ import kin as K
+from world_model.v2.backends.democ import scene as S
+from world_model.v2.backends.democ import kin as K
 
 
 @pytest.fixture(scope="module")

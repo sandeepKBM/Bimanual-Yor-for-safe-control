@@ -54,7 +54,7 @@ PHYSICS = ("tracker = carry.LeverCtl (FL-MPC, pre-11-07, the existing tracker); 
 
 def _make_class(variant):
     from world_model.v2.nero.contents import probe as P, carry as CR
-    from world_model.v2.nero.democ import kin as K
+    from world_model.v2.backends.democ import kin as K
     if not hasattr(P, "_Probe_orig"):
         P._Probe_orig = P.Probe                                # workers run several jobs: always subclass the ORIGINAL class
     Orig = P._Probe_orig

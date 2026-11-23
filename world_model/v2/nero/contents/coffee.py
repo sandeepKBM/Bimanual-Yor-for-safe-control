@@ -293,7 +293,7 @@ def run_left(ep, phases, on_step=None):
 
 
 def cmd_tcp(ep, side="left"):
-    from world_model.v2.nero.democ import kin as K
+    from world_model.v2.backends.democ import kin as K
     cache = ep.__dict__.setdefault("_pik", {})
     if side not in cache:
         cache[side] = K.PoseIK(ep.m, side)

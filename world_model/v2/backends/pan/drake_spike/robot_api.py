@@ -1,8 +1,8 @@
 """Robot-side API probe: M(q), bias, Jacobian timing; mimic coupler; PD-held arms in the full scene (speed)."""
 import time, json, numpy as np
 from pydrake.all import (Simulator, JacobianWrtVariable, JointIndex, PdControllerGains, RigidTransform, JointActuatorIndex)
-from world_model.v2.nero.pan.drake_spike.scene import build
-from world_model.v2.nero.pan.drake_spike.passive import pose_init
+from world_model.v2.backends.pan.drake_spike.scene import build
+from world_model.v2.backends.pan.drake_spike.passive import pose_init
 
 out = {}
 b, plant, sg, bodies, mm, info = build(0.005, with_robot=True)

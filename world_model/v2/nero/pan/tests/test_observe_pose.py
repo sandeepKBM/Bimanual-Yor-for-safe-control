@@ -6,7 +6,7 @@ import pytest
 
 os.environ.setdefault("MUJOCO_GL", "osmesa")
 
-from world_model.v2.nero.pan import observe_pose as O
+from world_model.v2.backends.pan import observe_pose as O
 
 
 def test_circle_fit_robust_to_outliers():
@@ -27,7 +27,7 @@ def test_aim_transform_matches_perturb_convention():
 @pytest.fixture(scope="module")
 def nominal():
     import mujoco
-    from world_model.v2.nero.pan import covered as CV
+    from world_model.v2.backends.pan import covered as CV
     from world_model.v2.backends.scenes import pan as S
     cp = CV.CoveredParams(placement="none")
     m = CV.compose(cp)
@@ -37,7 +37,7 @@ def nominal():
 
 
 def test_clean_estimate_nominal_and_shift(nominal):
-    from world_model.v2.nero.pan import under_rim as U
+    from world_model.v2.backends.pan import under_rim as U
     from world_model.v2.backends.scenes import pan as S
     m, d, p = nominal
     tm = O.template(m, d, p)

@@ -26,7 +26,7 @@ import time
 import numpy as np
 
 from world_model.v2.robots.nero_arm import config as C
-from world_model.v2.nero.democ import kin as K
+from world_model.v2.backends.democ import kin as K
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.core.worlds import objects as OB
 
@@ -58,7 +58,7 @@ def o_ref(world=None):
 
 def capture_path(cap_pot, wps):
     """q per waypoint from the pot's W0 q, by continuation IK along the consecutive moves (orientation held)."""
-    from world_model.v2.nero.pan import covered as CV
+    from world_model.v2.backends.pan import covered as CV
     m = CV.compose()
     q, tcp = {}, {}
     for s in cap_pot["sides"]:

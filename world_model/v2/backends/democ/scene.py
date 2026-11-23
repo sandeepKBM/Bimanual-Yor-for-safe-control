@@ -7,7 +7,7 @@ Grasp design (documented decision): the 'box' is a slab pinched at its two +-y E
 axis = world y), jaw axis = z (fingers above/below the slab).  The slab rests on a central PEDESTAL narrower than the slab so the
 lower finger of each hand can slide under the overhanging ends.  Rotating the box about y = the turnover.
 
-    python -m world_model.v2.nero.democ.scene [--mass 0.6] [--com-x 0.0] [--mu 1.0] [--write]
+    python -m world_model.v2.backends.democ.scene [--mass 0.6] [--com-x 0.0] [--mu 1.0] [--write]
 Every value not taken from a real spec is listed in ASSUMED below (one place).
 """
 from __future__ import annotations

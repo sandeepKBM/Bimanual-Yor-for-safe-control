@@ -15,7 +15,7 @@ from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.nero import ik as IK
 from world_model.v2.robots.nero_arm.chain_kin import rotvec_err
-from world_model.v2.nero.democ import scene as S
+from world_model.v2.backends.democ import scene as S
 
 FINGER_OPEN = 0.8           # opening fraction at pre-grasp (earlier form: 40 mm of 50 mm per-finger travel)
 INSET = 0.02                # ee_grasp site sits 2 cm inside the box end face (pad overlap ~3.8 cm along approach)

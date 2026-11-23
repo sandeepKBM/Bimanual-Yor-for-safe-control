@@ -8,7 +8,7 @@ For each segment k:
   fire   if the runtime monitor aborts k, or the observable boundary check after k fails, run the armed backup verbatim.
 Truth (U entered, R_V2, task success) is used only to score.
 
-    python -m world_model.v2.nero.pan.cert.runtime --cert DIR/certificate.json --out OUT --set full --procs P [--ungated]
+    python -m world_model.v2.runs.pan.cert.runtime --cert DIR/certificate.json --out OUT --set full --procs P [--ungated]
 """
 from __future__ import annotations
 
@@ -39,8 +39,8 @@ def _score(ep, out, label):
 
 
 def run_task(world, tag, cert, gated=True):
-    from world_model.v2.nero.pan import segments as S
-    from world_model.v2.nero.pan.cert import backups as BK
+    from world_model.v2.backends.pan import segments as S
+    from world_model.v2.backends.pan.cert import backups as BK
     ep = S.Episode(world, observe="zed", obs_seed=S.world_seed(tag), **PLAN)
     out = dict(tag=tag, world=world, obs=ep.obs, gated=gated, refused=ep.refused, steps=[])
     if ep.refused:
@@ -96,7 +96,7 @@ def _job(job):
 
 
 def main(argv=None):
-    from world_model.v2.nero.pan.segcert import worlds
+    from world_model.v2.backends.pan.segcert import worlds
     ap = argparse.ArgumentParser()
     ap.add_argument("--cert", required=True)
     ap.add_argument("--out", required=True)

@@ -44,9 +44,9 @@ from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.robots.nero_arm import weldcontact as WC
-from world_model.v2.nero.democ import kin as K
+from world_model.v2.backends.democ import kin as K
 from world_model.v2.backends.scenes import pan as PS
-from world_model.v2.nero.pan.handle_grasp import TwoCtl, _set_fingers
+from world_model.v2.backends.pan.handle_grasp import TwoCtl, _set_fingers
 from world_model.v2.nero.contents import envelope as E
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC

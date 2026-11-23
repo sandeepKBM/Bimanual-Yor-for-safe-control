@@ -8,7 +8,7 @@ import pytest
 
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.nero.contents import coop_imp as CI
-from world_model.v2.nero.pan import segments as SG
+from world_model.v2.backends.pan import segments as SG
 
 
 _T = "<mujoco><worldbody><geom type='box' size='{a} {b} {c}'/><geom type='box' pos='1 0 0' size='{d} {e} {f}'/>{j}</worldbody></mujoco>"

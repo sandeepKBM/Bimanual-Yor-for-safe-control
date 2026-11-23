@@ -30,12 +30,12 @@ def _tag(label: str) -> str:
 
 
 def _box() -> ThetaBox:
-    from world_model.v2.nero.pan.theta import THETA
+    from world_model.v2.checks.pan.theta import THETA
     return ThetaBox({k: Bound(lo, hi, _tag(lab), lab) for k, (lo, hi, lab) in THETA.items()})
 
 
 def nominal_theta() -> dict:
-    from world_model.v2.nero.pan import covered as CV
+    from world_model.v2.backends.pan import covered as CV
     th = dict(NOMINAL)
     th["mass"] = float(CV.ASSUMED_COVERED["hidden_mass"])
     return th
@@ -44,10 +44,10 @@ def nominal_theta() -> dict:
 def build_model(world: dict, obj: str = "pot"):
     """compiled model + data for a world dict (theta.world_from_theta): covered pan/pot scene, weld equalities (inactive), friction scaling, settled,
     pose perturbation applied.  Mirrors segments.Episode.__init__ (pan/pot branch, grasp='weld')."""
-    from world_model.v2.nero.pan import covered as CV
+    from world_model.v2.backends.pan import covered as CV
     from world_model.v2.backends.scenes import pan as SC
-    from world_model.v2.nero.pan.rim_geometry import _perturb_pose
-    from world_model.v2.nero.pan.segments import POT_HANDLE2_LEN
+    from world_model.v2.backends.pan.rim_geometry import _perturb_pose
+    from world_model.v2.backends.pan.segments import POT_HANDLE2_LEN
     cp = CV.CoveredParams(placement=world["placement"])
     if world.get("hidden_mass") is not None:
         cp = dataclasses.replace(cp, hidden_mass=world["hidden_mass"], overload_mass=world["hidden_mass"])
@@ -122,7 +122,7 @@ class PotUniverse:
         return th
 
     def _spec(self, wid, th, seed):
-        from world_model.v2.nero.pan.theta import world_from_theta
+        from world_model.v2.checks.pan.theta import world_from_theta
         return WorldSpec(self.name, wid, th, seed, world_from_theta(th))
 
     def worlds(self, set_name: str, n: int | None = None, seed: int = 0) -> list[WorldSpec]:

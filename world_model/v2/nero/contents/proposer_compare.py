@@ -84,7 +84,7 @@ def select(items, kinds, shard, limit_per_kind, tasks=None):
 
 def send(a):
     from world_model.v2.house.lang.backend import CachedVLM
-    from world_model.v2.nero.pan import llm as LLM
+    from world_model.v2.proposer.pan import llm as LLM
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     items = load_codex(a.codex)
@@ -213,7 +213,7 @@ def _mean(v):
 
 
 def summary(rows, a, out):
-    from world_model.v2.nero.pan import llm as LLM
+    from world_model.v2.proposer.pan import llm as LLM
     inf = LLM.info(a.spec)
     L = ["# Codex vs Claude proposer, same requests (machine-written by nero/contents/proposer_compare.py)", "",
          f"- Codex: `codex:gpt-5.6-sol:high` from the cache `{a.codex}` (no Codex call made).",

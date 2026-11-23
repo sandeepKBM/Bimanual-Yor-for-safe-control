@@ -8,7 +8,7 @@ from world_model.v2.adapters.state_carry import from_carry
 from world_model.v2.adapters.state_embodichain import from_embodichain
 from world_model.v2.adapters.state_pan import from_pan
 from world_model.v2.nero.contents import carry as CR
-from world_model.v2.nero.pan import segments as S
+from world_model.v2.backends.pan import segments as S
 from world_model.v2.stack import goal as GL
 from world_model.v2.stack import tasks as TK
 from world_model.v2.checks import monitors as MON

@@ -74,7 +74,7 @@
  {
   "rule": "single_llm_backend",
   "importer": "stack/proposer/propose.py",
-  "imported": "world_model.v2.nero.pan.llm",
+  "imported": "world_model.v2.proposer.pan.llm",
   "reason": "two LLM backends; unify later"
  },
  {
@@ -152,7 +152,7 @@
  {
   "rule": "stack_engine_no_episode",
   "importer": "stack/skills/pregrasp.py",
-  "imported": "world_model.v2.nero.democ.kin",
+  "imported": "world_model.v2.backends.democ.kin",
   "reason": "file predates the 11-09 unification (written 11-04; untracked until d98dc04: .gitignore hid skills/); move behind an adapter in the switch step"
  },
  {

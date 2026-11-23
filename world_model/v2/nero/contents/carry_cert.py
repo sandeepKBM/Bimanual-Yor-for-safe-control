@@ -256,7 +256,7 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
 def sample_pot_world(cell, rng):
     """THETA draws (pan/theta.py): mass uniform on the cell (ASSUMED box), (c_r, c_phi) uniform (MODEL: uniform over the C_R disc), lid_mu_scale uniform (ASSUMED);
     handle length fixed (POT_HANDLE_LEN ASSUMED).  dx, dy, yaw and mu_scale (start-pose / global friction) are NOT sampled (mu_scale stays 1.0)."""
-    from world_model.v2.nero.pan.theta import THETA, world_from_theta
+    from world_model.v2.checks.pan.theta import THETA, world_from_theta
     th = dict(dx=0.0, dy=0.0, yaw_deg=0.0, mu_scale=1.0, handle_len=SC.POT_HANDLE_LEN, mass=float(rng.uniform(*cell)),
               c_r=float(rng.uniform(*THETA["c_r"][:2])), c_phi=float(rng.uniform(*THETA["c_phi"][:2])),
               lid_mu_scale=float(rng.uniform(*THETA["lid_mu_scale"][:2])))
@@ -306,7 +306,7 @@ def cell_seed(task, cell, i):
 def run(tasks, n, procs, out, fric_comp=None, weld_stiff=None, only=None):
     """only: set of cell keys "task|lo-hi" to simulate (the rest get the static rows only); None = every admitted cell."""
     import multiprocessing as mp
-    from world_model.v2.nero.pan.cert import admit as AD
+    from world_model.v2.backends.pan.cert import admit as AD
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     cp = C.carry_physics()                                  # 11-03 item 6: None = the shared default (fric_comp + stiff weld)
@@ -383,7 +383,7 @@ def _count_pre_hold(ce, recs):
     ce["n_pre_hold_viol"] = len(bad)
     if not bad:
         return ce
-    from world_model.v2.nero.pan.segcert import cp_upper
+    from world_model.v2.backends.pan.segcert import cp_upper
     ce["ok"] = False
     ce.setdefault("counterexamples", [])
     for r in bad:

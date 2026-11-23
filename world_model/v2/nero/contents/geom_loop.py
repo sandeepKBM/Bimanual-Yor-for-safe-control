@@ -542,7 +542,7 @@ def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
     from world_model.v2.backends import base_route as BR
     from world_model.v2.stack.proposer import prompt as PR
     t0 = time.time()
-    from world_model.v2.nero.pan import llm as LLM
+    from world_model.v2.proposer.pan import llm as LLM
     from world_model.v2.stack.proposer import propose as PP
     info = LLM.info(gcfg.spec)
     rec = dict(schema=SCHEMA, task=task, world=int(i), outcome="error", refused_by=None, refusal=None, exact_readings=bool(gcfg.exact_readings),

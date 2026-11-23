@@ -1,6 +1,6 @@
 """pan/cert/run_trials.py -- run admit.world_trials on a list of worlds in parallel (one JSON per world).  SIMULATION ONLY, CPU.
 
-    python -m world_model.v2.nero.pan.cert.run_trials --out DIR --set full --tags I03,V10 --family 0.06,0.03,0.01 \
+    python -m world_model.v2.runs.pan.cert.run_trials --out DIR --set full --tags I03,V10 --family 0.06,0.03,0.01 \
         [--perturb-lid 1e-6] --procs P
 """
 from __future__ import annotations
@@ -25,8 +25,8 @@ def _job(job):
     tag, world, est, kw = job
     t0 = time.time()
     try:
-        from world_model.v2.nero.pan import segments as S
-        from world_model.v2.nero.pan.cert import admit as AD
+        from world_model.v2.backends.pan import segments as S
+        from world_model.v2.backends.pan.cert import admit as AD
         ep = S.Episode(world, observe="zed", obs_seed=S.world_seed(tag), est=est, **PLAN)
         ep.reset_track()
         r = AD.world_trials(ep, **kw)
@@ -50,7 +50,7 @@ def run(jobs, out, procs):
 
 
 def main(argv=None):
-    from world_model.v2.nero.pan.segcert import worlds
+    from world_model.v2.backends.pan.segcert import worlds
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--set", default="full", choices=["full", "iid", "overload"])

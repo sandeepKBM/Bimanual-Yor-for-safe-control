@@ -6,8 +6,8 @@ import math
 
 import numpy as np
 
-from world_model.v2.nero.pan import observe_pose as O
-from world_model.v2.nero.pan import segments as S
+from world_model.v2.backends.pan import observe_pose as O
+from world_model.v2.backends.pan import segments as S
 from world_model.v2.stack import tasks as TK
 from world_model.v2.core.state import EndState
 

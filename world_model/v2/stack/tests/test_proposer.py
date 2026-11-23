@@ -104,7 +104,7 @@ def test_propose_writes_cache_then_replays_offline(tmp_path):
 
 
 def test_offline_real_spec_never_builds_a_network_backend(tmp_path, monkeypatch):
-    import world_model.v2.nero.pan.llm as LLM
+    import world_model.v2.proposer.pan.llm as LLM
     monkeypatch.setattr(LLM, "make", lambda *a, **k: (_ for _ in ()).throw(AssertionError("network backend built")))
     with pytest.raises(PP.ProposerCacheMiss):
         PP.propose("box", backend_spec="codex:gpt-5.6-sol:high", cache_dir=tmp_path / "c", offline=True)

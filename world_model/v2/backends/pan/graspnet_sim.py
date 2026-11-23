@@ -9,7 +9,7 @@
 5. geometric admission with OUR claw (80 mm fingers, not graspnet's 60 mm): left-arm IK + contact-free pre-grasp (handle_grasp.find_pregrasp);
 6. --lift K: physics lift test (handle_grasp.run with left_grasp=...) for the top K admitted grasps.
 
-    python -m world_model.v2.nero.pan.graspnet_sim --placement far_centre --out DIR [--top 30] [--lift 5]
+    python -m world_model.v2.backends.pan.graspnet_sim --placement far_centre --out DIR [--top 30] [--lift 5]
 """
 from __future__ import annotations
 
@@ -23,12 +23,12 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from world_model.v2.nero.pan import covered as CV
+from world_model.v2.backends.pan import covered as CV
 from world_model.v2.backends.scenes import pan as S
-from world_model.v2.nero.pan import handle_grasp as H
+from world_model.v2.backends.pan import handle_grasp as H
 
 GN_PY = "/data/local/ss5772/graspnet/env/bin/python"
-GN_SCRIPT = str(Path(__file__).with_name("graspnet_proposer.py"))
+GN_SCRIPT = str(Path(__file__).resolve().parents[2] / "perception" / "pan" / "graspnet_proposer.py")   # run by path in the GraspNet env (no world_model there)
 CAM = dict(distance=0.75, azimuth=0.0, elevation=-45.0, width=640, height=480)   # looks along +x from behind the robot's hands
 CROP = dict(x=(0.15, 0.70), y=(-0.60, 0.10), z=(0.77, 1.05))                    # world box kept in the cloud (stove, pan, counter)
 

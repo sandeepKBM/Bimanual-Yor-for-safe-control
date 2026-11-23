@@ -2,7 +2,7 @@
 import sys, json, time
 import numpy as np
 from pydrake.all import Simulator, RigidTransform, RotationMatrix, Quaternion
-from world_model.v2.nero.pan.drake_spike.scene import build, mujoco
+from world_model.v2.backends.pan.drake_spike.scene import build, mujoco
 
 
 def pose_init(plant, ctx, bodies, mm):

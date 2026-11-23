@@ -137,7 +137,7 @@ def _apply_noise(depth, noise, rng, f_px):
     'zed2i_lab': sigma_z(z) i.i.d. + a Gaussian-smoothed correlated field of LAB_CORR_FRAC * sigma_z + LAB_DROP dropout (see the constants).
     other names / dicts: observe_pose.NOISE (sigma_1m, corr_1m z^2 laws)."""
     from scipy.ndimage import gaussian_filter
-    from world_model.v2.nero.pan import observe_pose as OP
+    from world_model.v2.backends.pan import observe_pose as OP
     z = depth.astype(float)
     h = z.shape[0]
     if noise == "zed2i_lab":

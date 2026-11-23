@@ -11,7 +11,7 @@ arm-arm proxy clearance (sphere surfaces, m) and robot contact count.  TRAP = fi
 self-motion manifold (grasp pose held, Newton-projected) and then re-runs the sweep from the best manifold points to see
 whether null-space motion alone restores the turnover (it does not if the new trap angle is not larger).
 
-    python -m world_model.v2.nero.democ.turnover_sweep [--step-deg 3] [--n-starts 6] [--out results/democ_turnover_sweep.json]
+    python -m world_model.v2.runs.democ.turnover_sweep [--step-deg 3] [--n-starts 6] [--out results/democ_turnover_sweep.json]
 """
 from __future__ import annotations
 
@@ -25,8 +25,8 @@ import mujoco
 
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
-from world_model.v2.nero.democ import scene as S
-from world_model.v2.nero.democ import kin as K
+from world_model.v2.backends.democ import scene as S
+from world_model.v2.backends.democ import kin as K
 
 RES_FAIL = 1e-4
 FINGER_CLEAR = 0.0335          # fingers just clear of the 6 cm box (no pad contact) for the clearance / contact check
@@ -286,7 +286,7 @@ def main(argv=None):
     ap = S.add_args(argparse.ArgumentParser())
     ap.add_argument("--step-deg", type=float, default=3.0)
     ap.add_argument("--n-starts", type=int, default=12)
-    ap.add_argument("--out", default=str(Path(__file__).resolve().parents[1] / "results" / "democ_turnover_sweep.json"))
+    ap.add_argument("--out", default=str(Path(__file__).resolve().parents[2] / "nero" / "results" / "democ_turnover_sweep.json"))
     a = ap.parse_args(argv)
     res = run(S.params_from_args(a), a.step_deg, a.n_starts)
     Path(a.out).write_text(json.dumps(res, indent=1, default=float))

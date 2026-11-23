@@ -222,7 +222,7 @@ def _git_rev():
 
 
 def write_config(out, a, gcfg_d, worlds):
-    from world_model.v2.nero.pan import llm as LLM
+    from world_model.v2.proposer.pan import llm as LLM
     from world_model.v2.stack.proposer import prompt as PR
     info = LLM.info(a.spec)
     errp = Path(gcfg_d["err_table"]) if gcfg_d.get("err_table") else GL.err_table_path(a.noise)

@@ -30,7 +30,7 @@ def test_box_pose_comes_from_state_not_sim(nominal):
     assert "box.pose" in ws.privileged()                       # truth producer is flagged
     f = PG.box_features(ws.objects["box"].shape.half)["+y"]
     cell = dict(inset=0.01, tilt_deg=10.0, roll_deg=0.0, dz=0.0)
-    from world_model.v2.nero.democ import pregrasp_probe as PP
+    from world_model.v2.runs.democ import pregrasp_probe as PP
     p = u.build(u.worlds("nominal")[0]).handles["params"]
     R = np.asarray(ws.world_pose("box").R); pos = np.asarray(ws.world_pose("box").p)
     for side, key in (("left", "+y"), ("right", "-y")):

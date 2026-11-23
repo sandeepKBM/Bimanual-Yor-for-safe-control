@@ -110,7 +110,7 @@ class NeroEnv:
         ep = self.ep
         q = ep.paths[side][-1][2][-1] if ep.paths[side] else ep.q0[side]
         if side not in self._pik:
-            from world_model.v2.nero.democ import kin as K
+            from world_model.v2.backends.democ import kin as K
             self._pik[side] = K.PoseIK(ep.m, side)
         return np.asarray(self._pik[side].ik.pose(q)[0], float).copy()
 

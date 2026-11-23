@@ -9,8 +9,8 @@ prior world box.  Certification samples (seeded, separate from every evaluation 
 Each sample world is aimed at its estimate (Episode(est=...)); admit.world_trials runs every segment and the backup family from
 every branch point; admit.certify picks one backup per segment that passes all samples, or returns counterexamples.
 
-    python -m world_model.v2.nero.pan.cert.library build   --out DIR --n 48 --seed 7 --procs P [--family ...]
-    python -m world_model.v2.nero.pan.cert.library certify --out DIR
+    python -m world_model.v2.runs.pan.cert.library build   --out DIR --n 48 --seed 7 --procs P [--family ...]
+    python -m world_model.v2.runs.pan.cert.library certify --out DIR
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from world_model.v2.nero.pan.cert import belief as B
+from world_model.v2.checks.pan.cert import belief as B
 
 FULL_CELL = dict(est_lo=(-B.PRIOR_DXY - B.AIM_POS, -B.PRIOR_DXY - B.AIM_POS, -B.PRIOR_YAW - B.AIM_YAW),
                  est_hi=(B.PRIOR_DXY + B.AIM_POS, B.PRIOR_DXY + B.AIM_POS, B.PRIOR_YAW + B.AIM_YAW))
@@ -64,8 +64,8 @@ def samples(cell, n, seed, bel=None):
 
 
 def build(a):
-    from world_model.v2.nero.pan.cert import run_trials as RT
-    from world_model.v2.nero.pan.cert import backups as BK
+    from world_model.v2.runs.pan.cert import run_trials as RT
+    from world_model.v2.backends.pan.cert import backups as BK
     fam = tuple(float(x) for x in a.family.split(",")) if a.family else BK.FAMILY
     smp = samples(FULL_CELL, a.n, a.seed)
     out = Path(a.out)
@@ -78,8 +78,8 @@ def build(a):
 
 
 def certify_dir(a):
-    from world_model.v2.nero.pan.cert import admit as AD
-    from world_model.v2.nero.pan import segments as S
+    from world_model.v2.backends.pan.cert import admit as AD
+    from world_model.v2.backends.pan import segments as S
     out = Path(a.out)
     meta = json.loads((out / "cell.json").read_text())
     recs = []

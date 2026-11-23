@@ -1,9 +1,9 @@
 """pan/segcert.py -- segment-wise admission on the covered pan (user rule, 10-29).  SIMULATION ONLY, CPU only.
 
-    python -m world_model.v2.nero.pan.segcert library --out DIR --set full|overload|iid --procs P [--sparse]
-    python -m world_model.v2.nero.pan.segcert falsify --out DIR --placement P --pop 8 --gens 6 [--x0-from DIR]
-    python -m world_model.v2.nero.pan.segcert recheck --out DIR --finds DIR ...      (dense check of falsifier finds)
-    python -m world_model.v2.nero.pan.segcert summary --out OUT.md DIR ...
+    python -m world_model.v2.backends.pan.segcert library --out DIR --set full|overload|iid --procs P [--sparse]
+    python -m world_model.v2.backends.pan.segcert falsify --out DIR --placement P --pop 8 --gens 6 [--x0-from DIR]
+    python -m world_model.v2.backends.pan.segcert recheck --out DIR --finds DIR ...      (dense check of falsifier finds)
+    python -m world_model.v2.backends.pan.segcert summary --out OUT.md DIR ...
 
 library: one record per world theta (segments.certify_world): the robot's policy segment by segment, every segment's backup run
          from branch points inside it (every 0.1 s, 0.5 s in holds, plus contact events) and from its end, plus the boundary ROA check.
@@ -46,7 +46,7 @@ def worlds(kind):
         from world_model.v2.nero.pan.vizcoast_faithful.run_baseline import worlds as W
     except ImportError as e:      # USER 11-09: history pan code lives on branch archive/pan-history-2026-11-09
         raise ImportError("segcert.worlds needs nero/pan/vizcoast_faithful, moved to branch archive/pan-history-2026-11-09") from e
-    from world_model.v2.nero.pan.observe_eval import _random_thetas
+    from world_model.v2.backends.pan.observe_eval import _random_thetas
     import itertools
     if kind == "full":
         return W("full", 0)
@@ -69,7 +69,7 @@ def worlds(kind):
 
 def _cert(job):
     _pin()
-    from world_model.v2.nero.pan import segments as G
+    from world_model.v2.backends.pan import segments as G
     tag, w, plan, dense = job
     t0 = time.time()
     try:
@@ -240,7 +240,7 @@ def seg_table(rs):
     """per segment over the records rs (each = the robot's policy in one true world).  'reached' = the robot got to the start
     boundary with every earlier observable boundary check passing; failure = not successful, aborted by the monitor, or the
     boundary check failed; a failure 'ends in R' when the backup from the segment's end (or abort point) is safe and lands in R."""
-    from world_model.v2.nero.pan.segments import SEGMENTS
+    from world_model.v2.backends.pan.segments import SEGMENTS
     rows = []
     for k, seg in enumerate(SEGMENTS):
         reached = [(r, r["segments"][k]) for r in rs if not r.get("error") and not r.get("refused") and len(r["segments"]) > k]

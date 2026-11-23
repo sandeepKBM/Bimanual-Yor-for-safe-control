@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from world_model.v2.nero.pan.skills import kin as KN
+from world_model.v2.backends.pan.skills import kin as KN
 
 N_WP = 40          # design: joint waypoints per move (v1 _add_path used 60)
 V_NOM = 0.05       # design: nominal Cartesian speed [m/s] for duration = max(T_MIN, dist / V_NOM * 1.5) (smoothstep peak 1.5x)
@@ -132,7 +132,7 @@ class Planner:
     """plans joint waypoints for one or two arms from the episode's CURRENT reference (continuity with the running path)."""
 
     def __init__(self, ep, clear=None):
-        from world_model.v2.nero.pan import segments as S
+        from world_model.v2.backends.pan import segments as S
         self.ep, self.S = ep, S
         self.clear = S.CLAMP["v2"]["clear"] if clear is None else clear
 
@@ -226,7 +226,7 @@ class Follower:
 
     def update(self, ep):
         import mujoco
-        from world_model.v2.nero.pan import segments as S
+        from world_model.v2.backends.pan import segments as S
         t = ep.k * S.DT
         Rm, pm = self._meas(self.l)
         R0, p0 = self._leader_ref(t)
@@ -259,7 +259,7 @@ class Executor:
     together and the step lasts as long as the longer one."""
 
     def __init__(self, ep, clear=None, monitor=None):
-        from world_model.v2.nero.pan import segments as S
+        from world_model.v2.backends.pan import segments as S
         self.ep, self.S = ep, S
         self.pl = Planner(ep, clear)
         self.monitor = monitor        # optional extra runtime monitor (ep -> reason | None), e.g. segments.default_monitor

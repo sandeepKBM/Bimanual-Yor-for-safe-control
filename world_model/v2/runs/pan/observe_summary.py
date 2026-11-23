@@ -1,4 +1,4 @@
-"""Tables for the observe_pose evaluation (E1 accuracy, E2 closed loop): python -m world_model.v2.nero.pan.observe_summary DIR"""
+"""Tables for the observe_pose evaluation (E1 accuracy, E2 closed loop): python -m world_model.v2.runs.pan.observe_summary DIR"""
 import collections
 import json
 import sys

@@ -11,7 +11,7 @@ from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero.contents import carry as CR
 from world_model.v2.backends.scenes import contents as SC
-from world_model.v2.nero.democ import kin as K
+from world_model.v2.backends.democ import kin as K
 
 LEFT = lambda m, g: (m.body(m.geom_bodyid[g]).name or "").startswith("left_arm_")
 RIGHT = lambda m, g: (m.body(m.geom_bodyid[g]).name or "").startswith("right_arm_")
@@ -115,7 +115,7 @@ def test_commanded_accel_t_min_clamp():
 
 # ---------------------------------------------------------------- item 12
 def test_certify_sampled_no_world_is_not_a_pass():
-    from world_model.v2.nero.pan.cert import admit as AD
+    from world_model.v2.backends.pan.cert import admit as AD
     r = AD._certify_sampled([], "lift", family=(0.0,))
     assert r["ok"] is False and r["reason"] == "no world qualified" and r["n_worlds"] == 0 and r["no_world"]
     r = AD._certify_sampled([dict(tag="a", segments=[dict(seg="lift", nominal=dict(viol=None), family={0.0: dict(n_bad=0)})])], "carry", family=(0.0,))

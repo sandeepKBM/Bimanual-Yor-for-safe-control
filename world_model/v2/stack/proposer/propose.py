@@ -21,7 +21,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from world_model.v2.house.lang.backend import Backend, CachedVLM
-from world_model.v2.nero.pan import llm as LLM
+from world_model.v2.proposer.pan import llm as LLM
 from world_model.v2.stack.proposer import mock as MK
 from world_model.v2.stack.proposer import prompt as PR
 from world_model.v2.stack.proposer import schema as S

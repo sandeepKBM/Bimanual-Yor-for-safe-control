@@ -18,7 +18,7 @@ whatever the claw/pivot split (the pitch split between claw torque and pivot for
 A full lift needs, at the claw: vertical force W and handle moment M = W * (u_grasp - u_com), roll torque W * w_com.
 Masses / COMs come from the compiled MuJoCo model (geometry x density, puck mass set explicitly).
 
-    python -m world_model.v2.nero.pan.covered [--render out.png] [--write]
+    python -m world_model.v2.backends.pan.covered [--render out.png] [--write]
 """
 from __future__ import annotations
 

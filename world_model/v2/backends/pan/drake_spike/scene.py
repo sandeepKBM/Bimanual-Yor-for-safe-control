@@ -8,7 +8,7 @@ import numpy as np
 import mujoco
 from pydrake.all import (RigidTransform, RotationMatrix, Quaternion, SpatialInertia, UnitInertia, RotationalInertia, Box, Cylinder,
                          Parser, RoleAssign, PdControllerGains, Simulator, Context)
-from world_model.v2.nero.pan.drake_spike.common import make_plant, hydro_props
+from world_model.v2.backends.pan.drake_spike.common import make_plant, hydro_props
 
 SCR = "/common/home/ss5772/.tmp/claude-1905239669/-common-users-ss5772-bimanual/0fdf97c2-ab12-45ef-8d3a-31b6454afd0a/scratchpad/drake"
 PAN_RES = 0.02            # ASSUMED mesh resolution hint for pan-scene compliant primitives (m)

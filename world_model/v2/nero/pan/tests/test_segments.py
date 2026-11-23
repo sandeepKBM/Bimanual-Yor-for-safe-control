@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from world_model.v2.nero.pan import segments as G
-from world_model.v2.nero.pan import segcert as SC
+from world_model.v2.backends.pan import segments as G
+from world_model.v2.backends.pan import segcert as SC
 
 CORNER = dict(placement="far_left", hidden_mass=0.4, perturb=dict(dx=0.015, dy=-0.015, yaw_deg=8.0, mu_scale=0.6))
 

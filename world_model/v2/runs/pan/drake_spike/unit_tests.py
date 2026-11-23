@@ -1,11 +1,11 @@
 """Unit tests (a) TWIST and (b) CREEP in Drake (hydroelastic + discrete SAP). Spec: see SUMMARY.md.
-usage: python -m world_model.v2.nero.pan.drake_spike.unit_tests [dt ...]"""
+usage: python -m world_model.v2.runs.pan.drake_spike.unit_tests [dt ...]"""
 import sys, json, time
 import numpy as np
 from pydrake.all import (RigidTransform, ExternallyAppliedSpatialForce, SpatialForce, RotationMatrix, PrismaticJoint,
                          JointActuator, Simulator, SpatialInertia, UnitInertia, Box, CoulombFriction)
 from pydrake.common.value import Value
-from world_model.v2.nero.pan.drake_spike.common import make_plant, add_box_body, hydro_props, HYDRO_MODULUS, DISSIPATION, RES_HINT
+from world_model.v2.backends.pan.drake_spike.common import make_plant, add_box_body, hydro_props, HYDRO_MODULUS, DISSIPATION, RES_HINT
 
 MU = 1.0
 S_PAD = 0.02
