@@ -141,15 +141,15 @@ def build_spec(world):
 
 def apply_base_pose(spec, base_pose):
     """THE spec edit that moves the robot base (the one implementation: nyu_hold base_pose, build_spec of a world with base_dpose, the swerve scene through it).
-    base_pose = (dx, dy, dyaw_deg): T' = Trans(dx, dy) . Rot_z(dyaw about the base geometry centre nero/base/scene.base_geometry()[0]) . T0 on body "base" (pos, quat; MODEL).
+    base_pose = (dx, dy, dyaw_deg): T' = Trans(dx, dy) . Rot_z(dyaw about the base geometry centre backends/scenes/base_geometry.base_geometry()[0]) . T0 on body "base" (pos, quat; MODEL).
     The pose T0 is the one the spec compiles to now (a spec that was moved before is moved again, additively)."""
-    from world_model.v2.backends.scenes import base_scene as BS
+    from world_model.v2.backends.scenes.base_geometry import base_geometry
     dx, dy, dyaw = (float(v) for v in base_pose)
     m0 = spec.compile()
     bid = m0.body("base").id
     assert int(m0.body_parentid[bid]) == 0, "body 'base' is not a child of the world body"
     p0, q0 = m0.body_pos[bid].copy(), m0.body_quat[bid].copy()
-    c = np.asarray(BS.base_geometry()[0], float)[:2]
+    c = np.asarray(base_geometry()[0], float)[:2]
     a = np.deg2rad(dyaw)
     R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
     p = p0.copy()

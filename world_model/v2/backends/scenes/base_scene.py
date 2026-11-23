@@ -10,35 +10,20 @@ The swerve variant is injected with a temporary patch of BV.variant_xml.
 from __future__ import annotations
 
 import contextlib
-import functools
 
 import numpy as np
 import mujoco
 
-from world_model.v2.robots.nero_arm import build_variant as BV
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.backends.scenes import pan as PS
+from world_model.v2.backends.scenes.base_geometry import base_geometry  # noqa: F401  (callers read BS.base_geometry)
 from world_model.v2.core.worlds.base_scene import *                # noqa: F401,F403  (the spec: RETREAT_M, BC_*, mirror, is_bookcase, ...)
 from world_model.v2.core.worlds.base_scene import (ADVANCE_M, BC_ADVANCE_M, BC_DEPTH, BC_FLOOR_W, BC_GAP_M, BC_INNER_H, BC_INNER_W,  # noqa: F401
                                                    BC_INSERT_M, BC_PLINTH_H, BC_RETREAT_M, BC_SUPPORT, BC_T, GOAL_GEOMS, RETREAT_M,
                                                    goal_geom, is_bookcase, mirror)
 
 
-@functools.lru_cache(maxsize=1)
-def base_geometry():
-    """(rotation centre xy, floor z) of the swerve variant at its XML pose: MODEL, read from the compiled model."""
-    m = mujoco.MjModel.from_xml_string(BV.variant_xml(base="swerve"))
-    d = mujoco.MjData(m)
-    mujoco.mj_forward(m, d)
-    P = np.array([d.xanchor[m.joint(f"{n}_steer").id] for n in ("front_left", "back_left", "front_right", "back_right")])
-    zs = []
-    for h in ("MK4_Colson_Hub_4_X_1.5", "MK4_Colson_Hub_4_X_1.5_2", "MK4_Colson_Hub_4_X_1.5_3", "MK4_Colson_Hub_4_X_1.5_4"):
-        g = [g for g in range(m.ngeom) if m.body(m.geom_bodyid[g]).name == h and m.geom_contype[g] | m.geom_conaffinity[g]][0]
-        me = m.geom_dataid[g]
-        vs = m.mesh_vert[m.mesh_vertadr[me]:m.mesh_vertadr[me] + m.mesh_vertnum[me]]
-        zs.append((vs @ d.geom_xmat[g].reshape(3, 3).T + d.geom_xpos[g])[:, 2].min())
-    return P[:, :2].mean(0), float(np.mean(zs))
 
 
 @contextlib.contextmanager
