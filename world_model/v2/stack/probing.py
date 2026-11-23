@@ -33,12 +33,7 @@ class ProbeOrderError(ValueError):
         super().__init__("; ".join(self.reasons))
 
 
-@dataclass
-class Reading:
-    skill: str
-    fields: dict                  # {theta field: (lo, hi)}; one-sided: (lo, inf) or (-inf, hi)
-    output: str = "interval"      # one of OUTPUTS
-    detail: dict = field(default_factory=dict)
+from world_model.v2.core.types import Reading  # noqa: E402  (the reading type lives in core)
 
 
 class ProbeSkill(Protocol):

@@ -414,7 +414,7 @@ _OURS_INSTALLED = False
 
 def install_ours():
     """patch probe._episode (build the episode, run the capsule phase, install the tray-segment injector).  The success / outcome path is NOT patched: the task "tray0" is a
-    TaskDef (stack/tasks.py) and probe._e2e_job writes its record through adapters.outcome_carry.measure like every carry task."""
+    TaskDef (stack/tasks.py) and runs/probe_run._e2e_job writes its record through adapters.outcome_carry.measure like every carry task."""
     global _OURS_INSTALLED
     install()
     if _OURS_INSTALLED:                    # idempotent per process: a second wrap would run the capsule phase twice

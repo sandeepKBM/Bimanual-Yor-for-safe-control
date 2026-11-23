@@ -20,7 +20,7 @@ Every episode still uses the existing tracker (carry.LeverCtl, FL-MPC, pre-11-07
     python -m world_model.v2.nero.contents.probe_liftoff e2e --variant poslift --calib DIR/poslift/CALIB.json --n 20 --procs 4 --out DIR2/poslift
     python -m world_model.v2.nero.contents.probe_liftoff table --root DIR
 Stage 0b (11-12): `calibrate --method poslift_ff|claw_guard` calibrates the probe.py METHOD itself (make_probe, not a patched variant) on the same calibration
-worlds (probe._seed("calib", task, i)), noise-free, eps 0, from the empty mass, no stop rule (probe._calib_job), with U incl. the per-claw payload row
+worlds (probe._seed("calib", task, i)), noise-free, eps 0, from the empty mass, no stop rule (runs/probe_run._calib_job), with U incl. the per-claw payload row
 (same_worlds._init_worker).  CALIB.json has the same shape (eps, per_task, K_STEP, FALSE_FREE, dL) + method="<method>" + JUMP (height rungs) + FF (poslift_ff:
 finish-phase jump, false free) or CLAW (claw_guard: per-claw read residual EPS_CLAW, K_STEP_CLAW, split vs sim-truth COM).
     python -m world_model.v2.nero.contents.probe_liftoff calibrate --method poslift_ff --tasks box,tray6,pot --n 20 --procs N --out DIR/poslift_ff
@@ -249,10 +249,11 @@ _LAST = {}
 def _job(args):
     cmd, variant, task, i, eps_lo, eps_free = args
     from world_model.v2.nero.contents import same_worlds as SW, probe as P
+    from world_model.v2.runs import probe_run as PRUN
     SW._init_worker()                                          # payload row in U (strict_claw=True, T_cap=None)
     P.Probe = _make_class(variant)
     _LAST.clear()
-    r = P._calib_job((task, i), method="ladder") if cmd == "calibrate" else P._e2e_job((task, i, eps_lo, eps_free), method="ladder")   # variants subclass the ladder Probe (make_probe("ladder") returns the patched P.Probe)
+    r = PRUN._calib_job((task, i), method="ladder") if cmd == "calibrate" else PRUN._e2e_job((task, i, eps_lo, eps_free), method="ladder")   # variants subclass the ladder Probe (make_probe("ladder") returns the patched P.Probe)
     pr = _LAST.get("pr")
     if pr is not None and "error" not in r:
         r.update(probe_time_s=pr.probe_time_s, peak_u=round(pr.peak_u, 4),
@@ -282,8 +283,9 @@ def _method_job(args):
     """Stage 0b: calibrate a probe.py method directly (no class patching)."""
     method, task, i = args
     from world_model.v2.nero.contents import same_worlds as SW, probe as P
+    from world_model.v2.runs import probe_run as PRUN
     SW._init_worker()                                          # payload row in U (strict_claw=True, T_cap=None), as _job
-    r = P._calib_job((task, i), method=method)
+    r = PRUN._calib_job((task, i), method=method)
     r.update(variant=method, method=method)
     return r
 
@@ -473,6 +475,7 @@ def main(argv=None):
     if a.cmd == "table":
         return table(a.root)
     from world_model.v2.nero.contents import probe as P
+    from world_model.v2.runs import probe_run as PRUN
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     tasks, t0 = a.tasks.split(","), time.time()
@@ -481,7 +484,7 @@ def main(argv=None):
     if a.cmd == "calibrate" and a.method:
         asm.update(P.method_assumptions(a.method))
         rows = _run_method(a.method, tasks, a.n, a.procs, out)
-        s = P.calibrate_summary(rows)
+        s = PRUN.calibrate_summary(rows)
         s.update(method=a.method, variant=a.method, date=time.strftime("%Y-%m-%d"), n_per_task=a.n, wall_s=round(time.time() - t0), assumptions=asm,
                  dL=_dL_stats(rows), JUMP=jump_summary(rows), worlds="probe._seed('calib', task, i), i < n (= kstep_calib_2026-11-09 worlds)")
         ks = kstep_summary(rows)
@@ -495,7 +498,7 @@ def main(argv=None):
         print(json.dumps(s["eps"]), json.dumps(s.get("FF") or s.get("CLAW"), default=float)[:1500], flush=True)
     elif a.cmd == "calibrate":
         rows = _run("calibrate", a.variant, tasks, a.n, a.procs, out)
-        s = P.calibrate_summary(rows)
+        s = PRUN.calibrate_summary(rows)
         s.update(variant=a.variant, date=time.strftime("%Y-%m-%d"), n_per_task=a.n, wall_s=round(time.time() - t0), assumptions=asm,
                  dL=_dL_stats(rows))
         ks = kstep_summary(rows) if a.variant in ("poslift", "poslift_mixed") else None

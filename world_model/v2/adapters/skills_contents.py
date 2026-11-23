@@ -20,7 +20,7 @@ import math
 
 from world_model.v2.nero.contents import probe as P
 from world_model.v2.checks import probe_rung as PRG
-from world_model.v2.stack.probing import Reading
+from world_model.v2.core.types import Reading
 
 FIELD = "contents_mass_kg"
 

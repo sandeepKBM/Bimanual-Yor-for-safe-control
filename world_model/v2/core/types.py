@@ -29,6 +29,15 @@ STOP_T_S = 0.3  # ASSUMED: duration of a backup's stop phase (Hermite stop, cons
 DT = 0.005      # control period [s] of the carry stack (= nero/contents/carry.DT, the planners' sample period)
 
 
+@dataclass
+class Reading:
+    """what a probe skill reports (stack/probing.ProbeSkill.run): the theta fields it bounds and how."""
+    skill: str
+    fields: dict                  # {theta field: (lo, hi)}; one-sided: (lo, inf) or (-inf, hi)
+    output: str = "interval"      # one of stack/probing.OUTPUTS
+    detail: dict = field(default_factory=dict)
+
+
 class PlanRefused(RuntimeError):
     """the goal is not reachable under the planner's checks; .info says where.  Raised by the planners and by the rows that rebuild a plan's inputs."""
 

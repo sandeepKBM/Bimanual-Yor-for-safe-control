@@ -1,6 +1,6 @@
 """nero/contents/probe_select.py -- OUR per-world run on schema v2: the LLM's probes -> coverage -> Rule 1 -> Rule 2 re-ask -> carry.  SIMULATION ONLY.   (11-09, probe-selection build step 6)
 
-Called by probe._e2e_job (fixed base) and behind_job.behind_job (table behind) when the proposer plan is schema v2 (plan["plan_dict"] has "phenomena"); the plan-less default job keeps its own code unchanged.
+Called by runs/probe_run._e2e_job (fixed base) and behind_job.behind_job (table behind) when the proposer plan is schema v2 (plan["plan_dict"] has "phenomena"); the plan-less default job keeps its own code unchanged.
 
 One world, one episode (the carry continues in the episode the probe ran in).  Attempt loop (NO cap on re-asks, ruling 11-09; every attempt is recorded):
   1 PROBES    stack.probing.run_probes on Theta_t with the probes THIS plan lists that have not run yet (N2: only the LLM's selection runs; an omitted skill's phenomenon sits on its
@@ -822,7 +822,7 @@ def is_v2(plan):
 
 
 def fixed_job(args, method=None, adaptive=True, make_skills=None, rule1=None, path_rows=None, check_world=None):
-    """args = (task, i, eps_lo, eps_free, plan): the schema-v2 counterpart of probe._e2e_job (fixed base).  Never raises."""
+    """args = (task, i, eps_lo, eps_free, plan): the schema-v2 counterpart of runs/probe_run._e2e_job (fixed base).  Never raises."""
     task, i, eps_lo, eps_free, plan = args
     seed = P._seed("e2e", task, i)
     t0 = time.time()

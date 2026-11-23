@@ -69,7 +69,7 @@ LEGACY_LAYER = {
     **{p: "controllers" for p in ("flmpc", "qp_safety")},
     **{p: "checks" for p in ("stack.checks", "stack.types", "stack.goal", "stack.state", "stack.outcome", "stack.registry",
                              "stack.theta")},
-    **{p: "backends" for p in ("adapters", "nero.adapters")},
+    **{p: "backends" for p in ("adapters", "nero.adapters", "nero.contents.carry")},     # carry: the carry sim episode (placement survey)
     **{p: "envs" for p in ("nero.contents", "nero.pan", "nero.democ", "nero.base.scene", "nero.base.geom_prior",
                            "stack.tasks", "stack.universes")},
     "stack": "planners",                  # all other stack modules (longest prefix wins)

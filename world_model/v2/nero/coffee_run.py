@@ -56,9 +56,10 @@ def cmd_plan_theirs(a):
 
 
 def _ours_job(args):
-    """one ours episode: capsule phase -> (probe -> admission) -> carry of the proposer's compiled plan, via probe._e2e_job (stack rule: probe only when the prior is not admissible)."""
+    """one ours episode: capsule phase -> (probe -> admission) -> carry of the proposer's compiled plan, via runs/probe_run._e2e_job (stack rule: probe only when the prior is not admissible)."""
     import numpy as np
     from world_model.v2.nero.contents import coffee as CF, same_worlds as SW, probe as P
+    from world_model.v2.runs import probe_run as PRUN
     CF.install_ours()
     SW._init_worker()
     i, p, d = args["i"], args["p"], pathlib.Path(args["dir"])
@@ -73,7 +74,7 @@ def _ours_job(args):
         from world_model.v2.stack.proposer import compile as PC
         cp = PC.CompiledPlan.from_json(doc["compiled"])
         cal = P.load_calib(P.default_calib(), P.PROBE_METHOD)["eps"]
-        r = P._e2e_job((CF.TASK, i, cal["EPS_LO"], cal["EPS_FREE"], cp.job_plan("refuse")))
+        r = PRUN._e2e_job((CF.TASK, i, cal["EPS_LO"], cal["EPS_FREE"], cp.job_plan("refuse")))
         if "error" not in r:
             cv = CF.JOB.get("cap_viol")
             r["any_U"] = bool(r.get("any_U") or cv)

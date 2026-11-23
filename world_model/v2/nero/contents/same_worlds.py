@@ -7,7 +7,7 @@ U for BOTH methods = carry.py's U plus the per-claw payload row (strict_claw=Tru
 weld constraint wrench, unfiltered, every control step; no twist row).  Set in each worker by wrapping CarryEpisode.
   theirs = baseline_ungated._trial: carry at a_nom (0.5 m/s^2, ASSUMED), pose monitors, no force/payload check, no backups.
            Payload feedforward mass = prior mid-contents (ASSUMED: it has no estimate of the contents).
-  ours   = probe._e2e_job: probe ladder (eps MEASURED, CALIB.json) -> static admission on the probe's set -> carry with stored
+  ours   = runs/probe_run._e2e_job: probe ladder (eps MEASURED, CALIB.json) -> static admission on the probe's set -> carry with stored
            backups, or refuse and let go in place.
     python -m world_model.v2.nero.contents.same_worlds run --tasks box,tray6 --n 20 --procs 4 --out DIR
     python -m world_model.v2.nero.contents.same_worlds summary --out DIR
@@ -71,6 +71,7 @@ def _job(args):
     ex = rest[0] if rest else {}                      # 11-05 extras (plan source / theirs mode); absent = the original behaviour
     _init_worker()
     from world_model.v2.nero.contents import probe as P, baseline_ungated as BU, carry_cert as CC
+    from world_model.v2.runs import probe_run as PRUN
     behind = bool(TK.task(task).base)                 # table-behind task (swerve base): its own world list (smoke.behind_world) and per-world job
     if behind:
         from world_model.v2.envs.table_behind import worlds as SM
@@ -84,7 +85,7 @@ def _job(args):
         r = BJ.behind_job((task, i, eps_lo, eps_free, ex["plan"]), method=ex.get("probe_method"))
     elif method == "ours":
         pl = ex.get("plan")
-        r = P._e2e_job((task, i, eps_lo, eps_free) + ((pl,) if pl else ()), method=ex.get("probe_method"))
+        r = PRUN._e2e_job((task, i, eps_lo, eps_free) + ((pl,) if pl else ()), method=ex.get("probe_method"))
     elif ex.get("theirs") == "agentchord" and behind:
         from world_model.v2.agentchord_probe.nero import execute as AX            # execute.same_world_trial hands *_behind tasks to behind.same_world_trial
         r = AX.same_world_trial(task, i, ex["agentchord_plan"], level=ex.get("theirs_level", THEIRS_LEVEL))
@@ -399,7 +400,7 @@ def main(argv=None):
         from world_model.v2.adapters import base_tip_model as BTM
         cfg.update(base_card=str(BTM.CARD), base_source="measured", base_levels=["L1", "L2", "L3"], theirs_level_assumed=a.theirs_level)
     for t in tasks:
-        ex[t]["ours"] = {**ex[t]["ours"], "probe_method": probe_method}      # explicit argument of probe._e2e_job (no module-global patching)
+        ex[t]["ours"] = {**ex[t]["ours"], "probe_method": probe_method}      # explicit argument of runs/probe_run._e2e_job (no module-global patching)
     jobs = [(m, t, i, eps_lo, eps_free) + ((ex[t][m],) if ex[t][m] else ()) for i in range(a.n) for t in tasks for m in ("theirs", "ours")]
     (out / "CONFIG.json").write_text(json.dumps(dict(tasks=a.tasks, n=a.n, procs=a.procs, calib=a.calib, probe_method=probe_method, probe_assumptions=PR0.method_assumptions(probe_method), eps_lo=eps_lo,
                                                      eps_free=eps_free, u_payload="strict_claw=True, T_cap=None", planner=planner, **cfg), indent=1, default=str))

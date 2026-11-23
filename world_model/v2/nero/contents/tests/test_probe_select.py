@@ -9,6 +9,7 @@ import pytest
 from world_model.v2.adapters import skills_contents as SK
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.nero.contents import probe as P
+from world_model.v2.runs import probe_run as PRUN
 from world_model.v2.nero.contents import probe_select as PS
 from world_model.v2.nero.contents import same_worlds as SW
 from world_model.v2.stack import probing as PB
@@ -71,7 +72,7 @@ def test_weigh_limit_row_is_the_probe_rung_row():
 
 @pytest.mark.parametrize("task,i", [("box", 0), ("box", 1)])
 def test_weigh_theta_and_why_equal_todays_e2e_job(task, i):
-    old = P._e2e_job((task, i, *EPS), method="poslift")
+    old = PRUN._e2e_job((task, i, *EPS), method="poslift")
     assert "error" not in old, old.get("tb")
     seed = P._seed("e2e", task, i)
     import numpy as np

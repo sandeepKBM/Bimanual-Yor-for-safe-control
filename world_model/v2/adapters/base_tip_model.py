@@ -138,8 +138,7 @@ def card():
 
 
 def accels(level: str, source: str = "measured") -> dict:
-    from world_model.v2.envs.table_behind import base_episode as SM
-    v, a, w, al = SM.LEVELS[level]
+    v, a, w, al = SW.LEVELS[level]
     if source == "command":
         src = f"robots/yor_base/swerve.LEVELS[{level}] (ASSUMED caps)"
         return dict(line=Accel(a_lin=a, source="command", src=src), turn=Accel(alpha=al, w=w, source="command", src=src))
@@ -169,7 +168,6 @@ def _unloaded_entry(level, arms, path=None):
 def accels_unloaded(level: str, arms: str, path=None):
     """MEASURED acceleration box of the UNLOADED base (arms = "tucked" | "pregrasp"; max over the card's runs and stops at `level`) -> dict(line=Accel, turn=Accel) like accels(), or None when the card
     has no valid entry (missing file, arms / level absent, a_lin or alpha not finite and > 0): the caller's row is then MISSING, never a substitute."""
-    from world_model.v2.envs.table_behind import base_episode as SM
     c, e = _unloaded_entry(level, arms, path)
     if e is None:
         return None
@@ -183,7 +181,7 @@ def accels_unloaded(level: str, arms: str, path=None):
     nm = Path(path or UNLOADED_CARD).name
     src = f"MEASURED {nm} arms={arms}: max over n={n} runs + {ns} stops ({c.get('filter', 'filter not stated')})"
     return dict(line=Accel(a_lin=a_lin, source="measured", src=src, n=n),
-                turn=Accel(alpha=alpha, w=SM.LEVELS[level][2], source="measured", src=src + "; w = command", n=n))
+                turn=Accel(alpha=alpha, w=SW.LEVELS[level][2], source="measured", src=src + "; w = command", n=n))
 
 
 def unloaded_stop_card(level: str, arms: str, path=None):

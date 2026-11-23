@@ -33,7 +33,7 @@ from world_model.v2.nero import adapters as NA
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.backends.scenes import base_scene as BS
-from world_model.v2.envs.table_behind import base_episode as SM
+from world_model.v2.backends import swerve_episode as SM
 from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN          # 5 mm, ASSUMED (clearance.py)
@@ -122,7 +122,7 @@ def start_pose(world):
 
 
 def levels():
-    return {k: tuple(v) for k, v in SM.LEVELS.items()}
+    return {k: tuple(v) for k, v in SW.LEVELS.items()}
 
 
 def hold_q(world=None, grasp=None):

@@ -59,7 +59,7 @@ class CompiledPlan:
         return list(self.wp.names)
 
     def job_plan(self, outside_b="refuse"):
-        """the dict probe._e2e_job takes (picklable)."""
+        """the dict runs/probe_run._e2e_job takes (picklable)."""
         return dict(wp=self.wp, fallback=tuple(self.fallback), belief=self.belief, outside_b=outside_b, plan_id=self.plan_id)
 
     def to_json(self):
@@ -361,7 +361,7 @@ def _inputs(task, world):
 # ---- the fallback -------------------------------------------------------------------------------------------------------------------
 def fallback_phases(kinds, ep):
     """phases run when the plan is refused (nothing has moved: the object is on its start support).  hold -> keep holding; let_go / set_down -> weld off + retreat of
-    the claws (set_down = let_go here: already set down); retrace -> nothing to retrace.  [let_go] reproduces the default refuse phases of probe._e2e_job."""
+    the claws (set_down = let_go here: already set down); retrace -> nothing to retrace.  [let_go] reproduces the default refuse phases of runs/probe_run._e2e_job."""
     ph, released = [("hold", 0.3)], False
     for k in kinds:
         if k in ("let_go", "set_down") and not released:

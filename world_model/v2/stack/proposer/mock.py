@@ -406,3 +406,32 @@ class MockCallback(Backend):
         task = re.search(r"TASK_ID: (\w+)", text).group(1)
         reply = _dump(fixture_plan(task))
         return dict(texts=[reply] * n, seconds=self.latency_s, wall_s=self.latency_s, cached=False, backend=self.name)
+
+
+# --- Rule 4 target proposals (the trap of adapters/rule4_contents.run_trap and nero/contents/runtime_rules)
+# the proposer's recovery skill (schema.RECOVERY_SKILLS) -> the Rule 4 target kind it is read as (rule4_contents.make_target)
+SKILL_TARGET = {"set_down": "set_down_start", "retrace": "hold_lower", "hold": "hold_here", "let_go": "let_go"}
+
+
+class MockTargetProposer:
+    """scripted target proposals (NOT a model).  The recovery skills come from the mock proposer's fixture reply (fixture_plan: its
+    `recoveries` = set_down on every motion step); skill -> target kind is SKILL_TARGET; the state (rule4_contents.CarryState) builds the target.
+    allow_set_down=True : round 0 = [hold, retrace] (in-air), round 1 = the fixture's skill (set_down), later rounds nothing new
+    allow_set_down=False: round 0 = [hold, retrace], round 1 = [let_go], then only repeats -> the loop must fail  (every proposed target is non-set-down)"""
+
+    def __init__(self, task, allow_set_down=True):
+        self.task, self.allow = task, bool(allow_set_down)
+        fx = fixture_plan(task)
+        self.fixture_skills = sorted({r["skill"] for v in fx["recoveries"].values() for r in v})
+        self.calls = []
+
+    def __call__(self, state, theta_t, failing_rows):
+        rnd = len(self.calls)
+        self.calls.append([r.name if hasattr(r, "name") else str(r) for r in failing_rows][:6])
+        if rnd == 0:
+            skills = ["hold", "retrace"]
+        elif rnd == 1:
+            skills = [s for s in self.fixture_skills if s == "set_down"] if self.allow else ["let_go"]
+        else:
+            skills = ["hold"] if not self.allow else []
+        return [state.target(SKILL_TARGET[s]) for s in skills]

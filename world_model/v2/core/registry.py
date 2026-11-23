@@ -26,6 +26,9 @@ PLANNERS = {
     "scripted": "world_model.v2.planners.scripted:ScriptedPlanner",
     "closed_chain": "world_model.v2.planners.closed_chain:ClosedChainPlanner",
 }
+TARGET_PROPOSERS = {                # Rule 4 target proposers: class(task, allow_set_down) -> callable(state, theta_t, failing_rows) -> [Target]
+    "mock": "world_model.v2.stack.proposer.mock:MockTargetProposer",
+}
 PRODUCERS = {
     "truth": "world_model.v2.stack.producers:ContentsTruthProducer",
 }
@@ -45,7 +48,8 @@ CHECKERS = {                       # unified rows (11-09): each is a function re
     "goal": "world_model.v2.stack.goal:check_goal",
 }
 
-_KINDS = {"universes": UNIVERSES, "skills": SKILLS, "measure": MEASURE, "planners": PLANNERS, "producers": PRODUCERS, "checkers": CHECKERS}
+_KINDS = {"universes": UNIVERSES, "skills": SKILLS, "measure": MEASURE, "planners": PLANNERS, "producers": PRODUCERS, "checkers": CHECKERS,
+          "target_proposers": TARGET_PROPOSERS}
 
 
 def get(kind: str, name: str):

@@ -40,7 +40,7 @@ import mujoco
 from world_model.v2.core.geometry import GeometryMissing, FIELDS   # noqa: F401  (GeometryMissing re-exported)
 from world_model.v2.adapters import base_sweep as BSW
 from world_model.v2.backends.scenes import base_scene as BS
-from world_model.v2.envs.table_behind import base_episode as SM
+from world_model.v2.backends import swerve_episode as SM
 from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN
 from world_model.v2.runs.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin

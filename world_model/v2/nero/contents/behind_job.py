@@ -1,10 +1,10 @@
 """nero/contents/behind_job.py -- OUR per-world job for the table-behind tasks (tray6_behind, box_behind): probe -> Theta -> static admission -> base level -> carry.  SIMULATION ONLY.
-Sibling of probe._e2e_job (called from same_worlds._job for tasks whose TaskDef.base is set); the fixed-base job is NOT touched.
+Sibling of runs/probe_run._e2e_job (called from same_worlds._job for tasks whose TaskDef.base is set); the fixed-base job is NOT touched.
 
   world      nero/base/smoke.behind_world(task, i): the ONE world list of both methods (AgentChord's behind.run_world uses the same function).
   episode    CarryEpisode(world, base="swerve", goal_support="counter2", wp=...): the probe runs in the SAME swerve scene the carry uses (base standing still; the base driver
              is idle, no base_move runs during the probe).  The probe code itself is unchanged.
-  Theta      the probe's contents interval [c_lo, c_hi] (as probe._e2e_job).
+  Theta      the probe's contents interval [c_lo, c_hi] (as runs/probe_run._e2e_job).
   static     carry_cert.static_cell(task=*_behind, spec = interval_spec(base task, c_lo, c_hi), wp): arm rows on the planned path + the support row on counter2
              (carry_cert.support_row, base-task branch).  Refused -> let go in place (the plan's fallback).
   base level adapters/base_envelope.pick_level: the highest of L1..L3 at which base_tip, base_torque and (tray) base_open_content ALL pass on Theta with the "measured"

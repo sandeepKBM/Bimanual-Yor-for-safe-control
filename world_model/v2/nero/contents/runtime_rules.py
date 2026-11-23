@@ -3,7 +3,7 @@ stack/executor.py may import no adapters and no new nero.contents module, so wha
 
   certs_from_rule1(recs)          {step index: Rule 1 step record} for run_segments(certs=...) (adapters/rule1_contents.run_cell records)
   rule4_hook(task, wp, a, tilt=)  handles["rule4"](seg, t_branch, theta_new, rest_at=None) -> dict(accepted, record, target, wall_s, n_rounds): the Rule 4 propose-check loop with the
-                                  OFFLINE mock target proposer (rule4_contents.MockTargetProposer; no VLM / LLM / network is ever called) on a CarryState at that branch time
+                                  OFFLINE mock target proposer (stack/proposer/mock.MockTargetProposer; no VLM / LLM / network is ever called) on a CarryState at that branch time
   theta_new_from_read(...)        Theta_0 ∩ {theta : h(theta) in [y - nu, y + nu]} (D1) = what a contradicting reading leaves
 
 Wiring (probe_select / behind_job):
@@ -22,6 +22,7 @@ from world_model.v2.adapters import rule4_contents as R4C
 from world_model.v2.checks import theta as TH
 from world_model.v2.checks import rule4 as R4
 from world_model.v2.stack.proposer import escalate as ES
+from world_model.v2.stack.proposer import mock as MK
 
 
 def certs_from_rule1(recs) -> dict:
@@ -57,7 +58,7 @@ def rule4_hook(task: str, wp=None, a: "float | None" = None, planner: str = "clo
                 last[tg.name] = adm
             return ok, rows, adm
 
-        acc, log = R4.loop(st, theta_new, R4C.MockTargetProposer(task, allow_set_down), check, failing_rows=())
+        acc, log = R4.loop(st, theta_new, MK.MockTargetProposer(task, allow_set_down), check, failing_rows=())
         rec = None if acc is None else last.get(acc.name)
         return dict(accepted=bool(acc is not None and rec is not None), record=rec, target=None if acc is None else acc.name, wall_s=round(time.time() - t0, 3),
                     n_rounds=len(log), why=None if acc is not None else "no accepted target in MAX_ROUNDS")

@@ -38,6 +38,7 @@ import numpy as np
 from world_model.v2.adapters import rule1_contents as RC
 from world_model.v2.nero.contents import carry_cert as CC
 from world_model.v2.checks import theta as TH
+from world_model.v2.core import registry as RG
 from world_model.v2.core import types as TY
 from world_model.v2.checks import admit as AD
 from world_model.v2.checks import open_content as OCN
@@ -45,7 +46,6 @@ from world_model.v2.checks import payload as PAY
 from world_model.v2.checks import rule1 as R1
 from world_model.v2.checks import rule4 as R4
 from world_model.v2.checks.row import Row, missing
-from world_model.v2.stack.proposer import mock as MK
 
 # STOP_T0 (shortest stop time of the ladder) = TY.STOP_T_S: the stored backups' stop time, ONE ASSUMED source (stack/types.py), read at call time by _stop_t0()
 RETRACE_HALVINGS = 3   # ASSUMED (to be raised to the user): the transfer's retrace acceleration may be halved up to 3 times (never below A_MIN) so that a stop at every branch point fits
@@ -56,8 +56,6 @@ def _stop_t0() -> float:
 R4_HOLD_S = 0.3        # ASSUMED (11-17): hold between the transfer's stop and its retrace [s] (the rows are static, so this only costs time; = the stored backups' post-retrace hold)
 STOP_K_MAX = 4         # ASSUMED (to be raised to the user): the stop time may be doubled up to 4 times (0.3 -> 4.8 s)
 
-# the proposer's recovery skill (schema.RECOVERY_SKILLS) -> the target kind it is read as
-SKILL_TARGET = {"set_down": "set_down_start", "retrace": "hold_lower", "hold": "hold_here", "let_go": "let_go"}
 
 
 # ----------------------------------------------------------------------------------------------------------------------- state, targets, transfers
@@ -68,6 +66,10 @@ class CarryState:
     seg: str
     t: float
     rest_at: "int | None" = None     # 11-17: the arms are AT REST at this geometry sample (after a stop + read hold): v0 = 0 there, the stop is a pure hold (None = the planned state at t)
+
+    def target(self, kind: str, support: str | None = None) -> "Target":
+        """make_target(self, kind, support): a proposer builds its targets through the state it is given (it imports no adapter)."""
+        return make_target(self, kind, support)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -459,31 +461,6 @@ def make_check(st: CarryState, theta_t: TH.ThetaSet):
     return check, transfers
 
 
-# ----------------------------------------------------------------------------------------------------------------------- the mock proposer
-class MockTargetProposer:
-    """scripted target proposals (NOT a model).  The recovery skills come from the mock proposer's fixture reply (stack/proposer/mock.fixture_plan: its
-    `recoveries` = set_down on every motion step); mock.py has no target vocabulary of its own, so skill -> target is SKILL_TARGET.
-    allow_set_down=True : round 0 = [hold, retrace] (in-air), round 1 = the fixture's skill (set_down), later rounds nothing new
-    allow_set_down=False: round 0 = [hold, retrace], round 1 = [let_go], then only repeats -> the loop must fail  (every proposed target is non-set-down)"""
-
-    def __init__(self, task, allow_set_down=True):
-        self.task, self.allow = task, bool(allow_set_down)
-        fx = MK.fixture_plan(task)
-        self.fixture_skills = sorted({r["skill"] for v in fx["recoveries"].values() for r in v})
-        self.calls = []
-
-    def __call__(self, state: CarryState, theta_t, failing_rows):
-        rnd = len(self.calls)
-        self.calls.append([r.name if hasattr(r, "name") else str(r) for r in failing_rows][:6])
-        if rnd == 0:
-            skills = ["hold", "retrace"]
-        elif rnd == 1:
-            skills = [s for s in self.fixture_skills if s == "set_down"] if self.allow else ["let_go"]
-        else:
-            skills = ["hold"] if not self.allow else []
-        return [make_target(state, SKILL_TARGET[s]) for s in skills]
-
-
 # ----------------------------------------------------------------------------------------------------------------------- the trap
 def build_trap(task="box", cell=(2.5, 3.0), seg="carry", t=0.75, planner=None, tilt=None):
     """a state mid-carry on a heavy cell where Rule 1 refuses (box contents 2.5-3.0 kg: every step is refused, rule1_contents).
@@ -506,8 +483,9 @@ def build_trap(task="box", cell=(2.5, 3.0), seg="carry", t=0.75, planner=None, t
     return dict(state=st, theta_t=theta_t, rule1_refused=adm is None, failing_rows=fails, plan_action=adm0.action, a_plan=model.a)
 
 
-def run_trap(allow_set_down: bool, **kw):
-    """the Rule 4 loop on the trap with the mock proposer -> (accepted Target | None, log, trap dict)."""
+def run_trap(allow_set_down: bool, proposer="mock", **kw):
+    """the Rule 4 loop on the trap -> (accepted Target | None, log, trap dict).  proposer: a target-proposer class (called with task, allow_set_down)
+    or its core/registry name (default "mock": stack/proposer/mock.MockTargetProposer, scripted, NOT a model)."""
     tr = build_trap(**kw)
     st, th = tr["state"], tr["theta_t"]
     check0, _ = make_check(st, th)
@@ -517,7 +495,7 @@ def run_trap(allow_set_down: bool, **kw):
         if adm is not None:
             tr["admission"] = adm
         return ok, rows, adm
-    prop = MockTargetProposer(st.ctx.task, allow_set_down)
+    prop = (RG.get("target_proposers", proposer) if isinstance(proposer, str) else proposer)(st.ctx.task, allow_set_down)
     acc, log = R4.loop(st, th, prop, check, failing_rows=tr["failing_rows"][:12])
     return acc, log, tr
 
