@@ -260,7 +260,7 @@ class ArmTrackMonitor:
 
 def aggregate(results, settle=None):
     """-> arm_track card dict from per-grasp `result()` dicts (one per executed grasp; entries without a deviation are ignored).  max / p50 / p95 over the per-grasp maxima (max over n, never a bound)."""
-    from world_model.v2.nero.contents.assumed_sweep import stats
+    from world_model.v2.core.stats import stats
     rs = [r for r in results if r and r.get("arm_dev_max_m") is not None]
 
     def st(v):

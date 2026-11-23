@@ -49,7 +49,7 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.checks import payload as PAY
 from world_model.v2.checks.row import Row
-from world_model.v2.planners import closed_chain as CC
+from world_model.v2.core.types import DT
 
 SIDES = ("left", "right")
 G_VEC = np.array([0.0, 0.0, -OB.G])
@@ -185,7 +185,7 @@ def _piece_samples(plan, sg, zero_motion, rot):
         R, w, al = (np.asarray(x, float) for x in rot[sg])
     else:
         R, w, al = np.tile(np.eye(3), (n, 1, 1)), np.zeros((n, 3)), np.zeros((n, 3))
-    t = np.arange(n) * CC.DT
+    t = np.arange(n) * DT
     return dict(t=t, q=q, qd=qd, qdd=qdd, p=np.asarray(pc.p, float), ao=ao, R=R, w=w, al=al)
 
 

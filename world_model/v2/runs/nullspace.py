@@ -19,12 +19,7 @@ import mujoco
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
 from world_model.v2.nero import ik as IK
-
-
-def rotvec_err(R, R0):
-    """world-frame small rotation vector taking R to R0 (R0 R^T)."""
-    E = R0 @ R.T
-    return 0.5 * np.array([E[2, 1] - E[1, 2], E[0, 2] - E[2, 0], E[1, 0] - E[0, 1]])
+from world_model.v2.robots.nero_arm.chain_kin import rotvec_err  # noqa: F401  (the self-motion below uses it)
 
 
 def null_vec(J):

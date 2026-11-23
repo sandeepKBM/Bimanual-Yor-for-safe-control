@@ -23,3 +23,9 @@ def fk_check(arm, T0, offs, q):
         dR = Tt[:3, :3].T @ T[:3, :3]
         re[i] = np.arctan2(np.linalg.norm([dR[2, 1] - dR[1, 2], dR[0, 2] - dR[2, 0], dR[1, 0] - dR[0, 1]]) / 2, (np.trace(dR) - 1) / 2)
     return pe, re
+
+
+def rotvec_err(R, R0):
+    """world-frame small rotation vector taking R to R0 (R0 R^T)."""
+    E = R0 @ R.T
+    return 0.5 * np.array([E[2, 1] - E[1, 2], E[0, 2] - E[2, 0], E[1, 0] - E[0, 1]])
