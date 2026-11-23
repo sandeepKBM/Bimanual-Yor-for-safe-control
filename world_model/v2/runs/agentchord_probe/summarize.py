@@ -2,7 +2,7 @@
 
 Per run: n, their success, strict success (pour tasks), injected drops, episodes with a monitor firing, crashes, silent failures.
 Silent failure = their_success or strict success is False AND no monitor fired in that episode.
-Usage: python -m world_model.v2.agentchord_probe.summarize RUN_GLOB [--json OUT]
+Usage: python -m world_model.v2.runs.agentchord_probe.summarize RUN_GLOB [--json OUT]
 """
 import argparse, glob, json, math, os
 

@@ -39,11 +39,11 @@ CLAUDE_CAVEAT = ("Claude Code CLI in print mode from an empty temp dir; no tools
 def info(spec):
     kind, *rest = spec.split(":")
     if kind == "codex":
-        from world_model.v2.agentchord_probe.gateway import CODEX_CAVEAT, CODEX_PREFACE
+        from world_model.v2.vlm_service.agentchord_probe.gateway import CODEX_CAVEAT, CODEX_PREFACE
         return dict(spec=spec, backend="codex", model=rest[0], reasoning=rest[1] if len(rest) > 1 else "codex default",
                     caveats=CODEX_CAVEAT + "; the gateway preface is prepended to every prompt: " + CODEX_PREFACE.strip())
     if kind == "claude":
-        from world_model.v2.agentchord_probe.gateway import CODEX_PREFACE
+        from world_model.v2.vlm_service.agentchord_probe.gateway import CODEX_PREFACE
         return dict(spec=spec, backend="claude", model=rest[0] if rest else CLAUDE_DEFAULT_MODEL, reasoning=rest[1] if len(rest) > 1 else "high",
                     caveats=CLAUDE_CAVEAT + "; the gateway preface is prepended to every prompt: " + CODEX_PREFACE.strip())
     if kind == "openai":
@@ -67,7 +67,7 @@ class CodexVLM(Backend):
     name = "codex"
 
     def __init__(self, model, reasoning=None, timeout_s=1800.0):
-        from world_model.v2.agentchord_probe.gateway import Codex
+        from world_model.v2.vlm_service.agentchord_probe.gateway import Codex
         self.model, self.reasoning = model, reasoning
         self.c = Codex(model, timeout_s=timeout_s, reasoning=reasoning)
 
@@ -116,7 +116,7 @@ class ClaudeCodeVLM(Backend):
 
     @staticmethod
     def stdin_message(text, images=()):
-        from world_model.v2.agentchord_probe.gateway import CODEX_PREFACE
+        from world_model.v2.vlm_service.agentchord_probe.gateway import CODEX_PREFACE
         blocks = [dict(type="text", text=CODEX_PREFACE + text)]
         for p in images:
             mime = "image/jpeg" if str(p).lower().endswith((".jpg", ".jpeg")) else "image/png"
@@ -176,7 +176,7 @@ class OpenAIVLM(Backend):
     name = "openai"
 
     def __init__(self, url, model, max_tokens=4096):
-        from world_model.v2.agentchord_probe.gateway import OpenAIUpstream
+        from world_model.v2.vlm_service.agentchord_probe.gateway import OpenAIUpstream
         self.u = OpenAIUpstream(url, model, max_tokens=max_tokens)
         self.model = self.u.model()
 

@@ -1,62 +1,62 @@
 [
  {
   "rule": "agentchord_nero_no_contents",
-  "importer": "agentchord_probe/nero/execute.py",
+  "importer": "proposer/agentchord_probe/nero/execute.py",
   "imported": "world_model.v2.core.worlds.objects",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "agentchord_nero_no_contents",
-  "importer": "agentchord_probe/nero/execute.py",
+  "importer": "proposer/agentchord_probe/nero/execute.py",
   "imported": "world_model.v2.nero.contents.probe",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "agentchord_nero_no_contents",
-  "importer": "agentchord_probe/nero/sim_imports.py",
+  "importer": "backends/agentchord_probe/nero/sim_imports.py",
   "imported": "world_model.v2.nero.contents.carry",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "agentchord_nero_no_contents",
-  "importer": "agentchord_probe/nero/sim_imports.py",
+  "importer": "backends/agentchord_probe/nero/sim_imports.py",
   "imported": "world_model.v2.nero.contents.envelope",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "agentchord_nero_no_contents",
-  "importer": "agentchord_probe/nero/sim_imports.py",
+  "importer": "backends/agentchord_probe/nero/sim_imports.py",
   "imported": "world_model.v2.backends.scenes.contents",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "agentchord_nero_no_contents",
-  "importer": "agentchord_probe/nero/tasks.py",
+  "importer": "proposer/agentchord_probe/nero/tasks.py",
   "imported": "world_model.v2.nero.contents.baseline_ungated",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "agentchord_nero_no_contents",
-  "importer": "agentchord_probe/nero/tasks.py",
+  "importer": "proposer/agentchord_probe/nero/tasks.py",
   "imported": "world_model.v2.nero.contents.carry_cert",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "agentchord_nero_no_contents",
-  "importer": "agentchord_probe/nero/tasks.py",
+  "importer": "proposer/agentchord_probe/nero/tasks.py",
   "imported": "world_model.v2.backends.scenes.contents",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "agentchord_nero_no_contents",
-  "importer": "agentchord_probe/nero/video.py",
+  "importer": "runs/agentchord_probe/nero/video.py",
   "imported": "world_model.v2.nero.contents.carry",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "nero_contents_no_forbidden",
   "importer": "nero/contents/same_worlds.py",
-  "imported": "world_model.v2.agentchord_probe.nero.execute",
+  "imported": "world_model.v2.proposer.agentchord_probe.nero.execute",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {

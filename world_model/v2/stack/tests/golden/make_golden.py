@@ -224,7 +224,7 @@ def episode_job(args):
         import mujoco
         import numpy as np
         from world_model.v2.nero.contents import carry as CR, probe as P, same_worlds as SW
-        from world_model.v2.agentchord_probe.nero import execute as X
+        from world_model.v2.proposer.agentchord_probe.nero import execute as X
         log = []
         SW._init_worker()                                                  # strict_claw payload row in U, as both methods run in same_worlds
         _instrument(log)

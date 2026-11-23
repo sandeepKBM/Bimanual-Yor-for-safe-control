@@ -72,10 +72,10 @@ def _job(args):
         pl = ex.get("plan")
         r = PRUN._e2e_job((task, i, eps_lo, eps_free) + ((pl,) if pl else ()), method=ex.get("probe_method"))
     elif ex.get("theirs") == "agentchord" and behind:
-        from world_model.v2.agentchord_probe.nero import execute as AX            # execute.same_world_trial hands *_behind tasks to behind.same_world_trial
+        from world_model.v2.proposer.agentchord_probe.nero import execute as AX            # execute.same_world_trial hands *_behind tasks to behind.same_world_trial
         r = AX.same_world_trial(task, i, ex["agentchord_plan"], level=ex.get("theirs_level", THEIRS_LEVEL))
     elif ex.get("theirs") == "agentchord":
-        from world_model.v2.agentchord_probe.nero import execute as AX
+        from world_model.v2.proposer.agentchord_probe.nero import execute as AX
         r = AX.same_world_trial(task, i, ex["agentchord_plan"])
     elif behind:
         raise ValueError(f"{task}: the table-behind tasks need --theirs agentchord (the ungated baseline has no base plan)")
@@ -358,10 +358,10 @@ def main(argv=None):
     cfg = {}
     if a.theirs == "agentchord":
         try:
-            from world_model.v2.agentchord_probe.nero import execute as AX
+            from world_model.v2.proposer.agentchord_probe.nero import execute as AX
             AX.same_world_trial                                                        # noqa: B018 - existence check
         except Exception as e:                                                         # loud, before any job starts
-            raise SystemExit(f"--theirs agentchord needs world_model.v2.agentchord_probe.nero.execute.same_world_trial ({e!r})")
+            raise SystemExit(f"--theirs agentchord needs world_model.v2.proposer.agentchord_probe.nero.execute.same_world_trial ({e!r})")
         if not a.agentchord_plan:
             raise SystemExit("--theirs agentchord needs --agentchord-plan DIR")
         pm = _plan_map(a.agentchord_plan, tasks)

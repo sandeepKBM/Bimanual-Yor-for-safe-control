@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from world_model.v2.agentchord_probe import gateway as gw
+from world_model.v2.vlm_service.agentchord_probe import gateway as gw
 
 MSGS = [{"role": "system", "content": "plan"}, {"role": "user", "content": [{"type": "text", "text": "pour water"}]}]
 

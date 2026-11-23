@@ -19,7 +19,7 @@ import torch
 
 from world_model.v2.stack import tasks as TK
 
-from world_model.v2.agentchord_probe.nero.sim_imports import CR, E, SC, mujoco   # noqa: F401  (re-export)
+from world_model.v2.backends.agentchord_probe.nero.sim_imports import CR, E, SC, mujoco   # noqa: F401  (re-export)
 
 SIDES = ("left", "right")
 MON_PERIOD_S = 0.1          # ASSUMED, see module doc

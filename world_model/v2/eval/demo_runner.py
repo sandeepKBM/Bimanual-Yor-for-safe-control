@@ -455,7 +455,8 @@ def run_agentchord(arm, spec, seed, w, tr, dry=False):
     same_world_trial wrapper fields."""
     if dry:
         raise NotImplementedError("agentchord has no dry mode")
-    from world_model.v2.agentchord_probe.nero import behind as BH, execute as AX
+    from world_model.v2.proposer.agentchord_probe.nero import execute as AX
+    from world_model.v2.proposer.agentchord_probe.nero import behind as BH
     from world_model.v2.stack import tasks as TK
     tr.set("nominal")                                          # no probe / ramp: their episode is one nominal run (pre-hold + graph)
     task = spec["task"]

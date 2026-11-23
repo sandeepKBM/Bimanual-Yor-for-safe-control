@@ -3,7 +3,7 @@
 Same run_world as `exec` (same seed rule, same physics, same monitors); frames are grabbed inside atoms._step, so recording does not change the
 episode.  Two views side by side (contents_eval 'torso' + a wide side view), with the current edge, sim time, object tilt and the first
 violation written on the frame.
-  python -m world_model.v2.agentchord_probe.nero.video --plan P/plan.json --task tray4 --cell 0 --i 0 --out clip.mp4
+  python -m world_model.v2.runs.agentchord_probe.nero.video --plan P/plan.json --task tray4 --cell 0 --i 0 --out clip.mp4
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")
 
 import numpy as np
 
-from world_model.v2.agentchord_probe.nero import atoms as A
-from world_model.v2.agentchord_probe.nero import tasks as T
+from world_model.v2.proposer.agentchord_probe.nero import atoms as A
+from world_model.v2.proposer.agentchord_probe.nero import tasks as T
 
 SIDE = dict(lookat=[0.30, -0.30, 0.95], distance=1.9, azimuth=-90.0, elevation=-18.0)      # wide view, shows the shelf in the box task
 
@@ -32,7 +32,7 @@ def record(plan, task, cell_idx, i, out, seeds="baseline", fps=25, w=640, h=480)
     import mujoco
     from world_model.v2.nero.contents import carry as CR
     from world_model.v2.proposer.vlm import contents_eval as CE
-    from world_model.v2.agentchord_probe.nero.execute import run_world
+    from world_model.v2.proposer.agentchord_probe.nero.execute import run_world
 
     cams = [CE._cam(CE.VIEWS["torso"]), CE._cam(SIDE)]
     stride = max(1, int(round(1.0 / (fps * CR.DT))))

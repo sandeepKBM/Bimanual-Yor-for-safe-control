@@ -13,7 +13,7 @@ BEHIND = ("tray6_behind", "box_behind")
 @pytest.mark.parametrize("task", BEHIND)
 def test_one_world_list_for_both_methods(task):
     pytest.importorskip("langchain_core")
-    from world_model.v2.agentchord_probe.nero import behind as BH
+    from world_model.v2.proposer.agentchord_probe.nero import behind as BH
     for i in range(3):
         s1, w1 = SM.behind_world(task, i)
         s2, w2 = BH._world(task, i)                                     # AgentChord's runner builds its world through the same function

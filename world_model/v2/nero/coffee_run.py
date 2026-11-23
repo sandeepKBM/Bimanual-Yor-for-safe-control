@@ -48,7 +48,7 @@ def cmd_plan_ours(a):
 
 def cmd_plan_theirs(a):
     os.environ["BIMANUAL_COFFEE_VARIANT"] = a.variant
-    from world_model.v2.agentchord_probe.nero import coffee as ACC
+    from world_model.v2.proposer.agentchord_probe.nero import coffee as ACC
     _bind_theirs(ACC)
     d = vdir(a.out, a.variant) / "theirs_plan"
     meta = ACC.make_plan(d, spec=a.spec)
@@ -98,7 +98,7 @@ def _ours_job(args):
 
 
 def _theirs_job(args):
-    from world_model.v2.agentchord_probe.nero import coffee as ACC
+    from world_model.v2.proposer.agentchord_probe.nero import coffee as ACC
     _bind_theirs(ACC)
     return ACC.run_world(dict(plan=str(pathlib.Path(args["dir"]) / "theirs_plan" / "plan.json"), i=args["i"], p=args["p"],
                               inj_seed=int(__import__("numpy").random.SeedSequence([56, 1 if args["variant"] == "known" else 2, args["i"], int(round(100 * args["p"]))]).generate_state(1)[0])))

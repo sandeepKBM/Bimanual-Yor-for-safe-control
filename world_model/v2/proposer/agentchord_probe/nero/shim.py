@@ -62,6 +62,6 @@ def install(scratch_dir=None):
     data = types.ModuleType("embodichain.data")
     data.database_agent_prompt_dir = str(scratch_dir or os.environ.get("AC_SCRATCH", "/tmp/ac_nero_unused"))
     sys.modules["embodichain.data"] = data
-    from world_model.v2.agentchord_probe.nero import atoms
+    from world_model.v2.proposer.agentchord_probe.nero import atoms
     sys.modules["embodichain.agents.agentchord.atom_actions"] = atoms.ATOMS_MODULE
     _done = True

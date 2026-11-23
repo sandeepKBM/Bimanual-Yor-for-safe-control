@@ -45,14 +45,14 @@ def main(argv=None):
     e.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     if a.cmd == "plan":
-        from world_model.v2.agentchord_probe.nero.plan import make_plan
+        from world_model.v2.proposer.agentchord_probe.nero.plan import make_plan
         meta = make_plan(a.task, a.out, backend=a.backend, model=a.model, reasoning=a.reasoning, replay_log=a.replay_log, canned=a.canned,
                          regenerate=a.regenerate, recovery=not a.no_recovery, legacy=a.legacy_model)
         print(json.dumps({k: meta[k] for k in ("task", "plan_id", "backend", "models", "proposer", "n_llm_calls", "n_errors", "plan_wall_s")}, default=str))
         return
     import multiprocessing as mp
-    from world_model.v2.agentchord_probe.nero import tasks as T
-    from world_model.v2.agentchord_probe.nero.execute import ASSUMPTIONS, run_world
+    from world_model.v2.proposer.agentchord_probe.nero import tasks as T
+    from world_model.v2.proposer.agentchord_probe.nero.execute import ASSUMPTIONS, run_world
     plan = json.loads(pathlib.Path(a.plan).read_text())
     cells = T.cell_list(a.task)
     if a.cells != "all":

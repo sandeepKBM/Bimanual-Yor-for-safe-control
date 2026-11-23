@@ -51,7 +51,7 @@ def test_behind_goal_matches_scene():
 
 
 def test_prior_has_one_copy_and_matches_contents():
-    from world_model.v2.agentchord_probe.nero import tasks as AT
+    from world_model.v2.proposer.agentchord_probe.nero import tasks as AT
     from world_model.v2.nero.contents import probe, probe_trace
     from world_model.v2.proposer.vlm import contents_eval as CE
     assert not any(hasattr(m, "PRIOR") for m in (probe, probe_trace, AT))

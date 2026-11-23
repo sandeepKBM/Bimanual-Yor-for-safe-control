@@ -15,7 +15,7 @@ import shutil
 import threading
 import time
 
-from world_model.v2.agentchord_probe.nero import tasks as T
+from world_model.v2.proposer.agentchord_probe.nero import tasks as T
 
 PROMPT_FILES = ("task_prompt", "basic_background", "atom_actions", "error_functions", "monitor_functions", "recovery_rules")
 SETUP_DEVIATIONS = [
@@ -57,7 +57,7 @@ class Canned:
 
 
 def _backend(a):
-    from world_model.v2.agentchord_probe import gateway as gw
+    from world_model.v2.vlm_service.agentchord_probe import gateway as gw
     if a["backend"] == "canned":
         return Canned(json.loads(pathlib.Path(a["canned"]).read_text()))
     if a["backend"] == "replay":
@@ -80,7 +80,7 @@ def prompt_files(out):
 def make_plan(task, out, backend="canned", model=None, reasoning=None, replay_log=None, canned=None, regenerate=False, recovery=True,
               rgb=None, port=0, legacy=False):
     """-> plan.json dict.  rgb: uint8 RGB image override (tests); default = MuJoCo render of the representative world."""
-    from world_model.v2.agentchord_probe import gateway as gw
+    from world_model.v2.vlm_service.agentchord_probe import gateway as gw
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     w = T.rep_world(task)
@@ -103,7 +103,7 @@ def make_plan(task, out, backend="canned", model=None, reasoning=None, replay_lo
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     os.environ["LLM_URL"] = f"http://127.0.0.1:{srv.server_address[1]}/v1"
     os.environ.setdefault("OPENAI_API_KEY", "offline-gateway")
-    from world_model.v2.agentchord_probe.nero import shim
+    from world_model.v2.proposer.agentchord_probe.nero import shim
     shim.install(scratch_dir=out / "_unused_db")
     t0 = time.time()
     try:

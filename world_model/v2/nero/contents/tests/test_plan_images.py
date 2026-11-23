@@ -127,7 +127,7 @@ def test_codex_backend_builds_data_url(monkeypatch, tmp_path):
             seen.update(body=body)
             return "{}", "stop", {}
 
-    import world_model.v2.agentchord_probe.gateway as GW
+    import world_model.v2.vlm_service.agentchord_probe.gateway as GW
     monkeypatch.setattr(GW, "Codex", FakeCodex)
     im = _png(tmp_path, "a.png", b"abc")
     b = LLM.CodexVLM("gpt-5.6-sol", "high")

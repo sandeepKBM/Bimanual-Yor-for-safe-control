@@ -18,7 +18,7 @@ Every request is appended to --log (JSONL): key, backend, model, messages, reply
 The request key = sha256 of the canonical (messages, temperature) only, so the same prompt maps to the same key across backends.
 
 Binds 127.0.0.1 only. stdlib only.
-Run:  python -m world_model.v2.agentchord_probe.gateway --backend codex --model gpt-5.5 --port 8790 --log RUN/llm_log.jsonl
+Run:  python -m world_model.v2.vlm_service.agentchord_probe.gateway --backend codex --model gpt-5.5 --port 8790 --log RUN/llm_log.jsonl
 """
 import argparse, base64, hashlib, json, os, re, subprocess, tempfile, threading, time, urllib.error, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

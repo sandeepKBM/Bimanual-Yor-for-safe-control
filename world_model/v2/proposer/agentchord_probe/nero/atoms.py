@@ -31,8 +31,8 @@ import types
 import numpy as np
 
 from world_model.v2.stack import tasks as TK
-from world_model.v2.agentchord_probe.nero.env import SIDES, NeroEnv
-from world_model.v2.agentchord_probe.nero.sim_imports import CR, SC
+from world_model.v2.backends.agentchord_probe.nero.env import SIDES, NeroEnv
+from world_model.v2.backends.agentchord_probe.nero.sim_imports import CR, SC
 
 ARM_TOL = 0.03          # m, ASSUMED: max disagreement of the two arms' requested TCP deltas that is still accepted as one coupled move
 REGRASP_TOL = 0.05      # m, ASSUMED: max TCP-to-grasp-site distance for a re-weld after open_gripper

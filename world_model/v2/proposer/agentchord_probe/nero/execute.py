@@ -20,7 +20,7 @@ import numpy as np
 
 from world_model.v2.stack import tasks as TK
 
-from world_model.v2.agentchord_probe.nero import tasks as T
+from world_model.v2.proposer.agentchord_probe.nero import tasks as T
 
 def _tau_note():
     """the torque box this process actually uses (config.tau_limit(), one source).  11-07 fix (clarity report 11-06 (f)9): the records said
@@ -43,11 +43,11 @@ ASSUMPTIONS = dict(
 
 def run_world(args):
     """args: dict(plan, task, cell, i, seed, m_hat('prior'|'cell'), mon_period, seeds).  -> record dict (never raises)."""
-    from world_model.v2.agentchord_probe.nero import shim
+    from world_model.v2.proposer.agentchord_probe.nero import shim
     shim.install(scratch_dir=pathlib.Path(args["plan"]).parent / "_unused_db")
-    from world_model.v2.agentchord_probe.nero.sim_imports import CR, E, SC
-    from world_model.v2.agentchord_probe.nero.atoms import BudgetExceeded, PlanRejected
-    from world_model.v2.agentchord_probe.nero.env import NeroEnv
+    from world_model.v2.backends.agentchord_probe.nero.sim_imports import CR, E, SC
+    from world_model.v2.proposer.agentchord_probe.nero.atoms import BudgetExceeded, PlanRejected
+    from world_model.v2.backends.agentchord_probe.nero.env import NeroEnv
     t0 = time.time()
     task, cell, i = args["task"], tuple(args["cell"]), args["i"]
     plan = json.loads(pathlib.Path(args["plan"]).read_text())
@@ -76,7 +76,7 @@ def run_world(args):
         from embodichain.agents.agentchord import graph_spec as GS
         from embodichain.agents.agentchord import monitor_functions as MF
         from embodichain.agents.agentchord.agent_graph import AgentTaskGraph
-        from world_model.v2.agentchord_probe.nero.atoms import ATOMS_MODULE, _wrap_edges
+        from world_model.v2.proposer.agentchord_probe.nero.atoms import ATOMS_MODULE, _wrap_edges
         bundle = GS.load_agent_graph_bundle(plan["graph"])
         graph = GS.compile_agent_graph_spec(bundle["task_graph"], bundle.get("recovery_graph"), env=env, graph_cls=AgentTaskGraph,
                                             action_module=ATOMS_MODULE, monitor_module=MF)
@@ -125,7 +125,7 @@ def same_world_trial(task, i, plan_dir, mon_period=0.1, edge_settle=0.3, level=N
     from world_model.v2.backends import strict_claw
     strict_claw.install()
     if task.endswith("_behind"):                                   # table-behind tasks (swerve base): behind.run_world on world i of smoke.behind_world; level = the base speed cap
-        from world_model.v2.agentchord_probe.nero import behind as BH
+        from world_model.v2.proposer.agentchord_probe.nero import behind as BH
         return BH.same_world_trial(task, i, plan_dir, level, mon_period, edge_settle)
     pj = pathlib.Path(plan_dir)
     pj = pj if pj.suffix == ".json" else pj / "plan.json"

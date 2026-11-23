@@ -9,7 +9,10 @@ import pytest
 pytest.importorskip("langchain_core")
 pytest.importorskip("mujoco")
 
-from world_model.v2.agentchord_probe.nero import atoms, behind as BH, canned as CN, plan as P     # noqa: E402
+from world_model.v2.proposer.agentchord_probe.nero import plan as P
+from world_model.v2.proposer.agentchord_probe.nero import canned as CN
+from world_model.v2.proposer.agentchord_probe.nero import behind as BH
+from world_model.v2.proposer.agentchord_probe.nero import atoms     # noqa: E402
 from world_model.v2.stack import tasks as TK                                                       # noqa: E402
 
 RGB = np.full((480, 640, 3), 90, np.uint8)
@@ -47,7 +50,7 @@ def test_prompt_and_deviations(tmp_path):
     for row in BH.SETUP_DEVIATIONS_BEHIND:
         assert row in P.SETUP_DEVIATIONS
     text = BH.atom_actions_text()
-    theirs = (pathlib.Path(__import__("world_model.v2.agentchord_probe.nero.shim", fromlist=["x"]).THEIR_SRC) / "embodichain/agents/prompts/atom_actions.txt").read_text().strip()
+    theirs = (pathlib.Path(__import__("world_model.v2.proposer.agentchord_probe.nero.shim", fromlist=["x"]).THEIR_SRC) / "embodichain/agents/prompts/atom_actions.txt").read_text().strip()
     assert text.startswith(theirs) and '"move_base":' in text and "def move_base(robot_name: str, route: list" in text
     meta = _plan(tmp_path, "tray6_behind", "tray")
     assert (tmp_path / "plan_tray" / "atom_actions.txt").read_text() == text
