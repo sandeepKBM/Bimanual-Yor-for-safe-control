@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 
 import numpy as np
-from world_model.v2.core.config import config
+from world_model.v2.core.config import setting
 
 GAP_SIGMA = 2.0e-4        # finger-gap encoder noise [m]
 GAP_QUANT = 1.0e-4        # [m]
@@ -24,7 +24,7 @@ TAU_QUANT = 0.05          # [Nm]
 
 
 def proprio_env() -> bool:
-    return config().proprio_only
+    return setting("proprio_only")
 
 
 def _q(x, step):

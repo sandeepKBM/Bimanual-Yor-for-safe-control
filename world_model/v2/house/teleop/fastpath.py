@@ -15,17 +15,17 @@ from __future__ import annotations
 import numpy as np
 import mujoco
 
-from world_model.v2.core.config import config
+from world_model.v2.core.config import setting
 
 _DERIVED = ("qM", "qfrc_bias", "qfrc_passive", "xpos", "xmat", "cdof", "cdof_dot", "cvel", "subtree_com")
 
 
 def fast_enabled() -> bool:
-    return config().teleop_fast
+    return setting("teleop_fast")
 
 
 def split_enabled(m=None) -> bool:
-    if not config().teleop_split:
+    if not setting("teleop_split"):
         return False
     if m is not None and int(m.opt.integrator) == int(mujoco.mjtIntegrator.mjINT_RK4):
         raise RuntimeError("BIMANUAL_TELEOP_SPLIT=1 is invalid with the RK4 integrator (mj_step1/mj_step2)")

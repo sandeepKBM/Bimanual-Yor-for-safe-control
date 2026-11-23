@@ -1,6 +1,6 @@
 """core/config.py -- the one reader of the run settings (restructure step B.1).  SIMULATION ONLY; no network, no hardware.
 
-Code reads a setting as `config().<field>`; it never reads a `BIMANUAL_*` environment variable itself
+Code reads a setting as `config().<field>` (per-step code: `setting("<field>")`, same value); it never reads a `BIMANUAL_*` environment variable itself
 (`tests/fast/test_env_reads.py` fails on one outside this file).  The environment stays the way a parent passes settings to
 a child process (sweeps, gates and run scripts start workers), so `config()` reads it on every call: a value set before a call
 is seen by that call, as before.  Tests and scripts set values with `override(planner="closed_chain")` (a context manager
@@ -89,9 +89,24 @@ def _value(f):
     return md["parse"](raw)
 
 
+_ENVS = tuple(f.metadata["env"] for f in FIELDS.values())
+_BUILT: dict = {}                        # raw environment values -> the Config built from them (a few entries per process)
+
+
 def config() -> Config:
-    """The settings now (environment read on every call; see the module docstring)."""
-    return Config(**{name: _value(f) for name, f in FIELDS.items()})
+    """The settings now (environment read on every call; see the module docstring).  The Config built for the same raw values is
+    reused, so a call costs one read of each variable."""
+    key = tuple(map(os.environ.get, _ENVS))
+    c = _BUILT.get(key)
+    if c is None:
+        c = Config(**{name: _value(f) for name, f in FIELDS.items()})
+        _BUILT[key] = c
+    return c
+
+
+def setting(name: str):
+    """One setting, the same value as config().<name>, reading only its own variable (about 2 us; for code that runs every step)."""
+    return _value(FIELDS[name])
 
 
 @contextmanager

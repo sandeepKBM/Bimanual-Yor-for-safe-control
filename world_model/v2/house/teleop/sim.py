@@ -25,7 +25,7 @@ from world_model.v2.house.teleop import base as BS
 from world_model.v2.house.teleop import geom as GM
 from world_model.v2.house.teleop import scene as SC
 from world_model.v2.house.teleop.arm import ArmCtl, ObjectFrame, ENC_Q, ENC_V
-from world_model.v2.core.config import config
+from world_model.v2.core.config import setting
 
 DT = 0.005
 N_SUB = 4
@@ -293,13 +293,13 @@ class TeleopSim:
     def _tray_obs_kw(self):
         """BIMANUAL_PROPRIO_ONLY (friction rig): the operator-visible tray pose is the wrist-camera estimate / hand FK, not the tray body."""
         a = self.assist
-        if a is not None and config().align_cue == "cam":
+        if a is not None and setting("align_cue") == "cam":
             # ALIGN cue without the tray body (house/grasp: external tracker + wrist-camera memory, HOLD = hand FK); None = no cue -> can_grasp False
             return dict(tray=a.operator_tray_estimate())
         if a is not None and a.cfg.proprio:
             if a.state == "HOLD":                      # grasped: the tray is where the hands + the measured grasp offset put it
                 return dict(tray=a.tray_estimate_for_operator())
-            if config().proprio_operator:
+            if setting("proprio_operator"):
                 # STRICT: the operator cue also comes from the wrist cameras.  They are BLIND at the hold geometry (min range 0.10 m), so ALIGN never
                 # sees the tray -> can_grasp stays False.  Default OFF: before the grasp the operator model keeps its (human-eye) view of the tray.
                 return dict(tray=a.tray_estimate_for_operator())
