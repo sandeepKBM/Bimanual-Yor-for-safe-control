@@ -259,3 +259,137 @@ def test_mock_backend_replies_are_v3():
         assert "failure_modes" in r and "phenomena" not in r, kind
     r = json.loads(MK.MockCallback().ask("TASK_ID: box\nfoo")["texts"][0])
     assert "failure_modes" in r
+
+
+# ===== wave 2 (owner 11-23): grading (checks/grade.py), the row adapter (runs/carry/probe_select.normalized_rows), the re-ask evidence lines =====
+#   test_grade_*              named_failed / missed / false_alarm / no_row / no_kind / unevaluated; worst row; matching by kind
+#   test_normalized_rows_*    margin per row shape, sign against ok, unit from KINDS, support_dest taken once
+#   test_reask_block_*        reask_evidence_block with / without named_failed; missed never shown
+#   test_rejection_prompt_*   rejection_prompt named_failed argument; absent = text unchanged
+from world_model.v2.checks import grade as GR  # noqa: E402
+
+
+def g_row(name, ok, margin=None, step=None):
+    k = KD.kind_of(name)
+    return dict(name=name, kind=k, ok=ok, margin=margin, unit=KD.KINDS[k]["unit"] if k else None, step=step)
+
+
+def g_fm(i, kind, handle=None, name=None):
+    e = dict(id=i, kind=kind, steps="all", why="x", depends_on=["none"], handle=handle or {"accept": "r"})
+    if name:
+        e["name"] = name
+    return e
+
+
+def test_grade_named_failed_carries_margin_step_unit_handle():
+    g = GR.grade([g_fm("f1", "claw_force", {"choice": "L2"})], [g_row("claw_dynamic", False, -3.1, step=4)])
+    assert g["named_failed"] == [dict(id="f1", kind="claw_force", handle={"choice": "L2"}, row="claw_dynamic", step=4, margin=-3.1, unit=KD.KINDS["claw_force"]["unit"])]
+    assert g["missed"] == g["false_alarm"] == g["no_row"] == []
+
+
+def test_grade_missed_and_false_alarm():
+    g = GR.grade([g_fm("f1", "base_tip")], [g_row("base_tip", True, 0.2), g_row("claw_payload", False, -1.0, step=2)])
+    assert g["named_failed"] == []
+    assert g["false_alarm"] == [dict(id="f1", kind="base_tip")]
+    assert g["missed"] == [dict(kind="claw_force", row="claw_payload", step=2, margin=-1.0, unit=KD.KINDS["claw_force"]["unit"])]
+
+
+def test_grade_no_row_no_kind_unevaluated():
+    g = GR.grade([g_fm("f1", "no_row", name="slosh"), g_fm("f2", "grasp")], [g_row("planned_path", False), g_row("collision", True, 0.1)])
+    assert g["no_row"] == [dict(id="f1", name="slosh")]
+    assert g["no_kind"] == [dict(name="planned_path", ok=False)]            # counted, not dropped
+    assert g["unevaluated"] == [dict(id="f2", kind="grasp")]
+    assert g["named_failed"] == g["missed"] == g["false_alarm"] == []
+
+
+def test_grade_worst_row_of_kind_and_none_ok_ignored():
+    g = GR.grade([g_fm("f1", "collision")], [g_row("collision", False, -0.01, step=1), g_row("base_sweep", False, -0.05, step=3), g_row("approach_clearance", None),
+                                             g_row("roof_clearance", False)])
+    n = g["named_failed"][0]
+    assert (n["row"], n["step"], n["margin"]) == ("base_sweep", 3, -0.05)    # lowest margin; a row without a number ranks last
+    assert GR.grade([g_fm("f1", "collision")], [g_row("approach_clearance", None)])["unevaluated"]
+
+
+def test_grade_matches_by_kind_not_row_and_empty_inputs():
+    g = GR.grade([g_fm("f1", "arm_torque")], [g_row("rest_payload", False, -2.0)])
+    assert g["named_failed"][0]["row"] == "rest_payload"
+    e = GR.grade([], [])
+    assert all(e[k] == [] for k in e)
+    assert GR.grade(None, None)["named_failed"] == []
+
+
+def test_named_failed_lines_form():
+    nf = [dict(id="f1", kind="claw_force", handle={"choice": "L2"}, row="claw_dynamic", step=4, margin=-3.1, unit="N")]
+    assert GR.named_failed_lines(nf) == ["you named claw_force at step 4; its handle (choice: L2) still fails by 3.1 N"]
+    nf = [dict(id="f1", kind="support", handle={"accept": "ok"}, row="r", step=None, margin=None, unit=None)]
+    assert GR.named_failed_lines(nf) == ["you named support; its handle (accept: ok) still fails"]
+
+
+def test_normalized_rows_static_margins_and_sign():
+    from world_model.v2.backends.carry import envelope as E
+    from world_model.v2.runs.carry import probe_select as PS
+    sup = dict(ok=False, margin_m=-0.004)
+    st = dict(rows={"move": {"torque_payload": dict(ok=False, u_max=1.25), "open_content": dict(ok=True, a_plan=0.5, a_open=0.8), "support_dest": sup, "other": dict(ok=True)},
+                    "release": {"support_dest": sup}})
+    allr = PS.normalized_rows(st=st)
+    rs = {r["name"]: r for r in allr}
+    assert len([r for r in allr if r["name"] == "support_dest"]) == 1            # the shared row object is taken once
+    assert rs["torque_payload"]["margin"] == pytest.approx(E.U_ADMIT - 1.25)
+    assert rs["open_content"]["margin"] == pytest.approx(0.3)
+    assert rs["support_dest"]["margin"] == -0.004
+    assert rs["other"]["margin"] is None and rs["other"]["kind"] is None
+    for n in ("torque_payload", "open_content", "support_dest"):
+        assert rs[n]["ok"] == (rs[n]["margin"] >= 0), n                          # margin >= 0 passes
+        assert rs[n]["step"] is None
+        assert rs[n]["unit"] == KD.KINDS[rs[n]["kind"]]["unit"]
+
+
+def test_normalized_rows_path_rule1_base():
+    from world_model.v2.runs.carry import probe_select as PS
+    prows = [dict(name="joint_pos", ok=True, margin=0.1, guarantee="proof"), dict(name="reach", ok=False, margin=-0.02, guarantee="proof"),
+             dict(name="collision", ok=False, margin=None, guarantee="missing")]
+    r1 = [dict(row="collision", step_index=3, distance_m=0.01, d_min_m=0.03)]
+    rs = PS.normalized_rows(prows=prows, rule1=r1, base_why={"L1": ["base_tip: too tall", "base_sweep: hits"], "L2": ["base_tip: again"]})
+    by = {(r["name"], r["step"]): r for r in rs}
+    assert by[("joint_pos", None)]["ok"] is True and by[("joint_pos", None)]["margin"] >= 0
+    assert by[("reach", None)]["ok"] is False and by[("reach", None)]["margin"] < 0
+    assert by[("collision", None)]["ok"] is None                                  # a MISSING row is not evaluated
+    c = by[("collision", 3)]
+    assert c["ok"] is False and c["margin"] == pytest.approx(-0.02) and c["unit"] == KD.KINDS["collision"]["unit"]
+    base = [r for r in rs if r["name"].startswith("base_")]
+    assert sorted(r["name"] for r in base) == ["base_sweep", "base_tip"]          # one row per name
+    assert all(r["ok"] is False and r["margin"] is None and r["step"] is None for r in base)
+
+
+def test_normalized_rows_feed_grade_end_to_end():
+    from world_model.v2.runs.carry import probe_select as PS
+    g = GR.grade([g_fm("f1", "object_tilt")], PS.normalized_rows(prows=[dict(name="obj_tilt", ok=False, margin=-0.1, guarantee="sampled")]))
+    assert g["named_failed"][0]["margin"] == -0.1
+
+
+G_EV = dict(trigger="T2", readings=[], failing_rows=[dict(row="claw_dynamic[move]")])
+G_NF = [dict(id="f1", kind="claw_force", handle={"choice": "L2"}, row="claw_dynamic", step=4, margin=-3.1, unit="N")]
+G_LINE = "you named claw_force at step 4; its handle (choice: L2) still fails by 3.1 N"
+
+
+def test_reask_block_with_and_without_named_failed():
+    base = PR.reask_evidence_block(G_EV)
+    withnf = PR.reask_evidence_block(dict(G_EV, named_failed=G_NF))
+    assert G_LINE in withnf
+    assert PR.NAMED_FAILED_HEAD not in base and "you named" not in base
+    assert withnf == base.rstrip("\n") + "\n\n" + PR.NAMED_FAILED_HEAD + "\n" + G_LINE + "\n"          # nothing else changes (the block is appended)
+    assert PR.reask_evidence_block(dict(G_EV, named_failed=[])) == base
+
+
+def test_reask_block_never_shows_missed():
+    t = PR.reask_evidence_block(dict(G_EV, named_failed=G_NF, missed=[dict(kind="base_tip", row="base_tip", step=1, margin=-1.0, unit="m")]))
+    assert "base_tip" not in t
+
+
+def test_rejection_prompt_named_failed_arg():
+    att = [dict(plan=None, reply="x", stage="compile", reasons=["r1"])]
+    plain = PR.rejection_prompt("box", att)
+    assert PR.rejection_prompt("box", att, named_failed=None) == plain and PR.rejection_prompt("box", att, named_failed=[]) == plain
+    t = PR.rejection_prompt("box", att, named_failed=G_NF)
+    assert G_LINE in t and t.index("you named") < t.index("REJECTED PLAN 1")
+    assert 'reasons: ["r1"]' in t                                                           # the checker's own reasons are unchanged

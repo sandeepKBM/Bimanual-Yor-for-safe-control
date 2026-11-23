@@ -18,6 +18,7 @@ import numpy as np
 
 from world_model.v2.proposer import schema as S
 from world_model.v2.core.config import config
+from world_model.v2.checks import grade as GR
 
 GOAL_TOL_M = 0.03                 # ASSUMED (11-03 handoff "goal tolerance 3 cm"): end xy of the plan vs the task goal xy
 
@@ -321,6 +322,9 @@ def _scrub_evidence(ev):
     return out
 
 
+NAMED_FAILED_HEAD = "FAILURE MODES YOU NAMED THAT THE CHECKER STILL REFUSES (kind, step, handle, margin):"
+
+
 def reask_evidence_block(ev):
     """the schema-v2 Rule 2 evidence as prompt text (T1: a reading showed a phenomenon the plan did not name; T2: no recovery of the plan is viable on the current set).  Only what
     the robot measured and the checker computed: readings (sound intervals), the probes the checker skipped (with the failing own-limit rows), the failing admission rows, the worst
@@ -345,12 +349,14 @@ def reask_evidence_block(ev):
                      + json.dumps(ev["rule1_refusals"], sort_keys=True))
     if ev.get("fixed_constraints"):
         parts.append("FIXED CONSTRAINTS (not set by the plan):\n" + json.dumps(ev["fixed_constraints"], sort_keys=True))
+    if ev.get("named_failed"):                                  # owner 11-23: one line per failure mode the model NAMED whose kind the checker refuses (`missed` is logged only, never shown)
+        parts.append(NAMED_FAILED_HEAD + "\n" + "\n".join(GR.named_failed_lines(ev["named_failed"])))
     if ev.get("coverage"):
         parts.append("COVERAGE (the checker's own phenomenon list: measured, on an approved fallback, or uncovered):\n" + json.dumps(ev["coverage"], sort_keys=True))
     return "\n\n".join(parts) + "\n"
 
 
-def rejection_prompt(task, attempts, facts=None, world=None, prefix=None):
+def rejection_prompt(task, attempts, facts=None, world=None, prefix=None, named_failed=None):
     """Rule 2 re-ask after a REJECTED plan (user 11-09: no cap on re-asks).  attempts = [{"plan": <validated plan dict or None>, "reply": <raw reply text>, "stage", "reasons"}, ...]
     oldest first.  The prompt = the original prompt + every rejected plan with the checker's structured rejection.  Only what the checker said: no truth, no world seed."""
     f = facts if facts is not None else scene_facts(task, world)
@@ -360,6 +366,8 @@ def rejection_prompt(task, attempts, facts=None, world=None, prefix=None):
     parts = [up[:-len("\n\n" + RETURN_MARK)], ""]
     if prefix:                                               # a Rule 2 re-ask whose new plan was rejected: the evidence block stays in the request (it is part of the cache key)
         parts += [prefix, ""]
+    if named_failed:                                         # owner 11-23: the last admission grade (checks/grade.py); only the graded admission rows, never a parsed reason string
+        parts += [NAMED_FAILED_HEAD, *GR.named_failed_lines(named_failed), ""]
     for i, at in enumerate(attempts, 1):
         pl = at.get("plan")
         body = (json.dumps(S.reply_of(pl), sort_keys=True)
