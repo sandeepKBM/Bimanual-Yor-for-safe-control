@@ -22,7 +22,7 @@ def _roundtrip(row_of, bound, scale, w, alpha, tol):
         b = bound[key]
         assert np.isfinite(b) and b > 0.0, (kind, b)
         r = row_of(_accs(kind, b, **fixed))
-        assert abs(r.margin) <= tol * scale, (kind, r.margin)
+        assert r.ok is True and -1e-12 * scale <= r.margin <= tol * scale, (kind, r.margin)      # passes AT the returned bound (back-off), margin ~ 0
         assert row_of(_accs(kind, 0.99 * b, **fixed)).ok, kind
         r2 = row_of(_accs(kind, 1.01 * b, **fixed))
         assert not r2.ok and r2.margin < 0.0, kind
@@ -31,7 +31,7 @@ def _roundtrip(row_of, bound, scale, w, alpha, tol):
 def test_a_torque_roundtrip_fake_and_random():
     env = Fake()
     b = BM.a_torque(env, C, w=1.0, alpha=0.2)
-    _roundtrip(lambda a: BM.torque_row(env, C, a), b, 1.0, 1.0, 0.2, 1e-9)
+    _roundtrip(lambda a: BM.torque_row(env, C, a), b, 1.0, 1.0, 0.2, 1e-6)
     rng = np.random.default_rng(11)
     for i in range(NDRAW):
         env = Fake()
@@ -45,7 +45,7 @@ def test_a_torque_roundtrip_fake_and_random():
         assert a0 > 0.0
         alpha = rng.uniform(0.05, 0.9) * min(a0, 5.0)
         b = BM.a_torque(env, c, w=w, alpha=alpha)
-        _roundtrip(lambda a: BM.torque_row(env, c, a), b, 1.0, w, alpha, 1e-9)
+        _roundtrip(lambda a: BM.torque_row(env, c, a), b, 1.0, w, alpha, 1e-6)
 
 
 def test_a_torque_refused_at_zero_is_minus_inf():
@@ -59,7 +59,7 @@ def test_a_torque_refused_at_zero_is_minus_inf():
 def test_a_claw_dynamic_roundtrip_fake_and_random():
     env = FakeClaw(yc=0.03)
     b = BM.a_claw_dynamic(env, CD, w=1.0, alpha=0.5)
-    _roundtrip(lambda a: BM.claw_dynamic_row(env, CD, a), b, 25.0, 1.0, 0.5, 1e-9)
+    _roundtrip(lambda a: BM.claw_dynamic_row(env, CD, a), b, 25.0, 1.0, 0.5, 1e-6)
     rng = np.random.default_rng(12)
     for i in range(NDRAW):
         env = FakeClaw(yc=rng.uniform(-0.05, 0.05), k=-rng.uniform(0.2, 1.0), gy=rng.uniform(0.15, 0.3))
@@ -70,7 +70,7 @@ def test_a_claw_dynamic_roundtrip_fake_and_random():
         a0 = BM.a_claw_dynamic(env, c, w=w)["alpha"]
         alpha = rng.uniform(0.05, 0.9) * a0
         b = BM.a_claw_dynamic(env, c, w=w, alpha=alpha)
-        _roundtrip(lambda a: BM.claw_dynamic_row(env, c, a), b, env.F_cap, w, alpha, 1e-9)
+        _roundtrip(lambda a: BM.claw_dynamic_row(env, c, a), b, env.F_cap, w, alpha, 1e-6)
     env = FakeClaw(yc=0.06)
     assert BM.a_claw_dynamic(env, Contents(5.0, 5.0, np.zeros((1, 3))))["line"] == -np.inf       # heavy: refused at zero (test_claw_dynamic_monotone...)
 
@@ -80,7 +80,7 @@ def test_a_open_content_base_roundtrip_fake_and_random():
     corners = np.array([[0.3, 0.4], [-0.3, 0.4]])
     b = BM.a_open_content_base(mug, corners, w=0.4, alpha=0.3)
     assert b["line"] == pytest.approx(BM.G * 2 * 0.01 / 0.08)                     # spill binds: A_lim = G min(l)
-    _roundtrip(lambda a: BM.open_content_base_row(mug, corners, a), b, BM.G, 0.4, 0.3, 1e-9)
+    _roundtrip(lambda a: BM.open_content_base_row(mug, corners, a), b, BM.G, 0.4, 0.3, 1e-6)
     rng = np.random.default_rng(13)
     for i in range(NDRAW):
         D = rng.uniform(0.06, 0.1)
@@ -91,7 +91,7 @@ def test_a_open_content_base_roundtrip_fake_and_random():
         a0 = BM.a_open_content_base(mug, corners, w=w)["alpha"]
         alpha = rng.uniform(0.05, 0.9) * a0
         b = BM.a_open_content_base(mug, corners, w=w, alpha=alpha)
-        _roundtrip(lambda a: BM.open_content_base_row(mug, corners, a), b, BM.G, w, alpha, 1e-9)
+        _roundtrip(lambda a: BM.open_content_base_row(mug, corners, a), b, BM.G, w, alpha, 1e-6)
 
 
 def test_a_tip_roundtrip_random():
@@ -105,3 +105,36 @@ def test_a_tip_roundtrip_random():
         assert abs(T.tip_row(mm, none, {"line": poly}, {"line": T.Accel(a_lin=a)}).margin) <= 1e-9
         assert T.tip_row(mm, none, {"line": poly}, {"line": T.Accel(a_lin=0.99 * a)}).ok
         assert not T.tip_row(mm, none, {"line": poly}, {"line": T.Accel(a_lin=1.01 * a)}).ok
+
+
+def test_negative_fixed_components_use_magnitude():
+    env, mug, corners = Fake(), BM.MugGeom(D=0.08, H=0.095, fill_h_max=0.085, mu=0.5, zc_max=0.0475), np.array([[0.3, 0.4]])
+    envc = FakeClaw(yc=0.03)
+    for f, row in ((lambda **k: BM.a_torque(env, C, **k), lambda a: BM.torque_row(env, C, a)),
+                   (lambda **k: BM.a_claw_dynamic(envc, CD, **k), lambda a: BM.claw_dynamic_row(envc, CD, a)),
+                   (lambda **k: BM.a_open_content_base(mug, corners, **k), lambda a: BM.open_content_base_row(mug, corners, a))):
+        assert f(w=-0.8, alpha=-0.2) == f(w=0.8, alpha=0.2)
+        b = f(w=-0.8, alpha=-0.2)
+        assert row({"turn": Accel(alpha=b["alpha"], w=0.8)}).ok and row({"turn": Accel(alpha=0.2, w=b["w"])}).ok
+
+
+def test_open_content_negative_limit_is_minus_inf():
+    mug = BM.MugGeom(D=0.08, H=0.095, fill_h_max=0.085, mu=-0.1, zc_max=0.0475)
+    corners = np.array([[0.3, 0.4]])
+    b = BM.a_open_content_base(mug, corners)
+    assert b == dict(line=-np.inf, alpha=-np.inf, w=-np.inf)
+    assert not BM.open_content_base_row(mug, corners, {"line": Accel(a_lin=0.0)}).ok
+
+
+def test_curved_spread_is_rejected():
+    class Curved(Fake):
+        def spread(self, vertex, alpha, w2):
+            return {"left": np.full(7, 0.01 * (alpha ** 2 + w2 ** 2))}      # k (alpha^2 + w2^2) agrees with its affine fit at (0,0), (1,0), (0,1), (1,1): caught only by the (2,0) / (0,2) probes
+    with pytest.raises(ValueError):
+        BM.a_torque(Curved(), C)
+
+    class CurvedClaw(FakeClaw):
+        def claw_spread(self, vertex, alpha, w2):
+            return 0.5 * (alpha ** 2 + w2 ** 2)
+    with pytest.raises(ValueError):
+        BM.a_claw_dynamic(CurvedClaw(), CD)

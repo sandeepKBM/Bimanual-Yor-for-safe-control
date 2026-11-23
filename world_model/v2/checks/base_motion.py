@@ -129,20 +129,29 @@ def _w2_bound(L, t0, ga, gw, c, d, A):
 
 def _spread_affine(fn, vert):
     """(z, c, d) with spread(vert, alpha, w2) = z + c alpha + d w2 for alpha, w2 >= 0 ({arm: (7,)} dicts or a float).  MODEL: every backend's spread is (alpha + w2) * const (z = 0);
-    the affine form is checked at (1, 1) and raises ValueError if the backend is not affine (the inverse would then not be closed-form)."""
-    z, sa, sw, sb = fn(vert, 0.0, 0.0), fn(vert, 1.0, 0.0), fn(vert, 0.0, 1.0), fn(vert, 1.0, 1.0)
+    the affine form is checked at (1,0), (0,1), (1,1), (2,0), (0,2) and (0.7,1.9) (to 1e-9 relative) and raises ValueError if the backend is not affine (the inverse would then not be closed-form)."""
+    pts = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (2.0, 0.0), (0.0, 2.0), (0.7, 1.9)]     # last: a fixed interior point
+    v = [fn(vert, a_, x_) for a_, x_ in pts]
+    z, sa, sw = v[0], v[1], v[2]
     if isinstance(z, dict):
         c = {k: np.asarray(sa[k], float) - np.asarray(z[k], float) for k in z}
         d = {k: np.asarray(sw[k], float) - np.asarray(z[k], float) for k in z}
-        ok = all(np.allclose(np.asarray(sb[k], float), np.asarray(z[k], float) + c[k] + d[k], rtol=1e-9, atol=1e-12) for k in z)
+        ok = all(np.allclose(np.asarray(vi[k], float), np.asarray(z[k], float) + c[k] * a_ + d[k] * x_, rtol=1e-9, atol=1e-12) for vi, (a_, x_) in zip(v, pts) for k in z)
         z = {k: np.asarray(z[k], float) for k in z}
     else:
         c, d = float(sa) - float(z), float(sw) - float(z)
-        ok = abs(float(sb) - (float(z) + c + d)) <= 1e-9 * max(1.0, abs(float(sb)))
+        ok = all(abs(float(vi) - (float(z) + c * a_ + d * x_)) <= 1e-9 * max(1.0, abs(float(vi))) for vi, (a_, x_) in zip(v, pts))
         z = float(z)
     if not ok:
         raise ValueError("spread is not affine in (alpha, w2): no closed-form inverse")
     return z, c, d
+
+
+BACKOFF = 1e-9      # MODEL (numerical back-off): returned bounds are shrunk by this relative amount so the row PASSES at the returned value (the exact edge can sit a few ulps on the refusing side)
+
+
+def _bo(x):
+    return float(x) * (1.0 - BACKOFF) if (np.isfinite(x) and x > 0.0) else float(x)
 
 
 def _w_from_w2(x):
@@ -206,7 +215,12 @@ def a_torque(env: BaseLoads, contents, w: float = 0.0, alpha: float = 0.0) -> di
       turn:  max over s = +-1 of |t0_j + s Gt_j2 A + Gt_j3 x| + c_j A + d_j x + z_j <= L_j (x = w^2 in {0, w^2}); the claw term the same with c = d = z = 0, Gf, L_F
              alpha: A = min over x in {0, w^2} of (L - z - d x - |t0 + Gt_j3 x|) / (|Gt_j2| + c_j)
              w:     x* = min of (L' - b) / (Gt_j3 + d_j) [if > 0 den] and (L' + b) / (d_j - Gt_j3) [if > 0 den], b = t0 + s Gt_j2 A, L' = L - z - c A; w = sqrt(x*)
-    Monotone: the load is |affine| of the box components, convex and equal to the static value at 0, so the pass set is an interval [0, bound] in each component.  +inf = unbounded, -inf = refused at zero acceleration."""
+    Monotone: the load is |affine| of the box components, convex and equal to the static value at 0, so the pass set is an interval [0, bound] in each component.  +inf = unbounded, -inf = refused at zero acceleration.
+    CONTRACT: the "alpha" and "w" entries are NOT jointly admissible: fix one component and read the other at that value (alpha_max(w=0) with w_max(alpha=0) fails).
+    Returned bounds carry the numerical back-off BACKOFF (MODEL, relative 1e-9) so the row passes at the value.  Fixed w / alpha enter by magnitude.
+    base_envelope.torque_row / claw_row take the worst over the crate-size vertices (CS.size_vertices): a caller takes the min of these inverses over the same vertex set.
+    """
+    w, alpha = abs(float(w)), abs(float(alpha))      # the row uses |alpha| in the spread and w^2: fixed components enter by magnitude
     lim = U_ADMIT * np.asarray(env.tau_lim, float)
     Lf = U_ADMIT * float(env.F_cap)
     out = dict(line=np.inf, alpha=np.inf, w2=np.inf)
@@ -218,7 +232,7 @@ def a_torque(env: BaseLoads, contents, w: float = 0.0, alpha: float = 0.0) -> di
             out["line"] = min(out["line"], _line_bound(lim - za, t0, np.hypot(Gt[:, 0], Gt[:, 1])), _line_bound(Lf, f0, np.hypot(Gf[0], Gf[1])))
             out["alpha"] = min(out["alpha"], _alpha_bound(lim - za, t0, Gt[:, 2], Gt[:, 3], ca, da, (0.0, w * w)), _alpha_bound(Lf, f0, Gf[2], Gf[3], 0.0, 0.0, (0.0, w * w)))
             out["w2"] = min(out["w2"], _w2_bound(lim - za, t0, Gt[:, 2], Gt[:, 3], ca, da, alpha), _w2_bound(Lf, f0, Gf[2], Gf[3], 0.0, 0.0, alpha))
-    return dict(line=out["line"], alpha=out["alpha"], w=_w_from_w2(out["w2"]))
+    return dict(line=_bo(out["line"]), alpha=_bo(out["alpha"]), w=_bo(_w_from_w2(out["w2"])))
 
 
 GUARANTEE_CLAW = ("proof under MODEL: rigid crate + welds, point masses at the lumped COMs (+ a spread bound), the claws carry the n-moment as an Fz couple, flat level floor (no vertical acceleration), "
@@ -268,7 +282,12 @@ def a_claw_dynamic(env: ClawLoads, contents, w: float = 0.0, alpha: float = 0.0)
     only added on the turn kind; the line kind has none, as in the row):
       line:  |f0| + a hypot(G_0, G_1) <= F_cap                              ->  a = min over (vertex, arm) of (F_cap - |f0|) / hypot(G_0, G_1)
       turn:  |f0 + s G_2 A + G_3 x| + z + c A + d x <= F_cap (s = +-1, x in {0, w^2}); same alpha / w^2 solves as `a_torque` with L = F_cap, t0 = f0, ga = G_2, gw = G_3 (scalars).
-    Convention and monotonicity as `a_torque`."""
+    Convention and monotonicity as `a_torque`.
+    CONTRACT: the "alpha" and "w" entries are NOT jointly admissible: fix one component and read the other at that value (alpha_max(w=0) with w_max(alpha=0) fails).
+    Returned bounds carry the numerical back-off BACKOFF (MODEL, relative 1e-9) so the row passes at the value.  Fixed w / alpha enter by magnitude.
+    base_envelope.torque_row / claw_row take the worst over the crate-size vertices (CS.size_vertices): a caller takes the min of these inverses over the same vertex set.
+    """
+    w, alpha = abs(float(w)), abs(float(alpha))      # the row uses |alpha| in the spread and w^2: fixed components enter by magnitude
     L = float(env.F_cap)
     out = dict(line=np.inf, alpha=np.inf, w2=np.inf)
     for vert in _vertices(contents):
@@ -280,7 +299,7 @@ def a_claw_dynamic(env: ClawLoads, contents, w: float = 0.0, alpha: float = 0.0)
             out["line"] = min(out["line"], _line_bound(L, f0, np.hypot(G_[0], G_[1])))
             out["alpha"] = min(out["alpha"], _alpha_bound(L - z, f0, G_[2], G_[3], c, d, (0.0, w * w)))
             out["w2"] = min(out["w2"], _w2_bound(L - z, f0, G_[2], G_[3], c, d, alpha))
-    return dict(line=out["line"], alpha=out["alpha"], w=_w_from_w2(out["w2"]))
+    return dict(line=_bo(out["line"]), alpha=_bo(out["alpha"]), w=_bo(_w_from_w2(out["w2"])))
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -342,11 +361,18 @@ def a_open_content_base(mug: MugGeom, corners, w: float = 0.0, alpha: float = 0.
       line:  a_h = a_lin                                              ->  a_lin = A_lim
       turn:  a = alpha z x r - w^2 r with z x r perpendicular to r, so |a| = |r| sqrt(alpha^2 + w^4); worst corner = the largest |r| = rho:
              alpha = sqrt((A_lim / rho)^2 - w^4),   w = ((A_lim / rho)^2 - alpha^2)^(1/4)     (-inf when the radicand is negative; +inf when rho = 0)
-    Monotone: a_h is increasing in alpha and in w^2.  Same -inf / +inf convention as `a_torque`."""
+    Monotone: a_h is increasing in alpha and in w^2.  Same -inf / +inf convention as `a_torque`.
+    CONTRACT: the "alpha" and "w" entries are NOT jointly admissible: fix one component and read the other at that value (alpha_max(w=0) with w_max(alpha=0) fails).
+    Returned bounds carry the numerical back-off BACKOFF (MODEL, relative 1e-9) so the row passes at the value.  Fixed w / alpha enter by magnitude.
+    base_envelope.torque_row / claw_row take the worst over the crate-size vertices (CS.size_vertices): a caller takes the min of these inverses over the same vertex set.
+    """
+    w, alpha = abs(float(w)), abs(float(alpha))
     A_lim = G * min(ratio_limits(mug).values())
+    if A_lim < 0.0:
+        return dict(line=-np.inf, alpha=-np.inf, w=-np.inf)                  # the row refuses at zero (a negative limit; squaring would drop the sign)
     rho = float(np.max(np.linalg.norm(np.asarray(corners, float), axis=1)))
     if rho == 0.0:
-        return dict(line=A_lim, alpha=np.inf, w=np.inf)
+        return dict(line=_bo(A_lim), alpha=np.inf, w=np.inf)
     q = (A_lim / rho) ** 2
     al2, w4 = q - w ** 4, q - alpha ** 2
-    return dict(line=A_lim, alpha=float(np.sqrt(al2)) if al2 >= 0.0 else -np.inf, w=float(w4 ** 0.25) if w4 >= 0.0 else -np.inf)
+    return dict(line=_bo(A_lim), alpha=_bo(np.sqrt(al2)) if al2 >= 0.0 else -np.inf, w=_bo(w4 ** 0.25) if w4 >= 0.0 else -np.inf)
