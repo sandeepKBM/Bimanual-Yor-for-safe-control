@@ -23,6 +23,7 @@ from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.backends.carry import carry as CA
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.core import tasks as TK
+from world_model.v2.core.card import read_card
 from world_model.v2.checks.base_tip import Accel, MassModel, Polygon
 
 CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_G0c_2026-11-22/CARD.json"
@@ -134,7 +135,7 @@ def polygons(task: str = "box_behind") -> dict:
 
 @functools.lru_cache(maxsize=1)
 def card():
-    return json.loads(CARD.read_text())
+    return read_card(CARD)
 
 
 def accels(level: str, source: str = "measured") -> dict:
@@ -151,7 +152,7 @@ def accels(level: str, source: str = "measured") -> dict:
 def unloaded_card(path=None):
     """json of the UNLOADED base card (nero/base/end_error_card.py, per arms / per level) or None (missing / unreadable).  Not cached: tests write tmp cards."""
     try:
-        c = json.loads(Path(path or UNLOADED_CARD).read_text())
+        c = read_card(path or UNLOADED_CARD)
         return c if isinstance(c, dict) else None
     except (OSError, ValueError):
         return None

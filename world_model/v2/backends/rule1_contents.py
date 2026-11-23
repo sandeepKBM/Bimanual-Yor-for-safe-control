@@ -41,6 +41,7 @@ from world_model.v2.backends.carry import thresholds as THR
 from world_model.v2.core import tasks as TK
 from world_model.v2.core import types as TY
 from world_model.v2.core import registry as RG
+from world_model.v2.core.card import read_card
 from world_model.v2.checks import theta as TH
 from world_model.v2.checks import admit as AD
 from world_model.v2.checks import collision as KC
@@ -1064,7 +1065,7 @@ def base_stop_card(path=None, level=None, card=None):
     None (the card-dependent rows are MISSING, never a default) when: the file is missing / unreadable; `level` is not given or is not in card["levels"]; n_not_at_rest != 0 (a stop that did not come to rest); U_kinds is not empty (a U flag during a stop); or any value used is not finite and >= 0.
     extra_lateral_m / extra_yaw_rad (sideways and yaw drift during the stops, max over n) may be absent from an older card: they come back None and the rows that need them are MISSING."""
     try:
-        c = card if card is not None else json.loads(pathlib.Path(path or BASE_STOP_CARD).read_text())
+        c = card if card is not None else read_card(path or BASE_STOP_CARD)
         levels = [str(x) for x in (c.get("levels") or [])]
         if level is None or str(level) not in levels:
             return None

@@ -36,6 +36,7 @@ from world_model.v2.checks import rule1 as R1
 from world_model.v2.checks.row import Row, missing
 from world_model.v2.core import registry as RG
 from world_model.v2.core import types as TY
+from world_model.v2.core.card import read_card
 from world_model.v2.backends import base_route as BR
 
 CARD = Path(__file__).resolve().parents[1] / "nero/results/base_end_error_2026-11-22/CARD.json"      # written by the owner when the end-pose error is measured
@@ -72,7 +73,7 @@ def load_card(path=None, arms=None, level=None, route=None):
     A card with "per" and an `arms` given: the box of key "<arms>/<level>" (must exist, be valid and, when `route` is given, cover it); otherwise the top-level box."""
     p = Path(path) if path is not None else CARD
     try:
-        card = json.loads(p.read_text())
+        card = read_card(p)
     except (OSError, ValueError) as e:
         return None, None, f"{REASON_MISSING}: base end-pose error card {p} not readable ({e.__class__.__name__}); the box is MEASURED (USER 11-20) and not measured yet"
     try:

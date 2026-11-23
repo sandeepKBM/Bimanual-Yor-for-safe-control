@@ -93,8 +93,8 @@ def _card_file(rel_or_path):
 
 
 def _read_card(path):
-    import json
-    return json.loads(_card_file(path).read_text())
+    from world_model.v2.core.card import read_card
+    return read_card(_card_file(path))
 
 
 def _path_dev_margin(entry, what, src):
