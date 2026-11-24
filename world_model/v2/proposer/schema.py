@@ -29,7 +29,7 @@ scenes.Common; the box lift of 0.18 m reaches and 0.20 m does not, scenes.BoxWor
 the planner (PlanRefused), not by these ranges.  PARAMS ranges are SANITY limits of the hidden parameters (MODEL from the scene geometry where stated, else ASSUMED),
 NOT the prior box: the prompt does not contain the prior.
 Table-behind tasks (tray6_behind, box_behind; BASE_TASKS) also offer
-  base_move(route)    drive the whole robot: route = 1-4 segments {"line": metres along the robot's current +x} | {"turn": degrees CCW, in place}; |line| <= 1.0 m,
+  base_move(route)    drive the whole robot: route = 1 or more segments {"line": metres along the robot's current +x} | {"turn": degrees CCW, in place}; |line| <= 1.0 m,
                       |turn| <= 180 deg (ASSUMED outer ranges, design 2026-11-09 A3); the arms hold still, the object rides along; at most one per plan, after the lift.
                       A motion step (needs a recovery: hold = stop the base, retrace = drive the route back, set_down = retrace everything; let_go is accepted here and
                       refused by the checker).  No speed argument: the admission picks the base level.  Fixed-base tasks do not see it.
@@ -77,9 +77,9 @@ STEP_SKILLS = {                # ASSUMED outer ranges (RANGE_TAG); name -> {arg:
     "release": {},
 }
 BASE_STEP_SKILLS = {           # only offered for BASE_TASKS (fixed-base plans / prompts are unchanged).  The arg is a list, validated by _route_errors
-    "base_move": {"route": dict(segments="1..4", line_m=[-1.0, 1.0], turn_deg=[-180.0, 180.0])},
+    "base_move": {"route": dict(segments="1..any", line_m=[-1.0, 1.0], turn_deg=[-180.0, 180.0])},
 }
-BASE_TAG = "ASSUMED outer ranges (design 2026-11-09 A3: <= 4 segments, |line| <= 1.0 m, |turn| <= 180 deg); the sweep clearance and reach are decided by the planner (PlanRefused)"
+BASE_TAG = "ASSUMED outer ranges (any number of segments, USER 11-24; |line| <= 1.0 m, |turn| <= 180 deg, design 2026-11-09 A3); the sweep clearance and reach are decided by the planner (PlanRefused)"
 GRASP_STEP_SKILLS = {          # only offered for GRASP_TASKS.  roll_deg: null (the solver chooses) | 0 | 180; pitch_deg: degrees, tip down positive (nyu_hold.solve)
     "grasp": {"side": ("same", "swap"), "roll_deg": (None, 0, 180), "pitch_deg": (-10.0, 10.0)},
 }
@@ -720,7 +720,7 @@ def _grasp_errors(args, what):
 
 
 def _route_errors(route, what):
-    """strict check of a base_move route: a list of 1..4 objects {"line": metres} | {"turn": degrees}, inside the ASSUMED outer ranges."""
+    """strict check of a base_move route: a list of 1 or more objects {"line": metres} | {"turn": degrees}, inside the ASSUMED outer ranges."""
     from world_model.v2.backends import base_route as BR
     if not isinstance(route, list) or not route:
         return [f"{what}: must be a non-empty list of {{\"line\": m}} / {{\"turn\": deg}} objects"]

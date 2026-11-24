@@ -322,7 +322,7 @@ CARDS = {c.id: c for c in (
               "the steer targets are slew-limited and the twist command is reduced while a module's steer angle is far from its target. The arm joints hold their reference positions "
               "while the base moves, so the arms turn and move with the base and the object, held by both claws, rides on the robot. The speed level (a set of speed and acceleration "
               "limits) is chosen by the checker's stability admission (a zero-moment-point test against the wheel polygon), not by the plan.",
-              (dict(name="route", type="list of segments", unit="-", range="{base_route_max_segments} segments at most; each segment is an object with exactly one key, line (m) or turn (deg)"),
+              (dict(name="route", type="list of segments", unit="-", range="1..{base_route_max_segments} segments; each segment is an object with exactly one key, line (m) or turn (deg)"),
                dict(name="line", type="number", unit="m", range="[-{base_route_max_line_m}, {base_route_max_line_m}]"),
                dict(name="turn", type="number", unit="deg, counter-clockwise", range="[-{base_route_max_turn_deg}, {base_route_max_turn_deg}]")),
               "The base pose (x, y, yaw in the world frame) and, through it, the world pose of both arms and of the held object. The arm joint positions, the claw opening and what is held "

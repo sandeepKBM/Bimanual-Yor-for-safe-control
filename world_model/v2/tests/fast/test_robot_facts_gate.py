@@ -33,6 +33,9 @@ def _fresh(name):
     if f.endswith(".json"):
         return {k: dict(n=v["n"], a_lin_m_s2=v["a_lin"], alpha_rad_s2=v["alpha"]) for k, v in json.load(open(V2 / f))["levels"].items()}
     m = _mod(f)
+    if name == "base_route_max_segments":                  # no cap (USER 11-24) is shown to the model as "any"
+        v = getattr(m, const)
+        return "any" if v is None else v
     if name.startswith("arm_joint_speed"):
         return list(m.MANUAL["joint_speed_deg_s"])
     if name == "arm_payload_kg_per_arm":
