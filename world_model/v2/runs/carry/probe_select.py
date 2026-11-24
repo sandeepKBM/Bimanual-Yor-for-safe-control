@@ -916,8 +916,8 @@ def fixed_job(args, method=None, adaptive=True, make_skills=None, rule1=None, pa
         w = P._world(task, seed)
         ep = P._episode(w, plan["wp"])
         ctx = Ctx(task=task, pt=task, i=i, seed=seed, ep=ep, world=w, plan=plan, eps_lo=eps_lo, eps_free=eps_free,
-                  static=lambda lo, hi, wp, w_=w: P.static_interval(task, lo, hi, w_, wp=wp), cmax=lambda wp: P.c_admit_max(task, wp=wp),
-                  check=lambda pl: PC.compile_plan(pl, task), method=method, adaptive=adaptive, make_skills=make_skills, rule1=rule1,
+                  static=lambda lo, hi, wp, w_=w: P.static_interval(task, lo, hi, w_, wp=wp), cmax=lambda wp, w_=w: P.c_admit_max(task, wp=wp, world=w_),
+                  check=lambda pl, w_=w: PC.compile_plan(pl, task, world=w_), method=method, adaptive=adaptive, make_skills=make_skills, rule1=rule1,
                   path_rows=path_rows, check_world=check_world)               # path_rows: test hook (None = planned_path_rows, the real rows)
         return run_world(ctx)
     except Exception as e:
