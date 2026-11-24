@@ -20,7 +20,7 @@ from world_model.v2.proposer.skills import catalog as CAT
 from world_model.v2.tests.sim.test_skill_cards_gate import ADVICE_RE
 
 SUPPORTS = {"box": ("counter", "shelf"), "tray2": ("counter", "shelf"), "tray4": ("counter", "shelf"), "tray6": ("counter", "shelf"), "pot": ("counter", "shelf"),
-            "tray6_behind": ("counter", "counter2"), "box_behind": ("counter", "counter2"), "box_bookcase": ("counter", "bookcase_l1")}
+            "tray6_behind": ("counter", "counter2"), "box_behind": ("counter", "counter2"), "box_bookcase": ("counter", "bookcase_l1"), "box_bookcase_v2": ("counter", "bookcase_l1")}
 
 APPENDIX = {      # the owner's appendix table (docs/status/failure_modes_plan_2026-11-22.md): kind -> row names
     "arm_torque": ["torque_payload", "rest_payload", "base_torque", "base_stop.torque", "base_stop.landing_hold", "stop", "hold_after_stop", "retrace", "advance", "decel_to_target",

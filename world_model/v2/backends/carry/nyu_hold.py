@@ -476,7 +476,7 @@ def _hold_key(world, grasp=None, base_pose=None):
     (`_g<side>-<roll>-<pitch>`, `_b<dx>_<dy>_<dyaw>`); the default key has none (so it is the key of the code before grasp / base_pose existed)."""
     import dataclasses
     import hashlib
-    d = {k: v for k, v in dataclasses.asdict(world).items() if k not in _HOLD_IRRELEVANT and not (k == "base_dpose" and tuple(v) == (0.0, 0.0, 0.0))}   # base_dpose only when moved
+    d = {k: v for k, v in dataclasses.asdict(world).items() if k not in _HOLD_IRRELEVANT and not (k == "base_dpose" and tuple(v) == (0.0, 0.0, 0.0)) and not (k == "bc_dims" and not v)}   # base_dpose / bc_dims only when set
     key = type(world).__name__ + "_" + hashlib.sha1(repr(sorted(d.items())).encode()).hexdigest()[:16] + "_" + solver_fingerprint()[:16]
     gs = _grasp_norm(grasp)
     if gs is not None:

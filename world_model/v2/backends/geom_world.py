@@ -335,7 +335,7 @@ def _goal_kw(gw, obj_xy, box_outer, counter_centre, counter_half):
     if BS.is_bookcase(gw.base_world):
         mc = BS.mirror_centre(BS.BC_RETREAT_M, BS.BC_ADVANCE_M)
         xr, yr = BS.mirror(np.asarray(obj_xy), mc)
-        x_nom = xr - box_outer[0] / 2 - BS.BC_GAP_M - BS.BC_DEPTH / 2          # bookcase centre x at bc_dxy = 0 (scene.bookcase_geometry)
+        x_nom = xr - box_outer[0] / 2 - BS.bc_dim(gw.base_world, "gap_m") - BS.bc_dim(gw.base_world, "depth") / 2          # bookcase centre x at bc_dxy = 0 (scene.bookcase_geometry)
         kw["bc_dxy"] = (float(g["cx"] - x_nom), float(g["cy"] - yr))
         kw["bc_yaw"] = float(g["yaw"])
         mids = [n for n in gw.gs.entities if geom_of(gw, n) == "bookcase_mid"]
