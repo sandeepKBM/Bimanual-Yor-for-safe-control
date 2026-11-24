@@ -429,9 +429,21 @@ def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=None, 
     if procs is None:                                   # a1 11-22 (performance knob, no effect on the record): worker processes for the n independent carries; procs=1 = in-process (tests, synthetic cards)
         procs = min(int(n), TILT_PROCS)
     stag = set_tag(world_set) if world_set is not None else None
-    ck = (task, plan_id, cell, round(float(a), 6), level, int(n), _git_head(), bool(strict_claw), stag)
+    import hashlib
+    wp_digest = hashlib.sha256(repr(wp).encode()).hexdigest()[:16]               # the compiled plan (a frozen dataclass of tuples: repr is stable); plan_id "" is common
+    cfg_digest = hashlib.sha256(repr(env_snapshot()).encode()).hexdigest()[:16]
+    ck = (task, plan_id, seed_base, wp_digest, cfg_digest, cell, round(float(a), 6), level, int(n), _git_head(), bool(strict_claw), stag)
     if ck in _PLAN_CACHE:
-        return _PLAN_CACHE[ck]
+        tab, info, rows = _PLAN_CACHE[ck]
+        if out_dir:                                      # a hit still writes the caller's own records
+            out = pathlib.Path(out_dir)
+            out.mkdir(parents=True, exist_ok=True)
+            with open(out / "episodes.jsonl", "w") as f:
+                for r in rows:
+                    f.write(json.dumps(r, default=float) + "\n")
+            (out / "TABLE.json").write_text(json.dumps(tab, indent=1, default=float))
+            info = dict(info, table_path=str(out / "TABLE.json"))
+        return tab, info
     t0 = time.time()
     members = None
     if world_set is None:
@@ -472,7 +484,7 @@ def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=None, 
             for r in rows:
                 f.write(json.dumps(r, default=float) + "\n")
         (out / "TABLE.json").write_text(json.dumps(tab, indent=1, default=float))
-    _PLAN_CACHE[ck] = (tab, info)
+    _PLAN_CACHE[ck] = (tab, info, rows)
     return tab, info
 
 
