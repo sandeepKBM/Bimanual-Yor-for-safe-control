@@ -1,4 +1,4 @@
-"""tests for zono_rows (SIMULATION only).  Run:  PYTHONPATH=. python -m world_model.v2.house.zono_rows.tests.test_zono_rows   (or pytest)."""
+"""tests for zono_rows (SIMULATION only).  Run:  PYTHONPATH=. python -m world_model.v2.tests.fast.test_zono_rows   (or pytest)."""
 from __future__ import annotations
 
 import os

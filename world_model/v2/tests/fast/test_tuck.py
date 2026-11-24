@@ -2,7 +2,7 @@
 import numpy as np
 
 from world_model.v2.backends.house.teleop.web import inputs as IN
-from world_model.v2.house.teleop.web.tests.test_inputs import kbd, pad, run, armed_hub, TICK
+from world_model.v2.tests.fast.test_inputs import kbd, pad, run, armed_hub, TICK
 
 
 def obs_at(dp, yaw):

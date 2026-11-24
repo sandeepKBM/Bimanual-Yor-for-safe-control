@@ -97,7 +97,6 @@ agentchord_probe/nero/video.py
 agentchord_probe/plan_patch.py
 agentchord_probe/summarize.py
 agentchord_probe/tests/__init__.py
-agentchord_probe/tests/test_gateway.py
 bead_rep/README.md
 bead_rep/__init__.py
 bead_rep/bead_env.py
@@ -115,7 +114,6 @@ constraints/tasks/t4_bibox.py
 constraints/tasks/t5_door.py
 constraints/tasks/t6_pour.py
 constraints/tests/__init__.py
-constraints/tests/test_tasks.py
 data/contents.py
 data/contents_study.py
 data/diag_init_tilt.py
@@ -137,9 +135,6 @@ house/checkers/grasp3.py
 house/checkers/library.py
 house/checkers/probe4.py
 house/checkers/tests/__init__.py
-house/checkers/tests/test_grasp3.py
-house/checkers/tests/test_library.py
-house/checkers/tests/test_probe4.py
 house/demo_route.py
 house/flagship/README.md
 house/flagship/__init__.py
@@ -169,7 +164,6 @@ house/foundation/pose_fp_server.py
 house/foundation/stereo_fs.py
 house/foundation/stereo_fs_server.py
 house/foundation/tests/__init__.py
-house/foundation/tests/test_masks.py
 house/gatekeeper/LIBRARY_INTEGRATION.md
 house/gatekeeper/README.md
 house/gatekeeper/__init__.py
@@ -184,12 +178,7 @@ house/gatekeeper/sweep.py
 house/gatekeeper/sweep_lib.py
 house/gatekeeper/tests/__init__.py
 house/gatekeeper/tests/test_belief_from_ws.py
-house/gatekeeper/tests/test_cup_row.py
-house/gatekeeper/tests/test_gate_lib.py
 house/gatekeeper/tests/test_gatekeeper.py
-house/gatekeeper/tests/test_monitor.py
-house/gatekeeper/tests/test_ready.py
-house/gatekeeper/tests/test_runtime_rows.py
 house/gatekeeper/tests/test_tracker_source.py
 house/gatekeeper/traj.py
 house/gpusense/__init__.py
@@ -215,7 +204,6 @@ house/grasp/smoke.py
 house/grasp/sweep.py
 house/grasp/tests/__init__.py
 house/grasp/tests/test_assist_sim.py
-house/grasp/tests/test_estimate.py
 house/grasp/tests/test_proprio.py
 house/grasp/util.py
 house/grasp/wrist.py
@@ -240,7 +228,6 @@ house/loc/estimator.py
 house/loc/mapper.py
 house/loc/smoke.py
 house/loc/tests/__init__.py
-house/loc/tests/test_loc.py
 house/loc/zono_est.py
 house/mppi/__init__.py
 house/mppi/bench.py
@@ -252,7 +239,6 @@ house/mppi/fields.py
 house/mppi/planner.py
 house/mppi/s2.py
 house/mppi/tests/__init__.py
-house/mppi/tests/test_mppi.py
 house/nav.py
 house/ocs/README.md
 house/ocs/__init__.py
@@ -274,12 +260,6 @@ house/ocs/run_fp_live.py
 house/ocs/state.py
 house/ocs/tests/__init__.py
 house/ocs/tests/test_anchored.py
-house/ocs/tests/test_calib_fresh.py
-house/ocs/tests/test_fp_live.py
-house/ocs/tests/test_fp_render.py
-house/ocs/tests/test_fp_tray.py
-house/ocs/tests/test_ocs.py
-house/ocs/tests/test_pred_contingency.py
 house/ocs/util.py
 house/ocs/views.py
 house/office/README.md
@@ -329,12 +309,7 @@ house/pick/skill.py
 house/pick/smoke.py
 house/pick/smoke_planner.py
 house/pick/tests/__init__.py
-house/pick/tests/test_assign.py
 house/pick/tests/test_default_unchanged.py
-house/pick/tests/test_planner.py
-house/pick/tests/test_propose_geometry.py
-house/pick/tests/test_state_machine.py
-house/pick/tests/test_veto_probe.py
 house/results/det_h5.json
 house/results/perception/carry_all_h17.json
 house/results/perception/lift_checks.json
@@ -387,7 +362,6 @@ house/stereo/study_static.py
 house/stereo/study_track.py
 house/stereo/sweep.py
 house/stereo/tests/__init__.py
-house/stereo/tests/test_stereo.py
 house/stereo/twin.py
 house/tamp/__init__.py
 house/tamp/exec_smoke.py
@@ -429,7 +403,6 @@ house/tamp/tests/test_recovery.py
 house/tamp/tests/test_replan.py
 house/tamp/tests/test_segments.py
 house/tamp/tests/test_spec_cert.py
-house/tamp/tests/test_spec_zono.py
 house/tamp/tests/test_time_pred.py
 house/tamp/types.py
 house/tamp/world.py
@@ -454,7 +427,6 @@ house/teleop/tests/__init__.py
 house/teleop/tests/test_door_live.py
 house/teleop/tests/test_ghost.py
 house/teleop/tests/test_people_v2.py
-house/teleop/tests/test_teleop_unit.py
 house/teleop/web/INTERFACE.md
 house/teleop/web/__init__.py
 house/teleop/web/inputs.py
@@ -464,8 +436,6 @@ house/teleop/web/smoke_client.py
 house/teleop/web/static/app.js
 house/teleop/web/static/index.html
 house/teleop/web/tests/__init__.py
-house/teleop/web/tests/test_inputs.py
-house/teleop/web/tests/test_tuck.py
 house/tests/__init__.py
 house/tests/test_lift.py
 house/tests/test_nav_phase2.py
@@ -479,7 +449,6 @@ house/zed_demo/rig.py
 house/zed_demo/run.py
 house/zed_demo/stereo.py
 house/zed_demo/tests/__init__.py
-house/zed_demo/tests/test_zed_demo.py
 house/zed_demo/video.py
 house/zed_demo/viz.py
 house/zono_rows/__init__.py
@@ -499,7 +468,6 @@ house/zono_rows/tests/test_fast_rows.py
 house/zono_rows/tests/test_flagship_place.py
 house/zono_rows/tests/test_proprio.py
 house/zono_rows/tests/test_step123.py
-house/zono_rows/tests/test_zono_rows.py
 house/zono_rows/video_s2.py
 house/zono_rows/zono_fast.py
 house/zono_rows/zono_hrep.py
@@ -545,13 +513,9 @@ nero/base/scene.py
 nero/base/smoke.py
 nero/base/swerve.py
 nero/base/tests/__init__.py
-nero/base/tests/test_drive.py
-nero/base/tests/test_end_error_card.py
 nero/base/tests/test_end_error_card_gate.py
 nero/base/tests/test_path_dev.py
-nero/base/tests/test_route_end.py
 nero/base/tests/test_swerve.py
-nero/base/tests/test_swerve_steer_limits.py
 nero/build_variant.py
 nero/clearance.py
 nero/coffee_run.py
@@ -3853,10 +3817,8 @@ nero/results/z3_stage0_2026-11-16/README.md
 nero/results/z3_stage0_2026-11-16/mono.json
 nero/results/z3_stage0_2026-11-16/mono.py
 nero/tests/__init__.py
-nero/tests/test_claude_proposer.py
 nero/tests/test_gjk_numba_gate.py
 nero/tests/test_grasp_geometry_nyu.py
-nero/tests/test_model_keyed_caches.py
 nero/tests/test_nero.py
 nero/tests/test_nyu_gripper.py
 nero/tests/test_simfix_2026_11_03.py
@@ -3876,7 +3838,6 @@ perception_zono/score.py
 perception_zono/segment.py
 perception_zono/sensing.py
 perception_zono/tests/__init__.py
-perception_zono/tests/test_perception_zono.py
 perception_zono/zonoutil.py
 qp_safety/__init__.py
 stack/__init__.py
@@ -4213,13 +4174,7 @@ tray_rep/sets/slurm/expB_array.sbatch
 tray_rep/sets/slurm/expB_tasks.txt
 tray_rep/sets/smoke.py
 tray_rep/sets/tests/__init__.py
-tray_rep/sets/tests/test_equiv.py
 tray_rep/sets/tests/test_filter.py
-tray_rep/sets/tests/test_ir.py
-tray_rep/sets/tests/test_ir_ext.py
-tray_rep/sets/tests/test_qp.py
-tray_rep/sets/tests/test_reach.py
-tray_rep/sets/tests/test_zono.py
 tray_rep/sets/tray_spec.py
 tray_rep/sets/validate_reach.py
 tray_rep/sets/vlmprior/__init__.py
@@ -4233,7 +4188,6 @@ tray_rep/sets/vlmprior/smoke.py
 tray_rep/sets/vlmprior/tests/__init__.py
 tray_rep/sets/vlmprior/tests/test_f5p.py
 tray_rep/sets/vlmprior/tests/test_online_mu.py
-tray_rep/sets/vlmprior/tests/test_prior_conformal.py
 tray_rep/sets/zono.py
 tray_rep/store.py
 tray_rep/wrongpoint/__init__.py
@@ -4278,7 +4232,6 @@ vlm/grounding/score.py
 vlm/grounding/slurm/diag.sbatch
 vlm/grounding/slurm/gr_bake.sbatch
 vlm/grounding/tests/__init__.py
-vlm/grounding/tests/test_grounding.py
 vlm/make_requests.py
 vlm/openai_backend.py
 vlm/phys2real_prior.py
@@ -4301,6 +4254,5 @@ vlm/slurm/run_batch.sbatch
 vlm/slurm/vlm_serve_run.sh
 vlm/spec_eval.py
 vlm/tests/test_contents_eval.py
-vlm/tests/test_contents_feedback.py
 wm_audit/README.md
 wm_audit/common.py
