@@ -271,7 +271,7 @@ class Ctx:
         self.td = TK.task(task)
         if self.td.kind == "pot":
             raise ValueError("rule1_contents: the pot is not built here (box, tray, *_behind)")
-        self.planner = "closed_chain" if (self.td.base or wp is not None) else CR.resolve_planner(planner)
+        self.planner = "closed_chain" if (self.td.base or wp is not None) else CR.resolve_planner(planner, task)
         self.em, self.ec = CS.empty_props(task)
         self.backend = _SharedBackend(task=task)
         self.inp = None

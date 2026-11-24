@@ -141,7 +141,7 @@ def static_interval(task, c_lo, c_hi, world=None, planner=None, wp=None):
 
 def c_admit_max(task, tol=0.01, planner=None, wp=None):
     """largest contents mass c with the point interval [c, c] admitted, on the plan of `planner` (None = the process default, CR.resolve_planner) or on wp."""
-    return _c_admit_max(task, tol, "closed_chain" if wp is not None else CR.resolve_planner(planner), wp)
+    return _c_admit_max(task, tol, "closed_chain" if wp is not None else CR.resolve_planner(planner, task), wp)
 
 
 @functools.lru_cache(maxsize=None)
@@ -167,7 +167,7 @@ def _rest_envelope(task, planner=None, world=None):
     """rest-pose envelope of the planner's start configuration.  world (11-19): the RUN world (claws on its tabs = nyu_hold.hold_pose via the planner's inputs, object
     reference point of that world); None = the nominal scene.  Only the closed_chain planner follows the world (the scripted legacy path stays on the captured pose)."""
     from world_model.v2.backends.carry import nyu_hold as NH
-    pl = CR.resolve_planner(planner)
+    pl = CR.resolve_planner(planner, task)
     k = (task, pl, None if (world is None or pl != "closed_chain") else NH._hold_key(world))
     if k not in _REST:
         _REST[k] = _rest_envelope_c(task, pl, world if pl == "closed_chain" else None)
