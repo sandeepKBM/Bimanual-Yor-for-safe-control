@@ -102,18 +102,28 @@ def test_spawn_worker_gets_v2_layout():
     assert w1.bc_dims == ()
 
 
-def test_v2_goal_and_oracle_plan():
+def test_v2_goal_and_oracle_plan(monkeypatch, tmp_path):
+    """the v2 goal and oracle plan; the compile goal check adds the MEASURED loaded base end-error (USER 11-24 "5 cm incl. base error"), so it needs a
+    loaded:box_bookcase_v2 card key: absent -> missing_card (no card data copied); with a SYNTHETIC TEST FIXTURE key (zero end box) the goal check passes."""
+    import json
+    from world_model.v2.backends import base_route as BR
     from world_model.v2.proposer import compile as PC, mock as MK, prompt as PRM, schema as PS
+    from world_model.v2.stack.tests.synthetic_card import synthetic_card
     w = SM.behind_world(V2, 2)[1]
     spec = PRM.task_spec(V2, w)
     assert np.allclose(spec["goal_xy"], BS.place_pose_xy(w), atol=1e-4) and spec["goal_support"] == "bookcase_l1"
     d = MK.oracle_plan(V2, 2, "bookcase_l1", lift_extra=0.03)
     assert [s["skill"] for s in d["steps"]] == ["grasp", "lift", "base_move", "place", "release"] and set(d["recoveries"]) == {"0", "1", "2", "3"}      # no insert step
     tp = PS.validate(d, V2, tuple(PRM.task_spec(V2)["supports"]))
+    monkeypatch.setattr(BR, "END_CARDS_EXTRA", ())                                  # the installed card only: it has no v2 key
+    for build in (False, True):
+        with pytest.raises(PS.PlanRejected, match=r"missing_card.*loaded:box_bookcase_v2/L1"):
+            PC.compile_plan(tp, V2, world=w, level="L1", build=build)
+    p = tmp_path / "SYNTHETIC_CARD.json"
+    p.write_text(json.dumps(synthetic_card(tasks=(V2,))))
+    monkeypatch.setattr(BR, "END_CARD", str(p))
     cp = PC.compile_plan(tp, V2, world=w, level="L1", build=False)                # the compile's goal check (xy tolerance, goal support) without the planner
     assert cp.goal["miss_m"] <= cp.goal["goal_tol_m"] and cp.goal["end_support"] == "bookcase_l1", cp.goal
-    with pytest.raises(PS.PlanRejected, match=r"missing_card.*loaded:box_bookcase_v2/L1"):      # the base card has no key of this task: the row fails closed (no card data is copied)
-        PC.compile_plan(tp, V2, world=w, level="L1")
     d1 = MK.oracle_plan(V1, 2, "bookcase_l1")
     assert [s["skill"] for s in d1["steps"]] == ["grasp", "lift", "base_move", "move", "place", "release"]      # box_bookcase keeps its insert step
 
