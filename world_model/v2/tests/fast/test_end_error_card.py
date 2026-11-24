@@ -54,7 +54,7 @@ def test_random_routes_in_ranges_and_deterministic():
     R = E.random_routes()
     assert len(R) == E.N_RANDOM and R == E.random_routes()
     for r in R:
-        assert not BR.check_ranges(r) and 1 <= len(r) <= BR.MAX_SEGMENTS
+        assert not BR.check_ranges(r) and 1 <= len(r) <= BR.CARD_ROUTE_SEGMENTS
         for k, v in r:
             assert abs(v) >= (BR.MIN_LINE_M if k == "line" else BR.MIN_TURN_DEG)
 

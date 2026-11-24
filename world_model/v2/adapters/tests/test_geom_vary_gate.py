@@ -145,7 +145,7 @@ def test_default_route_reaches_goal(i, nominal):
         pytest.skip(f"world {i} refused (fail closed): {e}")
     (_, route, _), = wp.base
     route = BR.normalize_route(route)
-    assert len(route) <= BR.MAX_SEGMENTS
+    assert len(route) >= 1                                       # no segment cap (USER 11-24)
     p0 = be.start_pose(w)
     pe = _compose(p0, route)
     want = be.required_end_pose(w)

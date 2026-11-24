@@ -231,6 +231,7 @@ def write_config(out, a, gcfg_d, worlds):
                backend=info["backend"], caveats=info["caveats"], prompt_version=f"{PR.PROMPT_VERSION}+{PR.GEO_PROMPT_VERSION}", noise=a.noise, noise_seed_base=a.noise_seed_base,
                noise_seeds={i: a.noise_seed_base + i for i in worlds}, budgets=dict(plan=a.plan_budget, callback=a.callback_budget), offline=bool(a.offline), procs=a.procs,
                err_table=dict(path=str(errp), sha256=GL._sha(errp) if errp.exists() else None, tag="MEASURED worlds 0..49 (in-sample for Run 3)"), assumptions=GL.assumptions_list(),
+               review_base_clearance_m=gcfg_d.get("review_base_clearance_m"),
                feasibility_tag="MEASURED 2026-11-20 grasp alternatives (truth backend): default_ok %d, base_move %d worlds of 0..49" % (len(DEFAULT_OK), len(BASE_MOVE)))
     _write_atomic(Path(out) / "CONFIG.json", cfg)
     return cfg
@@ -253,6 +254,8 @@ def main(argv=None):
     ap.add_argument("--err-table", default=None)
     ap.add_argument("--task", default=TASK)
     ap.add_argument("--summarize", action="store_true")
+    ap.add_argument("--review-base-clearance-m", type=float, default=None,
+                    help="DIAGNOSTIC (USER 11-23): base-move sweep clearance in place of CLEARANCE_MIN (5 mm ASSUMED); recorded in CONFIG and every world record")
     a = ap.parse_args(argv)
     out = Path(a.out)
     if a.summarize:
@@ -272,7 +275,7 @@ def main(argv=None):
     cache = Path(a.cache) if a.cache else out / "llm_cache"
     cache.mkdir(parents=True, exist_ok=True)
     gd0 = dict(spec=a.spec, cache_dir=str(cache), offline=bool(a.offline), noise=a.noise, plan_budget=a.plan_budget, callback_budget=a.callback_budget, request_timeout_s=a.timeout_s,
-               err_table=a.err_table, out_dir=str(out), task=a.task)
+               err_table=a.err_table, out_dir=str(out), task=a.task, review_base_clearance_m=a.review_base_clearance_m)
     write_config(out, a, gd0, worlds)
     jobs = [(a.task, i, dict(gd0, noise_seed=a.noise_seed_base + i)) for i in todo]
     print(f"run3_geo: {len(worlds)} worlds, {len(done & set(worlds))} done (resume), {len(jobs)} to run; spec {a.spec}, noise {a.noise}, procs {a.procs}", flush=True)

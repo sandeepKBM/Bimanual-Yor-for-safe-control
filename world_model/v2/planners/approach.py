@@ -394,12 +394,23 @@ class _Pairs:
         return best
 
 
+def own_tab_pair(m, g1, g2):
+    """skip_pair of the final leg (the one source; backends/grasp_rows.py uses it too): a claw geom of side s vs the tab "tab_<s>" it is about to grasp touches by design (that gap is certified by the hold
+    pose / the grasp_hold row).  Every other pair, robot vs anything incl. the crate walls, the other tab, the counter, keeps the clearance rule."""
+    CL = importlib.import_module("world_model.v2.robots.nero_arm.clearance")
+    n2 = m.geom(g2).name or ""
+    if not n2.startswith("tab_") or not CL._is_grip(m, g1):
+        return False
+    return CL._robot_side(m, g1) == n2[4:]
+
+
 class _Check:
     """clearance evaluator of one approach plan: world (backend.sweep, object an obstacle) + self; counts its calls."""
 
     def __init__(self, inp, be, clr, q_travel):
         self.inp, self.be, self.clr = inp, be, clr
         self.pair_margin = getattr(be, "ARM_TRACK_PAIR_MARGIN", None)       # MEASURED per-arm-geom path deviation of the travel leg (nero/arm_track_card); None until the card is installed
+        self.final_pair_margin = getattr(be, "ARM_TRACK_FINAL_PAIR_MARGIN", None)   # MEASURED per-arm-geom path deviation of the FINAL leg (same card, arm_track_card.pair_margin(card, "final")); None until the card is installed
         self.clr_path = clr
         self.p0 = be.start_pose(inp.world)
         self._self = None
@@ -444,6 +455,18 @@ class _Check:
         self._pairs.floor = None
         out = dict(leg=what, n_samples=len(idx), min_dist_m=float(dist if dist is not None else self.clr), pair=pair if pair else ["-", "-"], kind="world", threshold_m=float(t), margin_m=float(mg),
                    rule="claw vs its own tab >= GRASP_CLEARANCE_M, all else >= CLEARANCE_MIN")
+        if self.final_pair_margin is not None and len(idx) > 1:
+            # MEASURED arm path-tracking deviation of the final leg (USER 11-23: the planner applies the card the grasp_approach row applies): the SAME rule as backends/grasp_rows.py -- every sample but the
+            # last (the hold: no margin) swept by the backend with only claw-vs-own-tab exempt, each pair (arm geom g, world geom) must clear CLEARANCE_MIN + final_pair_margin(g)
+            qs = [{s: Q[s][i] for s in SIDES} for i in idx[:-1]]
+            r = self.be.sweep(self.inp.world, [(k, *self.p0) for k in range(len(qs))], q_per_pose=qs, load_rides=False, claw_frac=frac, clearance_min=self.clr_path, skip_pair=own_tab_pair,
+                              pair_margin=self.final_pair_margin)
+            self.n_sweep += len(qs)
+            w = r.get("worst") or {}
+            wpair = w.get("pair")
+            if float(r["min_dist"]) - self.clr_path < out["margin_m"]:                     # min_dist already has each pair's measured deviation subtracted
+                out.update(min_dist_m=float(r["min_dist"]), pair=list(wpair) if wpair else ["?", "?"], threshold_m=float(self.clr_path), margin_m=float(r["min_dist"]) - self.clr_path,
+                           rule=out["rule"] + "; every sample but the hold: + MEASURED per-arm-geom final-leg deviation of the arm-track card")
         out["ok"] = bool(out["margin_m"] >= 0.0)
         return out
 
@@ -661,7 +684,7 @@ def plan_approach(inp, q_travel, standoff_m=STANDOFF_M, backend=None, check=True
             else:
                 per.append(f"{ax}: no chain")
         ev = _refuse_info(tried)
-        raise CCP.PlanRefused(f"grasp approach, pre-grasp pose -> hold pose: no (axis, claw opening) is clear (need >= {clr * 1e3:.1f} mm): " + "; ".join(per), reason="approach_clearance", leg="final",
+        raise CCP.PlanRefused(f"grasp approach, pre-grasp pose -> hold pose: no (axis, claw opening) is clear (need >= {clr * 1e3:.1f} mm{' + the arm-track card deviation of the arm geom (MEASURED, final leg)' if getattr(chk, 'final_pair_margin', None) is not None else ''}): " + "; ".join(per), reason="approach_clearance", leg="final",
                               dist_m=float(ev["min_dist_m"]), pair=ev["pair"], tried=tried)
 
     def with_travel(ax, f, rfin, travel, Qtr, tinfo):

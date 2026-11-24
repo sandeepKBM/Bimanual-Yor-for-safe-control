@@ -202,13 +202,13 @@ def stop_record(p0, v_cmd, caps, poses, log, hist=(), U=(), in_R=None) -> dict:
 
 
 def random_routes(n=N_RANDOM, seed=RANDOM_SEED) -> list:
-    """n seeded random routes inside the pre-grasp ranges (BR.check_ranges): 1..MAX_SEGMENTS segments, kind uniform line / turn, line U[-MAX_LINE_M, MAX_LINE_M],
+    """n seeded random routes inside the pre-grasp ranges (BR.check_ranges): 1..CARD_ROUTE_SEGMENTS segments, kind uniform line / turn, line U[-MAX_LINE_M, MAX_LINE_M],
     turn U[-MAX_TURN_DEG, MAX_TURN_DEG], |line| >= BR.MIN_LINE_M and |turn| >= BR.MIN_TURN_DEG (redrawn otherwise).  Every route passes BR.check_ranges."""
     rng = random.Random(seed)
     out = []
     for _ in range(n):
         route = []
-        for _ in range(rng.randint(1, BR.MAX_SEGMENTS)):
+        for _ in range(rng.randint(1, BR.CARD_ROUTE_SEGMENTS)):
             kind = rng.choice(("line", "turn"))
             while True:
                 v = rng.uniform(-(BR.MAX_LINE_M if kind == "line" else BR.MAX_TURN_DEG), BR.MAX_LINE_M if kind == "line" else BR.MAX_TURN_DEG)

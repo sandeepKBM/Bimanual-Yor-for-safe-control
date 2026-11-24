@@ -37,7 +37,7 @@ import numpy as np
 SCHEMA = "run3_geo/1"
 PHASES = ("pre", "geometry", "binding", "probes", "queries", "set_world", "rounds", "plan", "run")
 REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "err_table_missing", "missing_card", "request_cap", "proposer_error", "compile", "planner", "pre_grasp_rows", "static",
-                 "base_level", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "grown_scene_inconsistent", "error")
+                 "base_level", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "grown_scene_inconsistent", "search_exhausted", "error")
 MAX_PLAN_NOW = 1          # ASSUMED: a "more" reply after MAX_GEO_ROUNDS rounds is answered once with "reply with the plan now" (charged); another "more" refuses the world (proposer_error)
 ERR_DIR = Path(__file__).resolve().parents[2] / "nero" / "results" / "geom_noise_2026-11-19" / "fill_1120b"      # MEASURED error tables (n = 160 per field)
 NOISES = ("clean", "zed2i_lab")
@@ -64,6 +64,7 @@ class GeoCfg:
     request_timeout_s: float | None = None    # per live request (None = the backend's default)
     out_dir: Path | str = "."
     task: str = "box_bookcase"
+    review_base_clearance_m: float | None = None   # DIAGNOSTIC ONLY (USER 11-23 "Search + review the 5 mm"): the base-move sweep clearance in place of CLEARANCE_MIN (5 mm ASSUMED); recorded
     exact_readings: bool = False              # TEST-ONLY (never an env var, not a run3_geo flag): every Reading = the TRUE value, half-width 0, so the measured set is a point at the truth
 
 
@@ -399,6 +400,9 @@ class _Run:
                 self.rec["plan"].update(reasks=len(rejected), rejected_attempts=_jsonable(hist))
                 return d, accepted, facts
             hist.append(dict(attempt=n, plan_id=d.get("plan_id"), request_hash=prec.get("request_hash"), stage=rej["stage"], reasons=[str(r)[:300] for r in rej["reasons"]][:6]))
+            if str(self.g.spec).endswith(":search") and d.get("status") == "ok":
+                self.rec["plan"].update(reasks=len(rejected) + 1, rejected_attempts=_jsonable(hist))
+                return self.search_phase(d, facts, supports)
             rejected.append(dict(plan=d, reply=prec.get("reply_text"), **rej))
             if sum(r["reply"] == prec.get("reply_text") for r in rejected) >= PP.MAX_IDENTICAL_REJECTED:
                 self.rec["plan"].update(reasks=len(rejected), rejected_attempts=_jsonable(hist))
@@ -417,6 +421,44 @@ class _Run:
             self.log.append(dict(i=self.plan_bud.used, kind="reask_rejected", wall_s=prec.get("wall_s"), ok=d.get("status") == "ok", request_hash=prec.get("request_hash"), cached=prec.get("cached")))
 
     # ------------------------------------------------------------------------------------------------------------------------------ step 9
+    def search_phase(self, first, facts, supports):
+        """mock:geo:search only (USER 11-23): after the oracle's plan is rejected, check the oracle's plan family (proposer/mock.py SEARCH_*, ASSUMED grids) with geo_check on THIS run's
+        measured set until one is admitted.  No request is charged (the oracle is not a model).  A grasp-stage rejection drops that pre-grasp offset.  -> (plan dict, CompiledPlan, facts);
+        none admitted -> _Refuse("search_exhausted"): no plan found in the searched family (not: no plan exists)."""
+        from world_model.v2.proposer import mock as MK
+        from world_model.v2.proposer import schema as S
+        goal = next((st.get("args", {}).get("support") for st in first.get("steps", []) if st.get("skill") == "place"), None)
+        tried = []
+        self.rec["plan"]["search"] = dict(grid=dict(premove=[list(p) if not isinstance(p, str) else p for p in MK.SEARCH_PREMOVE], lift_extra_m=list(MK.SEARCH_LIFT_EXTRA_M),
+                                                    stop_m=list(MK.SEARCH_STOP_M), max_checks=MK.SEARCH_MAX, tag="ASSUMED search grids"), goal_support=goal, tried=tried)
+        for pm in MK.SEARCH_PREMOVE:
+            for lift, stop in MK.search_variants():
+                if pm == "table" and lift == MK.ORACLE_LIFT_EXTRA_M and stop == 0.0:
+                    continue                                                       # = the oracle's own plan, rejected above
+                if len(tried) >= MK.SEARCH_MAX:
+                    raise _Refuse("search_exhausted", f"no admitted plan in {len(tried)} checks (SEARCH_MAX, ASSUMED); last: {tried[-1]['stage']}: {tried[-1]['why'][:200]}", "plan")
+                t0 = time.time()
+                knobs = dict(premove=pm if isinstance(pm, str) else list(pm), lift_extra_m=lift, stop_m=stop)
+                try:
+                    text = json.dumps(MK.oracle_plan(self.task, self.i, goal, premove=pm, lift_extra=lift, stop_m=stop))
+                    d = S.validate_reply(text, self.task, supports).to_dict()
+                    d.update(task=self.task, plan_id=S.plan_id(d), proposer=dict(spec=self.g.spec, model="mock", reasoning=None, search=knobs))
+                except Exception as e:                                             # the truth planner cannot aim this offset (e.g. GraspUnreachable): drop the offset
+                    tried.append(dict(knobs, stage="oracle", why=f"{type(e).__name__}: {e}"[:300], wall_s=round(time.time() - t0, 2)))
+                    break
+                try:
+                    cp = self.geo_check(d)
+                except S.PlanRejected as e:
+                    why = "; ".join(str(r) for r in e.reasons)[:300]
+                    tried.append(dict(knobs, stage=e.stage, why=why, wall_s=round(time.time() - t0, 2)))
+                    if e.stage == "pre_grasp_rows" or "hold pose" in why:
+                        break                                                      # the grasp itself fails: no lift / stop change fixes it
+                    continue
+                tried.append(dict(knobs, stage="admitted", why="", wall_s=round(time.time() - t0, 2)))
+                self.rec["plan"]["search"]["admitted"] = knobs
+                return d, cp, facts
+        raise _Refuse("search_exhausted", f"no admitted plan in the searched family ({len(tried)} checks)" + (f"; last: {tried[-1]['stage']}: {tried[-1]['why'][:200]}" if tried else ""), "plan")
+
     def contexts(self, plan_pd, cp, facts):
         """probe_select.Ctx with every closure built on the SET."""
         from world_model.v2.backends import grasp_rows as GR
@@ -567,12 +609,15 @@ def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
     info = LLM.info(gcfg.spec)
     rec = dict(schema=SCHEMA, task=task, world=int(i), outcome="error", refused_by=None, refusal=None, exact_readings=bool(gcfg.exact_readings),
                proposer=dict(spec=gcfg.spec, model=info["model"], reasoning=info["reasoning"], backend=info["backend"], caveats=[c for c in str(info["caveats"]).split("; ") if c],
-                             oracle=str(gcfg.spec).endswith(":oracle"),       # mock:geo:oracle aims its plan from the TRUE world: never a proposer result
+                             oracle=str(gcfg.spec).endswith((":oracle", ":search")),       # mock:geo:oracle aims its plan from the TRUE world: never a proposer result
                              prompt_version=PR.PROMPT_VERSION, geo_prompt_version=PR.GEO_PROMPT_VERSION),
                requests=dict(plan=dict(max=int(gcfg.plan_budget), used=0, log=[]), callback=dict(max=int(gcfg.callback_budget), used=0, log=[])),
                geometry=dict(noise=gcfg.noise, noise_seed=int(gcfg.noise_seed), prior_contradictions=[], contradictions=[]), queries=[], callbacks=[], rows=[], plan=dict(final=None, plan_key=None, reasks=0),
                run=None, assumptions=assumptions_list() + (["TEST-ONLY exact_readings: every reading is the TRUE value with half-width 0 (MODEL); not a measurement"] if gcfg.exact_readings else []), phases={}, scoring=None, wall_s=None)
     r = None
+    BR.REVIEW_BASE_CLEARANCE_M = gcfg.review_base_clearance_m                    # None (the default) = the backend CLEARANCE_MIN
+    if gcfg.review_base_clearance_m is not None:
+        rec["assumptions"].append(f"DIAGNOSTIC review: base-move sweep clearance {gcfg.review_base_clearance_m * 1e3:g} mm in place of CLEARANCE_MIN (ASSUMED 5 mm); not the adopted value")
     try:
         if BR._BACKEND_OVERRIDE is not None:
             raise RuntimeError("a backend override is active at entry (a previous world leaked it)")

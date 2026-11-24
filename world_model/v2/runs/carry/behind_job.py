@@ -48,11 +48,23 @@ def _static(task, c_lo, c_hi, w, wp, com=None):
     return CC.static_cell(task, PS.round_out(c_lo, c_hi), w, spec=P.interval_spec(base_task(task), c_lo, c_hi, com=com, world=w), wp=wp)
 
 
+def c_admit_max(task, wp, tol=0.01, world=None):
+    """as probe.c_admit_max (bisection on the point interval [c, c]) with the behind task's static rows on wp.  `world` = the world the admission rows of the
+    same run use (behind_job / v2_job pass theirs, so the probe's stop threshold and the admission agree; not cached: a world is not hashable);
+    None = the task's default scene (cached)."""
+    if world is None:
+        return _c_admit_max_default(task, wp, tol)
+    return _c_admit_max_on(task, wp, tol, world)
+
+
 @functools.lru_cache(maxsize=None)
-def c_admit_max(task, wp, tol=0.01):
-    """as probe.c_admit_max (bisection on the point interval [c, c]) with the behind task's static rows on wp; the default world (the verdict does not depend on the hidden world)."""
+def _c_admit_max_default(task, wp, tol):
     bt = base_task(task)
-    w = dataclasses.replace(SM.task_world(bt), **dict(TK.task(task).world_kw))     # the TASK's scene (box_bookcase: the bookcase; box_behind: unchanged)
+    return _c_admit_max_on(task, wp, tol, dataclasses.replace(SM.task_world(bt), **dict(TK.task(task).world_kw)))     # the TASK's scene (box_bookcase: the bookcase)
+
+
+def _c_admit_max_on(task, wp, tol, w):
+    bt = base_task(task)
     lo, hi = P.prior_contents(bt)
     refuse = lambda c: _static(task, c, c, w, wp)["action"].startswith("refuse")
     if refuse(lo):
@@ -116,7 +128,7 @@ def behind_job(args, method=None, adaptive=True):
         wp0 = plan["wp"]
         ep = CR.CarryEpisode(w, m_hat=0.0, fric_comp=True, weld_solref=CC.WELD_STIFF, wp=wp0, base="swerve", goal_support=TK.task(task).goal_support)
         M = P.true_mass(ep)
-        cmax = c_admit_max(task, wp0)
+        cmax = c_admit_max(task, wp0, world=w)
         M_stop = None if cmax is None else P.empty_mass(bt) + cmax
         pr = P.make_probe(ep, bt, eps_lo, eps_free, rng=np.random.default_rng(seed), noise=True, method=method, adaptive=adaptive)
         ep.mark_contents("start")
@@ -222,11 +234,11 @@ def v2_job(task, i, seed, w, eps_lo, eps_free, plan, method=None, adaptive=True,
         if hooks is not None:
             hooks(ep)
         ctx = PS.Ctx(task=task, pt=bt, i=i, seed=seed, ep=ep, world=w, plan=plan, eps_lo=eps_lo, eps_free=eps_free,
-                     static=lambda lo, hi, wp: _static(task, lo, hi, w, wp, com=com), cmax=lambda wp: c_admit_max(task, wp),
-                     check=lambda pl: PC.compile_plan(pl, task, level="L1"), method=method, adaptive=adaptive, behind=True,
+                     static=lambda lo, hi, wp: _static(task, lo, hi, w, wp, com=com), cmax=lambda wp: c_admit_max(task, wp, world=w),
+                     check=lambda pl: PC.compile_plan(pl, task, world=w, level="L1"), method=method, adaptive=adaptive, behind=True,
                      level=lambda lo, hi: BE.pick_level(task, P.interval_spec(bt, lo, hi, com=com, world=w), LEVELS, SOURCE, world=w),
                      level_wp=lambda lo, hi, wp_: BE.pick_level(task, P.interval_spec(bt, lo, hi, com=com, world=w), LEVELS, SOURCE, wp=wp_, world=w),
-                     at_level=lambda pd, lvl: PC.compile_plan(pd, task, build=False, level=lvl).wp, rows_json=_rows_json, make_skills=make_skills,
+                     at_level=lambda pd, lvl: PC.compile_plan(pd, task, world=w, build=False, level=lvl).wp, rows_json=_rows_json, make_skills=make_skills,
                      **(ctx_extra or {}))
         rec_extra = dict(oracle_com=list(com)) if com is not None else {}
         rec = PS.run_world(ctx)

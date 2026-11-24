@@ -32,7 +32,7 @@ def test_route_pure():
     assert [p[0] for p in ps] == sorted(p[0] for p in ps)
     assert BR.check_ranges(R1) == []
     assert len(BR.check_ranges((("line", 1.5),))) == 1 and len(BR.check_ranges((("turn", 181.0),))) == 1
-    assert len(BR.check_ranges((("line", 0.1),) * 5)) == 1 and len(BR.check_ranges(())) == 1
+    assert BR.check_ranges((("line", 0.1),) * 5) == [] and len(BR.check_ranges(())) == 1            # no segment cap (USER 11-24)
 
 
 def test_trap_duration():
@@ -53,7 +53,7 @@ def test_schema_accepts_fixture_and_rejects_bad_routes():
     d, tp = _valid()
     assert [s.call.skill for s in tp.steps] == ["lift", "base_move", "place", "release"]
     assert tp.steps[1].call.args == {"route": [{"line": -0.5}, {"turn": 180.0}, {"line": 0.5}]}
-    for bad, frag in (([{"line": 1.5}], "outside"), ([{"turn": 200}], "outside"), ([{"line": 0.1}] * 5, "segments"), ([], "non-empty"),
+    for bad, frag in (([{"line": 1.5}], "outside"), ([{"turn": 200}], "outside"), ([], "non-empty"),
                       ([{"line": 1, "turn": 2}], "exactly one key"), ([{"line": "x"}], "finite"), ("R1", "non-empty")):
         d2 = copy.deepcopy(d)
         d2["steps"][1]["args"]["route"] = bad

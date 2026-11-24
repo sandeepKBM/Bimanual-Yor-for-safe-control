@@ -71,3 +71,9 @@ def travel_pair_margin(path=None):
     """planner side (stack/planners/approach.py via the backend attribute ARM_TRACK_PAIR_MARGIN): the travel-leg pair function, None when the card is absent (the planner is not the gate; grasp_rows fails closed)."""
     c, _ = load(path)
     return None if c is None else pair_margin(c, "travel")[0]
+
+
+def final_pair_margin(path=None):
+    """planner side (stack/planners/approach.py via the backend attribute ARM_TRACK_FINAL_PAIR_MARGIN): the FINAL-leg pair function pair_margin(card, "final")[0] (the rule grasp_rows' grasp_approach row applies), None when the card is absent."""
+    c, _ = load(path)
+    return None if c is None else pair_margin(c, "final")[0]

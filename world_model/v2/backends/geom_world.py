@@ -45,6 +45,8 @@ from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN
 from world_model.v2.robots.nero_arm.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin
 ARM_TRACK_PAIR_MARGIN = _arm_track_travel_pair_margin()   # as base_sweep (read by stack/planners/approach.py)
+from world_model.v2.robots.nero_arm.arm_track_card import final_pair_margin as _arm_track_final_pair_margin
+ARM_TRACK_FINAL_PAIR_MARGIN = _arm_track_final_pair_margin()   # as base_sweep: the final-leg twin (read by the approach planner)
 from world_model.v2.backends.scenes import pan as PS
 
 _DEFAULT_GEOM = {"pan_table": "pan_table_top"}      # entity name -> scene geom name where they differ (the noise study's GEOM_OF)

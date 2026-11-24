@@ -125,6 +125,9 @@ def apply_synthetic_cards(d):
     fn = ATC.travel_pair_margin(q)
     BSW.ARM_TRACK_PAIR_MARGIN = fn
     GW.ARM_TRACK_PAIR_MARGIN = fn
+    ff = ATC.final_pair_margin(q)
+    BSW.ARM_TRACK_FINAL_PAIR_MARGIN = ff
+    GW.ARM_TRACK_FINAL_PAIR_MARGIN = ff
 
 
 class StaticMap:

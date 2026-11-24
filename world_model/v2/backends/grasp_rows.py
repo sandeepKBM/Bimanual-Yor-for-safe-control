@@ -213,13 +213,8 @@ def grasp_capture(be, wpl, grasp, claw_frac=1.0):
 
 
 def _own_tab_pair(m, g1, g2):
-    """skip_pair of the final leg: a claw geom of side s vs the tab "tab_<s>" it is about to grasp (touches by design; the planner certifies that gap on the final leg at the commanded
-    pose and the grasp_hold row re-solves it at every base pose).  Every other pair, robot vs anything incl. the crate walls, the other tab, the counter, keeps the clearance rule."""
-    from world_model.v2.robots.nero_arm import clearance as CL
-    n2 = m.geom(g2).name or ""
-    if not n2.startswith("tab_") or not CL._is_grip(m, g1):
-        return False
-    return CL._robot_side(m, g1) == n2[4:]
+    """skip_pair of the final leg: claw of side s vs its own tab only (the planner's rule, planners/approach.own_tab_pair, the one source)."""
+    return RG.planner_module("approach").own_tab_pair(m, g1, g2)
 
 
 def _shifted_sweep(be, wpl, Q, p_nom, ex, load_rides, claw, skip_pair=None, clearance_min=None, pair_margin=None):

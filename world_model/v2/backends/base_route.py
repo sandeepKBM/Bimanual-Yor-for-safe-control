@@ -26,7 +26,8 @@ import math
 
 import numpy as np
 
-MAX_SEGMENTS = 4            # ASSUMED (design A3)
+MAX_SEGMENTS = None         # ASSUMED: no cap on the number of route segments (USER 11-24 "assume any number of segments are possible to solve it"); an int restores a cap
+CARD_ROUTE_SEGMENTS = 4     # ASSUMED (design A3): the route family the base cards are MEASURED on (1..4 segments; runs/end_error_card.py draws from it)
 MAX_LINE_M = 1.0            # ASSUMED (design A3) [m]
 MAX_TURN_DEG = 180.0        # ASSUMED (design A3) [deg]
 from world_model.v2.core.route import STEP_M, STEP_DEG  # noqa: E402  ASSUMED A7 sweep sampling (defined in route.py)
@@ -36,6 +37,12 @@ MIN_LINE_M = 1e-6
 
 
 _BACKEND_OVERRIDE = None       # use_backend(): a module with base_sweep's calls (the measured-set backend adapters/geom_world); None = the truth backend
+REVIEW_BASE_CLEARANCE_M = None # DIAGNOSTIC ONLY (USER 11-23 "Search + review the 5 mm"): set per run from GeoCfg.review_base_clearance_m; None = the backend CLEARANCE_MIN (ASSUMED 5 mm)
+
+
+def _base_clr(be):
+    """the clearance every base-move sweep row needs before the tracking margin: the backend CLEARANCE_MIN, or the diagnostic review value when set."""
+    return float(REVIEW_BASE_CLEARANCE_M) if REVIEW_BASE_CLEARANCE_M is not None else float(getattr(be, "CLEARANCE_MIN", 0.005))
 
 
 def default_backend():
@@ -132,6 +139,23 @@ def covers(covered, route):
     return ""
 
 
+CARD_SEGMENTS_ANY = True    # ASSUMED (USER 11-24 "assume any number of segments are possible to solve it"): a MEASURED loaded base card measured on routes of <= covered.n_segments_max
+#                             segments is applied to routes with MORE segments (its line / turn ranges are still checked).  False = fail closed beyond the measured segment count.
+CARD_SEGMENTS_TAG = "ASSUMED (USER 11-24): measured on routes of <= {n} segments, applied to this {k}-segment route"
+
+
+def card_covers(covered, route):
+    """covers() under CARD_SEGMENTS_ANY -> (why, note): note = the assumption text when the route has more segments than the card measured (else "")."""
+    try:
+        n = int(covered["n_segments_max"])
+    except (KeyError, TypeError, ValueError):
+        return covers(covered, route), ""
+    if CARD_SEGMENTS_ANY and len(route) > n:
+        why = covers(dict(covered, n_segments_max=len(route)), route)
+        return why, ("" if why else CARD_SEGMENTS_TAG.format(n=n, k=len(route)))
+    return covers(covered, route), ""
+
+
 def carry_tracking_margin(level, task, route, card_path=None):
     """margin of a LOADED base_move (the carry, or a continuation of it) of `task` at `level`: path_dev.dev_max_m of key "loaded:<task>/<level>" of the END card.  The key must be valid and cover
     `route` (covers()).  -> (margin_m, tag, src); (None, why, src) when anything is missing / invalid / uncovered (the caller fails closed: reason missing_card)."""
@@ -141,10 +165,11 @@ def carry_tracking_margin(level, task, route, card_path=None):
         e = _read_card(src)["per"][key]
         if not e.get("valid"):
             return None, f"missing_card: {key} invalid in {src} (U kinds {e.get('U_kinds')})", src
-        why = covers(e["covered"], route)
+        why, note = card_covers(e["covered"], route)
         if why:
             return None, f"missing_card: route outside the measured family of {key} ({why})", src
-        return (*_path_dev_margin(e, key, src), src)
+        m, tag = _path_dev_margin(e, key, src)
+        return m, (f"{tag}; {note}" if note else tag), src
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
         return None, f"missing_card: no MEASURED path deviation for {key} in {src} ({ex.__class__.__name__}: {str(ex)[:120]})", src
 
@@ -157,8 +182,8 @@ from world_model.v2.core.route import normalize_route, route_end, route_poses, r
 def check_ranges(route):
     """-> list of problems (empty = inside the ASSUMED outer ranges)."""
     errs = []
-    if not 1 <= len(route) <= MAX_SEGMENTS:
-        errs.append(f"route: {len(route)} segments, need 1..{MAX_SEGMENTS}")
+    if len(route) < 1 or (MAX_SEGMENTS is not None and len(route) > MAX_SEGMENTS):
+        errs.append(f"route: {len(route)} segments, need 1..{MAX_SEGMENTS if MAX_SEGMENTS is not None else 'any'}")
     for i, (k, v) in enumerate(route):
         if not math.isfinite(v):
             errs.append(f"route[{i}].{k}: not finite")
@@ -232,7 +257,7 @@ def continuation_route(p_now, p_end):
     t2 = wrap(float(p_end[2]) - yaw)
     if abs(math.degrees(t2)) >= MIN_TURN_DEG:
         out.append(("turn", math.degrees(t2)))
-    if len(out) > MAX_SEGMENTS:
+    if MAX_SEGMENTS is not None and len(out) > MAX_SEGMENTS:
         raise ValueError(f"continuation route needs {len(out)} segments (max {MAX_SEGMENTS}): {out}")
     return tuple(out)
 
@@ -310,14 +335,14 @@ def check_continuation(world, geo, prev_name, p_now, route, backend=None, margin
     if margin_m is None:
         margin_m, mtag, msrc = carry_tracking_margin(level, task, tuple(route), card_path)
         if margin_m is None:
-            return dict(ok=False, reason="missing_card", min_dist_m=-1.0, clearance_min_m=float(getattr(be, "CLEARANCE_MIN", 0.005)), worst={}, tracking_margin_tag=mtag, tracking_margin_src=msrc,
+            return dict(ok=False, reason="missing_card", min_dist_m=-1.0, clearance_min_m=_base_clr(be), worst={}, tracking_margin_tag=mtag, tracking_margin_src=msrc,
                         tag="continuation sweep NOT run: " + mtag)
     else:
         mtag, msrc = "explicit margin_m argument of the caller", None
     i_hold = geo.bounds[prev_name][1]
     off = np.asarray(geo.offs[i_hold], float)
     q_hold = {s: np.asarray(geo.q[s][i_hold], float) for s in geo.q}
-    clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
+    clr = _base_clr(be)
     poses = route_poses(p_now, route)
     if any(k == "shift" for k, _ in route):            # the steer scrub of a shift: sweep both yaw corners too (end-pose yaw error stays: the final turn is the planned one, open loop)
         poses = poses + route_poses(p_now, route, scrub=SHIFT_YAW_SCRUB_RAD) + route_poses(p_now, route, scrub=-SHIFT_YAW_SCRUB_RAD)
@@ -393,7 +418,7 @@ def default_route_form(task_def, world=None, backend=None, off_xy=(0.0, 0.0), ob
     p0 = be.start_pose(world)
     pe = be.required_end_pose(world, off_xy)
     g = be.goal(world)
-    clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
+    clr = _base_clr(be)
     why = []
     for form, route in route_forms(p0, pe, g["retreat_m"]):
         if form in skip:                                 # a form the caller found to fail the WHOLE-route check (closed_chain.PlanInputs: base_route.check on the planned geometry)
@@ -408,8 +433,8 @@ def default_route_form(task_def, world=None, backend=None, off_xy=(0.0, 0.0), ob
             why.append(f"{form}: the retreat / turn sweeps {r['min_dist'] * 1e3:.1f} mm from {r['worst']['pair']} (need >= {clr * 1e3:.1f} mm)")
             continue
         return form, route, dict(start_pose=[float(a) for a in p0], required_end_pose=[float(a) for a in pe])
-    _refuse("no base route of <= %d segments reaches the required end pose (%.3f, %.3f, %.1f deg) from the start pose: %s"
-            % (MAX_SEGMENTS, pe[0], pe[1], math.degrees(pe[2]), " | ".join(why)), reason="base_route_form")
+    _refuse("no base route of <= %s segments reaches the required end pose (%.3f, %.3f, %.1f deg) from the start pose: %s"
+            % (MAX_SEGMENTS if MAX_SEGMENTS is not None else "any number of", pe[0], pe[1], math.degrees(pe[2]), " | ".join(why)), reason="base_route_form")
 
 
 def default_route(task_def, world=None, backend=None, off_xy=(0.0, 0.0), obj_dz=0.0, skip=()):
@@ -461,7 +486,7 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=None, card_path=
                 + f"; needs >= {clear_m:.3f} m (closed_chain.CLEAR_M, ASSUMED)", reason="base_height", z_under=float(z_under2_w), need=float(clear_m))
     p0 = be.start_pose(world)
     poses = route_poses(p0, route)
-    clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
+    clr = _base_clr(be)
     r = be.sweep(world, poses, q_hold=q_hold, obj_off=tuple(float(x) for x in off), clearance_min=clr + margin_m)
     end = route_end(p0, route)
     req = tuple(be.required_end_pose(world)) if hasattr(be, "required_end_pose") else None
@@ -506,7 +531,7 @@ def check_pre(world, wp, backend=None, q_arm=None, margin_m=None, claw_frac=1.0,
     p_end = tuple(be.start_pose(world))
     p0 = route_start(p_end, route)
     poses = route_poses(p0, route)
-    clr = float(getattr(be, "CLEARANCE_MIN", 0.005))
+    clr = _base_clr(be)
     r = be.sweep(world, poses, q_hold=q_arm, clearance_min=clr + margin_m, load_rides=False, claw_frac=claw_frac)
     info = dict(route=[list(s) for s in route], level=level, arms=arms, claw_frac=float(claw_frac), start_pose=[float(a) for a in p0], end_pose=[float(a) for a in p_end], n_poses=len(poses),
                 sweep_min_dist_m=float(r["min_dist"]), sweep_worst=r["worst"], clearance_min_m=clr, tracking_margin_m=float(margin_m),

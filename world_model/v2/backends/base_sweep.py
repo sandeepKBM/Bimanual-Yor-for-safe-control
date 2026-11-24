@@ -39,6 +39,8 @@ from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN          # 5 mm, ASSUMED (clearance.py)
 from world_model.v2.robots.nero_arm.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin
 ARM_TRACK_PAIR_MARGIN = _arm_track_travel_pair_margin()   # MEASURED nero/results/arm_track_2026-11-21/CARD.json (per arm geom, travel leg, max over n); None until installed; read by stack/planners/approach.py
+from world_model.v2.robots.nero_arm.arm_track_card import final_pair_margin as _arm_track_final_pair_margin
+ARM_TRACK_FINAL_PAIR_MARGIN = _arm_track_final_pair_margin()   # MEASURED, same card, FINAL leg (the leg grasp_rows grasp_approach applies); None until installed; read by stack/planners/approach.py
 from world_model.v2.backends.carry import envelope as E
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core import tasks as TK

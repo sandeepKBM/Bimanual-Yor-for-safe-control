@@ -8,7 +8,7 @@ from world_model.v2.backends import base_route as BR
 
 TASKS = ("box_bookcase", "box_behind", "tray6_behind")
 DEV_M = 0.0
-FULL = dict(n_segments_max=BR.MAX_SEGMENTS, line_m_max=BR.MAX_LINE_M, turn_deg_max=BR.MAX_TURN_DEG)
+FULL = dict(n_segments_max=BR.CARD_ROUTE_SEGMENTS, line_m_max=BR.MAX_LINE_M, turn_deg_max=BR.MAX_TURN_DEG)
 
 
 def synthetic_card(tasks=TASKS, dev_m=DEV_M) -> dict:
@@ -66,6 +66,9 @@ def synthetic_arm_track_card_module(tmp_path_factory):
         fn = ATC.travel_pair_margin(p)
         mp.setattr(BSW, "ARM_TRACK_PAIR_MARGIN", fn)
         mp.setattr(GW, "ARM_TRACK_PAIR_MARGIN", fn)
+        ff = ATC.final_pair_margin(p)
+        mp.setattr(BSW, "ARM_TRACK_FINAL_PAIR_MARGIN", ff)
+        mp.setattr(GW, "ARM_TRACK_FINAL_PAIR_MARGIN", ff)
         yield str(p)
 
 
@@ -81,4 +84,7 @@ def synthetic_arm_track_card(monkeypatch, tmp_path):
     fn = ATC.travel_pair_margin(p)
     monkeypatch.setattr(BSW, "ARM_TRACK_PAIR_MARGIN", fn)
     monkeypatch.setattr(GW, "ARM_TRACK_PAIR_MARGIN", fn)
+    ff = ATC.final_pair_margin(p)
+    monkeypatch.setattr(BSW, "ARM_TRACK_FINAL_PAIR_MARGIN", ff)
+    monkeypatch.setattr(GW, "ARM_TRACK_FINAL_PAIR_MARGIN", ff)
     return str(p)

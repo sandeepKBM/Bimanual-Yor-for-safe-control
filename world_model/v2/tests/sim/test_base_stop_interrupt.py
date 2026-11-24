@@ -21,7 +21,7 @@ def test_continuation_route_pure():
     end = BR.route_end((0.0, 0.0, 0.0), r)
     assert np.allclose(end[:2], (-0.3, 0.0), atol=1e-9) and abs(math.remainder(end[2] - math.pi, 2 * math.pi)) < 1e-9
     r = BR.continuation_route((1.0, 1.0, 0.3), (0.2, 0.4, -2.0))                          # far: chunks <= 1 m, <= 4 segments
-    assert all(abs(v) <= 1.0 + 1e-9 for k, v in r if k == "line") and len(r) <= BR.MAX_SEGMENTS
+    assert all(abs(v) <= 1.0 + 1e-9 for k, v in r if k == "line")
     end = BR.route_end((1.0, 1.0, 0.3), r)
     assert np.allclose(end[:2], (0.2, 0.4), atol=1e-9) and abs(math.remainder(end[2] + 2.0, 2 * math.pi)) < 1e-9
 
