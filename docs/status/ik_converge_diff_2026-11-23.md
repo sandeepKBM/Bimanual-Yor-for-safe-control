@@ -73,3 +73,21 @@ The hold pose differs, not the controller. Old solver (stored golden) vs SRS:
 The old DLS left the right arm on the other shoulder branch (`q1` +2.137, `q3` +1.349, a configuration that is not the mirror of the left arm); SRS picks the pair that is mirror-symmetric
 about the tray (psi -57 / +57 deg, mirrored joint signs). With that pose the same nominal segment gives `cup_tilt_max` 0.4193 (old 0.5239), `obj_tilt_max` 0.4183 (0.5228),
 `Fz_max` 5.0673 (5.0832), `tau_ratio` 0.0905 (0.0908). Not isolated: which part of the pose change (elbow height 0.832 -> 0.783 m on the left, wrist q5/q6) causes the tilt difference.
+
+## Re-baselined to the SRS IK (user ruling 11-23: "Merge, re-baseline now")
+Goldens (`bimanual_data/results/restructure_goldens_2026-11-22/egl/`): the five stored files and their `.sha256` were copied to `egl/before_ik_srs/` (verified equal), then replaced by the files written from c9c47cd. The values listed in the golden table above (old -> new) are the changes; a second `gold_par.sh` run prints SAME for all five against the new store.
+
+| item | old value | new value |
+|---|---|---|
+| golden carry (123 entries), e.g. `cup_tilt_max` | 0.5239 | 0.4193 |
+| golden base_route (32 entries), e.g. `cup_tilt_max_deg` | 0.469 | 0.4892 |
+| golden rows (16 entries), e.g. worst waypoint of `box/static_cell/worst_one` | p11 | p0 |
+| golden run3_mock (2 entries), `refusal/why` hold-clearance count | 16 / 12 | 14 / 12 |
+| golden run3_mock_w2 (3 entries), first rejection reason | segment 2 `Lift_Top_collision` | segment 0 `left_arm_link4_col` |
+| `test_grasp_search.py::test_box_table_reproduced[0]` | hold clearance, left 16, right 12 | hold clearance, left 14, right 12 |
+| `test_box_table_reproduced[4]` | IK (joint limit), left 18, right 0 | IK (joint limit), left 15, right 0 |
+| `test_box_table_reproduced[5]` | IK (joint limit), left 0, right 15 | IK (joint limit), left 0, right 12 |
+
+The test now carries its expected numbers inline and no longer reads the 11-20 per-world JSONs. No other test failed because of the SRS change in the files that were run.
+
+The MEASURED 11-20 grasp-alternatives table (`downloads/bimanual/2026-11-20_grasp_alternatives/`) was made with the DLS solver. Re-measuring it with the SRS IK is an open item.
