@@ -14,6 +14,7 @@ from world_model.v2.proposer import propose as PP
 from world_model.v2.proposer import prompt as PR
 from world_model.v2.proposer import schema as S
 from world_model.v2.proposer.skills import catalog as CAT
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card  # noqa: F401  (SYNTHETIC TEST FIXTURE card: loaded keys of box_behind)
 
 T0 = {"contents_mass_kg": (0.5, 5.0)}
 
@@ -148,7 +149,7 @@ def test_mock_t2_reask_kind_registered():
 
 
 @pytest.mark.parametrize("task", ["box", "tray6", "pot", "box_behind"])
-def test_proposed_v2_plan_round_trips_into_compile(task, tmp_path):
+def test_proposed_v2_plan_round_trips_into_compile(task, tmp_path, synthetic_loaded_card):          # the goal check reads the loaded card entry of a base task (USER 11-24)
     """regression (11-09): a plan dict from propose() lists probes as ids; compile_plan re-validates it as a reply, so reply_of must restore [{"skill": id}]."""
     from world_model.v2.proposer import compile as PC
     plan, _ = PP.propose(task, backend_spec="mock:fixture", cache_dir=tmp_path / "c")

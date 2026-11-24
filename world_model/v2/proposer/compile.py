@@ -9,13 +9,13 @@ The fallback becomes the phases run when the plan is refused (fallback_phases).
 
 Checks done here (MODEL = scene geometry, scenes.support_tops; ASSUMED = a number we chose, listed in ASSUMPTIONS):
   * place(support): descent to the support top; the object centre must be over the support's xy extent
-  * the object never goes below its start support top; horizontal motion needs MIN_CLEAR_M clearance above it at both ends (no dragging)  [MIN_CLEAR_M ASSUMED]
+  * the object never goes below its start support top; horizontal motion needs CLEAR_M[kind of the task's object] clearance above it at both ends (no dragging)  [CLEAR_M ASSUMED, planners/closed_chain.py; USER 11-24 "CLEAR_M everywhere"]
   * every motion has length >= MIN_MOVE_M  [ASSUMED]
-  * the plan ends on the task's goal support within GOAL_TOL_M of the goal xy  (prompt.task_spec)
+  * the plan ends on the task's goal support within GOAL_TOL_M (5 cm, USER 11-24 "5 cm incl. base error") of the goal xy  (prompt.task_spec); a base task adds its MEASURED base end-error
   * table-behind tasks (schema.BASE_TASKS, design 2026-11-09 section 2): lift -> optional move -> base_move -> optional move -> place(goal support) -> release.  base_move needs
-    the object >= MIN_CLEAR_M above counter 1 (no dragging), a `level` (caller: adapters.base_tip_model.pick_level; None -> rejected "no base level passes the tip row").
+    the object >= CLEAR_M above counter 1 (no dragging), a `level` (caller: adapters.base_tip_model.pick_level; None -> rejected "no base level passes the tip row").
     Arm numbers after the base move are WORLD translations; they are rotated into the base frame for the WaypointPlan (deltas are arm-space, base frame).  The goal check
-    maps the object's base-frame position through the NOMINAL end pose of the route (sim truth end pose: no odometry error, ASSUMED A5).  The sweep / height / reach checks
+    maps the object's base-frame position through the NOMINAL end pose of the route (sim truth end pose: no odometry error, ASSUMED A5); the goal check adds the MEASURED base end-error box of the loaded card entry (base_route.carry_end_error; USER 11-24).  The sweep / height / reach checks
     run in the planner (closed_chain.geometry_for -> base_route.check).
   * build=True: the planner builds it (SRS IK, joint limits, shelf collision, TOPP-RA); PlanRefused -> plan_rejected stage "planner" with the planner's reason
 Not checked here (the checker's job, not built): torque / spill / support rows for the plan (admission today = carry_cert.static_cell over the compiled segments),
@@ -33,13 +33,18 @@ from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.proposer import prompt as PR
 from world_model.v2.proposer import schema as S
 
-MIN_CLEAR_M = 0.02          # ASSUMED [m]: height of the object underside above its start support for any horizontal motion (the planner's own shelf clearance CLEAR_M is separate)
 MIN_MOVE_M = 0.005          # ASSUMED [m]: shortest motion (a shorter one is degenerate for the timing)
 Z_EPS = 1e-6
-ASSUMPTIONS = dict(MIN_CLEAR_M=dict(tag="ASSUMED", value=MIN_CLEAR_M, src="compile.py: horizontal motion clearance above the start support"),
+ASSUMPTIONS = dict(CLEAR_M=dict(tag="ASSUMED", value=dict(CCP.CLEAR_M), src="planners/closed_chain.py:CLEAR_M, per object kind (USER 11-24 \"CLEAR_M everywhere\"): object underside above its start support for any horizontal motion; the planner's lift height"),
                    MIN_MOVE_M=dict(tag="ASSUMED", value=MIN_MOVE_M, src="compile.py: shortest motion"),
-                   GOAL_TOL_M=dict(tag="ASSUMED", value=PR.GOAL_TOL_M, src="decision 11-03 goal tolerance 3 cm"),
+                   GOAL_TOL_M=dict(tag="ASSUMED", value=PR.GOAL_TOL_M, src="USER 11-24 \"5 cm incl. base error\": the plan's miss + the crate set + (base tasks) the MEASURED base end-error of the final route <= this"),
                    ranges=dict(tag="ASSUMED", value=S.RANGE_TAG, src="schema.STEP_SKILLS"))
+
+
+def clear_m(task):
+    """the object-underside clearance above its start support for horizontal motion: the planner's CLEAR_M of the task's object kind (one source, USER 11-24 "CLEAR_M everywhere")."""
+    from world_model.v2.core import tasks as TK
+    return float(CCP.CLEAR_M[TK.task(str(task)).kind])
 
 
 @dataclass
@@ -141,6 +146,7 @@ def _compile_plan(plan, task, world=None, build=True, level=None, level_pre=None
     spec = PR.task_spec(task, world)
     if task in S.BASE_TASKS:
         return _compile_behind(tp, task, world, build, level, pid, spec, level_pre)
+    CLR = clear_m(task)
     sup = spec["supports"]
     t0 = sup["counter"]["top"]                      # the object starts on the counter
     sx, sy = spec["start_xy"]
@@ -169,8 +175,8 @@ def _compile_plan(plan, task, world=None, build=True, level=None, level_pre=None
         horiz = float(np.hypot(d[0], d[1])) > 1e-9
         if new[2] < -Z_EPS and not (sk == "place"):
             errs.append(f"step {i} {sk}: the object would go to {new[2]:.3f} m relative to its start support (below it)")
-        if horiz and (pos[2] < MIN_CLEAR_M - Z_EPS or new[2] < MIN_CLEAR_M - Z_EPS):
-            errs.append(f"step {i} {sk}: horizontal motion with the object {min(pos[2], new[2]):.3f} m above its start support; needs >= {MIN_CLEAR_M} m at both ends (no dragging)")
+        if horiz and (pos[2] < CLR - Z_EPS or new[2] < CLR - Z_EPS):
+            errs.append(f"step {i} {sk}: horizontal motion with the object {min(pos[2], new[2]):.3f} m above its start support; needs >= {CLR} m at both ends (CLEAR_M) (no dragging)")
         name = f"s{i}_{sk}"
         rc = st.recoveries
         names.append(name)
@@ -202,6 +208,7 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
     setm = PR.is_set_world(w)                                   # G3 11-20: set mode FAILS CLOSED: no point fallback for a support or a crate without set bounds
     if setm and getattr(be, "__name__", "").rsplit(".", 1)[-1] != "geom_world":
         _reject(["set world: the plan must be compiled with the set backend (BR.use_backend(adapters.geom_world)), the active backend is not it"])
+    CLR = clear_m(task)
     sup = spec["supports"]
     t0 = sup["counter"]["top"]
     sx, sy = spec["start_xy"]
@@ -250,8 +257,8 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
             route = BR.normalize_route(a["route"])
             if level is None:
                 errs.append(f"step {i} base_move: no base level passes the tip row (level=None); the planner cannot time the route")
-            if pos[2] < MIN_CLEAR_M - Z_EPS:
-                errs.append(f"step {i} base_move: the object is {pos[2]:.3f} m above counter 1; the base must not move with the object closer than {MIN_CLEAR_M} m to the support (no dragging; lift first)")
+            if pos[2] < CLR - Z_EPS:
+                errs.append(f"step {i} base_move: the object is {pos[2]:.3f} m above counter 1; the base must not move with the object closer than {CLR} m (CLEAR_M) to the support (no dragging; lift first)")
             if bases:
                 errs.append(f"step {i} base_move: a second base_move (one per plan)")
             if not names:
@@ -291,8 +298,8 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
         horiz = float(np.hypot(d[0], d[1])) > 1e-9
         if new[2] < -Z_EPS and not (sk == "place"):
             errs.append(f"step {i} {sk}: the object would go to {new[2]:.3f} m relative to its start support (below it)")
-        if horiz and (pos[2] < MIN_CLEAR_M - Z_EPS or new[2] < MIN_CLEAR_M - Z_EPS):
-            errs.append(f"step {i} {sk}: horizontal motion with the object {min(pos[2], new[2]):.3f} m above its start support; needs >= {MIN_CLEAR_M} m at both ends (no dragging)")
+        if horiz and (pos[2] < CLR - Z_EPS or new[2] < CLR - Z_EPS):
+            errs.append(f"step {i} {sk}: horizontal motion with the object {min(pos[2], new[2]):.3f} m above its start support; needs >= {CLR} m at both ends (CLEAR_M) (no dragging)")
         name = f"s{i}_{sk}"
         names.append(name)
         deltas.append(tuple(round(float(x), 9) for x in d))
@@ -309,11 +316,23 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
     if e_goal > 0.0:
         goal["miss_worst_m"] = float(goal["miss_m"] + e_goal)
         goal["miss_worst_tag"] = "point miss + |crate start-position half-widths| (proof under MODEL over the measured set)"
+    e_base = 0.0
+    if bases and bases[-1][1]:                                    # USER 11-24 "5 cm incl. base error": the MEASURED end-pose error box of the final (loaded) route enters the goal check; no card entry -> refuse, never zero
+        e_base, e_base_tag, e_base_src = BR.carry_end_error(bases[-1][2], task, tuple(bases[-1][1]))
+        if e_base is None:
+            errs.append("reason=missing_card")
+            errs.append(f"{task}: loaded base_move (level {bases[-1][2]}): base end-pose error for the goal check: {e_base_tag}")
+            e_base = 0.0
+        else:
+            goal.update(base_end_error_m=float(e_base), base_end_error_tag=e_base_tag, base_end_error_src=e_base_src)
+    if e_base > 0.0:
+        goal["miss_worst_m"] = float(goal["miss_m"] + e_goal + e_base)
+        goal["miss_worst_tag"] = "point miss + |crate start-position half-widths| (proof under MODEL over the measured set) + MEASURED base end-error (worst xy corner of the loaded card box)"
     if goal["end_support"] != spec["goal_support"]:
         errs.append(f"the plan places on {goal['end_support']!r}, the task goal is on {spec['goal_support']!r}")
-    if goal["miss_m"] + e_goal > spec["goal_tol_m"]:
+    if goal["miss_m"] + e_goal + e_base > spec["goal_tol_m"]:
         errs.append(f"the plan ends at world xy ({end[0]:.3f}, {end[1]:.3f}), {goal['miss_m']:.3f} m from the goal ({spec['goal_xy'][0]}, {spec['goal_xy'][1]})"
-                    + (f" (+{e_goal:.4f} m for the crate position set)" if e_goal > 0.0 else "") + f"; tolerance {spec['goal_tol_m']} m")
+                    + (f" (+{e_goal:.4f} m for the crate position set)" if e_goal > 0.0 else "") + (f" (+{e_base:.4f} m MEASURED base end-error)" if e_base > 0.0 else "") + f"; tolerance {spec['goal_tol_m']} m")
     if errs:
         if level is None and bases:
             raise S.PlanRejected("planner", [e for e in errs if "level" in e] + ["reason=base_level"] + [e for e in errs if "level" not in e])

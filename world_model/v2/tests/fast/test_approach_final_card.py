@@ -31,7 +31,8 @@ class _BE:
 def _check(dists, margin):
     be = _BE(dists)
     c = AP._Check.__new__(AP._Check)
-    c.inp, c.be, c.clr, c.clr_path, c.p0, c._pairs, c.n_sweep = type("I", (), {"world": None})(), be, CLR, CLR, (0.0, 0.0, 0.0), _Pairs(), 0
+    c.inp, c.be, c.clr, c.clr_path, c.p0, c._pairs, c.n_sweep = type("I", (), {"world": None})(), be, CLR, CLR, (0.0, 0.0, 0.0), {(0.0, 0.0, 0.0): _Pairs()}, 0
+    c.corners, c.poses = [(0.0, 0.0, 0.0)], [(0.0, 0.0, 0.0)]                   # no pre-grasp base_move: the nominal pose only
     c.final_pair_margin = None if margin is None else ATC.const_pair_margin(margin)[0]
     return c, be
 

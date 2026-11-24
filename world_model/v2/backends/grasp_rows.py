@@ -84,9 +84,9 @@ def load_card(path=None, arms=None, level=None, route=None):
             if not e.get("valid"):
                 return None, card, f"{REASON_MISSING}: {arms}/{level} invalid (U kinds {e.get('U_kinds')})"
             if route is not None:
-                why = covers(e["covered"], route)
+                why, _note = BR.card_covers(e["covered"], route)          # segment count relaxed under BR.CARD_SEGMENTS_ANY (ASSUMED, USER 11-24 "Segments ASSUMED, ranges card"); line / turn bind
                 if why:
-                    return None, card, f"{REASON_MISSING}: route outside the measured family ({why})"
+                    return None, card, BR.outside_family_reason(why)
             return _box_of(e["box"]), card, ""
         return _box_of(card["box"]), card, ""
     except (KeyError, TypeError, ValueError, IndexError, AttributeError) as e:
@@ -245,6 +245,12 @@ def grasp_rows(world, plan, base_box=None, task=None, backend=None, card_path=No
         base_box, _card, why = load_card(card_path, *key)
         if base_box is None:
             return [_fail("grasp_approach", why, REASON_MISSING), _fail("grasp_hold", why, REASON_MISSING)]
+        try:
+            _why, note = BR.card_covers(_card["per"][f"{key[0]}/{key[1]}"]["covered"], key[2]) if isinstance(_card.get("per"), dict) else ("", "")
+        except (KeyError, TypeError, ValueError):
+            note = ""
+        if note:
+            box_tag = f"{box_tag}; {note}"
     be = backend or BR.default_backend()
     CCP, AP = RG.planner_module(planner), RG.planner_module("approach")       # the caller's planner (name or module) and its approach planner
     from world_model.v2.backends.carry import nyu_hold as NH

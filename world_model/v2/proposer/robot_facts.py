@@ -167,7 +167,7 @@ FACTS = [
     ("step_move_dy_m", _step_range("move", "dy"), "m", "ASSUMED", "proposer/schema.py:STEP_SKILLS"),
     ("step_move_dz_m", _step_range("move", "dz"), "m", "ASSUMED", "proposer/schema.py:STEP_SKILLS"),
     ("step_min_motion_m", lambda: _compile().MIN_MOVE_M, "m", "ASSUMED", "proposer/compile.py:MIN_MOVE_M"),
-    ("step_min_height_above_start_support_m", lambda: _compile().MIN_CLEAR_M, "m", "ASSUMED", "proposer/compile.py:MIN_CLEAR_M"),
+    ("step_min_height_above_start_support_m", lambda: dict(_cc().CLEAR_M), "m", "ASSUMED", "planners/closed_chain.py:CLEAR_M"),
     ("grasp_pitch_range_deg", lambda: _schema().GRASP_PITCH_DEG, "deg", "ASSUMED", "proposer/schema.py:GRASP_PITCH_DEG"),
     ("grasp_standoff_m", lambda: _appr().STANDOFF_M, "m", "ASSUMED", "planners/approach.py:STANDOFF_M"),
     ("grasp_close_time_s", lambda: _appr().CLOSE_T_S, "s", "ASSUMED", "planners/closed_chain.py:CLOSE_T_S"),

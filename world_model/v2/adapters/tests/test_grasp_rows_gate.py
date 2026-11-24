@@ -100,9 +100,11 @@ def test_load_card_per_key(tmp_path):
     assert GR.load_card(_per_card(tmp_path), "pregrasp", "L1", route)[0] is None
     b2, _, w2 = GR.load_card(_per_card(tmp_path, valid=False, U_kinds=["wheel_liftoff"]), "tucked", "L1", route)
     assert b2 is None and "invalid" in w2 and "wheel_liftoff" in w2
-    for r, frag in (((("line", 0.4),), "line"), ((("turn", -25.0),), "turn"), ((("line", 0.1),) * 3, "segments")):
+    for r, frag in (((("line", 0.4),), "line"), ((("turn", -25.0),), "turn"), ((("line", 0.1),) * 2 + (("line", 0.4),), "line")):
         b3, _, w3 = GR.load_card(_per_card(tmp_path), "tucked", "L1", r)
         assert b3 is None and "outside the measured family" in w3 and frag in w3
+    b4, _, w4 = GR.load_card(_per_card(tmp_path), "tucked", "L1", (("line", 0.1),) * 3)                # more segments than measured: relaxed (ASSUMED, USER 11-24), ranges still bind
+    assert b4 is not None and w4 == ""
     assert GR.load_card(_per_card(tmp_path), None)[0]["dx_m"] == (-0.01, 0.01)                       # no pre-grasp move: the top-level box
     assert GR.load_card(_card(tmp_path), "tucked", "L1", route)[0] == {k: tuple(v) for k, v in TEST_BOX.items()}      # a fixture card without `per`
     bad = _per_card(tmp_path, box=dict(dx_m=[0.0, 1.0]))

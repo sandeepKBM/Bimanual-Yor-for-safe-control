@@ -6,7 +6,7 @@ vocabulary and the output format.  It holds NO hidden truth: no sampled world, n
 states its own belief B).  The text is deterministic (no times, no random ids), so the response cache replays offline.
 
 Destinations: GOAL_DXY of stack/tasks.py (ASSUMED, user-confirmed 11-02) turned into a world xy -- the same destination the fixture plans reach, so
-a model plan and the fixture plan are judged on one goal.  Goal tolerance GOAL_TOL_M = 0.03 m (decision 11-03 "goal tolerance 3 cm", ASSUMED).
+a model plan and the fixture plan are judged on one goal.  Goal tolerance GOAL_TOL_M = 0.05 m (USER 11-24 "5 cm incl. base error", ASSUMED).
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from world_model.v2.proposer import schema as S
 from world_model.v2.core.config import config
 from world_model.v2.checks import grade as GR
 
-GOAL_TOL_M = 0.03                 # ASSUMED (11-03 handoff "goal tolerance 3 cm"): end xy of the plan vs the task goal xy
+GOAL_TOL_M = 0.05                 # ASSUMED (USER 11-24 "5 cm incl. base error"): end xy of the plan vs the task goal xy; for a base task the MEASURED base end-pose error of the final route is part of it (proposer/compile.py)
 
 
 def _world(task, world=None):
