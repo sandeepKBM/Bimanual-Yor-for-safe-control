@@ -327,6 +327,21 @@ class _Self:
         return float(best[0]), (None if best[1] is None else [nm(best[1][0]), nm(best[1][1])])
 
 
+def base_end_error_corners(inp):
+    """[(dx, dy, dyaw_deg)]: the base poses (offsets from the planning world's base pose) the approach and the hold are checked at (USER 11-24 "Planner checks the 8 corners").  A plan with a pre-grasp
+    base_move: backends/grasp_rows.corners() of the MEASURED end-pose error box of the card entry "<arms>/<level>" (grasp_rows.load_card, the call the job's grasp_rows makes; the nominal pose and the
+    8 corners, sampled).  Raises PlanRefused (reason missing_card) when the entry is missing / invalid / does not cover the route.  A plan without one: the nominal pose only (no drive, no drive error)."""
+    wp = getattr(inp, "wp", None)
+    if wp is None or not getattr(wp, "pre_base", None):
+        return [(0.0, 0.0, 0.0)]
+    GR = importlib.import_module("world_model.v2.backends.grasp_rows")
+    route, level, arms = wp.pre_base[0]
+    box, _card, why = GR.load_card(None, arms, level, tuple(route))
+    if box is None:
+        raise CCP.PlanRefused(f"grasp approach: base end-pose error box of the pre-grasp base_move (arms {arms}, level {level}): {why}", reason=GR.REASON_MISSING, arms=arms, level=level)
+    return GR.corners(box)
+
+
 class _Pairs:
     """clearance of the FINAL leg, computed by the routine nyu_hold uses to certify the hold pose: the hold scene (nyu_hold._model of the world with the base moved by its base_pose, exactly as
     hold_pose / solve build it), nyu_hold._pose_clear (clearance.report: arms vs world incl. floor and base geoms, non-claw robot geoms vs object, arm vs arm; jaw_body_min: claw geoms vs the object
@@ -336,11 +351,12 @@ class _Pairs:
     hold's jaw state min(that, the gap the hold realizes at the last sample)), the claw vs the other tab >= clr.  Lazy imports (the stack core imports no physics).  Sampled."""
     floor = None          # own-tab threshold floor (hold jaw state only, see own_tab_at_hold)
 
-    def __init__(self, inp):
+    def __init__(self, inp, ex=(0.0, 0.0, 0.0)):
         self.NH = NH = importlib.import_module("world_model.v2.backends.carry.nyu_hold")
         self.CL, self.G, self.ng, self.mj = NH.CL, NH.G, importlib.import_module("world_model.v2.robots.nero_arm.nyu_gripper"), NH.mujoco
         wset = inp.world
         dp = tuple(float(v) for v in getattr(wset, "base_dpose", (0.0, 0.0, 0.0)))
+        dp = tuple(dp[i] + float(ex[i]) for i in range(3))                             # the base end-pose error corner (dyaw in deg, as nyu_hold's base_pose)
         w = CCP._plan_point(wset)                                                      # a set world: its point (midpoint) sim world (R4); base_dpose is applied below as for a truth world
         w0 = dataclasses.replace(w, base_dpose=(0.0, 0.0, 0.0))
         self.m, self.d = NH._model(w0) if dp == (0.0, 0.0, 0.0) else NH._model(w0, dp)           # as nyu_hold.hold_pose(replace(w, base_dpose=0), base_pose=dp)
@@ -413,10 +429,17 @@ class _Check:
         self.final_pair_margin = getattr(be, "ARM_TRACK_FINAL_PAIR_MARGIN", None)   # MEASURED per-arm-geom path deviation of the FINAL leg (same card, arm_track_card.pair_margin(card, "final")); None until the card is installed
         self.clr_path = clr
         self.p0 = be.start_pose(inp.world)
+        self.corners = base_end_error_corners(inp)                       # the base poses of the approach and the hold (nominal first); [nominal] without a pre-grasp base_move
+        self.poses = [self._pose(ex) for ex in self.corners]
+        wp = getattr(inp, "wp", None)
+        self.travel_corners = [(0.0, 0.0, 0.0)] if (wp is not None and wp.pre_base and wp.pre_base[0][2] == "pregrasp") else self.corners     # with arms = pregrasp the travel leg ran during the drive
         self._self = None
-        self._pairs = None
+        self._pairs = {}
         self._ref = [(q_travel, 1.0), ({s: np.asarray(inp.q0[s], float) for s in SIDES}, 1.0)]
         self.n_sweep = 0
+
+    def _pose(self, ex):
+        return (self.p0[0] + ex[0], self.p0[1] + ex[1], self.p0[2] + math.radians(ex[2]))
 
     @property
     def selfc(self):
@@ -428,11 +451,15 @@ class _Check:
         """-> dict(ok, min_dist_m, pair, kind ("world" | "self"), leg, n_samples) over the samples idx (default: _stride_idx) of Q."""
         idx = _stride_idx(Q) if idx is None else idx
         qs = [{s: Q[s][i] for s in SIDES} for i in idx]
-        r = self.be.sweep(self.inp.world, [(k, *self.p0) for k in range(len(qs))], q_per_pose=qs, load_rides=False, claw_frac=frac, clearance_min=self.clr_path, **({} if self.pair_margin is None else dict(pair_margin=self.pair_margin)))
-        self.n_sweep += len(qs)
+        r, cx = None, (0.0, 0.0, 0.0)
+        for ex in ([(0.0, 0.0, 0.0)] if what == "pre-grasp pose" else self.travel_corners):      # the worst over the base end-pose error corners
+            ri = self.be.sweep(self.inp.world, [(k, *self._pose(ex)) for k in range(len(qs))], q_per_pose=qs, load_rides=False, claw_frac=frac, clearance_min=self.clr_path, **({} if self.pair_margin is None else dict(pair_margin=self.pair_margin)))
+            self.n_sweep += len(qs)
+            if r is None or float(ri["min_dist"]) < float(r["min_dist"]):
+                r, cx = ri, ex
         w = r.get("worst") or {}
         pair = w.get("pair")                                           # absent when no geom pair was within the backend's search range (nothing near), or the backend returned no pair
-        out = dict(leg=what, n_samples=len(idx), min_dist_m=float(r["min_dist"]), pair=list(pair) if pair else ["-", "-"], kind="world", group=w.get("group"),
+        out = dict(leg=what, n_samples=len(idx), min_dist_m=float(r["min_dist"]), pair=list(pair) if pair else ["-", "-"], kind="world", group=w.get("group"), corner=list(cx),
                    worst_sample=int(idx[min(int(w.get("seg", 0)), len(idx) - 1)]))
         if not pair and out["min_dist_m"] < self.clr_path:                  # fail closed: a too-small distance with no pair named is not accepted as clear
             out.update(pair=["?", "?"], reason="backend sweep reported a distance below the clearance without naming a geom pair")
@@ -444,22 +471,32 @@ class _Check:
         return out
 
     def final_path(self, Q, frac, what, hold_state=False):
-        """the final leg by nyu_hold's own hold-certificate routine with the per-pair rule (see _Pairs); no separate self check (the certificate has arm-arm and arm-base).  -> dict like path(), plus rule."""
-        if self._pairs is None:
-            self._pairs = _Pairs(self.inp)
+        """the final leg by nyu_hold's own hold-certificate routine with the per-pair rule (see _Pairs), at every base end-pose error corner; the worst corner's result (smallest margin).  -> dict like path(), plus rule, corner."""
+        worst = None
+        for ex, pose in zip(self.corners, self.poses):
+            out = self._final_at(Q, frac, what, hold_state, ex, pose)
+            if worst is None or out["margin_m"] < worst["margin_m"]:
+                worst = out
+        return worst
+
+    def _final_at(self, Q, frac, what, hold_state, ex, pose):
+        """final_path at one base pose (ex = its offset from the planning world's base pose); no separate self check (the certificate has arm-arm and arm-base)."""
+        if ex not in self._pairs:
+            self._pairs[ex] = _Pairs(self.inp, ex)
+        pairs = self._pairs[ex]
         idx = _stride_idx(Q)
-        self._pairs.floor = None
+        pairs.floor = None
         if hold_state:                                            # the hold's own jaw state: the claw-vs-own-tab gap must not fall below the gap the hold itself realizes (MODEL, measured at the last sample)
-            self._pairs.floor = self._pairs.own_tab_at_hold(Q, frac)
-        mg, dist, pair, t = self._pairs.path(Q, idx, frac, self.clr)
-        self._pairs.floor = None
+            pairs.floor = pairs.own_tab_at_hold(Q, frac)
+        mg, dist, pair, t = pairs.path(Q, idx, frac, self.clr)
+        pairs.floor = None
         out = dict(leg=what, n_samples=len(idx), min_dist_m=float(dist if dist is not None else self.clr), pair=pair if pair else ["-", "-"], kind="world", threshold_m=float(t), margin_m=float(mg),
-                   rule="claw vs its own tab >= GRASP_CLEARANCE_M, all else >= CLEARANCE_MIN")
+                   rule="claw vs its own tab >= GRASP_CLEARANCE_M, all else >= CLEARANCE_MIN", corner=list(ex))
         if self.final_pair_margin is not None and len(idx) > 1:
             # MEASURED arm path-tracking deviation of the final leg (USER 11-23: the planner applies the card the grasp_approach row applies): the SAME rule as backends/grasp_rows.py -- every sample but the
             # last (the hold: no margin) swept by the backend with only claw-vs-own-tab exempt, each pair (arm geom g, world geom) must clear CLEARANCE_MIN + final_pair_margin(g)
             qs = [{s: Q[s][i] for s in SIDES} for i in idx[:-1]]
-            r = self.be.sweep(self.inp.world, [(k, *self.p0) for k in range(len(qs))], q_per_pose=qs, load_rides=False, claw_frac=frac, clearance_min=self.clr_path, skip_pair=own_tab_pair,
+            r = self.be.sweep(self.inp.world, [(k, *pose) for k in range(len(qs))], q_per_pose=qs, load_rides=False, claw_frac=frac, clearance_min=self.clr_path, skip_pair=own_tab_pair,
                               pair_margin=self.final_pair_margin)
             self.n_sweep += len(qs)
             w = r.get("worst") or {}
@@ -764,6 +801,10 @@ def plan_approach_list(inp, q_travel, standoffs=STANDOFF_LIST_M, backend=None, c
 
 def approach_for(inp):
     k = inp.key()
+    try:
+        k = (k, tuple(base_end_error_corners(inp)))                      # the card box is part of the cached plan
+    except CCP.PlanRefused:
+        pass
     if k not in _APPROACH:
         try:
             _APPROACH[k] = plan_approach_list(inp, tucked_q())
