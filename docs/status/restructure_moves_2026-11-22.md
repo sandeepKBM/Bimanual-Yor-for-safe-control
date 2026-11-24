@@ -6,7 +6,7 @@ Scope (USER 2026-11-22): Part B through the moves. Parent plan: `restructure_pla
 ## Gate for every commit
 1. `python -m world_model.v2.runs.goldens --check`: all four smokes SAME (goldens in
    `/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-11-22/`).
-2. `pytest world_model/v2/tests/fast world_model/v2/stack/tests/test_dependency_rules.py` green. The layout and dated-path
+2. `pytest world_model/v2/tests/fast` green. The layout and dated-path
    baselines are rewritten in the same commit (moved files leave the layout baseline; it only shrinks).
 3. `py_compile` of every changed file; `git grep` finds no import of the old module path outside its shim.
 At the end of the night: the full cluster suite against the 11-22 swfix3 list.

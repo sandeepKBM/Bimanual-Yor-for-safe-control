@@ -48,9 +48,6 @@
  "checks/base_stop.py": {
   "results/base_stop_card_2026-11-16": 1
  },
- "nero/contents/tests/test_arm_track.py": {
-  "results/arm_track_2026-11-21": 1
- },
  "nero/results/base_stop_card_2026-11-16/measure_base_stop.py": {
   "results/base_stop_card_2026-11-16": 1
  },
@@ -119,5 +116,8 @@
  },
  "stack/tests/golden/make_golden.py": {
   "results/pan_cert_v2_2026-10-29": 2
+ },
+ "tests/fast/test_arm_track.py": {
+  "results/arm_track_2026-11-21": 1
  }
 }

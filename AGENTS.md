@@ -17,7 +17,7 @@ Folder names are under `world_model/v2/`.
 - Where a new file goes: the `bimanual-layout` skill. One rules file, `world_model/v2/tests/fast/layout_rules.json`, feeds the
   layout hook, `world_model/v2/tests/fast/test_layout.py` and the layer rule.
 - Imports go down this order only: core, robots, controllers, checks, backends, envs, proposer/planners/executor, runs
-  (`world_model/v2/stack/tests/test_dependency_rules.py`).
+  (`world_model/v2/tests/fast/test_dependency_rules.py`).
 - In the new layout: `robots/nero_arm/`, `robots/yor_base/`, `controllers/{flmpc,qp_safety}/`, `core/{state,registry}`,
   `checks/{outcome,theta,levelset}`, `planners/`, `executor/`, `runs/`. The old import paths still work; new code uses the new
   ones. Still in old places: `nero/contents/`, `nero/pan/`, `nero/base/{scene,smoke}`,
@@ -31,7 +31,7 @@ Folder names are under `world_model/v2/`.
 - Python: `/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python`.
 - Rendering needs `MUJOCO_GL=egl` and a GPU (`CUDA_VISIBLE_DEVICES=<n>`). `--no-video` runs are CPU-only.
 - The ilab nodes have no OSMesa. Tests there run with `MUJOCO_GL=disable`; rendering tests fail there.
-- Before a commit: `python -m pytest -q world_model/v2/tests/fast world_model/v2/stack/tests/test_dependency_rules.py`
+- Before a commit: `python -m pytest -q world_model/v2/tests/fast`
   (seconds).
 - A refactor keeps the goldens: `python -m world_model.v2.runs.goldens --check` prints SAME for all five. Do not export
   `MUJOCO_GL` for it.

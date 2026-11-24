@@ -73,7 +73,7 @@ def test_summarize_counts_and_percentiles():
     assert SH.pct([], 50) is None
 
 
-GOLD = Path(__file__).parent / "golden_truth_s0_4s.json"
+GOLD = Path(__file__).resolve().parents[2] / "house" / "tamp" / "rh" / "tests" / "golden_truth_s0_4s.json"  # the golden stays next to the code that records it
 
 
 @pytest.mark.skipif(not os.environ.get("RH_SLOW"), reason="short episode (~1.5 min); set RH_SLOW=1")

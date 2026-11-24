@@ -7,7 +7,7 @@ from world_model.v2.core.worlds.objects import Contents
 from world_model.v2.checks import base_motion as BM
 from world_model.v2.checks import base_tip as T
 from world_model.v2.checks.base_tip import Accel
-from world_model.v2.stack.tests.test_base_motion import C, CD, Fake, FakeClaw
+from world_model.v2.tests.fast.test_base_motion import C, CD, Fake, FakeClaw
 
 NDRAW = 25
 

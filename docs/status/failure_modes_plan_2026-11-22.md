@@ -62,7 +62,7 @@ The owner wrote this plan; nothing below is built. Paths are under `world_model/
 - `phenomena_of`: every v2 mock fixture, converted to v3 and back, gives the same probe selection and the same Rule 2 triggers.
 - `grade`: named_failed, missed, false_alarm and no_row cases.
 - Prompt gate: no advice words in the kinds card; the kinds card equals `KINDS`.
-- `stack/tests/test_dependency_rules.py` stays green (`grade.py` and `kinds.py` import no physics).
+- `tests/fast/test_dependency_rules.py` stays green (`grade.py` and `kinds.py` import no physics).
 
 ## Waves
 | Wave | Who | What |
