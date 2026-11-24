@@ -163,7 +163,7 @@ def behind_job(args, method=None, adaptive=True):
                                     why_base={L: [k + ": " + v.why for k, v in rr.items() if not v.ok] for L, rr in rows.items()})
                 else:
                     try:
-                        wp = (PC.compile_plan(plan["plan_dict"], task, build=False, level=lvl).wp if plan.get("plan_dict")
+                        wp = (PC.compile_plan(plan["plan_dict"], task, world=w, build=False, level=lvl).wp if plan.get("plan_dict")
                               else dataclasses.replace(wp0, base=tuple((a, r, lvl) for a, r, _ in wp0.base)))
                     except S.PlanRejected as e:
                         decision = dict(decision, action="refuse (compile at level)", a_admit=None, refused_by="compile", why_compile=[e.stage, list(e.reasons)])
