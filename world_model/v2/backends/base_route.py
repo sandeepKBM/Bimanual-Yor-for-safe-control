@@ -169,22 +169,52 @@ def card_covers(covered, route):
     return covers(covered, route), ""
 
 
-def carry_tracking_margin(level, task, route, card_path=None):
-    """margin of a LOADED base_move (the carry, or a continuation of it) of `task` at `level`: path_dev.dev_max_m of key "loaded:<task>/<level>" of the END card.  The key must be valid and cover
-    `route` (covers()).  -> (margin_m, tag, src); (None, why, src) when anything is missing / invalid / uncovered (the caller fails closed: reason missing_card)."""
+def _loaded_entry(level, task, route, card_path=None):
+    """the card entry "loaded:<task>/<level>" of the END card, valid and covering `route` (card_covers).  -> (entry, key, src, note, why); entry None when anything is missing / invalid / uncovered (why = the
+    refusal text, reason missing_card)."""
     src = str(card_path or END_CARD)
     key = f"loaded:{task}/{level}"
     try:
         e = _read_card(src)["per"][key]
         if not e.get("valid"):
-            return None, f"missing_card: {key} invalid in {src} (U kinds {e.get('U_kinds')})", src
+            return None, key, src, "", f"missing_card: {key} invalid in {src} (U kinds {e.get('U_kinds')})"
         why, note = card_covers(e["covered"], route)
         if why:
-            return None, f"missing_card: route outside the measured family of {key} ({why})", src
-        m, tag = _path_dev_margin(e, key, src)
-        return m, (f"{tag}; {note}" if note else tag), src
+            return None, key, src, "", f"missing_card: route outside the measured family of {key} ({why})"
+        return e, key, src, note, ""
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
+        return None, key, src, "", f"missing_card: no MEASURED path deviation for {key} in {src} ({ex.__class__.__name__}: {str(ex)[:120]})"
+
+
+def carry_tracking_margin(level, task, route, card_path=None):
+    """margin of a LOADED base_move (the carry, or a continuation of it) of `task` at `level`: path_dev.dev_max_m of key "loaded:<task>/<level>" of the END card.  The key must be valid and cover
+    `route` (card_covers).  -> (margin_m, tag, src); (None, why, src) when anything is missing / invalid / uncovered (the caller fails closed: reason missing_card)."""
+    e, key, src, note, why = _loaded_entry(level, task, route, card_path)
+    if e is None:
+        return None, why, src
+    try:
+        m, tag = _path_dev_margin(e, key, src)
+    except (ValueError, KeyError, TypeError, AttributeError) as ex:
         return None, f"missing_card: no MEASURED path deviation for {key} in {src} ({ex.__class__.__name__}: {str(ex)[:120]})", src
+    return m, (f"{tag}; {note}" if note else tag), src
+
+
+def carry_end_error(level, task, route, card_path=None):
+    """the MEASURED base end-pose error of a LOADED base_move of `task` at `level`, as a world-xy length: the worst corner of the (dx_m, dy_m) box of key "loaded:<task>/<level>" of the END card
+    (hypot of the larger |bound| per axis).  The key must be valid and cover `route` (card_covers).  -> (error_m, tag, src); (None, why, src) when anything is missing / invalid / uncovered
+    (the caller refuses, reason missing_card; no zero is assumed)."""
+    e, key, src, note, why = _loaded_entry(level, task, route, card_path)
+    if e is None:
+        return None, why, src
+    try:
+        bx, by = e["box"]["dx_m"], e["box"]["dy_m"]
+        err = math.hypot(max(abs(float(bx[0])), abs(float(bx[1]))), max(abs(float(by[0])), abs(float(by[1]))))
+        if not math.isfinite(err):
+            raise ValueError("non-finite box")
+    except (KeyError, TypeError, ValueError, IndexError) as ex:
+        return None, f"missing_card: no MEASURED end-pose error box (dx_m, dy_m) for {key} in {src} ({ex.__class__.__name__}: {str(ex)[:120]})", src
+    tag = f"MEASURED {src}: {key} end-pose error box (dx_m, dy_m), worst xy corner norm (n={e.get('n')} driven runs, max over n, sampled, not a bound)"
+    return err, (f"{tag}; {note}" if note else tag), src
 
 
 # ---- routes -------------------------------------------------------------------------------------------------------------------------

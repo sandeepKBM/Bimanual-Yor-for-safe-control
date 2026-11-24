@@ -110,6 +110,11 @@ def test_prompt_behind():
 
 
 # ---- compile (no geometry build) --------------------------------------------------------------------------------------------------------
+@pytest.fixture(autouse=True)
+def _loaded_card(synthetic_loaded_card_module):                       # the goal check reads the loaded card entry of the task (USER 11-24); the production card has none for tray6_behind
+    return synthetic_loaded_card_module
+
+
 def _compile(d, task="tray6_behind", level="L1", build=False):
     tp = S.validate(d, task, ("counter", "counter2"))
     return CP.compile_plan(tp, task, build=build, level=level)
@@ -132,9 +137,9 @@ def test_compile_behind_ok_and_rules():
     assert "from the goal" in " ".join(e.value.reasons) or "not over the support" in " ".join(e.value.reasons)
     d2 = copy.deepcopy(d)                                              # object not lifted at base_move start
     d2["steps"][0]["args"]["dz"] = 0.02
-    d2["steps"][0]["args"]["dz"] = 0.02
-    cp2 = _compile(d2)                                                 # 2 cm = MIN_CLEAR_M is allowed by compile (the planner's CLEAR_M check is stricter)
-    assert cp2.wp.deltas[0] == (0.0, 0.0, 0.02)
+    with pytest.raises(S.PlanRejected) as e:                           # 2 cm < CLEAR_M["box"]: compile applies the planner's CLEAR_M (USER 11-24 "CLEAR_M everywhere")
+        _compile(d2)
+    assert "CLEAR_M" in " ".join(e.value.reasons)
     d2 = copy.deepcopy(d)                                              # no base_move: the goal is behind the robot
     d2["steps"].pop(1)
     d2["recoveries"] = {"0": [dict(skill="set_down", args={})], "1": [dict(skill="hold", args={})]}
@@ -198,3 +203,34 @@ def test_height_over_counter2_refused(tray_inp):
     with pytest.raises(CCP.PlanRefused) as e:
         CCP.geometry_for(inp)
     assert e.value.info["reason"] == "base_height"
+
+
+def test_goal_tol_5cm_includes_base_end_error(monkeypatch):
+    """USER 11-24 "5 cm incl. base error": GOAL_TOL_M = 0.05; for a base task the MEASURED loaded end-pose error box of the final route is added to the miss; no card entry -> refused (missing_card)."""
+    assert PR.GOAL_TOL_M == 0.05
+    d = MK.fixture_plan("tray6_behind")
+    cp = _compile(d)
+    assert cp.goal["base_end_error_m"] == 0.0 and "SYNTHETIC" in cp.goal["base_end_error_src"] or cp.goal["base_end_error_m"] == 0.0
+    monkeypatch.setattr(BR, "carry_end_error", lambda level, task, route, card_path=None: (0.051, "MEASURED test", "test"))
+    with pytest.raises(S.PlanRejected) as e:
+        _compile(d)
+    assert "MEASURED base end-error" in " ".join(e.value.reasons)
+    monkeypatch.setattr(BR, "carry_end_error", lambda level, task, route, card_path=None: (0.049, "MEASURED test", "test"))
+    cp = _compile(d)
+    assert cp.goal["base_end_error_m"] == 0.049 and cp.goal["base_end_error_tag"] == "MEASURED test" and cp.goal["miss_worst_m"] == pytest.approx(cp.goal["miss_m"] + 0.049)
+    monkeypatch.setattr(BR, "carry_end_error", lambda level, task, route, card_path=None: (None, "missing_card: no entry", "test"))
+    with pytest.raises(S.PlanRejected) as e:
+        _compile(d)
+    assert "reason=missing_card" in e.value.reasons and "missing_card: no entry" in " ".join(e.value.reasons)
+
+
+def test_carry_end_error_worst_corner(tmp_path):
+    import json
+    cov = dict(n_segments_max=4, line_m_max=1.0, turn_deg_max=180.0)
+    ent = dict(valid=True, covered=cov, n=7, box=dict(dx_m=[-0.03, 0.01], dy_m=[-0.02, 0.04], dyaw_deg=[-1.0, 1.0]), path_dev=dict(dev_max_m=0.01, n=7))
+    p = tmp_path / "C.json"
+    p.write_text(json.dumps({"per": {"loaded:box_bookcase/L1": ent}}))
+    err, tag, src = BR.carry_end_error("L1", "box_bookcase", R1, str(p))
+    assert err == pytest.approx(math.hypot(0.03, 0.04)) and tag.startswith("MEASURED ") and src == str(p)
+    assert BR.carry_end_error("L2", "box_bookcase", R1, str(p))[0] is None
+    assert BR.carry_end_error("L1", "box_bookcase", (("line", 1.5),), str(p))[0] is None            # outside the card's line range

@@ -148,8 +148,9 @@ def compile_errors(task, vals, world=None, scene=None) -> list:
         errs.append(("place_over_support", f"place(shelf): the object centre ({cx:.3f}, {cy:.3f}) is not over the support (x {tuple(sup['x'])}, y {tuple(sup['y'])})"))
     if dzp > -CMP.MIN_MOVE_M:
         errs.append(("lowering", f"place(shelf): the object underside is at {t0 + zc:.3f} m, the shelf top at {sup['top']:.3f} m; nothing to lower (needs >= {CMP.MIN_MOVE_M} m)"))
-    if zc < CMP.MIN_CLEAR_M - CMP.Z_EPS:
-        errs.append(("clearance", f"move: horizontal motion with the object {zc:.3f} m above its start support; needs >= {CMP.MIN_CLEAR_M} m (no dragging)"))
+    clr = CMP.clear_m(task)
+    if zc < clr - CMP.Z_EPS:
+        errs.append(("clearance", f"move: horizontal motion with the object {zc:.3f} m above its start support; needs >= {clr} m (CLEAR_M, no dragging)"))
     if zc < CMP.MIN_MOVE_M or math.hypot(dx, dy) < CMP.MIN_MOVE_M:
         errs.append(("min_move", "a motion is shorter than MIN_MOVE_M"))
     return errs
@@ -157,7 +158,7 @@ def compile_errors(task, vals, world=None, scene=None) -> list:
 
 def to_waypoint(task, vals, world=None, scene=None):
     """vals -> closed_chain.WaypointPlan: s0_lift (0,0,zc) -> s1_move (goal dx + place_dx, goal dy + place_dy, 0) -> s2_place (lower onto the shelf), set_down backups (= the default backups).
-    Compile rules: compile_errors() (lift dz and move dx, dy inside the schema ranges; every motion >= MIN_MOVE_M; horizontal motion >= MIN_CLEAR_M above the start support;
+    Compile rules: compile_errors() (lift dz and move dx, dy inside the schema ranges; every motion >= MIN_MOVE_M; horizontal motion >= CLEAR_M above the start support;
     place: object centre over the shelf, lowering >= MIN_MOVE_M).  -> PlanNotBuildable(reasons) otherwise."""
     from world_model.v2.planners import closed_chain as CCP
     _require(task)
