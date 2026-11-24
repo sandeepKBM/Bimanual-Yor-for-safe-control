@@ -38,7 +38,7 @@ def task_spec(task, world=None):
     from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.planners import closed_chain as CCP
     from world_model.v2.core import tasks as TK
-    if str(task) == "box_bookcase":
+    if str(task) in TK.BOOKCASE_TASKS:
         return _task_spec_bookcase(task, world)
     if getattr(TK.TASKS.get(str(task)), "base", ""):
         return _task_spec_behind(task, world)
@@ -382,7 +382,7 @@ def rejection_prompt(task, attempts, facts=None, world=None, prefix=None, named_
 # ----------------------------------------------------------------------------------------------------------------------- geometry mode (USER 11-19; BIMANUAL_GEOM_PROBE=1)
 # Codex gets NO scene numbers in its first prompt: the goal in words, the robot's own facts, four room photos (attached by the caller), the geometry schema, the probe cards.
 # It answers with priors (+ reasons), a 2D box per entity per photo (the robot's segmentation: privileged sim segmentation until Phase 8, ASSUMED) and probe requests.
-GEO_TASKS = ("box_bookcase",)
+GEO_TASKS = ("box_bookcase", "box_bookcase_v2")
 GEO_GOAL = ("Put the closed crate (it holds hidden contents) from the counter in front of the robot into the lower compartment of the two-level bookcase behind the robot, "
             "and let go.")
 GEO_PHOTOS = ("IMAGES: four photos from fixed lab cameras, one on each wall of the room (room_front, room_left, room_back, room_right, in this order), taken before anything moves. "

@@ -21,7 +21,7 @@ from world_model.v2.backends.scenes.base_geometry import base_geometry  # noqa: 
 from world_model.v2.core.worlds.base_scene import *                # noqa: F401,F403  (the spec: RETREAT_M, BC_*, mirror, is_bookcase, ...)
 from world_model.v2.core.worlds.base_scene import (ADVANCE_M, BC_ADVANCE_M, BC_DEPTH, BC_FLOOR_W, BC_GAP_M, BC_INNER_H, BC_INNER_W,  # noqa: F401
                                                    BC_INSERT_M, BC_PLINTH_H, BC_RETREAT_M, BC_SUPPORT, BC_T, GOAL_GEOMS, RETREAT_M,
-                                                   goal_geom, is_bookcase, mirror)
+                                                   bc_dim, goal_geom, is_bookcase, mirror)
 
 
 
@@ -54,14 +54,15 @@ def bookcase_geometry(world):
     mc = mirror_centre(BC_RETREAT_M, BC_ADVANCE_M)
     xr, yr = mirror(c.obj_xy, mc)                                   # obj origin (box centre) after the route
     xr, yr = xr + c.bc_dxy[0], yr + c.bc_dxy[1]                     # bookcase offset (geom_prior; 0 = nominal)
-    h1 = BC_INNER_H if c.bc_l1_h is None else float(c.bc_l1_h)      # inner height of l1
+    inner_w, inner_h, depth, gap = (bc_dim(c, k) for k in ("inner_w", "inner_h", "depth", "gap_m"))
+    h1 = inner_h if c.bc_l1_h is None else float(c.bc_l1_h)         # inner height of l1
     hx = c.box_outer[0] / 2
-    x_open = float(xr - hx - BC_GAP_M)                               # opening plane; the box front face (-x) is BC_GAP_M in front of it
+    x_open = float(xr - hx - gap)                                    # opening plane; the box front face (-x) is gap_m in front of it
     zf = float(c.counter_top)                                        # MODEL: the l1 floor top = the counter top (same arm pose as at the pick)
-    return dict(x_open=x_open, x_back_in=x_open - BC_DEPTH, y0=float(yr - BC_INNER_W / 2), y1=float(yr + BC_INNER_W / 2), z_floor=zf,
-                yaw=float(c.bc_yaw), centre=(float(x_open - BC_DEPTH / 2), float(yr)),                  # bookcase yaw about its centre (see _add_bookcase)
-                z_mid_bot=zf + h1, z_mid_top=zf + h1 + BC_T, z_top_bot=zf + h1 + BC_INNER_H + BC_T, z_top_top=zf + h1 + BC_INNER_H + 2 * BC_T,
-                box_end_xy=(float(xr), float(yr)), goal_xy=(float(xr - BC_INSERT_M), float(yr)))
+    return dict(x_open=x_open, x_back_in=x_open - depth, y0=float(yr - inner_w / 2), y1=float(yr + inner_w / 2), z_floor=zf,
+                yaw=float(c.bc_yaw), centre=(float(x_open - depth / 2), float(yr)),                  # bookcase yaw about its centre (see _add_bookcase)
+                z_mid_bot=zf + h1, z_mid_top=zf + h1 + BC_T, z_top_bot=zf + h1 + inner_h + BC_T, z_top_top=zf + h1 + inner_h + 2 * BC_T,
+                box_end_xy=(float(xr), float(yr)), goal_xy=(float(xr - bc_dim(c, "insert_m")), float(yr)))
 
 
 def _add_bookcase(spec, world, floor_z):
@@ -70,7 +71,8 @@ def _add_bookcase(spec, world, floor_z):
     t = BC_T
     xo, xb = g["x_open"], g["x_back_in"]
     xc, hxs = (xo + xb) / 2, (xo - xb) / 2
-    yc, hyi = (g["y0"] + g["y1"]) / 2, BC_INNER_W / 2
+    yc, hyi = (g["y0"] + g["y1"]) / 2, bc_dim(world, "inner_w") / 2
+    floor_w, plinth_h = bc_dim(world, "floor_w"), bc_dim(world, "plinth_h")
 
     yaw = float(world.bc_yaw)
 
@@ -83,9 +85,9 @@ def _add_bookcase(spec, world, floor_z):
         W.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, size=list(hs), pos=list(pos), contype=0 if vis else 1, conaffinity=0 if vis else 1,
                    friction=[world.counter_mu, *SC.FRIC], rgba=[0.62, 0.45, 0.28, 1], **kw)
     zf = g["z_floor"]
-    fh = hyi if BC_FLOOR_W is None else BC_FLOOR_W / 2
+    fh = hyi if floor_w is None else floor_w / 2
     box("bookcase_l1_floor", (hxs, fh, t / 2), (xc, yc, zf - t / 2))                                             # goal support (top = counter top), top of the plinth
-    zb0 = zf - BC_PLINTH_H                                                                                      # top of the full-width compartment floor
+    zb0 = zf - plinth_h                                                                                      # top of the full-width compartment floor
     box("bookcase_l1_base", (hxs, hyi, t / 2), (xc, yc, zb0 - t / 2))
     if zf - t - zb0 > 1e-9:
         box("bookcase_plinth", (hxs, fh, (zf - t - zb0) / 2), (xc, yc, (zf - t + zb0) / 2))                                            # goal support: top = counter top
@@ -144,7 +146,8 @@ def support_tops_behind(world):
     out = dict(SC.support_tops(world))
     if is_bookcase(world):
         g = bookcase_geometry(world)
-        fh = BC_INNER_W / 2 if BC_FLOOR_W is None else BC_FLOOR_W / 2
+        floor_w = bc_dim(world, "floor_w")
+        fh = bc_dim(world, "inner_w") / 2 if floor_w is None else floor_w / 2
         yc = (g["y0"] + g["y1"]) / 2
         xc, yc = g["centre"]
         hxs = (g["x_open"] - g["x_back_in"]) / 2

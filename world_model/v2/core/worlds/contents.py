@@ -134,6 +134,7 @@ class BoxWorld(Common):
     bc_dxy: tuple = (0.0, 0.0)        # bookcase position offset [m] (base/geom_prior; 0 = nominal)
     bc_yaw: float = 0.0               # bookcase yaw about its centre [rad]
     bc_l1_h: float | None = None      # inner height of compartment l1 [m]; None = nero/base/scene.BC_INNER_H
+    bc_dims: tuple = ()               # ((name, value), ...) per-world bookcase dimensions that replace the BC_* constants of core/worlds/base_scene.py (names: BC_DIM_NAMES); () = the constants
     bookcase: bool = False            # table-behind task box_bookcase (USER 11-16): the goal is the lower compartment of a 2-level bookcase (nero/base/scene.py), no counter2
 
     # tabs follow the crate end wall (USER 11-19; MODEL, the nominal offsets kept: box_y 0.30 -> 0.15 / 0.21 / 0.186 bit for bit)

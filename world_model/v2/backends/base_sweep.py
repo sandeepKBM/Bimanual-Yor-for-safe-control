@@ -160,7 +160,7 @@ def goal(world):
     gxy = np.asarray(BS.place_pose_xy(world), float)
     yaw0 = start_pose(world)[2] - _dpose(world)[2]               # the SCENE's base yaw: the goal heading does not depend on a pre-grasp turn (11-20 B3)
     heading = float(yaw0 + np.pi + (float(world.bc_yaw) if bc else 0.0))
-    ins = float(BS.BC_INSERT_M) if bc else 0.0
+    ins = float(BS.bc_dim(world, "insert_m")) if bc else 0.0
     pre = gxy - ins * np.array([np.cos(heading), np.sin(heading)])
     return dict(goal_xy=[float(gxy[0]), float(gxy[1])], pre_xy=[float(pre[0]), float(pre[1])], heading=heading, insert_m=ins,
                 retreat_m=float(BS.BC_RETREAT_M if bc else BS.RETREAT_M), support="bookcase_l1" if bc else "counter2")

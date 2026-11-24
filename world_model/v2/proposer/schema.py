@@ -65,7 +65,7 @@ def reply_of(plan):
     return d
 
 
-TASKS = ("box", "tray2", "tray4", "tray6", "pot", "tray6_behind", "box_behind", "box_bookcase")
+TASKS = ("box", "tray2", "tray4", "tray6", "pot", "tray6_behind", "box_behind", "box_bookcase", "box_bookcase_v2")
 MAX_STEPS = 8                  # ASSUMED: longest plan accepted (steps incl. place + release)
 MAX_WHY = 400                  # ASSUMED: characters of the free-text reason per step
 

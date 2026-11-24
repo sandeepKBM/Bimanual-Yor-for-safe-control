@@ -43,11 +43,21 @@ BC_INSERT_M = 0.05     # ASSUMED m: the arm's straight insert move (base frame +
 BC_RETREAT_M = 0.50    # ASSUMED m: route "line -0.50"  (stack/tasks.py _BOOKCASE_ROUTE; keep in sync, tests/test_tasks_match_nero.py)
 BC_ADVANCE_M = 1.25    # ASSUMED m: route "line 1.0" + "line 0.25"  (sum of the segments after the 180 turn)
 BC_SUPPORT = "bookcase_l1"            # TaskDef.goal_support
+BC_DIM_NAMES = dict(inner_w="BC_INNER_W", inner_h="BC_INNER_H", floor_w="BC_FLOOR_W", plinth_h="BC_PLINTH_H", depth="BC_DEPTH", gap_m="BC_GAP_M", insert_m="BC_INSERT_M")
 GOAL_GEOMS = {"counter2": "counter2", "bookcase_l1": "bookcase_l1_floor"}      # goal_support name -> its MuJoCo geom
 
 
 def goal_geom(goal_support):
     return GOAL_GEOMS[goal_support]
+
+
+def bc_dim(world, name):
+    """the bookcase dimension `name` (a key of BC_DIM_NAMES) of `world`: its own value in world.bc_dims when it has one, else the module constant (read at call time)."""
+    d = dict(getattr(world, "bc_dims", ()) or ())
+    bad = [k for k in d if k not in BC_DIM_NAMES]
+    if bad:
+        raise KeyError(f"bc_dims: unknown name {bad}; have {sorted(BC_DIM_NAMES)}")
+    return d[name] if name in d else globals()[BC_DIM_NAMES[name]]
 
 
 def is_bookcase(world):

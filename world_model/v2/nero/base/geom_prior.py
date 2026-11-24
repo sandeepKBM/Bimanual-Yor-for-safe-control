@@ -30,10 +30,13 @@ GEOM_PRIOR = {
         bc_yaw_deg=(-5.0, 5.0),                   # ASSUMED deg: bookcase yaw
         bc_l1_dh=(-0.03, 0.03),                   # ASSUMED m: l1 inner height offset from scene.BC_INNER_H
     ),
+    # box_bookcase_v2: the same geometry draw as box_bookcase (seeded from the fixed task, so world i is the same world with the other layout): see below
     # tray6_behind / box_behind: entries that apply: counter height, object xy/yaw; the second counter position (instead of a bookcase).  Object size: box_behind only.
     "tray6_behind": dict(_COMMON, c2_dx=(-0.10, 0.10), c2_dy=(-0.10, 0.10)),               # ASSUMED m: counter2 position offset (same range as the bookcase)
     "box_behind": dict(_COMMON, box_x=(0.18, 0.26), box_y=(0.26, 0.34), box_z=(0.12, 0.18), c2_dx=(-0.10, 0.10), c2_dy=(-0.10, 0.10)),
 }
+
+GEOM_PRIOR["box_bookcase_v2"] = GEOM_PRIOR["box_bookcase"]
 
 
 def draw(task, i):
@@ -72,5 +75,5 @@ def apply(world, d):
         from world_model.v2.backends.scenes import base_scene as BS
         kw["bc_dxy"] = (d["bc_dx"], d["bc_dy"])
         kw["bc_yaw"] = float(np.deg2rad(d["bc_yaw_deg"]))
-        kw["bc_l1_h"] = BS.BC_INNER_H + d["bc_l1_dh"]
+        kw["bc_l1_h"] = BS.bc_dim(world, "inner_h") + d["bc_l1_dh"]
     return replace(world, **kw)

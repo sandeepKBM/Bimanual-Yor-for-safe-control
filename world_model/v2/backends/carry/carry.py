@@ -545,10 +545,11 @@ class CarryEpisode(CT.Episode):
     def task_name(self):
         """the full task name (tasks.py) of this episode: the TaskDef of the same kind and goal support (the episode's own `task` is the object kind)."""
         from world_model.v2.core import tasks as TK
-        for n, td in TK.TASKS.items():
-            if getattr(td, "base", "") and td.kind == self.task and td.goal_support == self.goal_support:
-                return n
-        return self.task
+        cand = [(n, td) for n, td in TK.TASKS.items() if getattr(td, "base", "") and td.kind == self.task and td.goal_support == self.goal_support]
+        if len(cand) > 1:                                      # tasks of one kind and goal support (box_bookcase, box_bookcase_v2) differ by world_kw: the one whose every field the world has
+            fit = [(n, td) for n, td in cand if all(getattr(self.world, k, None) == v for k, v in td.world_kw)]
+            cand = sorted(fit, key=lambda t: -len(t[1].world_kw)) or cand
+        return cand[0][0] if cand else self.task
 
     def plan_inputs(self):
         """closed_chain.PlanInputs of a plan with a grasp step: the PLANNING world (base at the pre-grasp end pose) and the hold pose of the planned grasp, exactly what compile / Rule 1 key on

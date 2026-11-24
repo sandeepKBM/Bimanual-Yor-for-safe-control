@@ -31,7 +31,9 @@ CARD_ROUTE_SEGMENTS = 4     # ASSUMED (design A3): the route family the base car
 MAX_LINE_M = 1.0            # ASSUMED (design A3) [m]
 MAX_TURN_DEG = 180.0        # ASSUMED (design A3) [deg]
 from world_model.v2.core.route import STEP_M, STEP_DEG  # noqa: E402  ASSUMED A7 sweep sampling (defined in route.py)
+from world_model.v2.core.results import BASE_END_ERROR_V2_CARD  # noqa: E402
 GAP_S = 0.5                 # ASSUMED: rest after each route segment (smoke gap) [s]
+END_CARDS_EXTRA = (BASE_END_ERROR_V2_CARD,)      # MEASURED (sim, protocol of runs/end_error_card.py; core/results.py): further cards the LOADED keys are looked up in when END_CARD lacks the key (a missing file = no keys; an existing key is never taken from here)
 END_CARD = "nero/results/base_end_error_2026-11-22/CARD.json"                   # path_dev per key "arms/level" and "loaded:<task>/<level>" (nero/base/end_error_card.py); relative to world_model/v2 (read as JSON: no physics import)
 MIN_LINE_M = 1e-6
 
@@ -170,20 +172,26 @@ def card_covers(covered, route):
 
 
 def _loaded_entry(level, task, route, card_path=None):
-    """the card entry "loaded:<task>/<level>" of the END card, valid and covering `route` (card_covers).  -> (entry, key, src, note, why); entry None when anything is missing / invalid / uncovered (why = the
-    refusal text, reason missing_card)."""
-    src = str(card_path or END_CARD)
+    """the card entry "loaded:<task>/<level>", valid and covering `route` (card_covers).  An explicit card_path is the only card read; else END_CARD first, then END_CARDS_EXTRA
+    (a card or key absent there: the next card).  -> (entry, key, src, note, why); entry None when anything is missing / invalid / uncovered (why = the refusal text, reason
+    missing_card)."""
+    srcs = [str(card_path)] if card_path else [str(END_CARD), *END_CARDS_EXTRA]
     key = f"loaded:{task}/{level}"
-    try:
-        e = _read_card(src)["per"][key]
-        if not e.get("valid"):
-            return None, key, src, "", f"missing_card: {key} invalid in {src} (U kinds {e.get('U_kinds')})"
-        why, note = card_covers(e["covered"], route)
-        if why:
-            return None, key, src, "", f"missing_card: route outside the measured family of {key} ({why})"
-        return e, key, src, note, ""
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
-        return None, key, src, "", f"missing_card: no MEASURED path deviation for {key} in {src} ({ex.__class__.__name__}: {str(ex)[:120]})"
+    first = None
+    for src in srcs:
+        try:
+            e = _read_card(src)["per"][key]
+            if not e.get("valid"):
+                return None, key, src, "", f"missing_card: {key} invalid in {src} (U kinds {e.get('U_kinds')})"
+            why, note = card_covers(e["covered"], route)
+            if why:
+                return None, key, src, "", f"missing_card: route outside the measured family of {key} ({why})"
+            return e, key, src, note, ""
+        except (OSError, KeyError) as ex:                      # no such card / no such key here: try the next card
+            first = first or (None, key, src, "", f"missing_card: no MEASURED path deviation for {key} in {src} ({ex.__class__.__name__}: {str(ex)[:120]})")
+        except (ValueError, TypeError, AttributeError) as ex:
+            return None, key, src, "", f"missing_card: no MEASURED path deviation for {key} in {src} ({ex.__class__.__name__}: {str(ex)[:120]})"
+    return first
 
 
 def carry_tracking_margin(level, task, route, card_path=None):

@@ -70,15 +70,21 @@ def search_variants():
 
 def _motion(task):
     """(steps, recoveries) of the fixture plan: the legacy carry.PLANS shapes (ASSUMED, user-confirmed 11-02); table-behind: lift, the known-good route R1, place on counter 2."""
-    if task == "box_bookcase":                # the default plan of the task (tasks.py route RB + insert_m; ASSUMED): the MOCK's fixture, never shown to the proposer
+    if task in ("box_bookcase", "box_bookcase_v2"):                # the default plan of the task (tasks.py route RB + insert_m; ASSUMED): the MOCK's fixture, never shown to the proposer
         steps = [dict(skill="grasp", args=dict(side="same", roll_deg=None, pitch_deg=0.0), why="close both claws on the crate tabs"),      # 11-20 (B2): the bookcase plan starts with the grasp
                  dict(skill="lift", args=dict(dz=0.03), why="raise the crate off counter 1"),
                  dict(skill="base_move", args=dict(route=[dict(line=-0.5), dict(turn=180.0), dict(line=1.0), dict(line=0.25)]), why="route RB: back, turn, drive into the opening"),
                  dict(skill="move", args=dict(dx=-0.05, dy=0.0, dz=0.0), why="push the crate the last 5 cm into the compartment (world -x after the turn)"),
                  dict(skill="place", args=dict(support="bookcase_l1"), why="lower it onto the plinth"),
                  dict(skill="release", args={}, why="let go")]
-        return steps, {"0": [dict(skill="hold", args={})], "1": [dict(skill="set_down", args={})], "2": [dict(skill="retrace", args={})], "3": [dict(skill="retrace", args={})],
-                       "4": [dict(skill="hold", args={})]}
+        rec = {"0": [dict(skill="hold", args={})], "1": [dict(skill="set_down", args={})], "2": [dict(skill="retrace", args={})], "3": [dict(skill="retrace", args={})],
+               "4": [dict(skill="hold", args={})]}
+        from world_model.v2.core import tasks as TK
+        if TK.task(task).insert_m <= 0:                                  # no arm insert (box_bookcase_v2): the plan has no move step; its recovery is dropped, later ones shift down
+            j = next(i for i, st in enumerate(steps) if st["skill"] == "move")
+            steps.pop(j)
+            rec = {str(int(k) - (1 if int(k) > j else 0)): v for k, v in rec.items() if int(k) != j}
+        return steps, rec
     if task in S.BASE_TASKS:                  # route R1 = tasks.py TaskDef.routes, ASSUMED
         steps = [dict(skill="lift", args=dict(dz=0.05), why="raise the object clear of counter 1"),
                  dict(skill="base_move", args=dict(route=[dict(line=-0.5), dict(turn=180.0), dict(line=0.5)]), why="route R1: back, turn around, forward to counter 2"),
@@ -276,15 +282,23 @@ _ORACLE_MEMO = {}
 _ORACLE_STATE = {"world": None}
 
 
-def oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=ORACLE_LIFT_EXTRA_M, stop_m=0.0):
+def task_lift_extra(task):
+    """extra lift of the task's oracle plan: TaskDef.lift_extra_m, else the mock default ORACLE_LIFT_EXTRA_M."""
+    from world_model.v2.core import tasks as TK
+    v = TK.task(task).lift_extra_m
+    return ORACLE_LIFT_EXTRA_M if v is None else float(v)
+
+
+def oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=None, stop_m=0.0):
     """memoised per (task, world, goal support, knobs): the truth planning costs seconds.  The defaults = the mock:geo:oracle plan."""
+    lift_extra = task_lift_extra(task) if lift_extra is None else lift_extra
     k = (task, int(world_i), goal_support, None if premove is None else (premove if isinstance(premove, str) else tuple(premove)), float(lift_extra), float(stop_m))
     if k not in _ORACLE_MEMO:
         _ORACLE_MEMO[k] = json.dumps(_oracle_plan(task, world_i, goal_support, premove=premove, lift_extra=lift_extra, stop_m=stop_m))
     return json.loads(_ORACLE_MEMO[k])
 
 
-def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=ORACLE_LIFT_EXTRA_M, stop_m=0.0):
+def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=None, stop_m=0.0):
     """the fixture plan of `task` re-aimed from the TRUE world `world_i` (mock only): an optional tucked-arm pre-grasp base_move (ORACLE_PREMOVE), the lift ORACLE_LIFT_M, and the carry's
     move step set so that the object reference ends exactly at the true goal after the carry route.  Truth backend only (adapters.base_sweep via a lazy import, as the stack core must not
     import physics).  Knobs (mock:geo:search): premove "table" = ORACLE_PREMOVE.get(world), None or (dx, dy, dyaw) = that offset; lift_extra = added to the default lift dz;
@@ -295,6 +309,7 @@ def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=O
     import math
     import numpy as np
     from world_model.v2.backends import base_route as BR
+    lift_extra = task_lift_extra(task) if lift_extra is None else lift_extra
     be = importlib.import_module("world_model.v2.backends.base_sweep")
     smoke = importlib.import_module("world_model.v2.envs.table_behind.worlds")
     w0 = smoke.behind_world(task, int(world_i))[1]
@@ -318,12 +333,13 @@ def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=O
         carry["args"] = dict(route=[dict({kk: round(float(v), 4)}) for kk, v in route])
         route = BR.normalize_route(carry["args"]["route"])
     pe = BR.route_end(p0, route)
-    ins = np.asarray(dwp.deltas[dwp.names.index(next(n for n in dwp.names if "insert" in n))], float)
+    ins_names = [n for n in dwp.names if "insert" in n]                                # a task with insert_m = 0 has no insert step: the arm moves by zero
+    ins = np.asarray(dwp.deltas[dwp.names.index(ins_names[0])], float) if ins_names else np.zeros(3)
     dw = BR.rot(pe[2] - p0[2]) @ ins[:2]                                           # compile: arm delta d = rot(dyaw)^T dw (move args are world-frame)
     if head is not None:
         dw = dw - float(stop_m) * np.array([math.cos(head), math.sin(head)])     # the base came stop_m closer along its heading: the arm inserts that much less
     for st in steps:
-        if st["skill"] == "move":
+        if st["skill"] == "move":                                                      # (absent from a plan without insert)
             st["args"] = dict(dx=round(float(dw[0]), 4), dy=round(float(dw[1]), 4), dz=0.0)
         if st["skill"] == "lift":
             st["args"] = dict(dz=round(float(dwp.deltas[0][2]) + float(lift_extra), 4))

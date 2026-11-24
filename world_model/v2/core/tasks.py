@@ -236,14 +236,32 @@ TASKS["box_bookcase"] = replace(TASKS["box_behind"], name="box_bookcase", routes
                                 note=f"{_BEHIND_NOTE}; crate into the LOWER compartment of a 2-level bookcase (USER 11-16); BoxWorld(shelf=False, bookcase=True); sizes ASSUMED in nero/base/scene.py; "
                                      "base_tip = checks/base_tip.py")
 
+# ---- box_bookcase_v2: box_bookcase with the bookcase layout the user approved on 11-23 (config T7CY3 of bookcase_dims_2026-11-23/start_side).  The layout is DATA of the task:
+# the bookcase dimensions (BoxWorld.bc_dims) and the counter / pan-table fields ride in world_kw, so every process that builds a world from (task name, world index) gets them.
+# The route RB is the same as box_bookcase's (retreat 0.50, turn 180, advance 1.25 as lines of <= 1.0 m); only the insert (arm move after the route) is 0.
+_V2 = "ASSUMED (USER 11-23 approved layout T7CY3)"
+_V2_BC_DIMS = (("inner_w", 1.20),     # ASSUMED (USER 11-23 approved layout T7CY3) m: inner width of the compartments (box_bookcase: 1.10)
+               ("gap_m", -0.22),      # ASSUMED (USER 11-23 approved layout T7CY3) m: box front face this far in front of the opening plane, negative = inside (box_bookcase: -0.25)
+               ("insert_m", 0.0))     # ASSUMED (USER 11-23 approved layout T7CY3) m: the arm's straight insert after the route (box_bookcase: 0.05); = TaskDef.insert_m below
+# inner_h .35, floor_w .30, plinth_h .15, depth .45 are the module constants of core/worlds/base_scene.py (the same as box_bookcase's).
+_V2_COUNTER_HALF = (0.20, 0.12, 0.03)     # ASSUMED (USER 11-23 approved layout T7CY3) m: counter y half 0.12 (box_bookcase: the BoxWorld default 0.15, i.e. -0.03)
+_V2_TABLE_TOP_Z = 0.69                    # ASSUMED (USER 11-23 approved layout T7CY3) m: pan table top (box_bookcase: the BoxWorld default 0.76, i.e. -0.07)
+_V2_DXY = (_BOOKCASE_DXY[0] + _BOOKCASE_INSERT_M, _BOOKCASE_DXY[1])      # MODEL, NOMINAL world only: insert 0 instead of 0.05
+TASKS["box_bookcase_v2"] = replace(TASKS["box_bookcase"], name="box_bookcase_v2", insert_m=0.0, goal_dxy=_V2_DXY,
+                                   lift_extra_m=0.03,                     # ASSUMED (USER 11-23 approved layout T7CY3) m: lift above the planner zc (box_bookcase oracle: 0.02)
+                                   world_kw=(("shelf", False), ("bookcase", True), ("counter_half", _V2_COUNTER_HALF), ("table_top_z", _V2_TABLE_TOP_Z), ("bc_dims", _V2_BC_DIMS)),
+                                   note=f"{_BEHIND_NOTE}; box_bookcase with the layout approved 11-23 (T7CY3: bookcase inner width 1.20, gap -0.22, insert 0, counter y half 0.12, pan table top -0.07 m); all {_V2}; "
+                                        "base_tip = checks/base_tip.py")
+
 # goal xy offset by kind: the ONE copy (closed_chain.GOAL_DXY deleted 11-09).  Fixed-base tasks only (the table-behind rows have their own goal_dxy).
 GOAL_DXY = {t.kind: t.goal_dxy for t in TASKS.values() if t.backend == "carry" and not t.base}
 
 
-FIXED_OF = {"tray6_behind": "tray6", "box_behind": "box", "box_bookcase": "box"}     # base task -> the fixed-base task with the same object and hidden parameters
+FIXED_OF = {"tray6_behind": "tray6", "box_behind": "box", "box_bookcase": "box", "box_bookcase_v2": "box"}     # base task -> the fixed-base task with the same object and hidden parameters
 
-BASE_TASKS = ("tray6_behind", "box_behind", "box_bookcase")      # TaskDef.base == "swerve": the object goes to the counter BEHIND the robot; the base can move (base_move)
-GRASP_TASKS = ("box_bookcase",)    # tasks whose plan STARTS with the grasp step (the crate stands on counter 1, the claws open); every other task starts welded, as before (11-20 plan series B)
+BASE_TASKS = ("tray6_behind", "box_behind", "box_bookcase", "box_bookcase_v2")      # TaskDef.base == "swerve": the object goes to the counter BEHIND the robot; the base can move (base_move)
+BOOKCASE_TASKS = ("box_bookcase", "box_bookcase_v2")      # the tasks whose goal is the lower compartment of the bookcase
+GRASP_TASKS = ("box_bookcase", "box_bookcase_v2")    # tasks whose plan STARTS with the grasp step (the crate stands on counter 1, the claws open); every other task starts welded, as before (11-20 plan series B)
 
 
 def fixed_task(name: str) -> str:
