@@ -339,22 +339,38 @@ def enumerate_solutions(arm, T, psi_step_deg=2.0, jaw_symmetric=False, psis=None
     return out
 
 
+LOCAL_STEPS = 4      # solve_pose: arm-angle steps either side of the seed's own angle searched first
+
+
+def _pick(ok, seed):
+    if seed is None:
+        return max(ok, key=lambda s: s.margin)
+    sd = np.asarray(seed, float)
+    return min(ok, key=lambda s: (round(float(np.linalg.norm(s.q - sd)), 9), -s.margin))
+
+
 def solve_pose(arm, T, seed=None, psi_step_deg=2.0, jaw_symmetric=False):
-    """the in-limit solution of the 4x4 world pose T of the ee_grasp site over the arm-angle grid (step psi_step_deg, plus the seed's own arm angle) and both elbow
-    branches, closest to `seed` in plain joint-space distance (ties by the larger joint margin); no seed = the largest joint margin.
+    """the in-limit solution of the 4x4 world pose T of the ee_grasp site, closest to `seed` in plain joint-space distance (ties by the larger joint margin); no seed =
+    the largest joint margin over the full arm-angle grid (step psi_step_deg).  With a seed the arm angles within LOCAL_STEPS grid steps either side of the seed's own
+    angle (both elbow roots, ring by ring outward) are searched first; the closest in-limit solution of the first ring that has one (with the rings before it) is returned; only when the window has none the full grid is searched.
     jaw_symmetric=True also tries T rotated 180 deg about the tool z axis (the +-jaw equivalence of the old ArmIK).  -> IKSolution | IKFailure."""
-    psis = list(np.arange(-np.pi, np.pi, np.deg2rad(psi_step_deg)))
+    h = np.deg2rad(psi_step_deg)
+    full = list(np.arange(-np.pi, np.pi, h))
     if seed is not None:
         ps = arm.arm_angle(np.asarray(seed, float))
         if np.isfinite(ps):
-            psis.append(float(ps))
-    cands = enumerate_solutions(arm, T, psis=psis, jaw_symmetric=jaw_symmetric)
+            wrap = lambda x: (x + np.pi) % (2 * np.pi) - np.pi
+            ok = []
+            for k in range(LOCAL_STEPS + 1):                       # rings outward from the seed's own arm angle: psi, then psi +- 1 step, ...
+                ring = [float(ps)] if k == 0 else [wrap(float(ps) + k * h), wrap(float(ps) - k * h)]
+                ok += [s_ for s_, ex in enumerate_solutions(arm, T, psis=ring, jaw_symmetric=jaw_symmetric) if ex == 0.0]
+                if ok:
+                    return _pick(ok, seed)
+            full.append(float(ps))
+    cands = enumerate_solutions(arm, T, psis=full, jaw_symmetric=jaw_symmetric)
     ok = [s for s, ex in cands if ex == 0.0]
     if ok:
-        if seed is None:
-            return max(ok, key=lambda s: s.margin)
-        sd = np.asarray(seed, float)
-        return min(ok, key=lambda s: (round(float(np.linalg.norm(s.q - sd)), 9), -s.margin))
+        return _pick(ok, seed)
     if not cands:
         return IKFailure(float("inf"), None, "pose out of reach")
     s, ex = min(cands, key=lambda c: c[1])

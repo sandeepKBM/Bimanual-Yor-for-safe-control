@@ -1,47 +1,75 @@
-# IK convergence on SRS: measured differences (stage B1, 2026-11-23)
+# IK convergence on SRS: measured differences (stages B1 and B2a, 2026-11-23)
 
 `robots/nero_arm/srs_ik.solve_pose` is the one IK entry. `nero/ik.ArmIK.solve`/`collect` and `backends/democ/kin.PoseIK.solve`/`collect_pose` are thin
 adapters over it (same signatures); the old numerical code is kept in uncalled `_legacy_*` methods/functions. `pan/skills/kin.Kin` is NOT converted
 (mink with clearance and joint-limit constraints and several simultaneous site targets: `solve_pose` cannot express them). Nothing is re-baselined: failing
-tests stay failing, no expectation or golden was edited. Same machine, same inputs, CPU tests with `CUDA_VISIBLE_DEVICES=` empty, 6 files in parallel.
+tests stay failing, no expectation or golden was edited. Same machine, CPU tests with `CUDA_VISIBLE_DEVICES=` empty, 6 files in parallel (times are wall, load-dependent).
+
+Columns: **old** = the DLS solvers (before 4f362c3); **stage 1** = 4f362c3; **fixed** = stage 1 plus (a) the seed-local arm-angle search and (b) the base-pose fix below.
 
 Adapter semantics (MODEL, chosen here): seed = `q0` (the old `q_post`, `k_post`, `iters`, `lam`, `tol` are ignored); no in-limit solution returns the closest
-out-of-limit configuration clipped to the limits (or `q0` clipped when the pose is out of reach) with its real errors; `ArmIK` accepts both signs of the jaw axis
+out-of-limit configuration clipped to the limits (`q0` clipped when the pose is out of reach) with its real errors; `ArmIK` accepts both signs of the jaw axis
 (180 deg about the tool z axis); `collect*` returns the in-limit solutions of the arm-angle grid (3 deg step) ordered by the widest joint margin, kept when >0.08 rad apart.
-Arm-angle grid of `solve_pose`: 2 deg step plus the seed's own angle.
+
+## Speed
+`solve_pose` with a seed searches the arm angles ring by ring outward from the seed's own arm angle (up to 4 grid steps of 2 deg either side, both elbow roots,
+both jaw forms) and returns the closest in-limit solution of the first ring that has one (with the rings before it); only when the window has none it searches the
+full grid. No seed: full grid, widest margin (unchanged).
+
+| case | stage 1 | fixed |
+|---|---|---|
+| `test_carry_cert` under cProfile | 145 `solve_pose` calls in 113 s (0.78 s per call), test killed at 500 s | 2280 calls, 42.9 s cumulative (0.019 s per call), 2 passed |
+| `ArmIK.solve` on a hold pose, no profiler | 0.09 s | 0.010 s (old DLS: 0.003 s) |
+
+## Base-pose bug of stage 1 (found by the replay of `test_carry_base`)
+In the swerve scenes the base has moved when `CarryEpisode._add_path` solves (`backends/carry/carry.py:661`: `pik.ik.d.qpos[:] = self.d.qpos`). The SRS arm kept its own
+MjData at the original base pose, so its FK residual check rejected every candidate: `solve_pose` said "out of reach" and the adapter returned `q0`. Replay of the
+`test_carry_base` start-up (lift 0.05 m, then the base move): old IK 0 bad solves, largest per-step dq 0.0024 rad; stage 1 120 bad solves on the lift path with
+residuals growing 4e-5 ... 0.05 m while the arm never moved, then `load_world_contact` (`box_floor` vs `counter`, t 1.9 s) and path IK error 0.05. Fix: the adapter copies the full
+qpos into the SRS arm's MjData and refreshes its base before every solve (`nero/ik.py`, `_srs_arm`).
 
 ## Fast tier
-908 passed, 14 skipped: unchanged.
+Old 907 passed, 15 skipped (908 / 14 on some runs: `test_model_keyed_caches` skips on a nondeterministic address-reuse condition); stage 1 908 / 14; fixed 907 / 15.
 
-## Sim-tier and nero/pan test files (78 run; 61 same counts, 17 listed)
-| file | before | after |
-|---|---|---|
-| `tests/sim/test_carry_base.py` | 4 passed | 1 failed, 3 passed: `test_base_move_then_world_frame_place` now sees a `wheel_liftoff` event (base_tilt_deg 0.5381, edge back_left+back_right, t 6.445 s) where the test expects none |
-| `tests/sim/test_grasp_search.py` | 9 passed | 3 failed, 6 passed: `test_box_table_reproduced[0,4,5]`: reproduced hold-clearance count `{'left': 14, 'right': 12}` vs expected `{'left': 16, 'right': 12}`, and 2 cases now fail with reason `IK (joint limit)` where the test expects it equal the pinned reason |
-| `nero/pan/tests/test_cert_runtime.py`, `test_observe_pose.py` | red in the 11-22 reference (no baseline run here) | 2 failed / 1 failed, 2 passed |
-| `tests/sim/test_carry_cert.py` | 28s wall, 2 passed, 3 warnings | over the 500 s cap (killed) |
-| `tests/sim/test_l_admit_behind.py` | 38s wall, 1 passed, 3 warnings | over the 500 s cap (killed) |
-| `tests/sim/test_probe_0b.py` | 22s wall, 11 passed, 3 warnings | over the 500 s cap (killed) |
-| `tests/sim/test_probe_al.py` | 44s wall, 6 passed, 3 warnings | over the 500 s cap (killed) |
-| `tests/sim/test_coffee.py` | 88s wall, 2 passed, 3 warnings | over the 500 s cap (killed) |
-| `tests/sim/test_obj_world_gate.py` | 174s wall, 7 passed, 54 warnings | over the 500 s cap (killed) |
-| `tests/sim/test_tasks_match_nero.py` | 434s wall, 18 passed, 1 warning | over the 500 s cap (killed) |
-| `tests/sim/test_pot.py` | 87s wall, 8 passed, 3 warnings | over the 500 s cap (killed) |
-| `tests/sim/test_probe.py` | 197s wall, 13 passed, 3 warnings | over the 500 s cap (killed) |
-| `tests/sim/test_set_admission.py` | 46s wall, 16 passed, 1 warning | over the 500 s cap (killed) |
-
-The 10 killed files are slowdowns, not failures: `solve_pose` costs about 0.4-0.8 s per call (profile: 145 calls in 113 s, the arm-angle grid x both elbow roots in
-`ik_full`/`_solve`/`_euler3`) against a few ms to 100 ms for the old DLS call. Their results under the cap are unknown; they need a longer cap or a faster `solve_pose` before a re-baseline.
-Files not run (long or red before, and they import the adapters): `adapters/tests/test_pregrasp_world_gate.py` (ArmIK), `test_model_query_gate.py` and `test_set_rows_gate.py` (over 500 s before),
-`test_grasp_rows_gate.py` (650 s before), `tests/cluster/test_t4_gate.py` (about 25 min).
-
-## Goldens (EGL, gpu6; `gold_par.sh ik1`; stored goldens unchanged)
-| golden | result | differences after path mapping | largest changes |
+## Sim-tier files that changed or hit the cap
+| file | old | stage 1 | fixed |
 |---|---|---|---|
-| carry | DIFF | 123 | segment-0 nominal `cup_tilt_max` 0.5239 vs 0.4193 (stored 0.4193), `Fz_max` 5.0832 vs 5.0673, `fl_res_static_min_m` 0.0243 vs 0.0068; `e_int_deg` 0.101 vs 0.0994 |
-| base_route | DIFF | 32 | `cup_tilt_max_deg` 0.469 vs 0.4892; `F_end_mean/left[1]` -0.619 vs -0.0679, `right[1]` 0.6231 vs 0.076 (N); `obj_end_xyz` x -1.3763 vs -1.3767 |
-| rows | DIFF | 16 | worst waypoint changes: `box/static_cell/worst_one/wp` p11 -> p0; `tray2/.../lift/torque_payload/worst/wp` p6 -> p0; `place` p13 -> p18 |
-| run3_mock | DIFF | 2 | `refusal/why`: no hold pose with >= 5 mm clearance, count 16/12 -> 14/12 (IK failures gained: 2 hold poses) |
-| run3_mock_w2 | DIFF | 3 | rejected plan attempts: first reason changes from `base_move segment 2 ... Lift_Top_collision` to `base_move segment 0 (line -0.7154 m) ... left_arm_link4_col` |
+| `test_carry_base.py` | 4 passed | 1 failed, 3 passed (`wheel_liftoff` t 6.445 s, tilt 0.538 deg, back_left+back_right) | 4 passed (135.7 s) |
+| `test_grasp_search.py` | 9 passed | 3 failed, 6 passed | 3 failed, 6 passed: `test_box_table_reproduced[0,4,5]`; hold-clearance count left 14 vs expected 16 (case 0), left 15 vs 18 (another), right 15 vs 0-expected; the reason `IK (joint limit)` is the same, the counts differ: SRS collects fewer in-limit candidates than the random-restart DLS |
+| `test_carry_cert.py` | 28s, 2 passed | over the 500 s cap | 43.3 s |
+| `test_coffee.py` | 88s, 2 passed | over the 500 s cap | 89.6 s |
+| `test_l_admit_behind.py` | 38s, 1 passed | over the 500 s cap | 42.9 s |
+| `test_obj_world_gate.py` | 174s, 7 passed | over the 500 s cap | 181.0 s |
+| `test_pot.py` | 87s, 8 passed | over the 500 s cap | 86.7 s |
+| `test_probe_0b.py` | 22s, 11 passed | over the 500 s cap | 32.2 s |
+| `test_probe_al.py` | 44s, 6 passed | over the 500 s cap | 72.2 s |
+| `test_probe.py` | 197s, 13 passed | over the 500 s cap | 192.1 s |
+| `test_set_admission.py` | 46s, 16 passed | over the 500 s cap | 104.9 s |
+| `test_tasks_match_nero.py` | 434s, 18 passed | over the 500 s cap | 491.5 s |
 
-The `ik1` outputs are in `/common/home/ss5772/.tmp/claude-1905239669/gold_ik1/` (not kept in the repo).
+Columns of the second table above: old = counts and wall before; stage 1 = over the 500 s cap; fixed = wall of the passing run. All ten files pass with the old counts.
+Not run (long or red before, and they import the adapters): `adapters/tests/test_pregrasp_world_gate.py`, `test_model_query_gate.py`, `test_set_rows_gate.py`, `test_grasp_rows_gate.py`, `tests/cluster/test_t4_gate.py`.
+
+## Goldens (EGL, gpu6; stored goldens unchanged; order of values: stored golden, then new)
+Stage 1 (`ik1`) and fixed (`ik3`) give the same difference counts, so the speed search and the base-pose fix changed no golden: carry 123, base_route 32, rows 16,
+run3_mock 2, run3_mock_w2 3 (all DIFF). Largest changes:
+| golden | stored -> new |
+|---|---|
+| carry | segment-0 nominal `cup_tilt_max` 0.5239 -> 0.4193 (lower), `Fz_max` 5.0832 -> 5.0673, `fl_res_static_min_m` 0.0243 -> 0.0068, `e_int_deg` 0.101 -> 0.0994 |
+| base_route | `cup_tilt_max_deg` 0.469 -> 0.4892, `F_end_mean/left[1]` -0.619 -> -0.0679, `right[1]` 0.6231 -> 0.076 (N), `obj_end_xyz[0]` -1.3763 -> -1.3767 |
+| rows | worst waypoint: `box/static_cell/worst_one/wp` p11 -> p0; `tray2/.../lift/torque_payload/worst/wp` p6 -> p0; `place` p13 -> p18 |
+| run3_mock | `refusal/why` clearance count 16/12 -> 14/12 (two hold poses lost) |
+| run3_mock_w2 | first rejection reason of the rejected plan attempts changes from segment 2 `Lift_Top_collision` to segment 0 (line -0.7154 m) `left_arm_link4_col` |
+
+### Why `cup_tilt_max` changes in the carry golden (evidence: hold pose of the golden world, 2-cup tray world, rng seed 3)
+The hold pose differs, not the controller. Old solver (stored golden) vs SRS:
+| | old | SRS |
+|---|---|---|
+| left q | [0.9501, -0.6655, 1.9541, 1.3794, -0.1902, -0.0882, 1.3723] | [1.0092, -0.8221, 1.6892, 1.3794, 0.0081, -0.2731, 1.3552] |
+| right q | [2.1366, 0.7474, 1.3489, 1.318, 0.0687, 0.1914, 1.433] | [-1.02, -0.8079, -1.6932, 1.318, -0.0127, 0.262, 1.431] |
+| arm angle psi left / right | -41.31 / +50.81 deg | -57.0 / +57.0 deg |
+| joint margin left / right | 0.1985 / 0.1378 rad | 0.2156 / 0.1398 rad |
+| elbow xyz left / right | (0.1163, 0.2629, 0.8318) / (0.1174, -0.6863, 0.8042) | (0.126, 0.2655, 0.7828) / (0.1217, -0.6863, 0.7857) |
+The old DLS left the right arm on the other shoulder branch (`q1` +2.137, `q3` +1.349, a configuration that is not the mirror of the left arm); SRS picks the pair that is mirror-symmetric
+about the tray (psi -57 / +57 deg, mirrored joint signs). With that pose the same nominal segment gives `cup_tilt_max` 0.4193 (old 0.5239), `obj_tilt_max` 0.4183 (0.5228),
+`Fz_max` 5.0673 (5.0832), `tau_ratio` 0.0905 (0.0908). Not isolated: which part of the pose change (elbow height 0.832 -> 0.783 m on the left, wrist q5/q6) causes the tilt difference.

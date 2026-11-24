@@ -110,6 +110,10 @@ class ArmIK:
     def _srs_arm(self):
         if getattr(self, "_srs", None) is None:
             self._srs = SRS.SRSArm(self.m, self.side)
+        mujoco.mj_kinematics(self.m, self.d)         # the caller may have moved the base in self.d.qpos (carry: IK in the CURRENT base pose)
+        self._srs.d.qpos[:] = self.d.qpos            # the SRS arm's own MjData (its FK residual check) must sit in the same base pose
+        mujoco.mj_kinematics(self.m, self._srs.d)
+        self._srs.refresh_base(self._srs.d)
         return self._srs
 
     @staticmethod
