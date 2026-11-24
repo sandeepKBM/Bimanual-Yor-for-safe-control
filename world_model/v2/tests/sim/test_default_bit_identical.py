@@ -15,7 +15,7 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.controllers.flmpc import mpc_fl as NOW
 
 REF = "HEAD"
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[4]
 SRC = "world_model/v2/controllers/flmpc/mpc_fl.py"
 
 

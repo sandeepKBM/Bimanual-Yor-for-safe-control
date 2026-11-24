@@ -9,9 +9,6 @@
   "results.geom_noise_2026-11-19": 2,
   "results/geom_noise_2026-11-19": 1
  },
- "adapters/tests/test_geom_world_gate.py": {
-  "results/geom_noise_2026-11-19": 1
- },
  "backends/base_route.py": {
   "results/base_end_error_2026-11-22": 1
  },
@@ -119,5 +116,8 @@
  },
  "tests/fast/test_arm_track.py": {
   "results/arm_track_2026-11-21": 1
+ },
+ "tests/sim/test_geom_world_gate.py": {
+  "results/geom_noise_2026-11-19": 1
  }
 }

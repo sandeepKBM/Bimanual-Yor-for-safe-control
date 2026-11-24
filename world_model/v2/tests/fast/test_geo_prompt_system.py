@@ -11,7 +11,7 @@ import re
 
 from world_model.v2.proposer import geo_schema as GSC
 from world_model.v2.proposer import prompt as PR
-from world_model.v2.stack.tests.test_skill_cards_gate import ADVICE_RE
+from world_model.v2.tests.sim.test_skill_cards_gate import ADVICE_RE
 
 
 def test_deterministic_one_text():

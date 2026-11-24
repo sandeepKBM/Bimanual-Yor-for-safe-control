@@ -26,7 +26,7 @@ from world_model.v2.checks import fixability as FX
 from world_model.v2.proposer import mock as MK
 from world_model.v2.proposer import prompt as PR
 
-REAL = json.loads((pathlib.Path(__file__).parent / "data" / "t4_real_place_row.json").read_text())
+REAL = json.loads((pathlib.Path(__file__).resolve().parents[2] / "nero" / "contents" / "tests" / "data" / "t4_real_place_row.json").read_text())
 WORLD_I = 2                      # a light box world (contents ~1.18 kg): the static admission admits after the weigh, so the loop reaches Rule 1
 RECOV_ROW = dict(name="stored_backup:motion@t=0.25/stop_back[place]", ok=False, guarantee="refuted", margin=-0.01,
                  worst={"stop": dict(ok=False, guarantee="refuted", margin=-0.01, why="torque utilisation 1.01 > 1 during the stop")})   # FIXABLE by the recovery choice only

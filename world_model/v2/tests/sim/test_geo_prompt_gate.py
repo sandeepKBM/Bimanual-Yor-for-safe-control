@@ -62,7 +62,7 @@ def _forms(v):
 
 @pytest.mark.parametrize("i", range(5))
 def test_no_scene_numbers(i):
-    from world_model.v2.stack.tests.test_skill_cards_gate import _without_cards     # 11-20 (A6): the robot / skill cards' numbers are robot facts read from source; a robot
+    from world_model.v2.tests.sim.test_skill_cards_gate import _without_cards     # 11-20 (A6): the robot / skill cards' numbers are robot facts read from source; a robot
     text = _without_cards(PR.geo_first_prompt(TASK))                                # constant can equal a scene number at 2 decimals (0.02, 0.04, 0.25 ...), so the card blocks are stripped
     hits = []
     for v in _scene_numbers(i):

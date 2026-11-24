@@ -3,7 +3,7 @@ import pytest
 
 from world_model.v2.backends import model_query as MQ
 from world_model.v2.backends import geom_world as GW
-from world_model.v2.adapters.tests import test_geom_world_gate as T
+from world_model.v2.tests.sim import test_geom_world_gate as T
 
 
 def _one():
