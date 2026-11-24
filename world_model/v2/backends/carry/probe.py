@@ -46,7 +46,7 @@ from world_model.v2.backends.carry import envelope as E
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.backends.carry import thresholds as TH
-from world_model.v2.core.config import config
+from world_model.v2.core.config import config, env_snapshot
 from world_model.v2.core import registry as RG
 
 G = OB.G
@@ -139,24 +139,36 @@ def static_interval(task, c_lo, c_hi, world=None, planner=None, wp=None):
     return CC.static_cell(task, (round(c_lo, 4), round(c_hi, 4)), world, spec=interval_spec(task, c_lo, c_hi, world=world), planner=planner, wp=wp)
 
 
-def c_admit_max(task, tol=0.01, planner=None, wp=None):
-    """largest contents mass c with the point interval [c, c] admitted, on the plan of `planner` (None = the process default, CR.resolve_planner) or on wp."""
-    return _c_admit_max(task, tol, "closed_chain" if wp is not None else CR.resolve_planner(planner), wp)
+def c_admit_max(task, tol=0.01, planner=None, wp=None, world=None):
+    """largest contents mass c with the point interval [c, c] admitted, on the plan of `planner` (None = the process default, CR.resolve_planner) or on wp.
+    world: the run's own world (not cached: a world is not hashable); None = the task's default scene (cached per geometry backend and per BIMANUAL_* environment)."""
+    pl = "closed_chain" if wp is not None else CR.resolve_planner(planner)
+    if world is not None:
+        return _c_admit_max_on(task, tol, pl, wp, world)
+    from world_model.v2.backends import base_route as BR
+    be = BR.default_backend()
+    return _c_admit_max(task, tol, pl, wp, getattr(be, "__name__", repr(be)), tuple(env_snapshot()))
 
 
 @functools.lru_cache(maxsize=None)
-def _c_admit_max(task, tol, planner, wp=None):
+def _c_admit_max(task, tol, planner, wp=None, backend=None, cfg=None):
+    """the default-scene bisection, memoized on everything that changes the answer: the geometry backend and the BIMANUAL_* environment (tau limit, probe method, planner, ...)."""
+    return _c_admit_max_on(task, tol, planner, wp, None)
+
+
+def _c_admit_max_on(task, tol, planner, wp, world):
     """largest contents mass c with the point interval [c, c] admitted (bisection; admission is monotone in the mass: MODEL --
     torque rows grow with m, the spill limit tightens with the fill).  None if even the lightest prior member is refused."""
     lo, hi = prior_contents(task)
-    if static_interval(task, lo, lo, planner=planner, wp=wp)["action"].startswith("refuse"):
+    adm = lambda c: not static_interval(task, c, c, world=world, planner=planner, wp=wp)["action"].startswith("refuse")
+    if not adm(lo):
         return None
-    if not static_interval(task, hi, hi, planner=planner, wp=wp)["action"].startswith("refuse"):
+    if adm(hi):
         return hi
     a, b = lo, hi
     while b - a > tol:
         c = 0.5 * (a + b)
-        a, b = (c, b) if not static_interval(task, c, c, planner=planner, wp=wp)["action"].startswith("refuse") else (a, c)
+        a, b = (c, b) if adm(c) else (a, c)
     return a
 
 

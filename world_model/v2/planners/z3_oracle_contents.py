@@ -390,7 +390,7 @@ class Oracle:
             pathlib.Path(self.work_dir).mkdir(parents=True, exist_ok=True)     # owner fix 11-16: mkdtemp does not create its parent
         tmp = pathlib.Path(tempfile.mkdtemp(prefix="z3orc_", dir=self.work_dir))
         try:
-            recs = RC.run_cell(self.task, (float(theta.lo), float(theta.hi)), tmp, n_sampled=0, planner="closed_chain", fallback=False, wp=wp, a=float(vals["a"]))
+            recs = RC.run_cell(self.task, (float(theta.lo), float(theta.hi)), tmp, n_sampled=0, planner="closed_chain", fallback=False, wp=wp, a=float(vals["a"]), world=self.world)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         wall["d_rule1"] = time.time() - ts
