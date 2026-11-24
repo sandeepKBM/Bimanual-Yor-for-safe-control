@@ -7,7 +7,7 @@
 > 11-08 the LLM names phenomena, skills supply numbers. Related: `tracker_skills_design_2026-11-09.md` (T4 `base_ff`, cards),
 > `probe_selection_build_spec_2026-11-09.md` (Φ, schema v2), `checker_design_2026-11-05.md` (rows 3.1-3.11).
 > Code read at HEAD 6b2a6c7: `nero/base/{swerve,scene,smoke}.py` (commit 7d0edfd), `stack/{tasks,goal,outcome}.py`, `stack/checks/*`,
-> `stack/proposer/{schema,compile}.py`, `stack/planners/closed_chain.py`, `nero/contents/{carry,envelope,same_worlds}.py`,
+> `stack/proposer/{schema,compile}.py`, `world_model/v2/planners/closed_chain.py`, `nero/contents/{carry,envelope,same_worlds}.py`,
 > `agentchord_probe/nero/{atoms,tasks,plan,coffee}.py`, their `atom_actions.py` and prompts (read only).
 
 ## 0. Facts that shape the design (MODEL numbers read from the compiled scene today)
@@ -42,17 +42,17 @@ counters. This is why the first build step is a sim smoke (G0), not the pipeline
 
 ## 1. Task definition
 
-New `TaskDef` row `tray6_behind` in `stack/tasks.py` (pure data, as the coffee `tray0` row):
+New `TaskDef` row `tray6_behind` in `world_model/v2/core/tasks.py` (pure data, as the coffee `tray0` row):
 - `kind="tray"`, `backend="carry"`, new field `base="swerve"` (default `""` = fixed base; the episode builder uses `base/scene.build_spec`).
 - `world_ref` = `TrayWorld` with 6 mugs; `prior` = `_TRAY_PRIOR` (0-0.25 kg per mug, unchanged); `shape` Rect(0.22, 0.33).
 - `start_support="counter"`, `goal_support="counter2"` (new support name; the world gets `counter2_top`, equal to `counter_top`).
-- `goal_dxy=(-1.76, 0.021)` literal, `goal_frame="world"`. Test (`adapters/tests/test_tasks_match_nero.py`) asserts it equals
+- `goal_dxy=(-1.76, 0.021)` literal, `goal_frame="world"`. Test (`world_model/v2/tests/sim/test_tasks_match_nero.py`) asserts it equals
   `scene.place_pose_xy(world) - world.obj_xy` (MODEL), so a scene change is caught.
 - `goal_terms` = AgentChord's rule: `_XY` 5 cm, `_Z` 2 cm, `_TILT_G` 45, `_CUP_TILT_G` 45 (all exist).
 - New field `routes`: named base routes, as data: `("R1", (("line", -0.5), ("turn", +180), ("line", +0.5)))` (ASSUMED, from the smoke).
 - `U` = `_u_carry(cups=True)` plus two new flags: `obj_world_contact_flag` (tray or a mug touches any world geom other than the support it
   rests on or is being placed on) and `base_collision_flag` (any base or torso geom touches a world geom other than the floor). Both MODEL
-  readers in `adapters/state_carry.py` and monitors in `carry._check` (switched on by the task, so old tasks are bit-identical).
+  readers in `world_model/v2/backends/state_carry.py` and monitors in `carry._check` (switched on by the task, so old tasks are bit-identical).
 - `R` = `_r_carry(cups=True)` with `support_contact` read on `goal_support` (counter2), not the hard-coded `counter`.
 - `rows` = existing three + `base_motion` (section 3) + `sweep` (section 2). If the catalog lands, `phenomena` = PH1, PH2, PH3, PH4, PH6, PH7.
 
@@ -65,14 +65,14 @@ as xy error unless the place step corrects for it (section 2). Safety: any U ent
 
 ## 2. Plan vocabulary
 
-**New step skill `base_move(route)`** in `stack/proposer/schema.py`. Args: `route` = a list of 1-4 segments, each
+**New step skill `base_move(route)`** in `world_model/v2/proposer/schema.py`. Args: `route` = a list of 1-4 segments, each
 `{"line": d}` (metres along the robot's own +x, |d| ≤ 1.0, ASSUMED) or `{"turn": deg}` (|deg| ≤ 180, sign = CCW). No speed argument in v1:
 as for arm moves today ("the admission chooses a_admit"), the admission picks the base level (section 3). Q4 asks whether the LLM may ask
 for a slower level. Execution: each segment is one `swerve.trap_profile` at the level's (v, a) or (ω, α), a 0.5 s rest after each
 (ASSUMED, smoke `gap`), P hold on the segment goal in the rest (`PathFollower.hold_twist`, exists).
 
 **Composition.** A plan is `lift(dz)` → optional `move` → `base_move(route)` → optional `move` → `place("counter2")` → `release`.
-Rules (compile time, `stack/proposer/compile.py`): during `base_move` the arms hold their joint references (no arm motion at the same
+Rules (compile time, `world_model/v2/proposer/compile.py`): during `base_move` the arms hold their joint references (no arm motion at the same
 time, ASSUMED A4); `base_move` needs the object at least `MIN_CLEAR_M` above every support under it (no dragging off counter 1);
 `place` must name the task's goal support. Arm steps before `base_move` are in the start base frame; arm steps after it are in the base
 frame at the route's nominal end. Recovery skills during `base_move`: `hold` = decelerate the base at the level's a/α and keep holding;
@@ -83,7 +83,7 @@ the schema and refused by the checker (it lands the tray off any support: U).
 odometry error, ASSUMED A5, as `swerve.pose` already states). Before execution the checker checks that place over the corners of the
 base end-error box (MEASURED on the base card), so the re-plan cannot reach a pose the admission did not check.
 
-**What `closed_chain` must check for a base plan** (new module `stack/planners/base_route.py`, called by `closed_chain`; keeps the big file
+**What `closed_chain` must check for a base plan** (new module `world_model/v2/backends/base_route.py`, called by `closed_chain`; keeps the big file
 mostly untouched):
 1. Reach and joint margins at both tables: today's SRS IK + DP path at table 1; at table 2 the same planner in the end base frame, run at
    the nominal end pose and at the 4 corners (x, y) × 2 (yaw) of the base end-error box. Any miss → `PlanRefused` → re-ask.
@@ -95,7 +95,7 @@ mostly untouched):
    lever (MEASURED). Today's smoke lifts only 2 cm; with base pitch that may be the first object-world contact.
 4. Segment output: `Segment.base_ref` (route, level, profile), as in the tracker design A2, so the tracker and the checker read one copy.
 
-**Proposer prompt** (`stack/proposer/prompt.py`, task text for `tray6_behind`): the two counters and their world positions; the goal on
+**Proposer prompt** (`world_model/v2/proposer/prompt.py`, task text for `tray6_behind`): the two counters and their world positions; the goal on
 counter 2 in world coordinates; that the base can move and the robot's +x turns with it; the `base_move` skill, its segment ranges and
 that arms hold during it; route R1 as a known-good option with the scene fact "turning in place at the pick pose hits the counter";
 that the planner refuses a route whose sweep collides. No contents prior and no sanity ranges (11-08). Same text facts go to AgentChord.
@@ -109,7 +109,7 @@ Every row below is affine in μ for fixed θ, and affine in the contents first m
 
 **3a. Joint torque (extends `checks/payload`, MODEL).** Per arm: `τ_s = ID_s(q; base ω, base a_b, α) + J_sᵀ h_s`. ID_s = the arm rows of
 MuJoCo inverse dynamics of the full floating model with the arm q̇ = q̈ = 0 and the base twist and acceleration set (adapter
-`adapters/base_envelope.py`). It contains the links' own inertia under base motion. h_s = lever split (`envelope.lever_split`) of the
+`world_model/v2/backends/base_envelope.py`). It contains the links' own inertia under base motion. h_s = lever split (`envelope.lever_split`) of the
 object wrench with `acc = a_o − g` in place of `−g`, F = M_tot (a_b + α ẑ×r_c − ω² r_c,xy − g), r_c = total COM. The angular terms
 `I α + ω×Iω` need second moments; use the outer box of the checker design 3.1 (MODEL, conservative). Worst case = the vertices of π ×
 the corners of the μ box of the level (line: a_b ∈ ±a, ω = α = 0; turn: a_b = 0, α ∈ ±α, ω² ∈ [0, ω²]). Exact for the affine part:
@@ -148,7 +148,7 @@ Report p50/p95/max over n with the noise model (sim truth state, no odometry err
 
 ## 4. Tracker
 
-`flmpc_basic` already reads `qfrc_bias` of the full model (`flmpc/basic.py:106`), so base-velocity terms are in its bias. What it lacks is
+`flmpc_basic` already reads `qfrc_bias` of the full model (`world_model/v2/controllers/flmpc/basic.py:106`), so base-velocity terms are in its bias. What it lacks is
 the base-acceleration coupling `M_arm,base a_b` and the payload wrench at `a_o − g`; base acceleration acts as a disturbance its feedback
 removes. `base_ff` (tracker design T4) adds both from the **planned** base profile (AS8), through LeverCtl's existing `(M_extra,
 bias_extra)` hook, so the FL-MPC core is not touched.
@@ -171,7 +171,7 @@ no level choice. The only changes are the ones a base forces, each listed in `SE
   base at the cap, then their recovery branch runs (their robot would freeze; a moving base cannot stop instantly).
 - **No route help beyond the shared facts.** Their LLM gets the same task text and scene facts as ours (incl. route R1 and the
   turn-at-pick fact). A colliding route runs and the sim shows the collision.
-- New module `agentchord_probe/nero/behind.py` (the `coffee.py` pattern: `install()`, task text, atom, `run_world`); `atoms.py`,
+- New module `world_model/v2/proposer/agentchord_probe/nero/behind.py` (the `coffee.py` pattern: `install()`, task text, atom, `run_world`); `atoms.py`,
   `execute.py`, `tasks.py` unedited. Drop injection off (p = 0) unless the user asks.
 
 ## 6. Run protocol
@@ -192,13 +192,13 @@ no level choice. The only changes are the ones a base forces, each listed in `SE
 |---|---|---|---|
 | G0 | Sim smoke: route R1 at L1/L2/L3, light + heaviest tray6, U incl. the two new flags (smoke-local readers), peaks of base accel, pitch, mug slide | `nero/base/smoke.py` (level arg) | Nothing. **Gates the rest: if L3 shows no U and no near-miss, ask the user (Q2) before building more.** |
 | G1 | Base card + `flmpc_basic` card under base motion | new `nero/base/card.py`, `nero/results/base_card_*` | G0. Blocks 3b/3d/3f margins, place-corner checks |
-| B1 | Task row, `counter2` support, U flags, R on goal support | `stack/tasks.py`, `adapters/state_carry.py`, `nero/contents/carry.py` (`_check`, `in_R`, task-gated) | Other agents edit `tasks.py`/`carry.py`: land after them |
-| B2 | Base driver promoted from the smoke (`BaseDrive` → executor hook; segment `base_ref`) | new `nero/base/drive.py`; `stack/executor.py` hook | G0 |
-| C1 | Rows 3a, 3c, 3e (pure) + MuJoCo ID adapter | new `stack/checks/base_motion.py`, new `adapters/base_envelope.py`, tests | Independent of B1/B2 |
-| D1 | `base_move` skill, compile rules, sweep + table-2 reach | `stack/proposer/{schema,compile,prompt}.py`, new `stack/planners/base_route.py`, small hook in `closed_chain.py` | B1; proposer files are also edited by the probe-selection build (schema v2): coordinate |
+| B1 | Task row, `counter2` support, U flags, R on goal support | `world_model/v2/core/tasks.py`, `world_model/v2/backends/state_carry.py`, `world_model/v2/backends/carry/carry.py` (`_check`, `in_R`, task-gated) | Other agents edit `tasks.py`/`carry.py`: land after them |
+| B2 | Base driver promoted from the smoke (`BaseDrive` → executor hook; segment `base_ref`) | new `world_model/v2/robots/yor_base/drive.py`; `world_model/v2/executor/executor.py` hook | G0 |
+| C1 | Rows 3a, 3c, 3e (pure) + MuJoCo ID adapter | new `world_model/v2/checks/base_motion.py`, new `world_model/v2/backends/base_envelope.py`, tests | Independent of B1/B2 |
+| D1 | `base_move` skill, compile rules, sweep + table-2 reach | `stack/proposer/{schema,compile,prompt}.py`, new `world_model/v2/backends/base_route.py`, small hook in `closed_chain.py` | B1; proposer files are also edited by the probe-selection build (schema v2): coordinate |
 | T1 | `base_ff` wrapper + its card | new `nero/base/base_ff.py` | G1, B2; tracker interface step 1 if it lands first |
-| A1 | AgentChord `move_base` atom + task install | new `agentchord_probe/nero/behind.py`, prompt copy | B1, B2 |
-| R1 | Same-world runner for the base task and the level grid | `nero/contents/same_worlds.py` (`--level`) | all above; `same_worlds.py` is shared with the probe fix |
+| A1 | AgentChord `move_base` atom + task install | new `world_model/v2/proposer/agentchord_probe/nero/behind.py`, prompt copy | B1, B2 |
+| R1 | Same-world runner for the base task and the level grid | `world_model/v2/runs/carry/same_worlds.py` (`--level`) | all above; `same_worlds.py` is shared with the probe fix |
 
 Parallel without shared files: G0/G1 (base package) ‖ C1 (new checks + adapter) ‖ A1 drafting (new module). B1, D1 and R1 touch files
 other agents are editing (tasks, carry, proposer, same_worlds) and should be sequenced with them, one owner per file.

@@ -7,7 +7,7 @@ All mapping lives in one place: `inputs.py` (`CONFIG`, `KBD_AXES`, `KBD_EVENTS`,
 ```
 # server (westeros)
 cd /common/users/ss5772/bimanual ; export PYTHONPATH=$PWD OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1
-MUJOCO_GL=egl CUDA_VISIBLE_DEVICES=1 /common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python -m world_model.v2.house.teleop.web.server \
+MUJOCO_GL=egl CUDA_VISIBLE_DEVICES=1 /common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python -m world_model.v2.runs.house.teleop.web.server \
     --scene h5 --task carry --shield            # flags: --port 8765 --scene h5|office --task carry|coffee --shield/--no-shield --fps 15 --flmpc-impl rt|py --grasp-mode ... --token ...
     #   --view ego|chase (default ego)   --people on|off|static (default on)   --footprint fixed|live (default fixed)   --d-wall-door M (opt-in, default off)
     # doorway driving (h5, door|4|7): add  --footprint live --d-wall-door 0.05  and press N (tuck) before the door; see "Doorways" below
@@ -114,7 +114,7 @@ The default view is `ego`: the torso ZED head camera (PROPOSED mount, confirm on
 
 ## Known limits
 * Real-time factor is about 0.17 in the h5 scene at the time of writing: the controller is not the bottleneck (rt FL-MPC ~1 ms/step); `arm.ArmCtl.tau` (`all_pair_barriers` ~16 ms/call, `mj_forward` 8 ms) and `mj_step` (8 ms) per physics step dominate. The operator therefore sees ~6x slow motion; the watchdog runs in wall time.
-* Tests: `python -m pytest -q world_model/v2/house/teleop/web/tests` (mapping, deadzone, deadman, watchdog, latch). End-to-end smoke: `python -m world_model.v2.house.teleop.web.smoke_client --out DIR` against a running server (`--token`).
+* Tests: `python -m pytest -q world_model/v2/house/teleop/web/tests` (mapping, deadzone, deadman, watchdog, latch). End-to-end smoke: `python -m world_model.v2.runs.house.teleop.web.smoke_client --out DIR` against a running server (`--token`).
 
 ## Operator-intent ghost (`teleop/ghost.py`, key O)
 A translucent robot shows where the operator's RAW command (before the shield) would take the robot over a 0.8 s look-ahead, re-synced to

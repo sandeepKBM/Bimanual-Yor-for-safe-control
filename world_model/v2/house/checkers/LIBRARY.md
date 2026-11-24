@@ -38,4 +38,4 @@ Recovery = get back INTO a growing set of states that earlier gatekeeper steps a
 - Not yet measured: whether using the library in closed loop reduces regime-2 time / task time. Only offline structure + soundness are tested.
 
 ## Run
-`nice -n 15 python -m pytest -q world_model/v2/house/checkers/tests/test_library.py`; demo: `python -m world_model.v2.house.checkers.library --episode-s 4` (CPU, ~70 s) -> `/data/local/ss5772/molmospaces/gatekeeper/library_demo/library_demo_seed0.json`.
+`nice -n 15 python -m pytest -q world_model/v2/tests/fast/test_library.py`; demo: `python -m world_model.v2.proposer.house.checkers.library --episode-s 4` (CPU, ~70 s) -> `/data/local/ss5772/molmospaces/gatekeeper/library_demo/library_demo_seed0.json`.

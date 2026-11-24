@@ -14,11 +14,11 @@ Simulation only. CPU only. No hardware, no network. Imports `bead_rep.bead_env` 
 cd /common/users/ss5772/bimanual
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1
 PY=/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python
-$PY -m world_model.v2.testbeds.d_opaque_fill.run_probe --phase p1 --procs 8            # ~7 CPU-min
-$PY -m world_model.v2.testbeds.d_opaque_fill.run_probe --phase p2 --procs 8 --states 32
-$PY -m world_model.v2.testbeds.d_opaque_fill.run_probe --phase probe
-$PY -m world_model.v2.testbeds.d_opaque_fill.run_probe --phase torque
-$PY -m world_model.v2.testbeds.d_opaque_fill.selftest                                   # equivalence checks
+$PY -m world_model.v2.runs.testbeds.d_opaque_fill.run_probe --phase p1 --procs 8            # ~7 CPU-min
+$PY -m world_model.v2.runs.testbeds.d_opaque_fill.run_probe --phase p2 --procs 8 --states 32
+$PY -m world_model.v2.runs.testbeds.d_opaque_fill.run_probe --phase probe
+$PY -m world_model.v2.runs.testbeds.d_opaque_fill.run_probe --phase torque
+$PY -m world_model.v2.runs.testbeds.d_opaque_fill.selftest                                   # equivalence checks
 ```
 Output: `/common/users/ss5772/bimanual_data/testbeds/d_opaque_fill/feasibility.json` (phases merge into one file); scratch in `.../tmp`.
 

@@ -15,7 +15,7 @@ Numbers: `/common/users/ss5772/bimanual_data/testbeds/c_block_tower/feasibility.
 ```
 cd /common/users/ss5772/bimanual; PY=/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1
-M=world_model.v2.testbeds.c_block_tower.probe
+M=world_model.v2.runs.testbeds.c_block_tower.probe
 $PY -m $M selftest
 $PY -m $M ramp                                                             # 5 s   slip/tip onset vs atan(mu), mass, noslip
 $PY -m $M grid --nshard 4 --nproc 8 --Ns 3 --mus 0.5 --ss 0.25 0.3 0.35 0.4 --tag _t2   # 15 s  nominal failure rate vs tilt scale

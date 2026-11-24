@@ -18,10 +18,10 @@ then the code for facts about the code. Simulation only; hardware rules are in `
 Hidden-contents carry in `world_model/v2/nero/contents/`: a tray of 2/4/6 mugs (hidden fill), a closed box (hidden mass and centre of
 mass) and the pot. The grasp is a rigid weld (ASSUMED) with the NYU gripper. The base-move demo is `box_bookcase` (USER 11-16): lift
 the box, drive the swerve base about 2.5 m, turn, and place it in the lower compartment of a bookcase. The proposer (Codex
-`gpt-5.6-sol:high`, `nero/pan/llm.py` DEFAULT) writes the plan from a goal-only prompt; the run path is `nero/contents/probe_select.py`
-(probe, static admission, planned-path rows, Rule 1 through `adapters/rule1_contents.py`, then `executor/executor.py` with Rules 3 and 4).
-Probe default: `claw_guard` (`nero/contents/probe.py` `PROBE_METHOD`). Rule 1 always plans with ClosedChainPlanner; elsewhere
-ScriptedPlanner is still the default of `CarryEpisode` (`carry.resolve_planner`, `carry.py:145`) and ClosedChainPlanner is opt-in (`BIMANUAL_PLANNER`). Status
+`gpt-5.6-sol:high`, `world_model/v2/proposer/pan/llm.py` DEFAULT) writes the plan from a goal-only prompt; the run path is `world_model/v2/runs/carry/probe_select.py`
+(probe, static admission, planned-path rows, Rule 1 through `world_model/v2/backends/rule1_contents.py`, then `world_model/v2/executor/executor.py` with Rules 3 and 4).
+Probe default: `claw_guard` (`world_model/v2/backends/carry/probe.py` `PROBE_METHOD`). Rule 1 always plans with ClosedChainPlanner; elsewhere
+ScriptedPlanner is still the default of `CarryEpisode` (`carry.resolve_planner`, `world_model/v2/backends/carry/carry.py:145`) and ClosedChainPlanner is opt-in (`BIMANUAL_PLANNER`). Status
 in detail: `docs/status/current_state_2026-11-17.md`.
 
 ## All documents
@@ -55,9 +55,9 @@ Status: **current** = use it; **superseded by X** = use X instead; **history** =
 | `status/checker_measured_set_plan_2026-11-19.md` | plan for the checker over the measured set (M1-M8) and the retire/delete list; for the user to read and tune | plan, not built (USER 11-19: later) | 11-19 |
 | `status/2026-11-19_handoff_auto.md` | machine-written handoff | snapshot | 11-19 |
 | `status/speed_envelope_design_2026-11-16.md` | speed modulator inside a certified bound | draft design, not built | 11-16 |
-| `status/table_behind_design_2026-11-09.md` | table-behind task (swerve base, tray6 and box to the table behind): TaskDef, plan vocabulary, checker rows 3a-3g, tracker, AgentChord port, run protocol | current for the base rows and `tray6_behind`; `box_behind` dropped as a demo 11-16 (replaced by `box_bookcase`); base-stop rows are in `stack/checks/base_stop.py` (11-16/17); open questions Q1-Q8 | 11-09 |
+| `status/table_behind_design_2026-11-09.md` | table-behind task (swerve base, tray6 and box to the table behind): TaskDef, plan vocabulary, checker rows 3a-3g, tracker, AgentChord port, run protocol | current for the base rows and `tray6_behind`; `box_behind` dropped as a demo 11-16 (replaced by `box_bookcase`); base-stop rows are in `world_model/v2/checks/base_stop.py` (11-16/17); open questions Q1-Q8 | 11-09 |
 | `status/tracker_skills_design_2026-11-09.md` | arm tracker skills T1-T4, skill cards, proposal aids | current; design only; AS1-AS8, Q1-Q8 open | 11-09 |
-| `status/probe_selection_build_spec_2026-11-09.md` | probe selection build spec | current as the spec of `nero/contents/probe_select.py` (later rulings in the ledger) | 11-09 |
+| `status/probe_selection_build_spec_2026-11-09.md` | probe selection build spec | current as the spec of `world_model/v2/runs/carry/probe_select.py` (later rulings in the ledger) | 11-09 |
 | `status/probing_skills_research_2026-11-09.md` | literature on probing skills (system identification, information gain) | current (paper numbers not checked; prior art, not a claim) | 11-09 |
 | `status/2026-11-03_handoff_notes.md` | planner decisions D1-D7, 11-03 snapshot | history (11-17 note at the top); current state: `current_state_2026-11-17.md` | 11-03 |
 | `status/checker_design_2026-11-05.md` | task-agnostic checker design; Rules 1-4 as checker calls | current as the design; partly built (11-17 note maps it to code) | 11-05 |
@@ -96,14 +96,14 @@ Status: **current** = use it; **superseded by X** = use X instead; **history** =
 
 | Path | What |
 |---|---|
-| `stack/checks/base_stop.py` | Rule 1 rows of the base-stop recovery of a `base_move` step; program `base_stop_finish` |
-| `nero/contents/runtime_rules.py` | run-time Rule 3 / Rule 4 helpers; `rule4_hook` (offline mock target proposer) |
-| `robots/nero_arm/gjk_numba.py` | Numba GJK distance (the only path; the scipy switch was removed 11-19) |
+| `world_model/v2/checks/base_stop.py` | Rule 1 rows of the base-stop recovery of a `base_move` step; program `base_stop_finish` |
+| `world_model/v2/runs/carry/runtime_rules.py` | run-time Rule 3 / Rule 4 helpers; `rule4_hook` (offline mock target proposer) |
+| `world_model/v2/robots/nero_arm/gjk_numba.py` | Numba GJK distance (the only path; the scipy switch was removed 11-19) |
 | `nero/results/base_stop_card_2026-11-16/` | MEASURED stop card per level (L1, L2; no L3) |
 | `nero/results/accel_k_2026-11-17/` | k = achieved / planned acceleration (before vref) |
 | `nero/results/bookcase_codex_2026-11-16/` | live Codex runs 1 and 2 on `box_bookcase` |
 | `nero/results/{assumed_sweep,tilt_table,speed_mono,z3_box,z3_stage0,box_place_video}_2026-11-16/` | sweeps of ASSUMED values, tilt tables, monotonicity, Z3 prototype, place video |
-| gate tests | `stack/tests/test_base_stop_rows.py`, `test_remaining_route_gate.py`; `adapters/tests/test_base_stop_card_gate.py`, `test_base_stop_gate.py`; `nero/contents/tests/test_vref_gate.py`, `test_support_exempt_gate.py`; `nero/tests/test_gjk_numba_gate.py` |
+| gate tests | `world_model/v2/tests/fast/test_base_stop_rows.py`, `world_model/v2/tests/fast/test_remaining_route_gate.py`, `world_model/v2/tests/fast/test_base_stop_card_gate.py`, `world_model/v2/tests/sim/test_base_stop_gate.py`, `world_model/v2/tests/sim/test_vref_gate.py`, `world_model/v2/tests/sim/test_support_exempt_gate.py`; `world_model/v2/tests/sim/test_gjk_numba_gate.py` |
 
 ### docs/design (all Sept-Oct; none current)
 

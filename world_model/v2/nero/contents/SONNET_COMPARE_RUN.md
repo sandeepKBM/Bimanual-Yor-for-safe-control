@@ -11,15 +11,15 @@ Env for every command (from the worktree root):
 
 ## Stage 1 (calls: Claude subscription, ~8-30 s and ~0.03 USD-equivalent each at effort high)
 1. First plans only (1 call left: tray6_behind):
-       $PY -m world_model.v2.nero.contents.proposer_compare send --kinds plan
+       $PY -m world_model.v2.runs.carry.proposer_compare send --kinds plan
 2. Re-asks, a 40-request sample (first 10 per task x kind by cache key = 40 calls):
-       $PY -m world_model.v2.nero.contents.proposer_compare send --kinds rule2,rejected --limit-per-kind 10
+       $PY -m world_model.v2.runs.carry.proposer_compare send --kinds rule2,rejected --limit-per-kind 10
 3. All re-asks (489 calls, 4 shards in parallel; shard k of N is deterministic, resume-safe):
-       for k in 0 1 2 3; do setsid nohup $PY -m world_model.v2.nero.contents.proposer_compare send --kinds plan,rule2,rejected --shard $k/4 > $OUT/send_$k.log 2>&1 & done
+       for k in 0 1 2 3; do setsid nohup $PY -m world_model.v2.runs.carry.proposer_compare send --kinds plan,rule2,rejected --shard $k/4 > $OUT/send_$k.log 2>&1 & done
    (a re-ask request embeds CODEX's previous plan / checker evidence and is sent verbatim; the Claude answer is to Codex's situation.)
 4. Rerun `send` with the same arguments to retry failures listed in errors.jsonl (cut at the cap, CLI error, rate limit): a cut reply is NO answer.
 5. Summary (compiles first plans only by default, ~6 s per plan; `--compile-kinds plan,rule2` compiles re-asks too, slow):
-       $PY -m world_model.v2.nero.contents.proposer_compare analyze
+       $PY -m world_model.v2.runs.carry.proposer_compare analyze
 
 Dry run (count, no call): add `--dry-run` to `send`.
 

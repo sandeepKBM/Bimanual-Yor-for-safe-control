@@ -157,7 +157,7 @@ The filter never reads the hidden `mu_roll`.
 
 **Bridge spec.** `F5` or `F5:H=60,k_sigma=2.5,mu_lo=0.0005,mu_hi=0.006,eps_scale=1,r_shrink=0.002,theta_max=0.3,kd=3,kp=2,fb_delay=5,tau_b=0.5,a_brake_frac=0.5,n_relin=2`.
 Per-tick stats go into the record as `x_f5_*` (status counts, QP solved, backup used, infeasible, re-linearisations, ms).
-Run: `$PY -m world_model.v2.tray_rep.bridge.run --filter "F5" --setup piper_trk --split val --n-eps 20`.
+Run: `$PY -m world_model.v2.backends.tray_rep.bridge.run --filter "F5" --setup piper_trk --split val --n-eps 20`.
 
 ### Smoke (20 VAL carries, `smoke/smoke_summary.json`; NOT an evaluation)
 

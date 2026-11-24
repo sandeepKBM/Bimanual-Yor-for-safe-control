@@ -81,7 +81,7 @@ finished:
   0. Fix wc.sync + the 11 failing tests; then commit (if the user asks).
   1. Retirement step 1: extract TaskSpec / BimanualPlan / Planner / Executor from CarryEpisode; ScriptedPlanner = today's PLANS behind the
      interface, bit-identical (equiv.py), marked legacy. One Reach/IK module replaces the copies in carry._add_path, envelope.py,
-     static_cert.py, agentchord_probe/nero/atoms.py.
+     static_cert.py, world_model/v2/proposer/agentchord_probe/nero/atoms.py.
   2. New package world_model/v2/nero/planning/: srs_ik.py (FK-validated, n >= 2000, report p50/p95/max), closed-chain path (object path +
      psi_L/psi_R by DP for joint margin + clearance), grasp/hold choice, TOPP-RA timing with q/qd/qdd + worst-case-Theta torque.
   3. Checkers on BimanualPlan; consumers (carry_cert, tilt_sweep, probe, AgentChord execute) onto the planner interface.
@@ -96,7 +96,7 @@ finished:
   - NERO joint-torque noise for the coopimp wrench estimate (0 now).
 - docs/status/molmospaces_integration_plan.md
   ### Phase 0: load and measure (about 80% done by this smoke), 0.5 day left
-  Deliverables: `house/assets.py`, per-house object-pack manifest, `selftest` loading 20 val houses.
+  Deliverables: `world_model/v2/backends/house/assets.py`, per-house object-pack manifest, `selftest` loading 20 val houses.
   Acceptance: all 20 compile on MuJoCo 3.9; table of nbody/ngeom/step/ray time and door widths
   per house; disk < 4 GB. Rollback: delete `/data/local/ss5772/molmospaces`.
   ## 8. Open questions
@@ -119,7 +119,7 @@ Plan / to-do list (approved): /common/home/ss5772/.claude/plans/gleaming-craftin
 - Frozen code copies: scratchpad/code4 (noise study), code5 (vary gate). Rebuild = rsync code4 + overlay worktree world_model control eval scripts experiments.
 
 ## Agents running (resumed after a restart)
-- geometry-reader fix (Sonnet): one geometry source = adapters/base_sweep.py backend (goal, object_box, required_end_pose, support_geo, oriented supports). 31 file
+- geometry-reader fix (Sonnet): one geometry source = world_model/v2/backends/base_sweep.py backend (goal, object_box, required_end_pose, support_geo, oriented supports). 31 file
 ## Resume
 Base rules: /common/users/ss5772/codex_tools/base/AGENTS.md
 Start a fresh session in /common/users/ss5772/bimanual/.claude/worktrees/basestop-1116 and say: "Read /common/users/ss5772/bimanual/.claude/worktrees/basestop-1116/docs/status/2026-11-19_handoff_auto.md and continue from its open items."

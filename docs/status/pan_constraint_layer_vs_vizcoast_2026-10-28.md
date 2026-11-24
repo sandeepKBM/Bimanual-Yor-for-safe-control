@@ -5,8 +5,8 @@
 All simulation. Code:
 - `world_model/v2/nero/pan/vizcoast/` (ours);
 - `world_model/v2/nero/pan/vizcoast_faithful/` (baseline);
-- `world_model/v2/nero/pan/observe_pose.py` (built 10-29);
-- `world_model/v2/nero/pan/llm.py` (swappable proposer model).
+- `world_model/v2/backends/pan/observe_pose.py` (built 10-29);
+- `world_model/v2/proposer/pan/llm.py` (swappable proposer model).
 
 Results:
 - `results/pan_vizcoast_2026-10-28/`, `results/pan_vizcoast_faithful_2026-10-28/` (10-28);

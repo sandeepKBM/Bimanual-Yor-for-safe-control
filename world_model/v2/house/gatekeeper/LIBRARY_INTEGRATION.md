@@ -24,4 +24,4 @@
 - MOVE connectors are straight line + rotation; aging near people refuses them. LOOK cannot fix pose (`e_xy`) deficits and cannot see through occlusion.
 - `lib.add` with growth costs tens of ms per commit (see `lib_add_ms_*`); `falsified/monitor_failure` invalidation is NOT wired (a falsification only counts in `n_falsified`).
 - stall_s, rec_period_s, REST_EPS are assumptions, not tuned.
-- Run: `python -m world_model.v2.house.gatekeeper.sweep_lib --seeds 0-1 --workers 6 --max-s 45 --out <dir> [--baselines]`.
+- Run: `python -m world_model.v2.runs.house.gatekeeper.sweep_lib --seeds 0-1 --workers 6 --max-s 45 --out <dir> [--baselines]`.

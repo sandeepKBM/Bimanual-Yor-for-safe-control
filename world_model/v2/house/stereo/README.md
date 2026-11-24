@@ -15,7 +15,7 @@ real matcher, and feeds the existing consumers (people tracker, mapper) and a NE
 |---|---|
 | `cfg.py` | `StereoCfg` (640x360 default, fovy 70, B 0.12, head mount of people_track.camera, SGBM params, texture mode, backend, flags) |
 | `twin.py` | textured perception twin of a TeleopSim (same state layout, asserted): `build_twin_model(sim, cfg)` hooks `sim_common._patch_real_collision_geoms` during the unchanged `teleop.scene.build_rig`; `build_house_twin` (static, mapping). Texture modes `speckle` / `objects` (walls + floors flat) / `none` (flat colours = the textureless case). People get a random-dot CUBE texture (a 2-D texture is vertical stripes on a capsule: ambiguous matching). |
-| `backends.py` | pluggable depth backend, one interface `depth(left, right, K, baseline) -> (depth_m, valid, ms)` + `warmup()`: `SGBMBackend` (cv2, CPU, left-pad fix for the dead strip) and `FoundationBackend` (imports `house/foundation/stereo_fs.py` when it exists; waits for its READY) |
+| `backends.py` | pluggable depth backend, one interface `depth(left, right, K, baseline) -> (depth_m, valid, ms)` + `warmup()`: `SGBMBackend` (cv2, CPU, left-pad fix for the dead strip) and `FoundationBackend` (imports `world_model/v2/perception/house/foundation/stereo_fs.py` when it exists; waits for its READY) |
 | `sensor.py` | `StereoSensor`: state snapshot -> render pair (+ sensor noise) -> backend -> `Frame` (depth NaN=invalid, camera pose, FK self-mask, classes, optional people-free static depth, GT for evaluation) |
 | `link.py` | `StereoLink`: the sensor in a SEPARATE PROCESS (shared-memory seqlock snapshot like `teleop/web/render_proc.py`). `start()` blocks until the child is READY (model load, EGL, backend warm-up, 2 dry captures) |
 | `adapters.py` | stereo -> `head_frame` dict (people tracker / `ocs.PeopleProducer` input), `stereo_spec` (CamSpec of the stereo grid with the fitted noise), `make_people_producer`, `StereoHeadDepth` (mapper drop-in) |
@@ -184,7 +184,7 @@ Not yet run through the tracker / payload studies: that is the obvious next expe
 ```python
 # teleop/run.py run_episode (and the web server's loop), after `shield = ...`:
 from world_model.v2.house.stereo import live as SL
-from world_model.v2.house.ocs.consumers import ShieldView
+from world_model.v2.backends.house.ocs.consumers import ShieldView
 stereo = SL.attach(sim, mode="async", seed=seed)        # builds the twin, spawns the sensor process, BLOCKS until READY (all warm-up paid)
 # in the loop, replace  safe, info = shield.filter(sim, cmd)  by
 ws = stereo.step(sim)                                    # publishes the snapshot, runs the producers, returns an ocs WorldState (privileged() == [])

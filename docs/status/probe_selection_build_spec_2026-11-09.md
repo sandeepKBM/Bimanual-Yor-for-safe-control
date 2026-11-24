@@ -10,22 +10,22 @@
 
 | What | Where | Fact |
 |---|---|---|
-| Proposer reply | `stack/proposer/schema.py:3-8, 119-125` | Fields `belief` {param: [lo, hi]}, `steps`, `recoveries`, `fallback`. No phenomena field, no probe field. |
+| Proposer reply | `world_model/v2/proposer/schema.py:3-8, 119-125` | Fields `belief` {param: [lo, hi]}, `steps`, `recoveries`, `fallback`. No phenomena field, no probe field. |
 | Numeric belief | `schema.py:58-79` `params()` | Per task "sanity ranges" (box contents 0-20 kg, pot puck 0-10 kg: ASSUMED). The prompt shows them (`prompt.py:75-76`). On 11-05 the model copied them into B. |
 | Numeric `covers` | `schema.py:109, 277-300`; `prompt.py:89, 95` | Each recovery may claim a numeric sub-range of B. Not verified by anyone. |
 | Step vocabulary | `schema.py:40-47`, `:25` | lift / move / place / release; recoveries hold / retrace / set_down / let_go. No probe skill, no base motion. |
-| Rule 2 today | `proposer/compile.py:172-191` `probe_in_belief`; `nero/contents/probe.py:532-537` | Mass interval vs B on one dimension. Outside B -> "refuse (probe set outside B)". |
+| Rule 2 today | `proposer/compile.py:172-191` `probe_in_belief`; `world_model/v2/backends/carry/probe.py:532-537` | Mass interval vs B on one dimension. Outside B -> "refuse (probe set outside B)". |
 | Re-ask | `proposer/propose.py:117-127`; `prompt.py:128-141` | Exists; no caller in any run path (grep 11-09). |
 | Probe = one fixed skill | `probe.py:403-412` `make_probe`; `:59-60` | Methods "poslift" (default, 11-09) and "ladder". Runs whenever the static verdict on Θ_0 refuses (`probe.py:517-521`); the LLM does not choose it. |
 | What the probe reads | `probe.py:190-206` `Probe.read` | Vertical claw force only -> total mass. **It does not read moments: horizontal CoM is not measured today** (MODEL-possible per `probe_limits_2026-11-05.md`, not built). |
 | Probe calibration | `nero/results/probe_calib_poslift_2026-11-09/CALIB.json` | MEASURED, n = 20 per task, noise-free reads: EPS_LO 0.0766 kg, EPS_FREE 0.0316 kg, DL_STEP_MAX 0.9332 kg (n = 349 rungs). Free interval: box 9/20, tray6 19/20, pot 20/20. Tracker: FL-MPC LeverCtl (pre-11-07). |
-| Probe limit | `nero/contents/envelope.py:53`, `stack/checks/payload.py:15` | U_ADMIT 0.9 (ASSUMED) in code. Ruling 11-09 says the probe limit is u <= 1.0; not in code yet. |
-| Rung admission row | `stack/checks/probe_rung.py:16-22` | Unified row exists (payload at rest + overshoot O_MAX 1.0 kg ASSUMED). Not yet called by the probe (plan step 2). |
-| Skill registry | `stack/registry.py:16-18` | Only `pregrasp`. No measuring skills, no phenomenon table. |
-| Skill protocol | `stack/types.py:137-143` | pre / plan / post. No "measures", no output set. |
-| Task table | `stack/tasks.py:56-82` `TaskDef` | No phenomenon list. Prior per task at `tasks.py:216-218` (one copy). |
-| Tilt row | `stack/checks/tilt.py:7-8` | Registered MISSING. |
-| Codex run path | `nero/contents/same_worlds.py:16-21, 135-148, 179` | `--plan-source codex`: one plan per task, compiled, run with `--outside-b refuse|carry`. |
+| Probe limit | `world_model/v2/backends/carry/envelope.py:53`, `world_model/v2/checks/payload.py:15` | U_ADMIT 0.9 (ASSUMED) in code. Ruling 11-09 says the probe limit is u <= 1.0; not in code yet. |
+| Rung admission row | `world_model/v2/checks/probe_rung.py:16-22` | Unified row exists (payload at rest + overshoot O_MAX 1.0 kg ASSUMED). Not yet called by the probe (plan step 2). |
+| Skill registry | `world_model/v2/core/registry.py:16-18` | Only `pregrasp`. No measuring skills, no phenomenon table. |
+| Skill protocol | `world_model/v2/core/types.py:137-143` | pre / plan / post. No "measures", no output set. |
+| Task table | `world_model/v2/core/tasks.py:56-82` `TaskDef` | No phenomenon list. Prior per task at `tasks.py:216-218` (one copy). |
+| Tilt row | `world_model/v2/checks/tilt.py:7-8` | Registered MISSING. |
+| Codex run path | `world_model/v2/runs/carry/same_worlds.py:16-21, 135-148, 179` | `--plan-source codex`: one plan per task, compiled, run with `--outside-b refuse|carry`. |
 
 ## 2. Target
 
@@ -47,7 +47,7 @@
 
 ## 3. Data model
 
-**Phenomenon** (`stack/skills/catalog.py`, pure data, no `nero` import):
+**Phenomenon** (`world_model/v2/proposer/skills/catalog.py`, pure data, no `nero` import):
 `Phenomenon(id, name, sentence, theta_fields, rows, objects)`. Ids PH1-PH8 as on the design page: PH1 total mass, PH2 horizontal CoM,
 PH3 CoM height, PH4 liquid slosh, PH5 hidden loose item, PH6 visible loose item (mug, capsule), PH7 per-mug fill, PH8 loose lid.
 
@@ -62,9 +62,9 @@ setting (`make_probe(method=)`), not an LLM choice.
 Already in code, no new assumption: PH2 and PH3 = container interior (MODEL, the contents prism P); PH7 = min(fill_max, total fill hi)
 (MODEL, `probe.interval_spec`); PH8 = lid-slide row, μ_lid 0.5 (ASSUMED, existing). Pending (blocking question Q1): PH4, PH5, PH6.
 
-**Φ per task**: new field `TaskDef.phenomena: tuple[str, ...]` in `stack/tasks.py` (the one per-task table). Values in §4.
+**Φ per task**: new field `TaskDef.phenomena: tuple[str, ...]` in `world_model/v2/core/tasks.py` (the one per-task table). Values in §4.
 
-**Registry**: new kind `MEASURE` in `stack/registry.py`: `"weigh": "world_model.v2.adapters.skills_contents:Weigh"` (adapter layer,
+**Registry**: new kind `MEASURE` in `world_model/v2/core/registry.py`: `"weigh": "world_model.v2.backends.skills_contents:Weigh"` (adapter layer,
 because it drives the carry sim). Design entries are registered as `None` (placeholder: `get` raises NotImplementedError).
 
 **Proposer schema v2** (replaces `belief` and `covers`; exact JSON):
@@ -106,13 +106,13 @@ Built today: `weigh` only (PH1). Design only: `hold_moment` (PH2), `shake_listen
 
 | # | Commit | Files | Test | Waits for |
 |---|---|---|---|---|
-| 1 | Catalog: phenomena, skill entries, fallback table, cards | new `stack/skills/catalog.py`; `stack/registry.py` (kind MEASURE); `stack/tasks.py` (`phenomena`) | `stack/tests/test_catalog.py`: every number a tagged Bound; each Φ id exists; design entries not selectable; cards deterministic and free of prior numbers; dependency test passes | tasks.py edits by the other agent landed |
-| 2 | Proposer schema v2 + prompt + mock replies | `stack/proposer/{schema,prompt,mock}.py`; `stack/tests/test_proposer.py` | each bad-reply class rejected with its reason (numeric field, wrong skill, unknown id, probe without handle, bad order, `covers`); v1 replay under the legacy switch; prompt holds no hidden truth and no sanity ranges | other agent's proposer edits landed |
-| 3 | Weigh as a skill (adapter) | new `adapters/skills_contents.py` (wraps `probe.make_probe`); reads the probe limit from one constant | Θ and `why` equal today's `_e2e_job` on the golden seeds, bit-identical; own-limit row = `checks.probe_rung` | **plan step 2 "probe" switch** (`rung_torque_u`, `Probe.admissible` -> `checks.payload`/`probe_rung`); the u <= 1.0 constant change |
-| 4 | Probe runner | new `stack/probing.py` (core: no `nero` import) | fake skills: own limit fails -> skipped + recorded; Θ_t only shrinks; T3 contradiction -> stop event; order checked | step 1 |
-| 5 | Coverage row (report mode first) | new `stack/checks/coverage.py`; `stack/checks/admit.py` takes the coverage Θ_t | property test: drop or shuffle the LLM's phenomena, same readings -> same admission verdict; enforce mode refuses an uncovered φ; NEW names follow the U1 switch | steps 1, 4; **plan step 2 "contents admission" switch**; enforce mode waits for Q1 |
-| 6 | Rule 2 T1/T2/T3 + re-ask in the run path | `stack/proposer/{prompt,propose}.py` (`reask_prompt` v2: readings + failing rows + worst vertex); `nero/contents/probe.py` (`_e2e_job`); retire `compile.probe_in_belief` | mock: T2 fires, second plan admitted; N_reask (ASSUMED A-S8 = 2) cap -> certified refusal; T3 counted | step 5; **plan step 2 "goal/success" switch**; Q2 |
-| 7 | `same_worlds --plan-source codex` on v2 | `nero/contents/same_worlds.py` | records phenomena, handles, probes run and skipped, coverage row, re-asks, proposer record (bounds rule 9) | step 6; plan step 2 (method registry) |
+| 1 | Catalog: phenomena, skill entries, fallback table, cards | new `world_model/v2/proposer/skills/catalog.py`; `world_model/v2/core/registry.py` (kind MEASURE); `world_model/v2/core/tasks.py` (`phenomena`) | `world_model/v2/tests/fast/test_catalog.py`: every number a tagged Bound; each Φ id exists; design entries not selectable; cards deterministic and free of prior numbers; dependency test passes | tasks.py edits by the other agent landed |
+| 2 | Proposer schema v2 + prompt + mock replies | `stack/proposer/{schema,prompt,mock}.py`; `world_model/v2/tests/sim/test_proposer.py` | each bad-reply class rejected with its reason (numeric field, wrong skill, unknown id, probe without handle, bad order, `covers`); v1 replay under the legacy switch; prompt holds no hidden truth and no sanity ranges | other agent's proposer edits landed |
+| 3 | Weigh as a skill (adapter) | new `world_model/v2/backends/skills_contents.py` (wraps `probe.make_probe`); reads the probe limit from one constant | Θ and `why` equal today's `_e2e_job` on the golden seeds, bit-identical; own-limit row = `checks.probe_rung` | **plan step 2 "probe" switch** (`rung_torque_u`, `Probe.admissible` -> `checks.payload`/`probe_rung`); the u <= 1.0 constant change |
+| 4 | Probe runner | new `world_model/v2/proposer/probing.py` (core: no `nero` import) | fake skills: own limit fails -> skipped + recorded; Θ_t only shrinks; T3 contradiction -> stop event; order checked | step 1 |
+| 5 | Coverage row (report mode first) | new `world_model/v2/checks/coverage.py`; `world_model/v2/checks/admit.py` takes the coverage Θ_t | property test: drop or shuffle the LLM's phenomena, same readings -> same admission verdict; enforce mode refuses an uncovered φ; NEW names follow the U1 switch | steps 1, 4; **plan step 2 "contents admission" switch**; enforce mode waits for Q1 |
+| 6 | Rule 2 T1/T2/T3 + re-ask in the run path | `stack/proposer/{prompt,propose}.py` (`reask_prompt` v2: readings + failing rows + worst vertex); `world_model/v2/backends/carry/probe.py` (`_e2e_job`); retire `compile.probe_in_belief` | mock: T2 fires, second plan admitted; N_reask (ASSUMED A-S8 = 2) cap -> certified refusal; T3 counted | step 5; **plan step 2 "goal/success" switch**; Q2 |
+| 7 | `same_worlds --plan-source codex` on v2 | `world_model/v2/runs/carry/same_worlds.py` | records phenomena, handles, probes run and skipped, coverage row, re-asks, proposer record (bounds rule 9) | step 6; plan step 2 (method registry) |
 
 Steps 1, 2 and 4 do not depend on the step-2 switch. Steps 3, 5, 6 and 7 do.
 

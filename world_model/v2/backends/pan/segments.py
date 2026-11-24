@@ -33,6 +33,7 @@ import zlib
 os.environ.setdefault("MUJOCO_GL", "osmesa")      # observe_pose renders on the CPU; must precede the first mujoco import
 
 import numpy as np
+from world_model.v2.backends.episode_weld import set_weld
 import mujoco
 
 from world_model.v2.robots.nero_arm import config as C
@@ -581,17 +582,7 @@ class Episode(CT.Episode):
         if s not in self.weld_id:
             return
         i, m, d = self.weld_id[s], self.m, self.d
-        if on:
-            b1, b2 = m.eq_obj1id[i], m.eq_obj2id[i]
-            R1 = d.xmat[b1].reshape(3, 3)
-            qi, q = np.zeros(4), np.zeros(4)
-            mujoco.mju_negQuat(qi, d.xquat[b1])
-            mujoco.mju_mulQuat(q, qi, d.xquat[b2])
-            m.eq_data[i, 0:3] = 0.0
-            m.eq_data[i, 3:6] = R1.T @ (d.xpos[b2] - d.xpos[b1])
-            m.eq_data[i, 6:10] = q
-            m.eq_data[i, 10] = 1.0
-        d.eq_active[i] = 1 if on else 0
+        set_weld(m, d, i, on)
         self.wc.set(s, bool(on), d)
 
     def snapshot(self, label=None):
@@ -657,16 +648,6 @@ class Episode(CT.Episode):
             q, _ = pik.solve(p0 + delta * a * a * (3 - 2 * a), R0, q, q_post=wp[0], k_post=0.1, iters=60, tol=1e-9)
             wp.append(q.copy())
         self.paths[s].append((t0, t1, wp))
-
-    def _cmd(self, s, t):
-        q = self.q0[s]
-        for t0, t1, wp in self.paths[s]:
-            if t < t0:
-                break
-            a = np.clip((t - t0) / (t1 - t0), 0, 1) * (len(wp) - 1)
-            i = min(int(a), len(wp) - 2)
-            q = (1 - (a - i)) * wp[i] + (a - i) * wp[i + 1]
-        return q
 
     def _step(self):
         m, d, ctl = self.m, self.d, self.ctl

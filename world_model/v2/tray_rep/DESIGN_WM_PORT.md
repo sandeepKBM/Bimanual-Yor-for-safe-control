@@ -89,7 +89,7 @@ mostly negative `l`. The pendulum recipe was not tuned for this. Check the branc
 | `gate()` L86 | `doomed = (l > 0) & (V_phys <= 0)`; `V_phys` from `load_phys_value` + `phys_V(n, nd, c)` | no physics value exists for the tray. Replace the label with the MuJoCo oracle: use `oracle` labels on TEST states. Define positives as certified savable (label 1). Report (a) P(V_wm > 0 | savable) = the accepted fraction, (b) P(V_wm > 0 | hold_ok), and closed-loop failure (section 6). Do not call uncertified "doomed". The "doomed recall" metric loses its meaning |
 | FL-MPC gradient-cosine test (L145-177) | compares `dV/du` to the physics value | drop for phase 1 |
 
-## 5. `latent_hj/reach_value.py`
+## 5. `world_model/v2/backends/latent_hj/reach_value.py`
 
 - `train(dyn, ...)`: no change. It only uses the `Dyn` interface. Pass `device`, and make sure `dyn.P.m_lo = -0.5`.
 - `ValueNet(dx, ..., v_lo)`: `dx = d_h + d_obs`. `v_lo` comes from `dyn.P.m_lo` (above). `load(path)` takes `v_lo` from `meta["P"]["m_lo"]`;
@@ -140,7 +140,7 @@ Direct importers by grep (current tree, `tray_rep` excluded):
 | module | imported by |
 |---|---|
 | `latent_hj/kin_wm.py` | `latent_hj/scenario`; `wm_audit/{closed_loop, diagnose, train_kinwm, value_gate}`; `vdirect/{trainer, cb_eval, oc_eval, depth_diag, run_rb}` (`load_wm` / `build_model` at 11 call sites outside `kin_wm.py`, none passing `d_obs`) |
-| `latent_hj/reach_value.py` | `latent_hj/{kin_wm, cbf_filter, scenario, validate_stage0}`; `wm_audit/{common, value_gate, closed_loop}`; `vdirect/{run_arm, run_rb, cb_eval, oc_eval, depth_diag}` |
+| `world_model/v2/backends/latent_hj/reach_value.py` | `latent_hj/{kin_wm, cbf_filter, scenario, validate_stage0}`; `wm_audit/{common, value_gate, closed_loop}`; `vdirect/{run_arm, run_rb, cb_eval, oc_eval, depth_diag}` |
 | `wm_audit/value_gate.py` (`ProjWMDyn`) | `wm_audit/closed_loop`; `vdirect/{branches, cl_eval, cb_eval, oc_eval, run_arm}`; `vdirect/pess.py` also uses it and has a similar projection of its own (L129) |
 | `wm_audit/train_kinwm.py` | `vdirect/{trainer, branches, rb, rb_selftest, run_arm}` (`feats_t`, `make_branches`) |
 | `wm_audit/common.py` | most of the above. Other testbeds (`a_loose_items`, `c_block_tower`, `d_opaque_fill`) use `fallback_U` or `load_split` by name; `bead_rep/bead_env.py` imports it, and `b_tray_ball` and this package depend on `bead_env` |

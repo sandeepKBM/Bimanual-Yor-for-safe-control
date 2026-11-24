@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
+import numpy as np
+
 
 class Episode(ABC):
     """One simulated run: `m` (MjModel), `d` (MjData) and the arm sides (`"left"`, `"right"`)."""
@@ -36,6 +38,17 @@ class Episode(ABC):
     @abstractmethod
     def weld(self, s, on):
         """attach (on=True) or release claw s's rigid weld to the object."""
+
+    def _cmd(self, s, t):
+        """commanded arm joint vector of side s at time t: the piecewise-linear path through `self.paths[s]` = [(t0, t1, waypoints)], from `self.q0[s]`."""
+        q = self.q0[s]
+        for t0, t1, wp in self.paths[s]:
+            if t < t0:
+                break
+            a = np.clip((t - t0) / (t1 - t0), 0, 1) * (len(wp) - 1)
+            i = min(int(a), len(wp) - 2)
+            q = (1 - (a - i)) * wp[i] + (a - i) * wp[i + 1]
+        return q
 
     @abstractmethod
     def claw_wrench(self, s, *args, **kwargs):

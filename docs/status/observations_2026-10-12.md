@@ -35,7 +35,7 @@ Code: branch `perception-teleop-2026-10-12` (commit f04b891, plus the uncommitte
 
 ### Language model service [V]
 
-- Qwen3.5-9B as a long-lived Slurm job on ilab3 (1x RTX 4500 Ada), reached through an NFS file queue (`vlm/daemon.py`, `vlm/service.py`).
+- Qwen3.5-9B as a long-lived Slurm job on ilab3 (1x RTX 4500 Ada), reached through an NFS file queue (`world_model/v2/vlm_service/vlm/daemon.py`, `world_model/v2/vlm_service/vlm/service.py`).
   - Loaded in 15 s.
   - Image question 7 s wall; spec authoring 30 s wall.
   - User-approved scope: ilab3 1 GPU, offline weights, no hosted APIs.
@@ -127,7 +127,7 @@ Code: branch `perception-teleop-2026-10-12` (commit f04b891, plus the uncommitte
   - flagship placement `xpos[tray]` (partly);
   - zed_demo self-mask from gt seg.
 - **Already honest:** encoders with noise, stereo zonotopes, arm rows from FK, the people depth detector, the grasp depth estimator.
-- **Object-centric state** (`house/ocs/state.py`, owner design):
+- **Object-centric state** (`world_model/v2/core/object_state.py`, owner design):
   - one `WorldState` per tick;
   - per-object set uncertainty (ir.Unc) for safety, plus a Gaussian for estimators;
   - parent frames;

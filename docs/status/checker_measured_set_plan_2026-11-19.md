@@ -5,16 +5,16 @@ the crate into the bookcase compartment, lower, release). Paths are relative to 
 
 Source of part 1: a read-only code trace (11-19) of the current tree, legacy switches ignored (they are being removed). I have not run
 every row; where a row's internals were not read, it says so. Notation: Θ = the hidden-contents set (total mass interval and the
-centre-of-mass polytope). "Backend" = `adapters/base_sweep.py` (the one geometry source since 11-19). "Compiled scene" = the MuJoCo
+centre-of-mass polytope). "Backend" = `world_model/v2/backends/base_sweep.py` (the one geometry source since 11-19). "Compiled scene" = the MuJoCo
 model built from the world (`BS.compose(world)`).
 
 ---
 
 ## Part 1. What the checker does now
 
-### 1.1 The pipeline, in order (`nero/contents/probe_select.py` `run_world`)
+### 1.1 The pipeline, in order (`world_model/v2/runs/carry/probe_select.py` `run_world`)
 
-1. **Compile the proposer's plan** (`stack/proposer/compile.py` `_compile_behind`). It checks the plan's shape:
+1. **Compile the proposer's plan** (`world_model/v2/proposer/compile.py` `_compile_behind`). It checks the plan's shape:
    - each step moves at least 5 mm;
    - the plan never drags the crate lower than 2 cm above a support;
    - the place point is over the goal support (oriented test);
@@ -26,7 +26,7 @@ model built from the world (`BS.compose(world)`).
 2. **Probes on the contents** (weigh, claw readings). Each probe motion is first checked by the probe-limit rows. A contradiction
    between a reading and the belief ends the run.
 3. **Coverage.** Every phenomenon the task lists must be measured or have an approved fallback. Otherwise: refuse.
-4. **Static admission** (`checks/admit.py` via `adapters/static_admission.py`): torque/payload rows and the support row at the plan's
+4. **Static admission** (`checks/admit.py` via `world_model/v2/backends/static_admission.py`): torque/payload rows and the support row at the plan's
    end pose. On failure: slow the plan down if that is enough, else refuse and ask Codex again.
 5. **Base speed level** (`adapters/base_envelope.pick_level`): the highest of three levels at which the base does not tip and the arm
    torques stay in range. No level passes: refuse.
@@ -36,14 +36,14 @@ model built from the world (`BS.compose(world)`).
    exist (stop, hold, retrace, set down) for every θ in Θ? For the base move, the base-stop rows. A fixable failure goes back to Codex
    (up to 3 times); a non-fixable one refuses.
 8. **Certificates** are bound to the plan (hash of the plan inputs). A mismatch refuses.
-9. **Execution with runtime monitors** (`stack/executor.py`, `nero/contents/carry.py`, `nero/base/monitors.py`): every control step is
+9. **Execution with runtime monitors** (`world_model/v2/executor/executor.py`, `world_model/v2/backends/carry/carry.py`, `world_model/v2/robots/yor_base/monitors.py`): every control step is
    checked in the simulation; a contradicting reading triggers Rule 3/Rule 4.
 
 ### 1.2 Every row
 
 | Row | Where | When | What it checks | Over what | Guarantee | Geometry it reads | On fail |
 |---|---|---|---|---|---|---|---|
-| plan shape | `stack/proposer/compile.py` | compile | step size, no drag, place over support, end on goal ±3 cm | the plan | proof (arithmetic) | backend supports (top, extents, yaw), goal, start pose; crate size; crate start | reject, re-ask |
+| plan shape | `world_model/v2/proposer/compile.py` | compile | step size, no drag, place over support, end on goal ±3 cm | the plan | proof (arithmetic) | backend supports (top, extents, yaw), goal, start pose; crate size; crate start | reject, re-ask |
 | roof clearance | `closed_chain.default_waypoint` | default plan only | crate top ≥ 5 mm under the compartment roof at lift height | one plan | proof | backend roof height, crate height, counter top | refuse |
 | route form | `base_route.default_route_form` | default plan only | back-off and turn sweep clear | poses every 1 cm / 2° | MODEL, sampled poses | backend start pose, goal, required end pose; compiled scene | refuse |
 | reach / IK | `closed_chain` `plan_geometry` | planner | both arms reach every path point inside joint limits | samples every 1 cm | MODEL | hold pose (`capture_nyu.json`), path from the plan's deltas | refuse |
@@ -66,7 +66,7 @@ model built from the world (`BS.compose(world)`).
 | reading coverage | `checks/rule1` | per step | the claw-reading bins cover all possible readings | Θ | proof | claw read spec | not fixable |
 | base stop (9 rows) | `rule1_contents.base_stop_record`, `checks/base_stop` | the base-move step | stop at any time: stop distance + MEASURED card extra + lateral/yaw drift (4 corners); remaining route clear; tip, torque, landing | branch times × 4 drift corners | sampled | backend sweep, start pose, levels; MEASURED stop card | mostly not fixable |
 | certificate binding | `executor._check_certs` | before running | every step has an admitted certificate tied to this plan's inputs | — | arithmetic | plan-inputs hash (includes supports and goal) | refuse |
-| runtime monitors | `carry._check`, `_obj_world_check`, `nero/base/monitors.py`, `in_R` | every control step | torque saturation, claw payload, tilt, drop, any non-grasp contact, load–world distance ≥ 5 mm, wheel lift-off, base contact, route finished, final rest on the goal support | the real simulated run | violation count (a monitor, not a guarantee) | **compiled scene contacts** | the segment stops |
+| runtime monitors | `carry._check`, `_obj_world_check`, `world_model/v2/robots/yor_base/monitors.py`, `in_R` | every control step | torque saturation, claw payload, tilt, drop, any non-grasp contact, load–world distance ≥ 5 mm, wheel lift-off, base contact, route finished, final rest on the goal support | the real simulated run | violation count (a monitor, not a guarantee) | **compiled scene contacts** | the segment stops |
 | Rule 3 / Rule 4 | `executor._interrupt`, `adapters/rule4_contents` | on a contradicting reading | Rule 1 rows on a transfer from the current state | the new Θ | proof/sampled | as Rule 1 | uncertified cascade, counted |
 
 Not read in detail: the inside of `rule4_contents.transfer_row` and of `tilt_measure.measure_plan`.
@@ -87,7 +87,7 @@ Not read in detail: the inside of `rule4_contents.transfer_row` and of `tilt_mea
 
 ### 2.1 The rule
 
-The world lies somewhere in the measured set G: one interval per field per entity (`stack/geometry.py`). The intervals come from probe
+The world lies somewhere in the measured set G: one interval per field per entity (`world_model/v2/core/geometry.py`). The intervals come from probe
 readings with errors from the noise study, so they are sampled, "max over n".
 - **The checker must admit only if every row holds for every geometry in G.** Each row also states how it covers G: proof (all of G,
   under a stated model) or sampled (corners/draws, with n).
@@ -108,13 +108,13 @@ readings with errors from the noise study, so they are sampled, "max over n".
 
 | # | Part | File(s) | Owner gate (what it proves) |
 |---|---|---|---|
-| M1 | **Set backend**: same calls as `base_sweep` (`supports`, `goal`, `object_box`, `required_end_pose`, `support_geo`, `start_pose`, `compose`, `sweep`), answering from a `GeometrySet`. Point values = midpoints, for planning. Bounds = lo/hi, for the rows. `compose()` returns the grown scene. MISSING field → raises `GeometryMissing`. | new `adapters/geom_world.py` | on the 250 study fits: every grown box contains the true board; the crate at the upper size contains the true crate; a missing field refuses |
+| M1 | **Set backend**: same calls as `base_sweep` (`supports`, `goal`, `object_box`, `required_end_pose`, `support_geo`, `start_pose`, `compose`, `sweep`), answering from a `GeometrySet`. Point values = midpoints, for planning. Bounds = lo/hi, for the rows. `compose()` returns the grown scene. MISSING field → raises `GeometryMissing`. | new `world_model/v2/backends/geom_world.py` | on the 250 study fits: every grown box contains the true board; the crate at the upper size contains the true crate; a missing field refuses |
 | M2 | Rows of kind A take bounds | `checks/support.py`, `compile.py`, `base_route.check`, `closed_chain.default_waypoint`, `rule1_contents.landing_row` (and the start landing moved from `SC.support_tops` into the backend) | brute force: when a row passes on G, it passes on 1000 random members of G |
 | M3 | Rows of kind B run on the grown scene | `collision_rows`, `base_sweep.sweep`, `rule1_contents.collision_row` (via `compose()`) | when a row passes on the grown scene, no sampled member of G violates it |
 | M4 | Kind C: crate-size corners in the vertex set | `base_tip_model`, `base_envelope`, `contents_specs` | worst vertex over the corners ≥ the value at 200 random members |
 | M5 | Kind D: tilt worlds drawn from G | `tilt_measure.measure_plan` | n stated in the record; same seeds across methods |
 | M6 | Plan hash over the set (interval bounds, not true values) | `closed_chain.PlanInputs.key` | two sets → two keys; the same set → the same key |
-| M7 | Probes fill G: `run_probe` readings from the noise-study error table (after the box-fit fix and the study rerun) | `adapters/geom_probe_run.py` | the true world lies in G for the 50 study worlds (count, n stated) |
+| M7 | Probes fill G: `run_probe` readings from the noise-study error table (after the box-fit fix and the study rerun) | `world_model/v2/backends/geom_probe_run.py` | the true world lies in G for the 50 study worlds (count, n stated) |
 | M8 | Same-world comparison: truth backend vs set backend, worlds 0–49, same seeds, same Θ | `nero/results/...` | admission rate and refusal reasons side by side |
 
 The truth backend (today's) stays as the test oracle and for the comparison. It is not a legacy path.
@@ -164,12 +164,12 @@ Notes:
 
 | Path | Size | Who imports it | Step |
 |---|---|---|---|
-| `world_model/v2/house/` | 5.5 MB | `stack/producers.py`, `stack/proposer/{mock,propose}.py`, `nero/contents/proposer_compare.py`, `stack/tests/test_coverage.py` (`house.lang.backend`, `house.ocs.state`) | move the two live modules into `stack/`, then delete |
-| `world_model/v2/tray_rep/` | 1.4 MB | `stack/producers.py`, `stack/skills/pregrasp.py`, `stack/universes/{democ,pot}.py`, `vlm/...` (`sets.ir`) | move `sets.ir` into `stack/`; retire the democ/pot universes |
-| `world_model/v2/nero/pan/` | 0.3 MB | `adapters/state_pan.py`, `nero/contents/proposer_compare.py` (`pan.llm` = the proposer model spec) | move `pan/llm.py` into `stack/proposer/`; retire the pan tasks |
+| `world_model/v2/house/` | 5.5 MB | `world_model/v2/envs/producers.py`, `stack/proposer/{mock,propose}.py`, `world_model/v2/runs/carry/proposer_compare.py`, `world_model/v2/tests/sim/test_coverage.py` (`house.lang.backend`, `house.ocs.state`) | move the two live modules into `stack/`, then delete |
+| `world_model/v2/tray_rep/` | 1.4 MB | `world_model/v2/envs/producers.py`, `world_model/v2/backends/skills/pregrasp.py`, `stack/universes/{democ,pot}.py`, `vlm/...` (`sets.ir`) | move `sets.ir` into `stack/`; retire the democ/pot universes |
+| `world_model/v2/nero/pan/` | 0.3 MB | `world_model/v2/backends/state_pan.py`, `world_model/v2/runs/carry/proposer_compare.py` (`pan.llm` = the proposer model spec) | move `pan/llm.py` into `stack/proposer/`; retire the pan tasks |
 | `world_model/v2/agentchord_probe/` | 0.3 MB | `nero/coffee_run.py`, `same_worlds.py`, `test_tasks_match_nero.py` | retire with the coffee tasks |
 | `world_model/v2/nero/democ/`, `testbeds/`, `perception_zono/`, `data/` | 0.4 MB | `probe_liftoff.py`, `nero/adapters.py`, `nero/ik.py`, `vlm/...` | move the few used functions; delete |
-| fixed-base tasks not used by the behind tasks (`tray0*`, `tray2/4`, `pot`, `pan_*`, `coffee_tray*`) | — | `stack/tasks.py` | remove from the task table; keep `box` and `tray6` (the behind tasks build on them) |
+| fixed-base tasks not used by the behind tasks (`tray0*`, `tray2/4`, `pot`, `pan_*`, `coffee_tray*`) | — | `world_model/v2/core/tasks.py` | remove from the task table; keep `box` and `tray6` (the behind tasks build on them) |
 
 ### 3.4 Results and data (not code)
 
@@ -189,9 +189,9 @@ lift, 4.4 mm < 5 mm, n=4 tilt). Skip-marked now; deleted with the 3.2 list.
 |---|---|
 | `adapters/tests/test_wide_table_gate.py` | whole file |
 | `stack/tests/test_assumed_sweep_gate.py` | whole file |
-| `stack/tests/test_collision_gate.py::test_collision_rows_admit_nominal_plans` | one test |
-| `stack/tests/test_rule1_gate.py::test_rule1_admits_only_inside_the_static_admission` | one test |
-| `stack/tests/test_rule4_gate.py::test_box_trap_offgrid_set_down_is_a_safe_park` | one test |
+| `world_model/v2/tests/sim/test_collision_gate.py::test_collision_rows_admit_nominal_plans` | one test |
+| `world_model/v2/tests/fast/test_rule1_gate.py::test_rule1_admits_only_inside_the_static_admission` | one test |
+| `world_model/v2/tests/fast/test_rule4_gate.py::test_box_trap_offgrid_set_down_is_a_safe_park` | one test |
 
 ### 3.5 How deletions happen
 

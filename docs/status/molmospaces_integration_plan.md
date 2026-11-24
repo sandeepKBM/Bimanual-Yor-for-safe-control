@@ -148,7 +148,7 @@ Data root: env var `HOUSE_DATA=/data/local/ss5772/molmospaces/assets`. Never `/c
   `front_camera`/`side_camera` track the base. For house runs, add a head camera to the
   robot (torso mount, proposed ZED mount: confirm on hardware, per AGENTS.md).
 - `perception/depth_sim.py` casts against its own tiny `Scene` and passes `geomgroup=None`.
-  Another agent owns that file. Do not edit it. Add an adapter in `house/perception_bridge.py`
+  Another agent owns that file. Do not edit it. Add an adapter in `world_model/v2/backends/house/perception_bridge.py`
   that exposes the same `m`, `d` interface over the Mode B model, plus the tray, ball and
   arm geoms posed in. Ask the owner for a `scene=` hook only if the adapter is not enough.
 - Ray cost controls (measured above): ROI around the tray (already in `capture`); a
@@ -168,7 +168,7 @@ Data root: env var `HOUSE_DATA=/data/local/ss5772/molmospaces/assets`. Never `/c
 Effort = engineer-agent working days, with review. Data on `/data/local`.
 
 ### Phase 0: load and measure (about 80% done by this smoke), 0.5 day left
-Deliverables: `house/assets.py`, per-house object-pack manifest, `selftest` loading 20 val houses.
+Deliverables: `world_model/v2/backends/house/assets.py`, per-house object-pack manifest, `selftest` loading 20 val houses.
 Acceptance: all 20 compile on MuJoCo 3.9; table of nbody/ngeom/step/ray time and door widths
 per house; disk < 4 GB. Rollback: delete `/data/local/ss5772/molmospaces`.
 
@@ -183,7 +183,7 @@ Acceptance:
 3. 5 s static carry: ball stays on the tray; zero arm-arm and arm-house collisions; step
    time under 1.5 ms (budget, see 5).
 4. Snapshot/restore gate from 3.6.
-Rollback: drop `house/build.py`; nothing else imports it.
+Rollback: drop `world_model/v2/backends/house/build.py`; nothing else imports it.
 
 ### Phase 2: route-level carry through a doorway, with perception, 6 days
 Deliverables: `nav.py`, a route through one doorway and one turn, perception via

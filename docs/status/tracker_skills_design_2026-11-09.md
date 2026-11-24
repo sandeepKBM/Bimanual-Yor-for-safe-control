@@ -2,7 +2,7 @@
 
 > Status: DESIGN only. Nothing here is built. Simulation only. Paths are under `world_model/v2/`.
 > Rulings this builds on (`docs/status/decisions.md`, 11-09): "FL MPC is a skill to be used"; the FL-MPC skill is the basic one
-> (`flmpc/basic.py`, being built: FL + acceleration MPC, torque box + acceleration box, no safety rows, no fallback); the checker alone
+> (`world_model/v2/controllers/flmpc/basic.py`, being built: FL + acceleration MPC, torque box + acceleration box, no safety rows, no fallback); the checker alone
 > owns safety; 11-08: the LLM names phenomena and choices, skills supply numbers. Related: `probe_selection_build_spec_2026-11-09.md`
 > (skill catalog, cards, schema v2), `checker_design_2026-11-05.md` (`TrackerModel`, A2-A5, rows 3.1-3.7).
 
@@ -17,7 +17,7 @@ measured card (A3). The plain MuJoCo position servo is weighed and dropped (end 
 - Inputs: joint references q, qd (qdd) for both arms over the horizon; a payload feedforward (M_extra, bias_extra) from a load model.
 - Needs from the plan: smooth joint references (closed_chain planner, SRS IK + TOPP-RA); the nominal load (see A2, "load model").
 - Helps: stiff, previewed tracking for lift, carry, place; the weigh probe (today's calibration used the same core, `LeverCtl`).
-- Cost: core exists (`flmpc/basic.py`). The driver to port: lever-split payload feedforward (`carry.LeverCtl.terms`) and the
+- Cost: core exists (`world_model/v2/controllers/flmpc/basic.py`). The driver to port: lever-split payload feedforward (`carry.LeverCtl.terms`) and the
   friction wrapper (`carry.FRIC_COMP`, default on via `config.carry_physics()`).
 - Cannot: see base motion (its model is the arm block of M and `qfrc_bias`; base acceleration acts as an unmodelled disturbance);
   avoid internal force under the weld (two stiff trackers with different errors push against each other: 11-02 diagnosis, about 19 N
@@ -68,9 +68,9 @@ per load and would mostly fail tilt and goal on the heavy box. It can still run 
 Layering today (`stack/tests/depcheck.py`): `stack_pure` (types, tasks, goal, state, outcome, registry, checks) imports only itself;
 `stack_engine` may not import flmpc, nero/contents, adapters; adapters and nero/contents must not reach flmpc.
 
-- **Types (stack_pure, `stack/types.py`).** `Tracker` protocol: `reset(m, d, sides, load, base_ref)`, `set_segment(seg)`, `tau(d, t) -> {side:
+- **Types (stack_pure, `world_model/v2/core/types.py`).** `Tracker` protocol: `reset(m, d, sides, load, base_ref)`, `set_segment(seg)`, `tau(d, t) -> {side:
   τ}`, `summary() -> TrackLog`. `TrackerCard` dataclass (A3), every number a `Bound`. The checker rows receive the card as an argument.
-- **Registry (stack_pure).** New kind `TRACKERS` in `stack/registry.py`: `"flmpc_basic": "world_model.v2.trackers.flmpc_basic:FLMPCBasicTracker"`,
+- **Registry (stack_pure).** New kind `TRACKERS` in `world_model/v2/core/registry.py`: `"flmpc_basic": "world_model.v2.trackers.flmpc_basic:FLMPCBasicTracker"`,
   others `None` until built. Strings resolve lazily, so no static import edge.
 - **Implementations: new package `world_model/v2/trackers/`** (new depcheck bucket). It may import `flmpc`, the robot model (`nero/config`,
   `nero/adapters`) and mujoco. It may not import nero/contents, stack_engine, adapters or agentchord. Episodes (carry, base smoke, AgentChord
@@ -133,9 +133,9 @@ the old one superseded (rule 5). Any other tracker that would run the weigh need
 
 ## A4. Build and measure order (what blocks what)
 
-1. Interface: `Tracker`, `TrackerCard`, `TrackLog` in `stack/types.py`; registry kind `TRACKERS`; depcheck bucket `trackers` + rule rewording;
+1. Interface: `Tracker`, `TrackerCard`, `TrackLog` in `world_model/v2/core/types.py`; registry kind `TRACKERS`; depcheck bucket `trackers` + rule rewording;
    split law moved to a pure module (equality test). Blocks everything below. Needs the user's answer on Q6.
-2. `trackers/flmpc_basic.py`: wraps `flmpc/basic.py` with the lever ff and friction wrapper. Gate: on the golden fixture
+2. `trackers/flmpc_basic.py`: wraps `world_model/v2/controllers/flmpc/basic.py` with the lever ff and friction wrapper. Gate: on the golden fixture
    (`stack/tests/golden/`) compare with today's LeverCtl runs; report where torques differ (old rows active) rather than expect equality.
 3. Measurement harness `trackers/measure.py` (conditions grid → CARD.json). Blocks every card.
 4. Card for `flmpc_basic` on box and pot (base still). Weigh recalibration under it. Blocks any probe or admission result under the new tracker.

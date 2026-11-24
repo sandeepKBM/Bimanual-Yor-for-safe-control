@@ -29,7 +29,7 @@ Doorways 1.10 m clear (hold footprint 0.774 m wide + 2x0.10 = 0.974 m). Walls 2.
 
 ## Run the smoke (CPU except renders; ~45 s)
     cd /common/users/ss5772/bimanual
-    OMP_NUM_THREADS=1 PYTHONPATH=. /common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python -m world_model.v2.house.office.smoke [--no-render] [--no-route] [--out DIR]
+    OMP_NUM_THREADS=1 PYTHONPATH=. /common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python -m world_model.v2.runs.house.office.smoke [--no-render] [--no-route] [--out DIR]
 Picks the first GPU != 0 with <500 MiB used (nvidia-smi) for EGL. Outputs to `/data/local/ss5772/molmospaces/office/` (override `OFFICE_OUT`):
 `smoke_results.json`, `office_overview.png`, `office_overview_oblique.png`, `office_head_cam.png`, `office_head_cam_3poses.png`, `office_standoff_*.png`,
 `office_route.png`, `route_traj.npz` (t, x, y, yaw, segment marks).

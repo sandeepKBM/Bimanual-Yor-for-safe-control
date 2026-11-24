@@ -70,25 +70,25 @@ Folder names are under `world_model/v2/`.
 - **Baseline:** v4-C\*, the reactive decentralized HOCBF-QP (`experiments/ab_smooth_vs_bangbang/run_ab4.py`), kept for
   comparison. Old cup-collect demo: `scripts/make_cup_collect_safety_demo.py --controller {v4c,v7c,flmpc}`.
 - **Spill** is invisible to the geometric QP rows. The contents carry checks it with a quasi-static spill row
-  (`world_model/v2/nero/contents/objects.py::cup_spill_limit`).
+  (`world_model/v2/core/worlds/objects.py::cup_spill_limit`).
 - **Hidden-contents carry:** `nero/contents/` (`carry.py`; speed limit from `config.MANUAL`). Run path:
-  `world_model/v2/nero/contents/probe_select.py`, then Rule 1 through `world_model/v2/adapters/rule1_contents.py`, then
+  `world_model/v2/runs/carry/probe_select.py`, then Rule 1 through `world_model/v2/backends/rule1_contents.py`, then
   `world_model/v2/executor/executor.py`.
 - **Planner:** ScriptedPlanner (`carry.PLANS`) is the `CarryEpisode` default. ClosedChainPlanner
   (`world_model/v2/planners/closed_chain.py`) is selected with `BIMANUAL_PLANNER=closed_chain`, or `--planner` on
   `carry_cert.py`, `same_worlds.py`, `baseline_ungated.py`, `probe.py`, `tilt_measure.py` and
-  `world_model/v2/adapters/rule1_contents.py`. Rule 1 in `probe_select` always uses closed_chain.
-- **Probe:** default `claw_guard` (`world_model/v2/nero/contents/probe.py` `PROBE_METHOD`); `BIMANUAL_PROBE=poslift`
+  `world_model/v2/backends/rule1_contents.py`. Rule 1 in `probe_select` always uses closed_chain.
+- **Probe:** default `claw_guard` (`world_model/v2/backends/carry/probe.py` `PROBE_METHOD`); `BIMANUAL_PROBE=poslift`
   reproduces the 11-09..11-13 runs.
-- **Proposer:** Claude Sonnet, `claude:claude-sonnet-5-5:high` (`world_model/v2/nero/pan/llm.py` `ClaudeCodeVLM`), for
+- **Proposer:** Claude Sonnet, `claude:claude-sonnet-5-5:high` (`world_model/v2/proposer/pan/llm.py` `ClaudeCodeVLM`), for
   planning and run-time call-backs. Pass the spec explicitly; `llm.DEFAULT` stays Codex for the pan layers. Codex only for the
   step-10 comparison. Per world: 8 planning requests and 4 call-backs. Live Sonnet and Codex calls are pre-approved for this
   work; offline replay uses the request cache.
-- **Tasks:** per-task facts live only in `world_model/v2/stack/tasks.py` (TaskDef: goals, priors, U/R bounds, rows). `stack/`
+- **Tasks:** per-task facts live only in `world_model/v2/core/tasks.py` (TaskDef: goals, priors, U/R bounds, rows). `stack/`
   core imports no physics; only `adapters/` does.
 - **Base-move task:** `box_bookcase`. YOR base: `robots/yor_base/` (`swerve.py` controller and speed-level table, `drive.py`,
-  `monitors.py`); scenes in `world_model/v2/nero/base/scene.py`; the base episode and world list in `world_model/v2/envs/table_behind/` (`base_episode.py`, `worlds.py`), the G0 smoke CLI `world_model/v2/runs/base_smoke.py`. Base
-  rows: `world_model/v2/stack/checks/base_tip.py` (tip) and `world_model/v2/stack/checks/base_stop.py` (stop recovery; it
+  `monitors.py`); scenes in `world_model/v2/backends/scenes/base_scene.py`; the base episode and world list in `world_model/v2/envs/table_behind/` (`base_episode.py`, `worlds.py`), the G0 smoke CLI `world_model/v2/runs/base_smoke.py`. Base
+  rows: `world_model/v2/checks/base_tip.py` (tip) and `world_model/v2/checks/base_stop.py` (stop recovery; it
   needs the MEASURED stop card of the run's speed level, else MISSING).
 
 ## VLM services (sim proposer only; the checkers admit)
@@ -96,7 +96,7 @@ Folder names are under `world_model/v2/`.
 - Cosmos 3 (Edge, Nano) on vLLM: `world_model/v2/vlm/slurm/cosmos3_serve.sh` and `cosmos3.sbatch`. Edge needs the NVIDIA
   container `/filer/tmp1/ss5772/containers/vllm-openai_cosmos3.sif`. Serving steps: the `vllm-node-serving` skill.
 - A client picks a service with `BIMANUAL_VLM_SVC=<bimanual_data/vlm/svc_<model>>`; stop it with `python -m
-  world_model.v2.vlm.service stop`.
+  world_model.v2.vlm_service.vlm.service stop`.
 - Reasoning is set by the daemon env `VLM_ENABLE_THINKING=0|1`. A reply cut at the token cap is no answer. Parsers take the
   last JSON object.
 - Give reasoning models time (`pick.smoke_planner --wait-s/--vlm-timeout`); otherwise the "fallbacks" are harness timeouts.
@@ -159,7 +159,7 @@ not only the aim error. The plan passed 32/32 and 30/30; with the real skill on 
 8. **Comparisons use the same world set:** the same θ list (and seeds where possible) and the same perception for every
    method, with the box stated in each table row. Different boxes are not a comparison; rerun before reporting.
 9. **Proposer models are part of the setup.** Every result records the model, reasoning level and caveats (for example, Codex
-   has its own system prompt and no settable temperature). Keep the model swappable (`world_model/v2/nero/pan/llm.py` spec
+   has its own system prompt and no settable temperature). Keep the model swappable (`world_model/v2/proposer/pan/llm.py` spec
    string).
 
 ## Hardware & live-service safety (this session AND every subagent)
