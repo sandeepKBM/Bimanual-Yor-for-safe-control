@@ -88,7 +88,7 @@ def _base_non_geometry(bw):
         d = asdict(bw)
     except TypeError:
         d = dict(vars(bw))
-    return {k: d[k] for k in sorted(d) if k not in GEOMETRY_FIELDS and not k.startswith("contents")}
+    return {k: d[k] for k in sorted(d) if k not in GEOMETRY_FIELDS and not k.startswith("contents") and not (k == "bc_dims" and not d[k])}   # an empty bc_dims (the default bookcase) keeps the existing keys
 
 
 @dataclass
