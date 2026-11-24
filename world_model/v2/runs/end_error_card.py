@@ -57,7 +57,14 @@ import numpy as np
 
 from world_model.v2.backends import base_route as BR
 
-TASK = "box_bookcase"
+DEFAULT_TASK = "box_bookcase"
+TASK = DEFAULT_TASK         # the task of the LOADED family (a loaded key is "loaded:<TASK>/<level>"); set_task() changes it
+
+
+def set_task(name):
+    """select the loaded-family task (a TaskDef name: its world, route and goal support); box_bookcase = the default.  A job / record carries `task` only when it is not the default."""
+    global TASK
+    TASK = str(name)
 BASE_MOVE_WORLDS = (5, 6, 22, 24, 29, 31, 41)        # the base-move worlds whose pre-grasp plan compiled in the 11-20 approach scan (scanB)
 COMPILED = (                                         # (world, (dx_m, dy_m, dyaw_deg), arms) that compiled in that scan (status "compiles")
     (5, (0, 0, -15), "tucked"), (5, (0, 0, -10), "tucked"), (5, (0.05, 0, -5), "tucked"), (5, (0.05, 0, 0), "tucked"), (5, (0.05, 0, 0), "pregrasp"), (5, (0.05, 0, 5), "tucked"),
@@ -263,7 +270,7 @@ def loaded_jobs(families, levels, g_sample=None, r_sample=None) -> list:
     out = []
     LW = loaded_worlds()
     mk = lambda fam, tag, wc, route, cell, ix, v, stops: dict(job_id=f"L{fam}-{tag}-{v}", family=fam, world=wc[0], wcell=list(wc[1]), cell=cell, route=route, arms="loaded", pose_ix=ix, open=True, stops=stops, variant=v,
-                                                              levels=list(levels))
+                                                              levels=list(levels), **({} if TASK == DEFAULT_TASK else dict(task=TASK)))
     if "T" in families:
         rt = [list(x) for x in TK.task(TASK).routes[0][1]]
         for wc in LW:
@@ -721,6 +728,7 @@ def run_job(job, poses, out) -> list:
     f = Path(out) / "runs" / f"{job['job_id']}.json"
     if f.exists():
         return json.loads(f.read_text())
+    set_task(job.get("task", DEFAULT_TASK))                                  # a worker process: the job names its task
     recs = []
     setup, serr = None, None
     try:
@@ -735,6 +743,9 @@ def run_job(job, poses, out) -> list:
         except Exception as e:
             rec = dict(job_id=job["job_id"], family=job["family"], world=job["world"], cell=job["cell"], route=job["route"] or [], arms=job["arms"], level=lv, open=job["open"], status="error", why=repr(e)[:300])
         recs.append(rec)                                                     # a level-independent refusal gives one (cheap) record per level
+    if "task" in job:
+        for r in recs:
+            r["task"] = job["task"]
     _atomic(f, json.dumps(recs, default=float))
     return recs
 
@@ -754,9 +765,9 @@ def _worker(a):
 def measure(out, procs, families=FAMILIES, arms=ARMS, levels=LEVELS, limit=None, g_sample=None, r_sample=None):
     import multiprocessing as mp
     out = Path(out)
-    if not (out / "poses.json").exists():
+    if not (out / "poses.json").exists() and not (TASK != DEFAULT_TASK and tuple(arms) == ("loaded",)):      # the loaded jobs do not read the pre-grasp poses
         prep_poses(out, procs)
-    poses = json.loads((out / "poses.json").read_text())
+    poses = json.loads((out / "poses.json").read_text()) if (out / "poses.json").exists() else {}
     J = jobs(tuple(families), tuple(arms), tuple(levels), g_sample, r_sample)
     if limit:
         J = J[:int(limit)]
@@ -820,6 +831,7 @@ def write_cards(out, end_path=None, unloaded_path=None, refilter=False):
     records first (refilter_records; the run files are not changed)."""
     out = Path(out)
     recs = load_records(out)
+    set_task(next((r["task"] for r in recs if r.get("task")), DEFAULT_TASK))        # the loaded keys are named after the task of the records
     if refilter:
         recs = refilter_records(recs)
     end, unl = aggregate(recs, card_dir=rel_dir(out))
@@ -919,6 +931,7 @@ def main(argv=None):
     ap.add_argument("--families", default=",".join(FAMILIES), help="pre-grasp: C,C_open,G,R; loaded: T,R,G")
     ap.add_argument("--arms", default=",".join(ARMS), help="tucked,pregrasp (default) | loaded (the carry drive, key loaded:box_bookcase/<level>)")
     ap.add_argument("--levels", default=",".join(LEVELS))
+    ap.add_argument("--task", default=DEFAULT_TASK, help="task of the loaded family (its world, route RB, goal support); key loaded:<task>/<level>")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--r-sample", type=int, default=None, help="loaded R family: seeded subsample of this many of its jobs (default 200; 0 = all)")
     ap.add_argument("--g-sample", type=int, default=None, help="loaded G family: seeded subsample of this many of its jobs (default 600; 0 = all); the E1 pre-grasp lattice is unchanged")
@@ -928,6 +941,7 @@ def main(argv=None):
     ap.add_argument("--refilter", action="store_true", help="aggregate: apply the CURRENT admission filter (static claw row + claw_dynamic at the level) to the stored loaded records (no driving; run files unchanged)")
     ap.add_argument("--k", type=int, default=3)
     a = ap.parse_args(argv)
+    set_task(a.task)
     out = Path(a.out)
     fam, arms, lv = a.families.split(","), a.arms.split(","), a.levels.split(",")
     if a.cmd == "prep":

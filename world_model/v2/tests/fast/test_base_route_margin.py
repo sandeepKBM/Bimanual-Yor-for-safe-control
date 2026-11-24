@@ -129,3 +129,19 @@ def test_continuation_fails_closed(tmp_path):
         assert r["ok"] is False and r["reason"] == "missing_card" and r["min_dist_m"] < 0 and not be.calls
     r = BR.check_continuation(None, Geo(), "s0", (0.0, 0.0, 0.0), ROUTE, backend=be, margin_m=0.0)         # explicit override
     assert r["ok"] and "explicit" in r["tracking_margin_tag"]
+
+
+def test_carry_margin_extra_cards(tmp_path, monkeypatch):
+    """no explicit card: END_CARD first, then BR.END_CARDS_EXTRA; a key found in END_CARD is never taken from an extra card; a missing extra file is no error; a key in neither is missing_card."""
+    main = _loaded_card(tmp_path)                                                                  # loaded:box_bookcase/L1, dev 0.02
+    (tmp_path / "x").mkdir()
+    extra = _card(tmp_path / "x", {"loaded:box_bookcase_v2/L1": dict(valid=True, covered=COV, path_dev=dict(PD, dev_max_m=0.03)),
+                             "loaded:box_bookcase/L1": dict(valid=True, covered=COV, path_dev=dict(PD, dev_max_m=0.09))})
+    monkeypatch.setattr(BR, "END_CARD", main)
+    monkeypatch.setattr(BR, "END_CARDS_EXTRA", (str(tmp_path / "nope.json"), extra))
+    m, tag, src = BR.carry_tracking_margin("L1", "box_bookcase_v2", ROUTE)
+    assert m == 0.03 and src == extra and "loaded:box_bookcase_v2/L1" in tag
+    assert BR.carry_tracking_margin("L1", "box_bookcase", ROUTE)[0] == 0.02                       # the installed key wins
+    m, why, _ = BR.carry_tracking_margin("L2", "box_bookcase_v2", ROUTE)
+    assert m is None and why.startswith("missing_card")
+    assert BR.carry_tracking_margin("L1", "box_bookcase_v2", ROUTE, main)[0] is None               # an explicit card is the only one read
