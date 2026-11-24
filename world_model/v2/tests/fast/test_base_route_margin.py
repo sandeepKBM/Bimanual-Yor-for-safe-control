@@ -34,11 +34,12 @@ def _card(tmp_path, per):
     return str(p)
 
 
+COV = dict(n_segments_max=4, line_m_max=1.0, turn_deg_max=180.0)
 PD = dict(lat_max_m=0.01, yaw_max_deg=1.0, R_m=0.7, dev_max_m=0.02, n=702, statistic="max over n", tag="MEASURED x")
 
 
 def test_pre_margin_read_from_card(tmp_path):
-    card = _card(tmp_path, {"tucked/L1": dict(path_dev=PD), "tucked/L2": dict(path_dev=dict(PD, dev_max_m=0.05))})
+    card = _card(tmp_path, {"tucked/L1": dict(covered=COV, path_dev=PD), "tucked/L2": dict(covered=COV, path_dev=dict(PD, dev_max_m=0.05))})
     be = Backend()
     info = BR.check_pre(None, _wp("tucked", "L2"), backend=be, card_path=card)
     assert info["tracking_margin_m"] == 0.05 and info["tracking_margin_tag"].startswith("MEASURED ") and "tucked/L2" in info["tracking_margin_tag"] and info["tracking_margin_src"] == card
@@ -47,13 +48,13 @@ def test_pre_margin_read_from_card(tmp_path):
 
 
 def test_pre_margin_refuses_when_sweep_inside_margin(tmp_path):
-    card = _card(tmp_path, {"tucked/L1": dict(path_dev=PD)})
+    card = _card(tmp_path, {"tucked/L1": dict(covered=COV, path_dev=PD)})
     with pytest.raises(CCP.PlanRefused) as e:
         BR.check_pre(None, _wp(), backend=Backend(min_dist=0.02), card_path=card)         # 20 mm < 5 mm + 20 mm
     assert e.value.info["reason"] == "base_sweep_pre"
 
 
-@pytest.mark.parametrize("per", [{"tucked/L1": dict(box={})}, {"pregrasp/L1": dict(path_dev=PD)}, {"tucked/L1": dict(path_dev=dict(PD, dev_max_m="x"))}, {"tucked/L1": dict(path_dev=dict(PD, dev_max_m=-1.0))}])
+@pytest.mark.parametrize("per", [{"tucked/L1": dict(box={})}, {"pregrasp/L1": dict(path_dev=PD)}, {"tucked/L1": dict(covered=COV, path_dev=dict(PD, dev_max_m="x"))}, {"tucked/L1": dict(covered=COV, path_dev=dict(PD, dev_max_m=-1.0))}])
 def test_pre_missing_path_dev_fails_closed(tmp_path, per):
     with pytest.raises(CCP.PlanRefused) as e:
         BR.check_pre(None, _wp(), backend=Backend(), card_path=_card(tmp_path, per))
@@ -71,8 +72,6 @@ def test_pre_explicit_margin_bypasses_card():
     info = BR.check_pre(None, _wp(), backend=be, margin_m=0.0)
     assert info["tracking_margin_m"] == 0.0 and "explicit" in info["tracking_margin_tag"] and info["tracking_margin_src"] is None
 
-
-COV = dict(n_segments_max=4, line_m_max=1.0, turn_deg_max=180.0)
 
 
 def _loaded_card(tmp_path, **kw):

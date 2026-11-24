@@ -113,14 +113,27 @@ def _path_dev_margin(entry, what, src):
     return m, f"MEASURED {src}: {what} path_dev.dev_max_m (max over n={int(pd['n'])} driven runs, sampled, not a bound; lat + |dyaw| * R(MODEL))"
 
 
-def pre_tracking_margin(arms, level, card_path=None):
-    """margin of a PRE-GRASP base_move at (arms, level): the MEASURED path_dev.dev_max_m of key "arms/level" of the end-error card.  -> (margin_m, tag, src); (None, why, src) when the card /
-    key / path_dev is missing or malformed (the caller refuses with reason missing_card: fail closed)."""
+def pre_tracking_margin(arms, level, card_path=None, route=None):
+    """margin of a PRE-GRASP base_move at (arms, level): the MEASURED path_dev.dev_max_m of key "arms/level" of the end-error card.  With `route` given, the entry must cover it (card_covers: the
+    segment count under CARD_SEGMENTS_ANY, the line / turn ranges always; the job's rule, adapters/grasp_rows.load_card).  -> (margin_m, tag, src); (None, why, src) when the card /
+    key / path_dev is missing or malformed or the route is outside its family (the caller refuses with reason missing_card: fail closed)."""
     src = str(card_path or END_CARD)
     try:
-        return (*_path_dev_margin(_read_card(src)["per"][f"{arms}/{level}"], f"{arms}/{level}", src), src)
+        e = _read_card(src)["per"][f"{arms}/{level}"]
+        note = ""
+        if route is not None:
+            why, note = card_covers(e["covered"], route)
+            if why:
+                return None, outside_family_reason(why), src
+        m, tag = _path_dev_margin(e, f"{arms}/{level}", src)
+        return m, (f"{tag}; {note}" if note else tag), src
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         return None, f"missing_card: no MEASURED path deviation for {arms}/{level} in {src} ({e.__class__.__name__}: {str(e)[:120]})", src
+
+
+def outside_family_reason(why):
+    """the refusal text of a pre-grasp route outside the measured family of the card entry (the one text of the planner's check_pre and the job's grasp_rows.load_card)."""
+    return f"missing_card: route outside the measured family ({why})"
 
 
 def covers(covered, route):
@@ -523,7 +536,7 @@ def check_pre(world, wp, backend=None, q_arm=None, margin_m=None, claw_frac=1.0,
     if errs:
         _refuse("; ".join(errs), reason="base_route_range")
     if margin_m is None:
-        margin_m, margin_tag, margin_src = pre_tracking_margin(arms, level, card_path)
+        margin_m, margin_tag, margin_src = pre_tracking_margin(arms, level, card_path, route)
         if margin_m is None:
             _refuse(f"pre-grasp base_move (arms {arms}, level {level}): {margin_tag}", reason="missing_card", arms=arms, level=level, card=margin_src)
     else:
