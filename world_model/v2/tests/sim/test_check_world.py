@@ -128,7 +128,7 @@ def test_reask_geo_facts_no_truth(gw, tmp_path, monkeypatch, truth_closures):
         r = PS.fixed_job(("box", 0, *EPS, plan), method="poslift", make_skills=lambda w: {"weigh": LowerBound(w)}, check_world=cw,
                          rule1=lambda *a: [], path_rows=lambda *a: [])
         assert "error" not in r, r.get("tb")
-    assert len(got) == 2 and "scene_facts" not in got[0] and "world" not in got[0]          # truth mode: unchanged call
+    assert len(got) == 2 and "scene_facts" not in got[0] and got[0]["world"] is not None and got[0]["world"] is not gw          # truth mode: the call carries the run's own (truth) world, no set facts
     assert got[1]["world"] is gw
     f = got[1]["scene_facts"]
     seen = {k: f[k] for k in ("task", "geometry", "query_answers", "frame", "grasp")}
