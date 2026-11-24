@@ -53,12 +53,15 @@ def c_admit_max(task, wp, tol=0.01, world=None):
     same run use (behind_job / v2_job pass theirs, so the probe's stop threshold and the admission agree; not cached: a world is not hashable);
     None = the task's default scene (cached)."""
     if world is None:
-        return _c_admit_max_default(task, wp, tol)
+        from world_model.v2.backends import base_route as BR
+        from world_model.v2.core.config import env_snapshot
+        be = BR.default_backend()
+        return _c_admit_max_default(task, wp, tol, getattr(be, "__name__", repr(be)), tuple(env_snapshot()))
     return _c_admit_max_on(task, wp, tol, world)
 
 
 @functools.lru_cache(maxsize=None)
-def _c_admit_max_default(task, wp, tol):
+def _c_admit_max_default(task, wp, tol, backend=None, cfg=None):      # backend / cfg: cache-key parts (the geometry backend and every BIMANUAL_* setting change the answer: tau limit, probe method, planner, ...)
     bt = base_task(task)
     return _c_admit_max_on(task, wp, tol, dataclasses.replace(SM.task_world(bt), **dict(TK.task(task).world_kw)))     # the TASK's scene (box_bookcase: the bookcase)
 
