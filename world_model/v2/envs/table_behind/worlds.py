@@ -1,5 +1,5 @@
 """envs/table_behind/worlds.py -- the world list of the table-behind tasks (tray6_behind, box_behind, box_bookcase): the ONE list
-both methods run (same_worlds ours + theirs).  SIMULATION ONLY.
+both methods run (same_worlds ours + theirs); two named single-world variants, `light` and `taskdef_default`.  SIMULATION ONLY.
 """
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from world_model.v2.backends.carry import probe as PR
 from world_model.v2.envs.table_behind.base_episode import _contents_kg  # noqa: F401  (heaviest_seed; old smoke API)
 
 
-def task_world(task, seed=None):
-    """smoke world of a table-behind task: tray6 -> TrayWorld (6 mugs), box -> BoxWorld(shelf=False) (task box_behind: no wall shelf).
+def light_world(task, seed=None):
+    """variant `light`: smoke world of a table-behind task: tray6 -> TrayWorld (6 mugs), box -> BoxWorld(shelf=False) (task box_behind: no wall shelf).
     seed None = light (tray: default fills; box: the prior low end); else probe._world(task, seed) (the e2e world list)."""
     from dataclasses import replace
     if task == "tray6":
@@ -19,6 +19,23 @@ def task_world(task, seed=None):
         w = SC.BoxWorld(shelf=False, contents_kg=TK.prior_box("box")[0]) if seed is None else PR._world("box", seed)
         return replace(w, **dict(TK.task("box_behind").world_kw))
     raise ValueError(task)
+
+
+task_world = light_world        # the old name of variant `light`
+
+
+def taskdef_default_world(task):
+    """variant `taskdef_default`: the TaskDef's default world of a carry task (the static admission's); implemented once in backends/contents_specs."""
+    from world_model.v2.backends import contents_specs as CS
+    return CS.build_world(task)
+
+
+VARIANTS = {"light": light_world, "taskdef_default": taskdef_default_world}      # the two named worlds of a task; they differ for the box tasks
+
+
+def named_world(variant, task, *a, **kw):
+    """the world of `task` in the named variant (`light` takes an optional seed)."""
+    return VARIANTS[variant](task, *a, **kw)
 
 
 def behind_world(task, i, nominal=False):
