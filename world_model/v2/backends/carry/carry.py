@@ -53,7 +53,7 @@ from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core import contracts as CT
 from world_model.v2.core import registry as RG
-from world_model.v2.core.config import config, is_set
+from world_model.v2.core.config import config
 
 _QD_MAX = np.radians(np.asarray(C.MANUAL["joint_speed_deg_s"], float))     # MEASURED/OFFICIAL: NERO manual joint speed [rad/s] (config.MANUAL)
 
@@ -142,26 +142,13 @@ SPILL_TAU = 0.025          # s, low-pass on the mug acceleration (spill proxy)
 
 PLANNERS = ("scripted", "closed_chain")
 
-# Tasks that stay on the scripted planner when nothing selects a planner (no `planner=` argument, no BIMANUAL_PLANNER, no waypoint plan).  Measured 11-23 with
-# closed_chain._nominal_inputs + ClosedChainPlanner().plan on each task's default world (docs/status/planner_default_diff); an explicit planner always wins.
-SCRIPTED_ONLY = {
-    "tray0": "a tray with no cups has no layout (core/worlds/contents.py:113 assertion); the planner has no route for it",
-    "tray6": "PlanRefused grasp_unreachable: no hold pose with >= 5 mm clearance (12/12 IK solutions incl. exact SRS)",
-    "tray6_behind": "PlanRefused grasp_unreachable: no hold pose with >= 5 mm clearance (12/12 IK solutions incl. exact SRS)",
-    "box_behind": "PlanRefused missing_card: no MEASURED path deviation for loaded:box_behind/L1 in the base end-error card (nero/results/base_end_error)",
-    "box_bookcase": "PlanRefused: no default base route passes the whole-route check (left_arm_link4_col vs pan_table_top 24.0 mm, needs 38.1 mm)",
-}
-
-
-def resolve_planner(planner=None, task=None):
+def resolve_planner(planner=None):
     """which plan the contents carry executes / is admitted on.  None -> env BIMANUAL_PLANNER (default "closed_chain" = stack/planners/closed_chain.py: SRS IK +
     TOPP-RA, planned joint references, an unreachable path is refused before it runs); "scripted" = the legacy PLANS + continuation IK, kept to reproduce old runs.
-    task (a TaskDef name): when nothing selects a planner (planner None, BIMANUAL_PLANNER unset) a task in SCRIPTED_ONLY gets "scripted"."""
+    Every carry task gets closed_chain unless "scripted" is asked for (argument or env); where closed_chain cannot plan, the task is refused at planning (PlanRefused)."""
     p = config().planner if planner is None else planner
     if p not in PLANNERS:
         raise ValueError(f"planner must be one of {PLANNERS}, got {p!r}")
-    if planner is None and task in SCRIPTED_ONLY and not is_set("planner"):
-        return "scripted"
     return p
 
 
@@ -294,8 +281,6 @@ class CarryEpisode(CT.Episode):
         fric_comp = cp["fric_comp"] if isinstance(fric_comp, str) and fric_comp == PHYS_DEFAULT else fric_comp
         weld_solref = cp["weld_solref"] if isinstance(weld_solref, str) and weld_solref == PHYS_DEFAULT else weld_solref
         self.world, self.task = world, ("tray" if isinstance(world, SC.TrayWorld) else ("pot" if isinstance(world, SC.PotWorld) else "box"))
-        if wp is None:
-            self.planner = resolve_planner(planner, self._default_task_name())      # SCRIPTED_ONLY tasks stay scripted unless a planner is selected
         self.a_plan, self.strict_claw = float(a_plan), bool(strict_claw)
         if base == "swerve":
             from world_model.v2.backends.scenes import base_scene as BS            # late: base.scene imports contents.scenes (not carry)
@@ -556,12 +541,6 @@ class CarryEpisode(CT.Episode):
             CCP = RG.planner_module("closed_chain")
             world_plan = CCP.planning_world(self.world_run, self.wp)
         self.world_plan = world_plan if world_plan is not None else self.world_run
-
-    def _default_task_name(self):
-        """the TaskDef name used to look up SCRIPTED_ONLY: trayN for a fixed-base tray, else task_name()."""
-        if self.task == "tray" and not self.base:
-            return f"tray{int(self.world.n_cups)}"
-        return self.task_name()
 
     def task_name(self):
         """the full task name (tasks.py) of this episode: the TaskDef of the same kind and goal support (the episode's own `task` is the object kind)."""

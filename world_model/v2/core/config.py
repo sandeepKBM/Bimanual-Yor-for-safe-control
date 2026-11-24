@@ -44,7 +44,7 @@ def _f(env, default, parse=str, tag="ASSUMED", note=""):
 class Config:
     # --- run selection
     planner: str = _f("BIMANUAL_PLANNER", "closed_chain", lambda s: s or "closed_chain", "USER",
-                      "closed_chain (default, USER 11-23) or scripted (legacy carry.PLANS, reproduces old runs); tasks without a closed_chain route: carry.SCRIPTED_ONLY")
+                      "closed_chain (default, USER 11-23) or scripted (legacy carry.PLANS, reproduces old runs); a task closed_chain cannot plan is refused (PlanRefused)")
     probe: str = _f("BIMANUAL_PROBE", "claw_guard", str, "USER", "probe method; claw_guard = USER 11-13; poslift = 11-09..11-13 runs")
     flmpc_impl: str | None = _f("BIMANUAL_FLMPC_IMPL", None, str, "ASSUMED", "FL-MPC implementation 'py' | 'rt'; None = unset (controllers.qp_safety.impl reads it as 'py')")
     coffee_variant: str = _f("BIMANUAL_COFFEE_VARIANT", "known", str, "ASSUMED", "coffee-tray variant")

@@ -185,7 +185,7 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
     configurations of the PLANNED path (stack/planners/closed_chain.static_path); an unreachable goal gives a refused verdict (refused_static).
     wp (11-05): a closed_chain.WaypointPlan written by the proposer: implies planner "closed_chain"; the rows are per its segment names (the place row = its last move)."""
     spec = cell_spec(task, cell, world) if spec is None else spec
-    planner = "closed_chain" if wp is not None else CR.resolve_planner(planner, task)
+    planner = "closed_chain" if wp is not None else CR.resolve_planner(planner)
     caps = json.loads(TH.CAP_FILE.read_text())
     if planner == "closed_chain":
         CCP = RG.planner_module("closed_chain")
@@ -370,7 +370,7 @@ def cell_accel(task, a, planner=None):
     a_cmd_peak <= a when the move is short).  None when the cell is refused."""
     if a is None:
         return None
-    if CR.resolve_planner(planner, task) == "closed_chain":
+    if CR.resolve_planner(planner) == "closed_chain":
         CCP = RG.planner_module("closed_chain")
         return CCP.accel_records(task, a)
     return {seg: CR.commanded_accel(float(np.linalg.norm(dl)), a) for seg, dl in CR.plan_moves(plan_key(task))}

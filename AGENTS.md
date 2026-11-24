@@ -74,9 +74,9 @@ Folder names are under `world_model/v2/`.
 - **Hidden-contents carry:** `nero/contents/` (`carry.py`; speed limit from `config.MANUAL`). Run path:
   `world_model/v2/runs/carry/probe_select.py`, then Rule 1 through `world_model/v2/backends/rule1_contents.py`, then
   `world_model/v2/executor/executor.py`.
-- **Planner (USER 11-23: closed-chain as default):** ClosedChainPlanner (`world_model/v2/planners/closed_chain.py`) is the `CarryEpisode` default.
-  `BIMANUAL_PLANNER=scripted` (ScriptedPlanner, `carry.PLANS`) reproduces old runs. Tasks without a closed_chain route stay on scripted by name in
-  `carry.SCRIPTED_ONLY` (with the reason). `--planner` exists on
+- **Planner (USER 11-24: closed-chain everywhere):** ClosedChainPlanner (`world_model/v2/planners/closed_chain.py`) plans every carry task; where it
+  cannot plan, the task is refused at planning (PlanRefused with its reason) and never runs a runtime-IK path. `BIMANUAL_PLANNER=scripted` or an explicit
+  `planner="scripted"` (ScriptedPlanner, `carry.PLANS`) reproduces old runs. `--planner` exists on
   `carry_cert.py`, `same_worlds.py`, `baseline_ungated.py`, `probe.py`, `tilt_measure.py` and
   `world_model/v2/backends/rule1_contents.py`. Rule 1 in `probe_select` always uses closed_chain.
 - **Probe:** default `claw_guard` (`world_model/v2/backends/carry/probe.py` `PROBE_METHOD`); `BIMANUAL_PROBE=poslift`
