@@ -97,7 +97,7 @@ show `n/a`. Old runs would have to be rerun to get progress. The stored (nominal
 
 ```
 cd /common/users/ss5772/bimanual ; PY=/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python
-L="$PY -m world_model.v2.tray_rep.boed.launch_local"
+L="$PY -m world_model.v2.runs.tray_rep.boed.launch_local"
 $L --stage check  --workers 4                       # gap and posterior checks (minutes)
 $L --stage table  --dry-run                         # list the VAL cell jobs (192)
 $L --stage table  --workers 4 --jobs 12             # VAL cells, then:
@@ -105,11 +105,11 @@ $L --stage assemble                                 # -> <out>/main/table_<setup
 $L --stage test   --workers 4 --jobs 12             # P1..P6, 600 carries, both setups, seeds 0-2
 $L --stage report                                   # tables and the paired-bootstrap criteria
 $L --stage smoke  --workers 4                       # the tiny version, tag smoke
-$PY -m world_model.v2.tray_rep.boed.smoke_checks --n 6 --workers 2
+$PY -m world_model.v2.runs.tray_rep.boed.smoke_checks --n 6 --workers 2
 ```
 Slurm: `$L --stage table --list-tasks`, `$L --stage test --list-tasks --shards 4`, then
 `sbatch --array=0-<N-1>%12 world_model/v2/tray_rep/boed/slurm/boed_array.sbatch <table|test>`. Rerunning resumes.
-One run by hand: `$PY -m world_model.v2.tray_rep.boed.run --policy P3 --setup piper_trk --seed 0 --split test --workers 4 --tag main`.
+One run by hand: `$PY -m world_model.v2.backends.tray_rep.boed.run --policy P3 --setup piper_trk --seed 0 --split test --workers 4 --tag main`.
 Output: `<out>/<tag>/<split>/<setup>/<policy>__s<seed>.{jsonl,json}` (one line per carry). The TEST run reads the table; the table is built on VAL only.
 
 ## What the checks show (VAL / offline; no TEST carry used)

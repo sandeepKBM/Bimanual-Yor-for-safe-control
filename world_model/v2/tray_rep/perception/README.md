@@ -23,11 +23,11 @@ The modules pin threads for you (`OMP/OPENBLAS/MKL/NUMBA_NUM_THREADS=1`).
 
 ```
 cd /common/users/ss5772/bimanual ; PY=/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python
-$PY -m world_model.v2.tray_rep.perception.selftest_pc --existing
-$PY -m world_model.v2.tray_rep.perception.camera_study --n-eps 200 --workers 6        # about 2 min; writes camera_study.json + table
+$PY -m world_model.v2.runs.tray_rep.perception.selftest_pc --existing
+$PY -m world_model.v2.runs.tray_rep.perception.camera_study --n-eps 200 --workers 6        # about 2 min; writes camera_study.json + table
 # a 3000-episode dataset for one rig (same episodes as data_piper_full; shard split by index % 5)
-$PY -m world_model.v2.tray_rep.perception.gen_pc --config piper --camera head_aim --n-eps 3000 --workers 8
-$PY -m world_model.v2.tray_rep.perception.gen_pc --config piper --camera head_aim --n-eps 3000 --merge
+$PY -m world_model.v2.runs.data.tray_rep.perception.gen_pc --config piper --camera head_aim --n-eps 3000 --workers 8
+$PY -m world_model.v2.runs.data.tray_rep.perception.gen_pc --config piper --camera head_aim --n-eps 3000 --merge
 #   options: --save-cloud (K=128 cloud per tick, cloud_<g>.npz)  --rate-hz  --latency-ticks  --sigma-a  --no-snaps  --shard i/n
 ```
 Outputs live under `/common/users/ss5772/bimanual_data/tray_rep/perception/` (default dataset
@@ -38,7 +38,7 @@ The oracle labels of `data_piper_full/oracle` apply as they are: same split, sam
 
 In Python:
 ```python
-from world_model.v2.tray_rep.perception.pc_env import PCRepEnv
+from world_model.v2.backends.tray_rep.perception.pc_env import PCRepEnv
 env = PCRepEnv("head_aim", a_scale=0.3, w_scale=0.5, alpha=10.0)     # rate 30 Hz, latency 3 ticks from the camera spec
 rec = env.reset(ball_xy=(0.004, -0.003), mu_roll=0.002, track_seed=7)  # rec["obs"] is 16-D
 rec = env.tick(u)                                                      # rec["priv"], rec["l"] stay privileged truth

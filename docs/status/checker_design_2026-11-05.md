@@ -6,14 +6,14 @@
 >
 > | Step | State | Code |
 > |---|---|---|
-> | C0 types | built | `stack/theta.py` (Interval, Cell, ThetaSet, ReadingSpec, RecoveryProgram, Admission) |
-> | C4 reach, closed chain, joint q / qd | built (planned-path rows) | `nero/contents/probe_select.planned_path_rows`, `stack/checks/motion.py` |
-> | C5 exact-ID torque row | code and gate exist; wiring into the run path not checked | `adapters/exact_torque.py`, `stack/tests/test_exact_torque_gate.py` |
-> | C6 support, open content, tilt, collision | built; tilt = MEASURED per plan; collision = swept bound (`SWEPT_MAX_DEPTH` 4); the load is modelled untilted (tilt-aware row parked) | `stack/checks/{support,open_content,tilt}.py`, `adapters/collision_rows.py`, `nero/contents/tilt_measure.py` |
-> | C7 `admit` with fixed recoveries and programs (Rule 1) | built | `stack/checks/rule1.py`, `adapters/rule1_contents.py` |
-> | C8 run-time cover table + fallback (Rule 3) | built; wide table | `stack/checks/cover.py`, `stack/checks/rule1.py:138-144`, `stack/executor.py` |
-> | C9 R_K and the Rule 4 loop with a mock proposer | Rule 4 built (offline mock at run time); R_K depth 1 only (K, NODE_CAP recorded, unused) | `stack/checks/rule4.py`, `adapters/rule4_contents.py`, `nero/contents/runtime_rules.py` |
-> | base-stop rows (not in the 11-05 design) | built | `stack/checks/base_stop.py` |
+> | C0 types | built | `world_model/v2/checks/theta.py` (Interval, Cell, ThetaSet, ReadingSpec, RecoveryProgram, Admission) |
+> | C4 reach, closed chain, joint q / qd | built (planned-path rows) | `nero/contents/probe_select.planned_path_rows`, `world_model/v2/checks/motion.py` |
+> | C5 exact-ID torque row | code and gate exist; wiring into the run path not checked | `world_model/v2/backends/exact_torque.py`, `world_model/v2/tests/sim/test_exact_torque_gate.py` |
+> | C6 support, open content, tilt, collision | built; tilt = MEASURED per plan; collision = swept bound (`SWEPT_MAX_DEPTH` 4); the load is modelled untilted (tilt-aware row parked) | `stack/checks/{support,open_content,tilt}.py`, `world_model/v2/backends/collision_rows.py`, `world_model/v2/backends/carry/tilt_measure.py` |
+> | C7 `admit` with fixed recoveries and programs (Rule 1) | built | `world_model/v2/checks/rule1.py`, `world_model/v2/backends/rule1_contents.py` |
+> | C8 run-time cover table + fallback (Rule 3) | built; wide table | `world_model/v2/checks/cover.py`, `world_model/v2/checks/rule1.py:138-144`, `world_model/v2/executor/executor.py` |
+> | C9 R_K and the Rule 4 loop with a mock proposer | Rule 4 built (offline mock at run time); R_K depth 1 only (K, NODE_CAP recorded, unused) | `world_model/v2/checks/rule4.py`, `world_model/v2/backends/rule4_contents.py`, `world_model/v2/runs/carry/runtime_rules.py` |
+> | base-stop rows (not in the 11-05 design) | built | `world_model/v2/checks/base_stop.py` |
 > | C1-C3, C10, gates G1-G4 | not checked for this note | — |
 >
 > Status (2026-11-05, superseded by the note above): **design only, nothing is built.** Statements about existing code carry file:line (worktree `contents-armside2`, paths under
@@ -24,10 +24,10 @@
 ## 0. Symbols
 
 - θ: world parameters of a universe (contents mass, COM, frictions, ...). θ*: the true value.
-- Θ_0: prior box (`Universe.theta_box`, `stack/types.py:37-43`). B: the VLM's belief range. Θ_t: the set the probes show true at time t
+- Θ_0: prior box (`Universe.theta_box`, `world_model/v2/core/types.py:37-43`). B: the VLM's belief range. Θ_t: the set the probes show true at time t
   (ASSUMED, user 11-05: θ* ∈ Θ_t). F: the set the fallback is verified on (decision D1).
-- π = (m, m·c) ∈ R⁴: contents mass and first moment (`nero/contents/objects.py:6-8`). π10 = (m, m·c, I_o): π plus the 6 second moments.
-- u: utilisation = max(|τ_j| / τ_lim,j, arm vertical load / F_cap) (`nero/contents/envelope.py:17-29`).
+- π = (m, m·c) ∈ R⁴: contents mass and first moment (`world_model/v2/core/worlds/objects.py:6-8`). π10 = (m, m·c, I_o): π plus the 6 second moments.
+- u: utilisation = max(|τ_j| / τ_lim,j, arm vertical load / F_cap) (`world_model/v2/backends/carry/envelope.py:17-29`).
 - U: unsafe set. S: rest set (holding still is safe for every θ in the set). R: task-ready set; R_K: its depth-K version
   (`docs/paper/proposal_2026-10-27.md:98-112`).
 - Recovery b is **viable for set Θ from state x**: every row of b passes for every θ ∈ Θ starting at x, and b ends in S ∩ R.
@@ -62,7 +62,7 @@ beyond set-inclusion lookups.
 | `carry.CarryEpisode._check` / `in_R` (`carry.py:489-567`) | U and R predicates, geom names `counter`/`shelf` (`carry.py:557`) | U list and R0 as data (§3.8-3.10) |
 | `path_reach.py` | records IK miss and joint margin; no caller in the repo; unreachable is not in U (`carry.py:351-356`) | reach row that **refuses** (§3.3) |
 | `rules.py` | runtime FL-MPC rows (table, q, qd) | **superseded 11-09: `rules.py` deleted (c8cf380); the tracker skill is basic FL-MPC, the checker alone owns safety** |
-| `house/tamp/spec_cert.py` + `tray_rep/sets/ir.py` | spec-driven rows (Inside, Upright, Clear, Support, STL), continuous-time sweep term | language for geometric rows (§3.6) |
+| `world_model/v2/planners/house/tamp/spec_cert.py` + `world_model/v2/core/ir.py` | spec-driven rows (Inside, Upright, Clear, Support, STL), continuous-time sweep term | language for geometric rows (§3.6) |
 
 ### 1.3 Code facts that differ from the task brief
 
@@ -70,24 +70,24 @@ beyond set-inclusion lookups.
    static rows live in `carry_cert.static_cell` (`carry_cert.py:103-151`), not in static_cert.
 2. The contents torque row checks the **lever** split (`carry_cert.py:117,126,134`); `static_cert` checks the **share** split
    (`static_cert.py:109`). The current controller work `ctl="coopimp_safe"` commands the minimum-norm split W⁺h_o
-   (`nero/contents/coop_imp.py:13-17`), which neither row checks. `CarryEpisode` still defaults to `ctl="lever"` (`carry.py:180`).
-3. Contents dynamic rows branch every 0.25 s (`stack/executor.py:57`) with one stored backup, `family=(0.0,)` (`carry_cert.py:241`). The
+   (`world_model/v2/backends/carry/coop_imp.py:13-17`), which neither row checks. `CarryEpisode` still defaults to `ctl="lever"` (`carry.py:180`).
+3. Contents dynamic rows branch every 0.25 s (`world_model/v2/executor/executor.py:57`) with one stored backup, `family=(0.0,)` (`carry_cert.py:241`). The
    0.2 s spacing and "longest backup" choice are the pan path (`admit.py:17`, `pan/cert/backups.py:24`).
 4. Object–world contact is **not in U** for the carry: `_check` skips any contact without an arm geom (`carry.py:532-542`), and the welded
-   object is in no FL-MPC table row (`rules.py:21`; superseded 11-09: `rules.py` deleted, c8cf380). A box hitting the shelf edge counts only if it tilts > 10° or drops. [11-17: object-world contact is in U (D9, USER 11-16; `nero/contents/carry.py:140`), clearance 5 mm; the landing support is exempt at release (USER 11-17).]
+   object is in no FL-MPC table row (`rules.py:21`; superseded 11-09: `rules.py` deleted, c8cf380). A box hitting the shelf edge counts only if it tilts > 10° or drops. [11-17: object-world contact is in U (D9, USER 11-16; `world_model/v2/backends/carry/carry.py:140`), clearance 5 mm; the landing support is exempt at release (USER 11-17).]
 5. `capture_nyu.json` field `o0` is the old pot origin (y = −0.30) while its TCP midpoint is at y = −0.22 (`scenes.py:38,48`,
    SCENE_DY). `carry_cert` builds o_ref from the TCPs (`carry_cert.py:111-112`), so its rows are not affected; a new adapter must not read `o0`.
 6. Two torque functions: `config.tau_limits()` defaults to 100 Nm (`config.py:72-77`), `config.tau_limit()` to 16 Nm (`config.py:86-92`).
    The checker must take the limit explicitly (AGENTS.md: the arm torque limit is OPEN). [11-17: ruled 11-05: `config.tau_limit()` = 100 Nm
    (MJCF forcerange); 16 Nm only under `BIMANUAL_TAU_MIT16=1`.]
-7. `types.Checker.check` takes a `sim` (`stack/types.py:152-156`); model rows need none. `registry.CHECKERS` is empty (`stack/registry.py:25`).
-   [11-17: `registry.CHECKERS` now lists the unified rows (`stack/registry.py:32`).]
+7. `types.Checker.check` takes a `sim` (`world_model/v2/core/types.py:152-156`); model rows need none. `registry.CHECKERS` is empty (`world_model/v2/core/registry.py:25`).
+   [11-17: `registry.CHECKERS` now lists the unified rows (`world_model/v2/core/registry.py:32`).]
 8. `config.py` has **no joint acceleration limit** (only position `config.py:25-26` and speed `config.py:42`). [11-17: still true for
-   `config.py`; the planner has QDD_MAX 6 rad/s² (ASSUMED, USER 11-17, `stack/planners/closed_chain.py:68`) in TOPP-RA.]
+   `config.py`; the planner has QDD_MAX 6 rad/s² (ASSUMED, USER 11-17, `world_model/v2/planners/closed_chain.py:68`) in TOPP-RA.]
 
 ## 2. Interfaces
 
-All types are additive to `stack/types.py`; `Bound`, `ThetaBox`, `Segment`, `BimanualPlan`, `Verdict` stay.
+All types are additive to `world_model/v2/core/types.py`; `Bound`, `ThetaBox`, `Segment`, `BimanualPlan`, `Verdict` stay.
 
 ```python
 # ---- belief sets -------------------------------------------------------------------------------------------------
@@ -129,7 +129,7 @@ class Support:  name: str; top_z: float; polygon_xy: np.ndarray; mu: Bound   # M
 @dataclass(frozen=True)
 class SceneModel:
     supports: tuple[Support, ...]
-    obstacles: tuple["ir.Entity", ...]        # tray_rep/sets/ir.py entities (shape + pose), world frame
+    obstacles: tuple["ir.Entity", ...]        # world_model/v2/core/ir.py entities (shape + pose), world frame
 
 class OpenContentRow(Protocol):               # pluggable, per object
     name: str
@@ -155,7 +155,7 @@ class MotionSpec:                             # what the checker needs from the 
     x_obj: ObjPath | None                     # object pose, twist, acceleration at t (None when not carrying)
     tracker: str                              # TrackerModel name
     ik_residual: dict[str, np.ndarray]        # FK-validated pose error per knot (SRS IK, kin/srs_ik.py)
-    branch_dt: float = 0.25                   # where a recovery may start (design; stack/executor.py:57)
+    branch_dt: float = 0.25                   # where a recovery may start (design; world_model/v2/executor/executor.py:57)
 
 @dataclass
 class FixedRecovery:
@@ -208,7 +208,7 @@ class Admission:
     fallback_ok_on: ThetaSet                  # where the fallback passed (⊆ F)
     verdicts: list[CheckVerdict]
 
-class Checker(Protocol):                      # replaces stack/types.py:152-156 (no sim argument for model rows)
+class Checker(Protocol):                      # replaces world_model/v2/core/types.py:152-156 (no sim argument for model rows)
     def check_motion(self, plan: BimanualPlan, theta: ThetaSet, models: "Models",
                      sampler: Universe | None = None) -> CheckVerdict: ...
 ```
@@ -274,7 +274,7 @@ through the torque row unless D6 adds one.
 At each knot: FK(q_s(t)) = x_obj(t)·G_s within PATH_IK_TOL (1e-4, ASSUMED, `carry.py:72`), and both arms agree on the object pose:
 `‖FK_L G_L⁻¹ − FK_R G_R⁻¹‖ ≤ ε_cc` (A1). Under the weld a mismatch is an internal force (39.6 N on the scripted box path,
 `2026-11-03_handoff_notes.md:25-26`). Between knots: sample densely and add a Lipschitz term from max |qd| (MODEL). A fail **refuses**
-(today it is only recorded). SRS `psi_intervals` (`stack/kin/srs_ik.py:238`) can report the feasible arm-angle set as a margin.
+(today it is only recorded). SRS `psi_intervals` (`world_model/v2/robots/nero_arm/srs_ik.py:238`) can report the feasible arm-angle set as a margin.
 
 ### 3.4 Support at rest and at the destination
 
@@ -296,10 +296,10 @@ Guarantee: proof under MODEL, quasi-static. Slosh and impacts: sampled.
 
 ### 3.6 Collisions
 
-Pairs: arm–arm, arm–world, **object–world**, arm–object (non-welded parts). At knots: convex-geom distances (`nero/clearance.py:1-17`);
-between knots add the sweep term (h/2)·v_max of the farthest point, as `spec_cert.py` does for the base (`house/tamp/spec_cert.py:14-20`).
+Pairs: arm–arm, arm–world, **object–world**, arm–object (non-welded parts). At knots: convex-geom distances (`world_model/v2/robots/nero_arm/clearance.py:1-17`);
+between knots add the sweep term (h/2)·v_max of the farthest point, as `spec_cert.py` does for the base (`world_model/v2/planners/house/tamp/spec_cert.py:14-20`).
 Clearance ≥ CLEARANCE_MIN 5 mm (ASSUMED, `clearance.py:14`) + TCP residual (A3). Geometric rows can be written in the IR
-(`Clear`, `Support`, `Upright` with a time axis, `tray_rep/sets/ir.py:1-30`), so a VLM-written constraint uses the same evaluator.
+(`Clear`, `Support`, `Upright` with a time axis, `world_model/v2/core/ir.py:1-30`), so a VLM-written constraint uses the same evaluator.
 
 ### 3.7 Object tilt
 
@@ -328,7 +328,7 @@ Three levels (decision D2):
   `pan/segments.py:961-983`).
 - **R_K** = R1 + the planner finds, within depth K and a node cap, a sequence to the next subgoal whose every step is admitted under Θ
   (proposal `:108-112`). [11-17: R = R_K ruled 11-16 (D2); built at depth 1 only: one recovery program, then in R or the continuation;
-  K = 3 and NODE_CAP = 50 are recorded, not used (`stack/checks/rule1.py:26-27`). A hold is not a safe landing (USER 11-17).] A returned admitted sequence is a constructive witness. "Not found" means not shown, not refuted.
+  K = 3 and NODE_CAP = 50 are recorded, not used (`world_model/v2/checks/rule1.py:26-27`). A hold is not a safe landing (USER 11-17).] A returned admitted sequence is a constructive witness. "Not found" means not shown, not refuted.
 The landing depends on θ: use the nominal landing plus a landing residual box (A5), corners sampled. By Lemma 1 (claims §3) a witness for Θ
 stays valid for any sound narrowing Θ' ⊆ Θ, so witnesses are cached by (landing region, Θ). R_K runs before motion only.
 
@@ -407,10 +407,10 @@ The loop belongs to an orchestrator above the planner, not to the checker:
 
 | Universe | ThetaSet / cells | ObjectModel | SceneModel | U / R thresholds |
 |---|---|---|---|---|
-| contents (tray, box) | `ContentsUniverse.theta_box` (`stack/universes/contents.py:35-60`), cells `carry_cert.py:40-41`, seeds `carry_cert.py:185-187` | `objects.coffee_tray` / `objects.boxed` + mug spill row | `scenes.support_tops` (counter, shelf) + MJCF obstacles | `carry.py:72-77` |
-| pot | `stack/universes/pot.py` (THETA, nominal ASSUMED, `pot.py:1-8`) | `objects.pan_like` + lid row | stove / table tops from MJCF | pan segments thresholds |
-| Demo C | `stack/universes/democ.py` (box all ASSUMED, needs user OK, `democ.py:1-6`) | slab box, no contents | table, pedestal | democ |
-| house | not built (`stack/registry.py:14`); `spec_cert` rows in IR | tray + cup | from `house/build` | gatekeeper |
+| contents (tray, box) | `ContentsUniverse.theta_box` (`world_model/v2/envs/universes/contents.py:35-60`), cells `carry_cert.py:40-41`, seeds `carry_cert.py:185-187` | `objects.coffee_tray` / `objects.boxed` + mug spill row | `scenes.support_tops` (counter, shelf) + MJCF obstacles | `carry.py:72-77` |
+| pot | `world_model/v2/envs/universes/pot.py` (THETA, nominal ASSUMED, `pot.py:1-8`) | `objects.pan_like` + lid row | stove / table tops from MJCF | pan segments thresholds |
+| Demo C | `world_model/v2/envs/universes/democ.py` (box all ASSUMED, needs user OK, `democ.py:1-6`) | slab box, no contents | table, pedestal | democ |
+| house | not built (`world_model/v2/core/registry.py:14`); `spec_cert` rows in IR | tray + cup | from `house/build` | gatekeeper |
 
 ### 5.2 Existing modules → row implementations
 
@@ -421,7 +421,7 @@ The loop belongs to an orchestrator above the planner, not to the checker:
 
 ### 5.3 Equivalence gates (before anything is retired)
 
-A `LegacyPlanAdapter` turns the ScriptedPlanner plan (`stack/planners/scripted.py`) into knots at the same path samples (N_PER_MOVE = 6,
+A `LegacyPlanAdapter` turns the ScriptedPlanner plan (`world_model/v2/planners/scripted.py`) into knots at the same path samples (N_PER_MOVE = 6,
 `carry_cert.py:42`) with the a_nom acceleration box, lever split, R = I, quasi-static ID.
 - **G1** contents static: for tray2/4/6 × 3 fill cells and box × 9 mass cells, the new checker in legacy mode gives the same action,
   a_admit (within the bisection tol 1e-3), u_nom, per-segment u, u_best_split and support margin as `static_cell`. Same code path → equal floats.

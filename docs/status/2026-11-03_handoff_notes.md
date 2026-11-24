@@ -3,14 +3,14 @@
 > Status (2026-11-17): HISTORY. A snapshot of 11-03. The planner decisions D1-D7 stay as rulings in `docs/status/decisions.md` (row
 > 11-03 "Planner"); what is built now is in `docs/status/current_state_2026-11-17.md`. Do not act on "Next steps", "BROKEN NOW",
 > "Open questions" or "Running / held" below without checking the current-state doc. Checked against the code on 11-17:
-> - Torque: the default limit is 100 Nm, the MJCF forcerange (USER 11-05; `config.tau_limit()`, `nero/config.py:91-96`). 16 Nm only
+> - Torque: the default limit is 100 Nm, the MJCF forcerange (USER 11-05; `config.tau_limit()`, `world_model/v2/robots/nero_arm/config.py:91-96`). 16 Nm only
 >   under `BIMANUAL_TAU_MIT16=1`. The "16 Nm torque box everywhere" below and "16 vs 100 Nm OPEN" are superseded.
 > - `ctl="coopimp_safe"`, `rules="full"` and `nero/contents/rules.py` were deleted 11-09 (c8cf380). The tracker is the basic FL-MPC
->   (`flmpc/basic.py`), not the full FL-MPC of D2.
+>   (`world_model/v2/controllers/flmpc/basic.py`), not the full FL-MPC of D2.
 > - Goal tolerance 3 cm is superseded 11-09 by AgentChord's success rule (xy ≤ 5 cm, z ≤ 2 cm, tilt < 45 deg).
 > - Planner steps 1-2 are built in `world_model/v2/stack/` (`planners/scripted.py`, `planners/closed_chain.py` with TOPP-RA,
 >   `kin/srs_ik.py`), not in `nero/planning/`. TOPP-RA is installed in the main env (`import toppra` works).
-> - `WeldContacts.sync()` exists (`nero/weldcontact.py:116`). The 11 failing tests listed below were not re-run for this note.
+> - `WeldContacts.sync()` exists (`world_model/v2/robots/nero_arm/weldcontact.py:116`). The 11 failing tests listed below were not re-run for this note.
 > - The AGENTS.md gripper line is updated (NYU gripper, `config.claw_default()`). Not checked for this note: whether every 11-03 edit
 >   was committed, the Qwen job, the AgentChord rerun.
 >
@@ -23,7 +23,7 @@ UNCOMMITTED unless a hash is given (last commit c9c9822 = hidden source files). 
 - FL-MPC packaged as world_model/v2/flmpc/ (old experiments/ab_smooth_vs_bangbang/mpc_fl.py = sys.modules alias; patch mpc_fl.sc.<name>).
 - NYU gripper (YOR gripper_body.stl split; lead screw + cam slots + 2 hinge jaws, MEASURED from mesh) is the ONLY gripper; wrist cams =
   RealSense D435i RGB (fovy 42.5) + depth (fovy 57) at the YOR phone spot, facing the jaws, tilt 16.0 deg MEASURED. Rigid weld for every grasp
-  + weld-contact rule (nero/weldcontact.py: welded gripper vs its object contacts off).
+  + weld-contact rule (world_model/v2/robots/nero_arm/weldcontact.py: welded gripper vs its object contacts off).
 - Physics-comedy fixes 1-13: 16 Nm torque box everywhere (MIT range), arm-arm contacts physical (bit 64), carry_physics() default
   (fric comp + stiff weld), coopimp wrench from joint torques (no wrist F/T), goal tol 3 cm (USER), etc. Legacy env flags BIMANUAL_LEGACY_*.
 - NYU hold pose: grasp 55 mm shallower (SHIFT_M 0.055 ASSUMED) + contents scene +0.08 m in y (SCENE_DY ASSUMED) so jaws stay outside
@@ -79,7 +79,7 @@ Import sweep 99 modules: only pan/drake_spike/* fail (no pydrake in the main env
 0. Fix wc.sync + the 11 failing tests; then commit (if the user asks).
 1. Retirement step 1: extract TaskSpec / BimanualPlan / Planner / Executor from CarryEpisode; ScriptedPlanner = today's PLANS behind the
    interface, bit-identical (equiv.py), marked legacy. One Reach/IK module replaces the copies in carry._add_path, envelope.py,
-   static_cert.py, agentchord_probe/nero/atoms.py.
+   static_cert.py, world_model/v2/proposer/agentchord_probe/nero/atoms.py.
 2. New package world_model/v2/nero/planning/: srs_ik.py (FK-validated, n >= 2000, report p50/p95/max), closed-chain path (object path +
    psi_L/psi_R by DP for joint margin + clearance), grasp/hold choice, TOPP-RA timing with q/qd/qdd + worst-case-Theta torque.
 3. Checkers on BimanualPlan; consumers (carry_cert, tilt_sweep, probe, AgentChord execute) onto the planner interface.

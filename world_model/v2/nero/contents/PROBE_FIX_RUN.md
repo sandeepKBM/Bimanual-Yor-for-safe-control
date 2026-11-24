@@ -25,7 +25,7 @@ Every command resumes: rerun the same line after a crash and finished worlds are
 
 ```bash
 for M in poslift_ff claw_guard; do
-  setsid nohup $PY -m world_model.v2.nero.contents.probe_liftoff calibrate --method $M --tasks box,tray6,pot --n 20 --procs P \
+  setsid nohup $PY -m world_model.v2.runs.carry.probe_liftoff calibrate --method $M --tasks box,tray6,pot --n 20 --procs P \
       --out $OUT/calib_$M > $OUT/calib_$M.log 2>&1 &
 done
 ```
@@ -46,12 +46,12 @@ Worlds: box_behind / tray6_behind i = 0..19 (smoke.behind_world) + box / tray6 /
 K=4                                          # shards; one per host or per process group
 export PL_CLAW_CALIB=$OUT/calib_claw_guard/CALIB.json
 for k in 0 1 2 3; do
-  setsid nohup $PY -m world_model.v2.nero.contents.probe_compare run --out $OUT/compare --procs P --shard $k/$K \
+  setsid nohup $PY -m world_model.v2.runs.carry.probe_compare run --out $OUT/compare --procs P --shard $k/$K \
       --calib poslift_ff=$OUT/calib_poslift_ff/CALIB.json,claw_guard=$OUT/calib_claw_guard/CALIB.json \
       > $OUT/compare_${k}of${K}.log 2>&1 &
 done
 # after all shards:
-$PY -m world_model.v2.nero.contents.probe_compare summary --out $OUT/compare      # -> $OUT/compare/SUMMARY.md
+$PY -m world_model.v2.runs.carry.probe_compare summary --out $OUT/compare      # -> $OUT/compare/SUMMARY.md
 ```
 
 Per record: Theta, truth inside (sampled), width, why, n_rungs / n_ff_rungs, last read L, u_read_max, peak_u (sim truth), every U kind during the probe,
@@ -64,6 +64,6 @@ Cost guide (smoke, westeros under load ~72): one behind world ~6 min wall per pr
 ## Smoke (already run by the builder; not part of the run)
 
 ```bash
-$PY -m world_model.v2.nero.contents.probe_compare run --out SCRATCH/smoke --sets behind --only box_behind:4,tray6_behind:0 --procs 6 --provisional-eps
+$PY -m world_model.v2.runs.carry.probe_compare run --out SCRATCH/smoke --sets behind --only box_behind:4,tray6_behind:0 --procs 6 --provisional-eps
 ```
 `--provisional-eps` lets an uncalibrated method borrow poslift's eps; every record then says `PROVISIONAL` in `eps_source`.  Never use it for step 2.

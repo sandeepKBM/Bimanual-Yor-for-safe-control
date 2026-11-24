@@ -18,9 +18,9 @@ SIMULATION ONLY (offline MuJoCo). No robot driver, no `YOR/robot/base.py`, no `Y
 ```
 cd /common/users/ss5772/bimanual ; export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 PYTHONPATH=$PWD
 PY=/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python
-$PY -m world_model.v2.house.teleop.run --mode both --task carry --scene h5 --seed 0 --max-s 30      # CPU smoke, outputs -> /data/local/ss5772/molmospaces/teleop
-$PY -m world_model.v2.house.teleop.run --mode both --task coffee --scene h5 --max-s 110              # full pick/carry/place (several minutes per run)
-MUJOCO_GL=egl CUDA_VISIBLE_DEVICES=<free gpu, not 0> $PY -m world_model.v2.house.teleop.run --mode shield --task carry --video
+$PY -m world_model.v2.backends.house.teleop.run --mode both --task carry --scene h5 --seed 0 --max-s 30      # CPU smoke, outputs -> /data/local/ss5772/molmospaces/teleop
+$PY -m world_model.v2.backends.house.teleop.run --mode both --task coffee --scene h5 --max-s 110              # full pick/carry/place (several minutes per run)
+MUJOCO_GL=egl CUDA_VISIBLE_DEVICES=<free gpu, not 0> $PY -m world_model.v2.backends.house.teleop.run --mode shield --task carry --video
 $PY -m pytest -q world_model/v2/house/teleop/tests                                                    # headless unit smoke
 ```
 

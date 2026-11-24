@@ -53,27 +53,27 @@ This is phase 1a: infrastructure only. No world model was trained here.
 ```
 cd /common/users/ss5772/bimanual ; PY=/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python
 R=/common/users/ss5772/bimanual_data/tray_rep
-$PY -m world_model.v2.tray_rep.selftest --fresh                      # about 50 s; summary in $R/smoke/selftest_summary.json
+$PY -m world_model.v2.runs.tray_rep.selftest --fresh                      # about 50 s; summary in $R/smoke/selftest_summary.json
 
 # 1. nominal data (3000 episodes = 120 shards of 25; split 60/20/20 by shard index % 5)
-$PY -m world_model.v2.tray_rep.gen_nominal --obs-mode full      --n-eps 3000 --workers 16
-$PY -m world_model.v2.tray_rep.gen_nominal --obs-mode tray_only --n-eps 3000 --workers 16   # same episodes, 9-D obs
-$PY -m world_model.v2.tray_rep.gen_nominal --obs-mode full --n-eps 3000 --merge             # writes $R/data_full/{train,val,test}.npz
+$PY -m world_model.v2.backends.tray_rep.gen_nominal --obs-mode full      --n-eps 3000 --workers 16
+$PY -m world_model.v2.backends.tray_rep.gen_nominal --obs-mode tray_only --n-eps 3000 --workers 16   # same episodes, 9-D obs
+$PY -m world_model.v2.backends.tray_rep.gen_nominal --obs-mode full --n-eps 3000 --merge             # writes $R/data_full/{train,val,test}.npz
 #    resumable: rerun the same command, finished shards are skipped. Array style: --shard i/n.
 #    options: --a-scale 0.4  --lip (dustpan)  --intensity 1.7  --seed0 100000
 
 # 2. branches (train split). R = make_branches law; Rc = uniform over not-yet-failed roots
-$PY -m world_model.v2.tray_rep.branches --data $R/data_full --split train --law R  --n 10000 --workers 16 --out $R/branches/R_10k.npz
-$PY -m world_model.v2.tray_rep.branches --data $R/data_full --split train --law Rc --n 10000 --workers 16 --out $R/branches/Rc_10k.npz
-#    torch: world_model.v2.tray_rep.branches.load_branches(path, dev) -> dict(obs, act, l, feat, priv)
+$PY -m world_model.v2.backends.tray_rep.branches --data $R/data_full --split train --law R  --n 10000 --workers 16 --out $R/branches/R_10k.npz
+$PY -m world_model.v2.backends.tray_rep.branches --data $R/data_full --split train --law Rc --n 10000 --workers 16 --out $R/branches/Rc_10k.npz
+#    torch: world_model.v2.backends.tray_rep.branches.load_branches(path, dev) -> dict(obs, act, l, feat, priv)
 
 # 3. oracle on TEST states (writes $R/data_full/oracle/test_v0.npz)
-$PY -m world_model.v2.tray_rep.oracle run --data $R/data_full --split test --n 2000 --workers 16 --tag test_v0
+$PY -m world_model.v2.backends.tray_rep.oracle run --data $R/data_full --split test --n 2000 --workers 16 --tag test_v0
 #    array style: --shard i/n  then  oracle merge --data ... --tag test_v0 --n-parts n
 #    more certificates: --d-holds 5,10,25 (about 3x the CPU)
 
 # 4. closed-loop reference policies
-$PY -m world_model.v2.tray_rep.cl_eval_mj --data $R/data_full --oracle $R/data_full/oracle/test_v0.npz --T 50 --out $R/cl_ref_v0.json
+$PY -m world_model.v2.runs.tray_rep.cl_eval_mj --data $R/data_full --oracle $R/data_full/oracle/test_v0.npz --T 50 --out $R/cl_ref_v0.json
 ```
 
 In Python, for your own policy `pi(obs_hist) -> u`:
@@ -221,7 +221,7 @@ oracle of `data_piper_full` is reused (`prep link_oracle` copies it after checki
 Owner steps after the shards of `data_piper_pc_head_aim_wrist` are all written (CPU only; `P=` python of mujoco_ur5e, run from the repo root,
 `D=/common/users/ss5772/bimanual_data/tray_rep/data_piper_pc_head_aim_wrist`):
 ```
-1. merge:        $P -m world_model.v2.tray_rep.perception.gen_pc --config piper --camera head_aim+wrist --n-eps 3000 --out $D --merge
+1. merge:        $P -m world_model.v2.runs.data.tray_rep.perception.gen_pc --config piper --camera head_aim+wrist --n-eps 3000 --out $D --merge
 2. oracle:       $P -m world_model.v2.tray_rep.wm.prep link_oracle --data $D          # copies data_piper_full/oracle/test_v0.{npz,json}; stops if episodes differ
 3. norm:         $P -m world_model.v2.tray_rep.wm.prep norm --data $D --workers 16
 4. branches:     $P -m world_model.v2.tray_rep.wm.prep branches --data $D --laws Rc --budgets 3000 --seeds 0,1,2 --workers 16

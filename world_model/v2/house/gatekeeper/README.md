@@ -1,6 +1,6 @@
 # gatekeeper -- Checkers 1+2 for the shared-autonomy base carry (SIMULATION ONLY)
 Gatekeeper pattern (Agrawal & Panagou, T-RO 2024) over set-valued beliefs. Drop-in for the Shield: `run.run_episode(..., filt=Gatekeeper())`.
-CLI: `python -m world_model.v2.house.gatekeeper.run_gk --seed 0 --max-s 30 [--compare] [--v-p-max X] [--person-model speed|accel] [--candidates hold|set] [--ab]`. Tests: `pytest world_model/v2/house/gatekeeper/tests`.
+CLI: `python -m world_model.v2.runs.house.gatekeeper.run_gk --seed 0 --max-s 30 [--compare] [--v-p-max X] [--person-model speed|accel] [--candidates hold|set] [--ab]`. Tests: `pytest world_model/v2/house/gatekeeper/tests`.
 
 ## Loop (every K=5 ticks = 0.1 s; between steps the committed twist profile is tracked)
 1. for T_S in (1.0, 0.6, 0.3, 0.1): plan nominal (u_op held T_S, cup-safe ramp) + backup (cup-safe stop); commit the first that passes Checker 1 AND 2.

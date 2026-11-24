@@ -144,13 +144,13 @@ Tilt metric bug fixed (g9 commit); it does not change any verdict.
   - No robot motion: 0 safety violations.
 - 05:40 Live Run 3 STOPPED after worlds 0-6 (rlab4 step 1331849.96 cancelled; 7 worlds x 8 requests = 56 Sonnet requests used). All 7 refused request_cap in binding; 0 robot motion, 0 safety violations.
   - Diagnosis (debug agent, SP/bind_diag/REPORT.md; the A bug was verified by the owner):
-    - (A) BUG: stack/proposer/prompt.py:596 `_binding_lines` reads entity/photo, but ambiguous items carry entities/photos (adapters/geom_bind.py:166). Sonnet received "entity None: its boxes match different objects in different photos" for the most common refusal kind. Fix agent running (worktree r3fix, branch r3fix-1122).
+    - (A) BUG: world_model/v2/proposer/prompt.py:596 `_binding_lines` reads entity/photo, but ambiguous items carry entities/photos (world_model/v2/backends/geom_bind.py:166). Sonnet received "entity None: its boxes match different objects in different photos" for the most common refusal kind. Fix agent running (worktree r3fix, branch r3fix-1122).
     - (B) prompt/scene gap: see PARKED below.
     - (C) model: secondary; not a fair test while (A) holds.
   - Live worlds 7-9 were not run: they would repeat the same bug.
 
 ## PARKED for Sandeep (2): binding granularity — blocks every live box_bookcase world
-- The binder objects are sim geoms (geom_probe.ENTITY_NAMES): the bookcase is 8 boxes. The "lower board" is 3 stacked geoms (bookcase_l1_floor, _base, _plinth; nero/base/scene.py:141-145) that no photo separates.
+- The binder objects are sim geoms (geom_probe.ENTITY_NAMES): the bookcase is 8 boxes. The "lower board" is 3 stacked geoms (bookcase_l1_floor, _base, _plinth; world_model/v2/backends/scenes/base_scene.py:141-145) that no photo separates.
 - So any box on the goal support is a `split` of 3 (USER 11-20: no auto-split), and binding of goal_support cannot succeed for any model.
 - pan_table is a binder object that Sonnet never names; its "counter" box wins pan_table.
 - Options:
@@ -172,7 +172,7 @@ Tilt metric bug fixed (g9 commit); it does not change any verdict.
   - Early stop on refused rows: not done, because the reason text names the worst corner and an early stop could change it.
   - Full suite running (SP/suite_a1).
 - 15:00 GREEN a1 (a949c48): 38 nonzero, identical. Committed; basestop ff to a949c48 (local only).
-- 15:15 Task B agent launched (worktree b1, new files only: stack/levelset.py + nero/contents/levelset_maps.py; static map 6x6 vs ray bisection, one knob 1-D; tilt/carry rows documented as stubs). agent_check scope added (backup .bak.2026-11-22_b1).
+- 15:15 Task B agent launched (worktree b1, new files only: world_model/v2/checks/levelset.py + world_model/v2/runs/carry/levelset_maps.py; static map 6x6 vs ray bisection, one knob 1-D; tilt/carry rows documented as stubs). agent_check scope added (backup .bak.2026-11-22_b1).
 - 18:00 GREEN b1 (cefaa98): task B level-set sampler + 2 maps. basestop ff to cefaa98 (local only).
   - New ASSUMED for the morning: OK_MIN = 0.9 (pass level of the knob map).
   - Finding: on the static map (linear margin) the grid is cheaper than the level set; on the knob map, the 1-D bisection found the boundary (0.934) that the existing 5-value grid misses.

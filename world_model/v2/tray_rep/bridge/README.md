@@ -82,16 +82,16 @@ Every tick the candidates are: `u_nom`, the scaled 85-set, and a local grid arou
 ## Run it (owner)
 
     cd /common/users/ss5772/bimanual ; PY=/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python
-    L="$PY -m world_model.v2.tray_rep.bridge.launch_local"
+    L="$PY -m world_model.v2.runs.tray_rep.bridge.launch_local"
     $L --stage tune --dry-run                  # list the 216 VAL jobs
     $L --stage tune   --workers 8 --jobs 1     # VAL sweeps: F1 grid, F2 grid, F3 tau x arm x seed
     $L --stage select                          # VAL -> <out>/main/chosen_params.json (+ notes: tau at grid edge, no F1 match)
     $L --stage test   --workers 8 --jobs 1     # TEST: F0, F1@N0, F1@Rc3k, F2, F3@N0, F3@Rc3k (3 seeds)
     $L --stage report                          # tables (md, json) and PNGs under <out>/main/
     $L --stage smoke  --workers 8              # the smoke (smoke1b models), writes <out>/smoke/
-    $PY -m world_model.v2.tray_rep.bridge.smoke_checks --n 8 --workers 4   # determinism, resume, F0 = stored carry
+    $PY -m world_model.v2.runs.tray_rep.bridge.smoke_checks --n 8 --workers 4   # determinism, resume, F0 = stored carry
 
-One run by hand: `$PY -m world_model.v2.tray_rep.bridge.run --filter "F3:arm=Rc3k,tau=0.0" --setup piper_trk --seed 0 --split test --workers 8`.
+One run by hand: `$PY -m world_model.v2.backends.tray_rep.bridge.run --filter "F3:arm=Rc3k,tau=0.0" --setup piper_trk --seed 0 --split test --workers 8`.
 Presets from VAL: `--filter @F1@Rc3k`, `@F1@N0`, `@F1@best`, `@F2`, `@F3@N0`, `@F3@Rc3k`. Flags: `--n-eps N` (first N carries), `--nominal replay`, `--runs-root`, `--model-setup`, `--tag`.
 Output root: `/common/users/ss5772/bimanual_data/tray_rep/bridge/<tag>/<split>/<setup>/<filter>__<params>__s<seed>.{jsonl,json}`.
 The jsonl has one line per carry, written as it finishes. Rerun the same command to resume. The json is the summary.

@@ -45,7 +45,7 @@ The VLM is a PROPOSER: tuning it improves completeness (fewer vetoes and probes)
 3. Cosmos stays an off-the-shelf comparison.
 
 ## Teacher eval, 2026-10-16 (80 held-out records: 64 arms + 16 naming; unseen categories and houses 10-13)
-Data: /data/local/ss5772/molmospaces/teacher_eval/*_eval_set.jsonl. Scored by `vlm/codex_eval.py --score`.
+Data: /data/local/ss5772/molmospaces/teacher_eval/*_eval_set.jsonl. Scored by `world_model/v2/runs/vlm/codex_eval.py --score`.
 
 | model | parse | arms vs rule | naming | fragile / handle vs table | mass log-IoU vs table | p50 |
 |---|---|---|---|---|---|---|

@@ -78,7 +78,7 @@ Read full text 2026-10-21 (arXiv v1, 15 Sep 2026; IJRR claim from earlier note n
   hBRAT needs an offline global grid on full state with a known world; ours is 14+ DoF, set-valued belief
   changing online, certified per segment. Position it as the full-information, low-dim ideal we approximate.
 - Status of Risk 3: Demo C (box turnover w/ joint limit, NERO 7-DoF, support-assisted hand transition) has no
-  code; only assets_nero/nero_arm.xml + world_model/v2/nero/urdf_to_mjcf.py (10-09). Related: [[thesis-plan-rev2-2026-10-15]],
+  code; only assets_nero/nero_arm.xml + world_model/v2/robots/nero_arm/urdf_to_mjcf.py (10-09). Related: [[thesis-plan-rev2-2026-10-15]],
   [[lab-7dof-agilex-deferred]].
 
 ## ARMTD verdict 10-21

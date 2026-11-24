@@ -30,9 +30,9 @@ Nominal operator (no people) is at the doorway plane at ~5 s, so t_appear 4..5 s
 
 ## CLI
 ```
-python -m world_model.v2.house.scenarios.run_scen --scenario corridor --param 0.4:1.4:0.2 --configs shield_brake,shield_escape,gk_accel_hold,gk_accel_hold_trk \
+python -m world_model.v2.runs.house.scenarios.run_scen --scenario corridor --param 0.4:1.4:0.2 --configs shield_brake,shield_escape,gk_accel_hold,gk_accel_hold_trk \
     --seeds 0-4 --workers 4 --max-s 40 --out /data/local/ss5772/molmospaces/scenarios/corridor
-python -m world_model.v2.house.scenarios.run_scen --scenario occlusion --param 3.5,4.5,5.5 --configs gk_accel_hold,gk_accel_hold_trk \
+python -m world_model.v2.runs.house.scenarios.run_scen --scenario occlusion --param 3.5,4.5,5.5 --configs gk_accel_hold,gk_accel_hold_trk \
     --gk-extra '{"gk_a3": {"person_model": "accel", "a_p": 3.0}}' --seeds 0-4
 ```
 `--configs` names: shield_brake, shield_escape, gk_speed_hold, gk_accel_hold, gk_accel_hold_trk, plus any key of `--gk-extra` (JSON GKConfig overrides).

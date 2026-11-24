@@ -5,7 +5,7 @@ Status: design only. Nothing here is built. User rulings of 11-19 are in `docs/s
 ## 1. What this changes
 
 Today Codex gets the scene geometry as numbers in its first prompt: every support as a box (top height, x and y extents), the crate's
-size and tab height, and the goal xy (`stack/proposer/prompt.py` `task_spec`, `scene_facts`). Under the 11-19 rulings:
+size and tab height, and the goal xy (`world_model/v2/proposer/prompt.py` `task_spec`, `scene_facts`). Under the 11-19 rulings:
 
 - **No scene geometry in the first prompt** ("no clues"). Codex gives priors and establishes the geometry by probes.
 - **Robot facts stay**: what the robot knows about itself (joint ranges, link lengths, speeds, torque limits, claw, sensors).
@@ -34,9 +34,9 @@ only what the probes established.
 - **Four lab cameras**, one per wall, centred on the wall, 2.2 m high (ASSUMED), each aimed at the work area. Same intrinsics for all:
   70° vertical field of view, 1280 × 720 (ZED-2i-like, ASSUMED). Poses known exactly in sim (the calibration error is a later item).
 - **Photos for Codex**: RGB from the four cameras at the initial state (arms at the reset pose, objects settled), before any probe. No
-  hidden truth is visible (the crate lid is closed). Built from `nero/contents/plan_images.py` (new mode `room4`).
+  hidden truth is visible (the crate lid is closed). Built from `world_model/v2/perception/carry/plan_images.py` (new mode `room4`).
 - **Depth for the robot software**: the same four cameras. Clean sim depth plus a noise model labelled ASSUMED (the existing
-  `zed` level of `nero/pan/observe_pose.py` is a candidate: about 1 % of range, correlated, 10 % dropout).
+  `zed` level of `world_model/v2/backends/pan/observe_pose.py` is a candidate: about 1 % of range, correlated, 10 % dropout).
 - Rendered checks of two of these poses: `/common/users/ss5772/downloads/bimanual/2026-11-19_ceiling_view/`. The robot's own ZED at
   the YOR code mount sits under the counter in our low-lift scenes (`.../2026-11-19_zed_view/`), so it is not used now.
 
@@ -102,7 +102,7 @@ model queries move nothing.
 
 - **Collision rows over a geometry set**: each support and the object vary inside their measured ranges. First approach: inflate each
   support by its range and inflate the object by its size range (sound: the inflated volume contains every member of the set). Then
-  the existing rows run once. `adapters/collision_rows.py`, the planner's shelf test (`closed_chain._collides`), Rule 1 recovery rows.
+  the existing rows run once. `world_model/v2/backends/collision_rows.py`, the planner's shelf test (`closed_chain._collides`), Rule 1 recovery rows.
 - **The planner's own clearance rule** (`CLEAR_M`, 30 mm ASSUMED over the highest support) is applied to Codex's plans today. With
   measured geometry, the checker's collision rows decide; the planner rule should not override Codex's path. Needs a ruling.
 - **Goal check**: the plan ends on the support named in the task, inside its measured extents.
@@ -112,12 +112,12 @@ model queries move nothing.
 
 | Need | Existing code |
 |---|---|
-| send photos to Codex | `stack/proposer/propose.py` (`images=`, `image_note`), `nero/contents/plan_images.py` |
-| probe catalog format | `stack/skills/catalog.py` (`Phenomenon`, `SkillEntry`, `cards`) |
-| a reading → a set; contradiction handling | `stack/theta.py` (`ReadingSpec`, `theta_from_reading`, `reading_range`) |
-| depth render + noise + shape fit | `nero/pan/observe_pose.py` |
-| joint room at a pose | `stack/planners/closed_chain.py` (`_nodes`, `_best_margin`, `_psi_grid`) |
-| re-ask with failing rows | `nero/contents/probe_select.py` (T4), `stack/proposer/prompt.py` (`reask_evidence_block`) |
+| send photos to Codex | `world_model/v2/proposer/propose.py` (`images=`, `image_note`), `world_model/v2/perception/carry/plan_images.py` |
+| probe catalog format | `world_model/v2/proposer/skills/catalog.py` (`Phenomenon`, `SkillEntry`, `cards`) |
+| a reading → a set; contradiction handling | `world_model/v2/checks/theta.py` (`ReadingSpec`, `theta_from_reading`, `reading_range`) |
+| depth render + noise + shape fit | `world_model/v2/backends/pan/observe_pose.py` |
+| joint room at a pose | `world_model/v2/planners/closed_chain.py` (`_nodes`, `_best_margin`, `_psi_grid`) |
+| re-ask with failing rows | `world_model/v2/runs/carry/probe_select.py` (T4), `world_model/v2/proposer/prompt.py` (`reask_evidence_block`) |
 
 ## 10. Values to rule on before any result rests on them (all ASSUMED today)
 

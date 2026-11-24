@@ -17,11 +17,11 @@ Python: `/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python`. Run from 
 ```
 cd /common/users/ss5772/bimanual
 PY=/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python
-$PY -m world_model.v2.testbeds.b_tray_ball.selftest                       # ~10 s, 1 core
-$PY -m world_model.v2.testbeds.b_tray_ball.probe nominal --n 200 --workers 8   # ~10 s wall
-$PY -m world_model.v2.testbeds.b_tray_ball.probe savable --eps 48 --scan 200 --workers 8   # ~3 min wall, ~24 CPU-min
-$PY -m world_model.v2.testbeds.b_tray_ball.authority                      # ~4 min, 1 core
-$PY -m world_model.v2.testbeds.b_tray_ball.hidden --workers 4             # ~12 s wall
+$PY -m world_model.v2.runs.testbeds.b_tray_ball.selftest                       # ~10 s, 1 core
+$PY -m world_model.v2.backends.testbeds.b_tray_ball.probe nominal --n 200 --workers 8   # ~10 s wall
+$PY -m world_model.v2.backends.testbeds.b_tray_ball.probe savable --eps 48 --scan 200 --workers 8   # ~3 min wall, ~24 CPU-min
+$PY -m world_model.v2.runs.testbeds.b_tray_ball.authority                      # ~4 min, 1 core
+$PY -m world_model.v2.runs.testbeds.b_tray_ball.hidden --workers 4             # ~12 s wall
 ```
 Results go to `/common/users/ss5772/bimanual_data/testbeds/b_tray_ball/feasibility.json` (each stage merges its key).
 Scratch: `.../b_tray_ball/tmp`. Report: `/common/users/ss5772/bimanual/reports/testbed_objects/b_tray_ball.md`.

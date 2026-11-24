@@ -43,7 +43,7 @@ forward, which handles latency. Occluded objects stay in the state with `visible
 |---|---|---|
 | `static` | pose constant | none (plus the perception set) |
 | `attached` | rigid to the parent (tray ← hands FK, cup ← tray) | parent's set ⊕ the attachment set |
-| `slip_on_support` | cup on tray: slides when the in-plane effective acceleration exceeds mu·g, with mu from `params["mu"]` (an interval → worst case) | reach set from tray_rep/sets/reach.py |
+| `slip_on_support` | cup on tray: slides when the in-plane effective acceleration exceeds mu·g, with mu from `params["mu"]` (an interval → worst case) | reach set from world_model/v2/backends/tray_rep/sets/reach.py |
 | `rolling_on_support` | ball on tray | tray_rep reach / BallKF model |
 | `const_vel` | people, movable objects | velocity set × horizon, plus a residual bound (conformal) |
 
@@ -126,7 +126,7 @@ cd /common/users/ss5772/bimanual ; export PYTHONPATH=$PWD:$PWD/experiments/ab_sm
 PY=/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python ; O=world_model.v2.house.ocs
 $PY -m pytest -q world_model/v2/house/ocs/tests                                   # unit tests (CPU, ~10 s)
 $PY -m $O.record carry --seeds 0 1 2 3 4 5 --procs 6                              # record h5 carry (shield on, walking people), ~2-4 min each
-( flagship desk run first: python -m world_model.v2.house.flagship.simulate --side shield --seed 0 --start desk --perception cached --out <dir with perception/*.pkl> )
+( flagship desk run first: python -m world_model.v2.runs.house.flagship.simulate --side shield --seed 0 --start desk --perception cached --out <dir with perception/*.pkl> )
 $PY -m $O.record flagship --run-dir /data/local/ss5772/molmospaces/ocs/flagship_desk
 $PY -m $O.exp_e1 inputs ; $PY -m $O.exp_e1 regress --seeds 0 1 --procs 8 ; $PY -m $O.exp_e1 report --seeds 0 1
 $PY -m $O.exp_e234 all --procs 7                                                  # E2 + E3 + E4, ~10 min on 7 cores

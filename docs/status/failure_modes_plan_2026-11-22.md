@@ -23,19 +23,19 @@ The owner wrote this plan; nothing below is built. Paths are under `world_model/
 - v2 replies (`phenomena`) stay parseable, so the old records still replay. New prompts ask only for v3.
 
 ## Code changes
-1. **Kinds registry: new `stack/checks/kinds.py`.**
+1. **Kinds registry: new `world_model/v2/checks/kinds.py`.**
    - It holds `KINDS = {name: dict(checks=<one line, from the row's docstring>, unit, source="file:function")}`.
    - Step 0: a Haiku search lists every Row name the checker code produces (`Row(name=...)` and `Row("...")` in `stack/checks`,
      `adapters`, `nero/contents`) with file:line. The owner then fixes the list.
    - New test `stack/tests/test_kinds_registry.py`: every Row name produced in a set of reference runs is in `KINDS`.
-2. **`stack/proposer/schema.py`.**
+2. **`world_model/v2/proposer/schema.py`.**
    - `V3_KEYS`; `_failure_modes_probes(raw_fm, raw_pr, errs)` replaces `_phenomena_probes` for v3.
    - `phenomena_of(failure_modes) -> list` in the old v2 shape (`id`, `why`, `handle` `measure` / `unmeasurable`). The probe skills
      of the entries give `measure`; PH ids with no probe give `unmeasurable` (with the entry's `why`).
    - `TaskPlan` keeps a `phenomena` attribute filled by `phenomena_of`. Then `probing.py`, `checks/coverage.py`,
      `probe_select.py`, `runtime_rules.py`, `proposer_compare.py` and `same_worlds.py` need no change.
      The checker's own coverage list (`TaskDef.phenomena`) is unchanged.
-3. **`stack/proposer/prompt.py`.**
+3. **`world_model/v2/proposer/prompt.py`.**
    - `SYSTEM_V3` format section for `failure_modes`.
    - A kinds card rendered from `KINDS` (mechanism and unit only, no advice). It goes next to the robot card.
    - `prompt_version` "v3fm".
@@ -52,7 +52,7 @@ The owner wrote this plan; nothing below is built. Paths are under `world_model/
    - `missed` entries are NOT added to the evidence (ruling: logged only).
    - The checker's own refusal reasons stay as they are today, so a missed row is still shown as a refusal. It is simply not
      marked as "you did not name it".
-6. **`stack/proposer/mock.py`:** the fixtures emit v3 `failure_modes`, mapped from their v2 `phenomena`.
+6. **`world_model/v2/proposer/mock.py`:** the fixtures emit v3 `failure_modes`, mapped from their v2 `phenomena`.
 7. **T1 stays** (a reading shows a PH unknown that no failure mode depends on). It is about an unknown, not a failure, so the
    "logged only" ruling does not cover it. The owner will raise this with the user before building.
 
