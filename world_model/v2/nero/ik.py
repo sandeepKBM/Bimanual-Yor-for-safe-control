@@ -12,6 +12,7 @@ import mujoco
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import gripper as G
+from world_model.v2.robots.nero_arm import srs_ik as SRS
 
 # ---- tray hold geometry: SAME numbers as world_model/v2/house/build.py (robot-local frame)
 TRAY_LOCAL = (0.45, -0.21, 0.85)          # tray centre: ~0.45 m ahead, 0.85 m high (house/phase1 hold pose)
@@ -58,8 +59,8 @@ class ArmIK:
         mujoco.mj_jacSite(self.m, self.d, jp, jr, self.site)
         return np.vstack([jp[:, self.da], jr[:, self.da]])
 
-    def solve(self, hand, approach, jaw, q0, q_post=None, k_post=0.5, iters=400, lam=1e-7, tol=(1e-5, 1e-4, 1e-3)):
-        """DLS + nullspace posture.  -> (q, (pos_err, app_err, jaw_err)).  q is clipped to the URDF limits each iteration."""
+    def _legacy_solve(self, hand, approach, jaw, q0, q_post=None, k_post=0.5, iters=400, lam=1e-7, tol=(1e-5, 1e-4, 1e-3)):
+        """LEGACY (nothing calls it; replaced by the SRS-backed `solve`): DLS + nullspace posture.  -> (q, (pos_err, app_err, jaw_err)).  q is clipped to the URDF limits each iteration."""
         qp = self.q_post if q_post is None else q_post
         q = np.array(q0, float)
         m, d = self.m, self.d
@@ -90,16 +91,62 @@ class ArmIK:
         return q, (float(np.linalg.norm(hand - p)), float(np.linalg.norm(np.cross(Rg[:, 2], approach))),
                    float(np.linalg.norm(np.cross(Rg[:, 1], sgn * jaw))))
 
-    def collect(self, hand, approach, jaw, n_sol=24, seeds=100, seed=0, q_post=None, ok=(2e-4, 2e-3, 3e-2)):
+    def _legacy_collect(self, hand, approach, jaw, n_sol=24, seeds=100, seed=0, q_post=None, ok=(2e-4, 2e-3, 3e-2)):
+        """LEGACY (nothing calls it): random-restart DLS solutions."""
         rng = np.random.default_rng(seed)
         sols = []
         for s in range(seeds):
             q0 = 0.5 * (self.lo + self.hi) if s == 0 else rng.uniform(self.lo, self.hi)
             # random posture target per seed -> the nullspace task drives different points of the 1-D self-motion manifold
             qpt = q_post if (q_post is not None and s == 0) else (rng.uniform(self.lo, self.hi) if s else self.q_post)
-            q, e = self.solve(hand, approach, jaw, q0, qpt, iters=300)
+            q, e = self._legacy_solve(hand, approach, jaw, q0, qpt, iters=300)
             if e[0] < ok[0] and e[1] < ok[1] and e[2] < ok[2] and all(np.abs(q - o[0]).max() > 0.08 for o in sols):
                 sols.append((q, e))
+            if len(sols) >= n_sol:
+                break
+        return sols
+
+    # ---- SRS-backed entry points (robots/nero_arm/srs_ik.solve_pose); same signatures as the old DLS ones
+    def _srs_arm(self):
+        if getattr(self, "_srs", None) is None:
+            self._srs = SRS.SRSArm(self.m, self.side)
+        return self._srs
+
+    @staticmethod
+    def _target_T(hand, approach, jaw):
+        z = np.asarray(approach, float); z = z / np.linalg.norm(z)
+        y = np.asarray(jaw, float); y = y - (y @ z) * z; y = y / np.linalg.norm(y)
+        T = np.eye(4)
+        T[:3, :3] = np.column_stack([np.cross(y, z), y, z])
+        T[:3, 3] = hand
+        return T
+
+    def _errs(self, q, hand, approach, jaw):
+        p, Rg = self.pose(q)
+        sgn = 1.0 if Rg[:, 1] @ jaw >= 0 else -1.0
+        return (float(np.linalg.norm(hand - p)), float(np.linalg.norm(np.cross(Rg[:, 2], approach))),
+                float(np.linalg.norm(np.cross(Rg[:, 1], sgn * jaw))))
+
+    def solve(self, hand, approach, jaw, q0, q_post=None, k_post=0.5, iters=400, lam=1e-7, tol=(1e-5, 1e-4, 1e-3)):
+        """-> (q, (pos_err, app_err, jaw_err)).  The in-limit SRS solution closest to q0 (+-jaw both accepted); q_post, k_post, iters, lam, tol are kept for the old
+        signature and unused.  No in-limit solution: the closest out-of-limit configuration clipped to the limits (q0 clipped when out of reach), with its real errors."""
+        res = SRS.solve_pose(self._srs_arm(), self._target_T(hand, approach, jaw), seed=np.asarray(q0, float), jaw_symmetric=True)
+        if isinstance(res, SRS.IKSolution):
+            q = res.q
+        else:
+            q = np.clip(res.q if res.q is not None else np.asarray(q0, float), self.lo, self.hi)
+        return q, self._errs(q, np.asarray(hand, float), np.asarray(approach, float), np.asarray(jaw, float))
+
+    def collect(self, hand, approach, jaw, n_sol=24, seeds=100, seed=0, q_post=None, ok=(2e-4, 2e-3, 3e-2)):
+        """in-limit SRS solutions of the target, widest joint margin first, kept when >0.08 rad apart (max over joints), at most n_sol: [(q, errs)].  seeds, seed, q_post unused."""
+        T = self._target_T(hand, approach, jaw)
+        c = [s_ for s_, ex in SRS.enumerate_solutions(self._srs_arm(), T, psi_step_deg=3.0, jaw_symmetric=True) if ex == 0.0]
+        c.sort(key=lambda s_: -s_.margin)
+        sols = []
+        for s_ in c:
+            e = self._errs(s_.q, np.asarray(hand, float), np.asarray(approach, float), np.asarray(jaw, float))
+            if e[0] < ok[0] and e[1] < ok[1] and e[2] < ok[2] and all(np.abs(s_.q - o[0]).max() > 0.08 for o in sols):
+                sols.append((s_.q, e))
             if len(sols) >= n_sol:
                 break
         return sols

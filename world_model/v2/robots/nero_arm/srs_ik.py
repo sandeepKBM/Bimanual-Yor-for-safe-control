@@ -285,3 +285,77 @@ class SRSArm:
                 lo += 2 * np.pi; hi += 2 * np.pi
             out.append((lo, hi))
         return out
+
+
+# ====================================================================== the one public IK entry: solve_pose
+from dataclasses import dataclass     # noqa: E402
+
+
+@dataclass(frozen=True)
+class IKSolution:
+    """one in-limit configuration: q (7,), arm angle psi, branch, margin = min over joints of the distance to the nearest limit [rad], FK residuals, flipped = the
+    jaw-symmetric (180 deg about the tool z axis) form of the target."""
+    q: np.ndarray
+    psi: float
+    branch: tuple
+    margin: float
+    pos_err: float
+    rot_err: float
+    flipped: bool = False
+
+
+@dataclass(frozen=True)
+class IKFailure:
+    """no in-limit solution: excess_rad = the smallest joint-limit excess over all (psi, branch) solutions (inf = pose out of reach; same quantity as
+    planners.closed_chain._limit_violation), q = that closest out-of-limit configuration (None when out of reach)."""
+    excess_rad: float
+    q: object = None
+    reason: str = "no in-limit solution"
+
+
+def _target_forms(T, jaw_symmetric):
+    out = [(T, False)]
+    if jaw_symmetric:
+        T2 = T.copy()
+        T2[:3, :3] = T[:3, :3] @ np.diag([-1.0, -1.0, 1.0])       # 180 deg about the tool z axis: the +-jaw (finger-closing axis y) equivalence of nero.ik.ArmIK
+        out.append((T2, True))
+    return out
+
+
+def enumerate_solutions(arm, T, psi_step_deg=2.0, jaw_symmetric=False, psis=None, tol_pos=1e-6, tol_rot=1e-6):
+    """every analytic solution of pose T on the arm-angle grid (and both elbow branches): list of (IKSolution, excess_rad); excess 0 = inside the joint limits."""
+    if psis is None:
+        psis = np.arange(-np.pi, np.pi, np.deg2rad(psi_step_deg))
+    out = []
+    for Tf, flipped in _target_forms(T, jaw_symmetric):
+        for psi in psis:
+            for r in arm.ik_full(Tf, float(psi)):
+                if r["pos_err"] > tol_pos or r["rot_err"] > tol_rot:
+                    continue
+                q = np.asarray(r["q"], float)
+                excess = float(max(0.0, np.max(arm.lo - q), np.max(q - arm.hi)))
+                margin = float(np.min(np.minimum(q - arm.lo, arm.hi - q)))
+                out.append((IKSolution(q, float(psi), tuple(r["branch"]), margin, r["pos_err"], r["rot_err"], flipped), excess))
+    return out
+
+
+def solve_pose(arm, T, seed=None, psi_step_deg=2.0, jaw_symmetric=False):
+    """the in-limit solution of the 4x4 world pose T of the ee_grasp site over the arm-angle grid (step psi_step_deg, plus the seed's own arm angle) and both elbow
+    branches, closest to `seed` in plain joint-space distance (ties by the larger joint margin); no seed = the largest joint margin.
+    jaw_symmetric=True also tries T rotated 180 deg about the tool z axis (the +-jaw equivalence of the old ArmIK).  -> IKSolution | IKFailure."""
+    psis = list(np.arange(-np.pi, np.pi, np.deg2rad(psi_step_deg)))
+    if seed is not None:
+        ps = arm.arm_angle(np.asarray(seed, float))
+        if np.isfinite(ps):
+            psis.append(float(ps))
+    cands = enumerate_solutions(arm, T, psis=psis, jaw_symmetric=jaw_symmetric)
+    ok = [s for s, ex in cands if ex == 0.0]
+    if ok:
+        if seed is None:
+            return max(ok, key=lambda s: s.margin)
+        sd = np.asarray(seed, float)
+        return min(ok, key=lambda s: (round(float(np.linalg.norm(s.q - sd)), 9), -s.margin))
+    if not cands:
+        return IKFailure(float("inf"), None, "pose out of reach")
+    s, ex = min(cands, key=lambda c: c[1])
+    return IKFailure(ex, s.q)
