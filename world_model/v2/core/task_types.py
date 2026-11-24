@@ -67,6 +67,7 @@ class TaskDef:
     moves: tuple = ()                      # scripted (legacy carry.PLANS) moves: ((segment, (dx, dy, dz)), ...)
     segments: tuple = ()                   # pan: segment names in order
     base: str = ""                         # "" = fixed base (every task before 11-09); "swerve" = the base drives (nero/base: swerve wheels, two-table scene)
+    lift_extra_m: float | None = None      # extra lift [m] the task's plans carry the object at, on top of the planner's lift zc (mock oracle plan; the loaded end-error drive); None = the mock default ORACLE_LIFT_EXTRA_M for the oracle, none for the drive
     insert_m: float = 0.0                  # > 0: the default plan has an "s1_insert" move of this length [m] along the base-frame +x between lift and place (box_bookcase)
     routes: tuple = ()                     # base routes as data: ((name, ((kind, arg), ...)), ...); kind "line" [m] or "turn" [deg]
     obj: str = ""                          # object name in the scene

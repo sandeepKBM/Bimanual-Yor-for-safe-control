@@ -248,6 +248,7 @@ _V2_COUNTER_HALF = (0.20, 0.12, 0.03)     # ASSUMED (USER 11-23 approved layout 
 _V2_TABLE_TOP_Z = 0.69                    # ASSUMED (USER 11-23 approved layout T7CY3) m: pan table top (box_bookcase: the BoxWorld default 0.76, i.e. -0.07)
 _V2_DXY = (_BOOKCASE_DXY[0] + _BOOKCASE_INSERT_M, _BOOKCASE_DXY[1])      # MODEL, NOMINAL world only: insert 0 instead of 0.05
 TASKS["box_bookcase_v2"] = replace(TASKS["box_bookcase"], name="box_bookcase_v2", insert_m=0.0, goal_dxy=_V2_DXY,
+                                   lift_extra_m=0.03,                     # ASSUMED (USER 11-23 approved layout T7CY3) m: lift above the planner zc (box_bookcase oracle: 0.02)
                                    world_kw=(("shelf", False), ("bookcase", True), ("counter_half", _V2_COUNTER_HALF), ("table_top_z", _V2_TABLE_TOP_Z), ("bc_dims", _V2_BC_DIMS)),
                                    note=f"{_BEHIND_NOTE}; box_bookcase with the layout approved 11-23 (T7CY3: bookcase inner width 1.20, gap -0.22, insert 0, counter y half 0.12, pan table top -0.07 m); all {_V2}; "
                                         "base_tip = checks/base_tip.py")

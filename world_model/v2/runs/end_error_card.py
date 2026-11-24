@@ -380,6 +380,9 @@ def aggregate(records, card_dir=None) -> tuple:
             pdv = path_dev_entry(R, f"MEASURED {card_dir if card_dir is not None else '(out dir not given)'}") if R else None
             if pdv is not None:
                 e["path_dev"] = pdv
+            lx = sorted({r["lift_extra_m"] for r in R if r.get("lift_extra_m") is not None})
+            if arms == "loaded" and lx:
+                e["inputs"] = dict(task=TASK, lift_extra_m=lx[0] if len(lx) == 1 else lx, tag="ASSUMED (USER 11-23 approved layout T7CY3): the carry is driven at zc + lift_extra_m")
             per[key_of(arms, lv)] = e
             # ---- unloaded card entry: ALL driven runs kept (as G0b); stop fields from the stops of the runs that had them
             if R and arms != "loaded":                                            # the loaded drive has its own keys; the UNLOADED card stays unloaded
@@ -562,7 +565,8 @@ def _setup_loaded(job, w_scene) -> dict:
     errs = BR.check_ranges(route)
     if errs:
         return dict(S, status="range_refused", why="; ".join(errs))
-    S["zc"] = _lift_zc(world)
+    S["lift_extra_m"] = TK.task(TASK).lift_extra_m if TASK != DEFAULT_TASK else None      # the task's own plan lift above zc (v2); the default task drives zc as before
+    S["zc"] = _lift_zc(world) + (0.0 if S["lift_extra_m"] is None else float(S["lift_extra_m"]))
     be = BR.default_backend()
     p0 = be.start_pose(world)
     p0 = (p0[0] + OPEN_DPOSE[0], p0[1] + OPEN_DPOSE[1], p0[2])
@@ -716,7 +720,7 @@ def run_one(job, level, poses, setup=None) -> dict:
     nan = lambda x: None if not math.isfinite(x) else x
     pdev = path_deviation(BR.route_poses(start_plan, tuple((k, v) for k, v in route)), tuple((k, v) for k, v in route), state["series"], state["R"]) if state["series"] else {}
     if loaded:
-        base = dict(base, variant=job["variant"], contents_kg=S["contents_kg"], contents_xy=S["contents_xy"], zc=S["zc"])
+        base = dict(base, variant=job["variant"], contents_kg=S["contents_kg"], contents_xy=S["contents_xy"], zc=S["zc"], **({} if S.get("lift_extra_m") is None else dict(lift_extra_m=S["lift_extra_m"])))
     return dict(base, status="ok", **pdev, start_plan=list(start_plan), start_sim=start_sim, end=end, end_plan=[float(a) for a in BR.route_end(start_plan, route)], err=end_error(start_plan, route, end),
                 err_drv=end_error(start_sim, route, end), T_s=float(r["T_s"]), T_nom_s=float(r["T_nom_s"]), n_seg_timeouts=len(r["timeouts"]), U_kinds=sorted(ep.track["viol_all"] or {}), a_lin_route=nan(a_lin), alpha_route=nan(alpha),
                 tilt_max_deg=state["tilt"], wheels_off_max=int(ep.bmon.max_off), slip_peak_mps=float(r.get("slip_peak_mps", 0.0)), sweep_min_dist_m=S.get("sweep_min_dist_m"),

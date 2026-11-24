@@ -282,15 +282,23 @@ _ORACLE_MEMO = {}
 _ORACLE_STATE = {"world": None}
 
 
-def oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=ORACLE_LIFT_EXTRA_M, stop_m=0.0):
+def task_lift_extra(task):
+    """extra lift of the task's oracle plan: TaskDef.lift_extra_m, else the mock default ORACLE_LIFT_EXTRA_M."""
+    from world_model.v2.core import tasks as TK
+    v = TK.task(task).lift_extra_m
+    return ORACLE_LIFT_EXTRA_M if v is None else float(v)
+
+
+def oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=None, stop_m=0.0):
     """memoised per (task, world, goal support, knobs): the truth planning costs seconds.  The defaults = the mock:geo:oracle plan."""
+    lift_extra = task_lift_extra(task) if lift_extra is None else lift_extra
     k = (task, int(world_i), goal_support, None if premove is None else (premove if isinstance(premove, str) else tuple(premove)), float(lift_extra), float(stop_m))
     if k not in _ORACLE_MEMO:
         _ORACLE_MEMO[k] = json.dumps(_oracle_plan(task, world_i, goal_support, premove=premove, lift_extra=lift_extra, stop_m=stop_m))
     return json.loads(_ORACLE_MEMO[k])
 
 
-def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=ORACLE_LIFT_EXTRA_M, stop_m=0.0):
+def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=None, stop_m=0.0):
     """the fixture plan of `task` re-aimed from the TRUE world `world_i` (mock only): an optional tucked-arm pre-grasp base_move (ORACLE_PREMOVE), the lift ORACLE_LIFT_M, and the carry's
     move step set so that the object reference ends exactly at the true goal after the carry route.  Truth backend only (adapters.base_sweep via a lazy import, as the stack core must not
     import physics).  Knobs (mock:geo:search): premove "table" = ORACLE_PREMOVE.get(world), None or (dx, dy, dyaw) = that offset; lift_extra = added to the default lift dz;
@@ -301,6 +309,7 @@ def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=O
     import math
     import numpy as np
     from world_model.v2.backends import base_route as BR
+    lift_extra = task_lift_extra(task) if lift_extra is None else lift_extra
     be = importlib.import_module("world_model.v2.backends.base_sweep")
     smoke = importlib.import_module("world_model.v2.envs.table_behind.worlds")
     w0 = smoke.behind_world(task, int(world_i))[1]
