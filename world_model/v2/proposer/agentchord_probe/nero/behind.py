@@ -35,7 +35,7 @@ from world_model.v2.proposer.agentchord_probe.nero import tasks as T
 from world_model.v2.backends.agentchord_probe.nero.env import SIDES, NeroEnv
 from world_model.v2.backends.agentchord_probe.nero.sim_imports import CR, E, SC
 
-TASKS_BEHIND = ("tray6_behind", "box_behind")
+TASKS_BEHIND = ("tray6_behind", "box_behind", "box_bookcase_v2")
 LEVEL = "L3"                 # ASSUMED: default cell cap = the highest level of the grid (design section 6); the CLI passes the cell's cap
 MONITOR_FRAME = "base"       # ASSUMED deviation: "base" (poses in the robot base frame, see module doc) | "world"
 STOP_MAX_S = 4.0             # ASSUMED s: budget of the deceleration loop after a monitor abort (L1: v/a = 1 s, L3: 1 s; bounded so a bug cannot loop)
@@ -51,6 +51,9 @@ SETUP_DEVIATIONS_BEHIND = [
     "then their recovery branch runs; monitor poses are in the robot base frame (world frame would fire on the base motion itself)",
     "table-behind: world-frame targets with a moving base: atoms resolve world coordinates with the sim-truth base pose (tcp FK in the current base pose); their prompt calls the "
     "frame 'robot base frame', here world = the START base frame (extends the world-frame-metres deviation); back_to_initial_pose = the t = 0 arm joint configuration",
+    "table-behind box_bookcase_v2: the goal support is the bookcase compartment (object name `bookcase_l1`); the prompt states the same scene facts as our proposer's bookcase "
+    "prompt (supports, bookcase boards' world extents, base start pose) and no route hint; the crate starts welded at the scripted grasp pose as in the other table-behind tasks "
+    "(`grasp` is a no-op while welded), not standing free with open claws",
     "table-behind: no route help beyond the scene facts our proposer also gets (route R1, the turn-at-pick fact); a colliding route runs and the sim shows the collision; "
     "no tip / claw / speed checks, no admission, no level choice; drop injection off",
 ]
@@ -73,7 +76,13 @@ def install(level=None):
 
 
 def base_task(task):
-    return task[:-len("_behind")]
+    """the fixed-base task with the same object ("tray6_behind" -> "tray6", "box_behind" / "box_bookcase_v2" -> "box")."""
+    return TK.fixed_task(task)
+
+
+def goal_name(task):
+    """object name of the goal support in the scene: "counter2" (tray6_behind, box_behind) or "bookcase_l1" (the bookcase compartment, box_bookcase_v2)."""
+    return TK.task(task).goal_support
 
 
 # ------------------------------------------------------------------------------------------------------------------ prompt
@@ -94,10 +103,11 @@ def task_prompt(task, world=None):
     from world_model.v2.envs.table_behind import base_episode as SM
     from world_model.v2.envs.table_behind import worlds as SMW
     w = world or rep_world(task)
-    sp = PRM._task_spec_behind(task, w)
-    assert TURN_FACT in sp["instruction"], "proposer prompt no longer states the turn-at-pick fact: update TURN_FACT"
     td = TK.task(task)
     facts = CE.facts_and_truth(base_task(task), w)[0]
+    if task in TK.BOOKCASE_TASKS:
+        return _task_prompt_bookcase(task, w, PRM._task_spec_bookcase(task, w), td, facts), facts
+    sp = PRM._task_spec_behind(task, w)
     ob, sup = sp["object"], sp["supports"]
     what = ob["name"] + (" (it holds hidden contents)" if td.kind == "box" else "")
     r1 = json.dumps([[k, v] for k, v in td.routes[0][1]])
@@ -117,6 +127,35 @@ def task_prompt(task, world=None):
             f"Positions are world coordinates in metres (the start base frame: x forward, y left, z up) and stay world coordinates after the base has moved.\n"
             f"Known facts about the load: {facts}")
     return text, facts
+
+
+def _task_prompt_bookcase(task, w, sp, td, facts):
+    """box_bookcase_v2: the goal support is the bookcase compartment (object name `bookcase_l1`).  Same facts as our proposer (prompt._task_spec_bookcase): crate, start /
+    goal xy, counter 1, the compartment support, the bookcase boards' world extents, the base start pose; plus the base level cap.
+    No route R1 and no turn-at-pick fact (our bookcase prompt has none since USER 11-16 / 11-17: no route hints), no skill hints, no hidden contents / truth."""
+    from world_model.v2.envs.table_behind import base_episode as SM
+    ob, sup, bs = sp["object"], sp["supports"], sp["base"]
+    gs = td.goal_support
+    c1, g1 = sup["counter"], sup[gs]
+    L = SM.level_limits(LEVEL)
+    boards = "; ".join(f"{k.replace('bookcase_', '')}: x = {v['x'][0]:.2f}..{v['x'][1]:.2f}, y = {v['y'][0]:.2f}..{v['y'][1]:.2f}, z = {v['z'][0]:.2f}..{v['z'][1]:.2f}"
+                       for k, v in (bs.get("bookcase_boards_world_extents") or {}).items())
+    yaw = f", yaw {g1['yaw_deg']:.1f} deg" if "yaw_deg" in g1 else ""
+    text = (f"Use the robot's two arms together to carry the {ob['name']} (it holds hidden contents; object name '{td.kind}') from counter 1 (object name 'counter', top surface at "
+            f"z = {c1['top']:.2f} m, spanning x = {c1['x'][0]:.2f}..{c1['x'][1]:.2f} m, y = {c1['y'][0]:.2f}..{c1['y'][1]:.2f} m) into the lower compartment of the two-level bookcase "
+            f"BEHIND the robot (the compartment's support has object name '{gs}', top surface at z = {g1['top']:.2f} m, spanning x = {g1['x'][0]:.2f}..{g1['x'][1]:.2f} m, "
+            f"y = {g1['y'][0]:.2f}..{g1['y'][1]:.2f} m{yaw}). The object's reference point is now at "
+            f"x = {sp['start_xy'][0]:.2f} m, y = {sp['start_xy'][1]:.2f} m on counter 1. Set it down on the compartment's support with its reference point at x = {sp['goal_xy'][0]:.2f} m, "
+            f"y = {sp['goal_xy'][1]:.2f} m, then let go of it.\n"
+            f"The bookcase boards (world extents in metres, as axis-aligned boxes around each board) are: {boards}.\n"
+            f"The robot can drive: the atom move_base(robot_name, route) moves the whole robot with the same route given to both arms; the arms hold still and keep carrying the object "
+            f"during it, and the robot's +x axis turns with the base (after a 180 degree turn the robot faces -x). The base starts at x = {bs['base_start_pose_xy_yaw_deg'][0]:.2f} m, "
+            f"y = {bs['base_start_pose_xy_yaw_deg'][1]:.2f} m, yaw {bs['base_start_pose_xy_yaw_deg'][2]:.0f} deg (rotation centre; in-place turns turn about it). "
+            f"Robot facts: the base drives at these limits (fixed, not an argument): speed {L.v_max:g} m/s, acceleration {L.a_max:g} m/s^2, turn rate {L.w_max:g} rad/s, "
+            f"turn acceleration {L.alpha_max:g} rad/s^2.\n"
+            f"Positions are world coordinates in metres (the start base frame: x forward, y left, z up) and stay world coordinates after the base has moved.\n"
+            f"Known facts about the load: {facts}")
+    return text
 
 
 def atom_actions_text():
@@ -180,12 +219,13 @@ def make_plan(task, out, spec="codex:gpt-5.6-sol:high", level=None, regenerate=F
 class BehindEnv(NeroEnv):
     """NeroEnv on a swerve-base episode.  pose(): the frame THEIR monitors read (MONITOR_FRAME); wpose(): world (atoms)."""
 
-    def __init__(self, ep, level=None, mon_period=0.1, edge_settle=0.3):
+    def __init__(self, ep, level=None, mon_period=0.1, edge_settle=0.3, goal="counter2"):
         self.level = level or LEVEL
+        self.goal = goal
         self._yaw0 = float(ep.sb.pose()[2])
         self._xy0 = np.array(ep.sb.pose()[:2], float)
         super().__init__(ep, mon_period=mon_period, edge_settle=edge_settle)
-        self.names = self.names + ["counter2"]
+        self.names = self.names + [goal]
         self.base_log = []
         self.update_obj_info()
 
@@ -200,6 +240,14 @@ class BehindEnv(NeroEnv):
         return T4
 
     def wpose(self, name):
+        if name == self.goal and name != "counter2":                      # the bookcase compartment support: its geom is scene.GOAL_GEOMS[name] ("bookcase_l1_floor"), top face centre
+            from world_model.v2.backends.scenes import base_scene as BS
+            from world_model.v2.backends.agentchord_probe.nero.env import _pose4
+            m, d = self.ep.m, self.ep.d
+            gid = m.geom(BS.goal_geom(name)).id
+            p = d.geom_xpos[gid].copy()
+            p[2] += m.geom_size[gid][2]
+            return _pose4(d.geom_xmat[gid], p)
         return super().pose(name)
 
     def pose(self, name):
@@ -255,10 +303,10 @@ ROUTE_TOL = 1e-6        # ASSUMED: two routes are "the same" when every segment 
 
 
 def _support_behind(env, x, y):
-    """(name, top) of the support under world (x, y): counter2 / counter by their world extents (scene.support_tops_behind, MODEL), else the counter."""
+    """(name, top) of the support under world (x, y): counter2 / bookcase_l1 / counter by their world extents (scene.support_tops_behind, MODEL), else the counter."""
     from world_model.v2.backends.scenes import base_scene as BS
     for nm, s in BS.support_tops_behind(env.ep.world).items():
-        if nm in ("counter2", "counter") and s["x"][0] <= x <= s["x"][1] and s["y"][0] <= y <= s["y"][1]:
+        if nm in ("counter2", "bookcase_l1", "counter") and s["x"][0] <= x <= s["x"][1] and s["y"][0] <= y <= s["y"][1]:
             return nm, float(s["top"])
     return "counter", float(env.ep.world.counter_top)
 
@@ -466,12 +514,12 @@ def run_world(args):
         rec["seed"] = seed
         lo, hi = TK.prior_box(task)
         m_hat = args.get("m_hat_kg", 0.5 * (lo + hi))
-        ep = CR.CarryEpisode(w, a_plan=E.A_NOM, m_hat=m_hat, planner="scripted", base="swerve", goal_support="counter2", strict_claw=True)
+        ep = CR.CarryEpisode(w, a_plan=E.A_NOM, m_hat=m_hat, planner="scripted", base="swerve", goal_support=goal_name(task), strict_claw=True)
         ep.run_phases([("hold", 0.4)])
         rec["pre_hold_viol"] = ep.track["viol"]
         rec["physics"] = ep.physics_flags()
         ep.reset_track()
-        env = BehindEnv(ep, level=LEVEL, mon_period=args.get("mon_period", 0.1), edge_settle=args.get("edge_settle", 0.3))
+        env = BehindEnv(ep, level=LEVEL, mon_period=args.get("mon_period", 0.1), edge_settle=args.get("edge_settle", 0.3), goal=goal_name(task))
         rec["theta"] = CR._theta(w)
         rec["truth_total_kg"] = round(float(SC.object_truth(ep.m, ep.d)["total_mass"]), 3)
         from embodichain.agents.agentchord import graph_spec as GS
