@@ -21,8 +21,9 @@ _R3 = json.loads(json.loads((pathlib.Path(__file__).parent / "data" / "codex_boo
 # planner still refuses it with the recorded reach text (the purpose of this test)
 _R3["steps"] = [dict(skill="grasp", args=dict(side="same", roll_deg=None, pitch_deg=0.0), why="close both claws on the crate tabs")] + _R3["steps"]
 _R3["recoveries"] = {"0": [dict(skill="hold", args={})], **{str(int(k) + 1): v for k, v in _R3["recoveries"].items()}}
+_R3["steps"][1]["args"]["dz"] = CCP.CLEAR_M["box"]               # the recorded lift (2 cm) is below CLEAR_M["box"], which compile now requires (USER 11-24 "CLEAR_M everywhere"); lifted to it so the planner still refuses with the reach text
 REPLY3 = json.dumps(_R3)
-OLD_FIRST = "left: no SRS solution inside the joint limits at path sample 11/25 (object offset [0.0469, 0.0344, 0.02])"
+OLD_FIRST = "left: no SRS solution inside the joint limits at path sample 15/23 (object offset [0.1031, -0.0062, 0.03])"
 
 
 def _plan(text):
