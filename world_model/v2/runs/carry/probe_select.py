@@ -123,6 +123,14 @@ def geo_mode(c) -> bool:
     return c.check_world is not None
 
 
+def _run_facts(c):
+    """the scene facts of the run's own world for a proposer prompt: the set's facts in geometry mode, else prompt.scene_facts of the run world (never the task's default scene)."""
+    if geo_mode(c):
+        return _geo_facts(c)
+    from world_model.v2.proposer import prompt as PR
+    return PR.scene_facts(c.task, check_world(c))
+
+
 def _geo_facts(c, answers=None):
     """geometry mode: the scene facts the proposer may see (no number of the true world): plan['proposer']['scene_facts'] when the caller set it, else prompt.geo_facts of the set."""
     from world_model.v2.proposer import prompt as PR
@@ -634,6 +642,8 @@ def _phase_reask(w: _RunState):
             w.end_reason = "reask_error"
             w.reasks.append(dict(attempt=k, trigger=trigger, from_plan=cur_pd.get("plan_id"), to_plan=None, n_asks=0, rejected_attempts=[], proposer_error=f"geo_facts: {ex!r}"[:300], record={}, wall_s=0.0))
             return False
+    else:                                                              # the prompt facts come from the run's own world, never the task's default scene
+        gkw = dict(world=check_world(c))
     try:
         new_pd, new_cp, rec_q, info = PP.reask_rule2_until_accepted(w.task, cur_pd, ev, c.check, backend_spec=cfg["spec"], cache_dir=cfg.get("cache"), offline=bool(cfg.get("offline")),
                                                                      images=cfg.get("images"), image_note=cfg.get("image_note"), **bkw, **gkw)
@@ -727,8 +737,8 @@ def _phase_carry(w: _RunState):
                 from world_model.v2.proposer import escalate as ES
                 ch = cb if isinstance(cb, ES.Channel) else ES.Channel(task, cb["spec"], cb.get("cache"), bool(cb.get("offline")), cb.get("budget"), replay=cb.get("replay"),
                                                                        timeout_s=float(cb.get("timeout_s", ES.CALLBACK_TIMEOUT_S)), plan=w.cur_pd, facts=cb.get("facts"))
-                if geo_mode(c) and ch.facts is None:               # G5 leak fix: the call-back prompt must carry the facts of the set (propose.callback's default = the nominal scene's numbers)
-                    ch.facts = _geo_facts(c)
+                if ch.facts is None:                               # the call-back prompt carries the facts of the run's own world (the set in geometry mode), never the default scene's numbers
+                    ch.facts = _run_facts(c)
                 handles["escalate"] = RR.escalation_hook(c, ch, run_state=w, replan=lambda c_, ep_, p_, w=w: replan_from_rest(c_, ep_, p_, run_state=w))
     if cert_refusal is None:
         carry = CR.run_segments(ep, dict(segments=[]), branch_backups=True, certs=certs, handles=handles, **({} if w.pre is None else dict(part="carry")))
