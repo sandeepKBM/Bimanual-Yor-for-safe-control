@@ -378,12 +378,19 @@ class RotTrack:
 
 
 def _plan_episode(args):
+    """one nominal carry of the given compiled plan under the closed_chain planner; BIMANUAL_PLANNER is set for the episode only and restored afterwards (a procs=1 run shares the process
+    with every later world / task)."""
+    from world_model.v2.core.config import override
+    with override(planner="closed_chain"):
+        return _plan_episode_body(args)
+
+
+def _plan_episode_body(args):
     """one nominal carry of the GIVEN compiled plan (base move included for base tasks; the episode path of behind_job: CarryEpisode(wp=, base="swerve") -> set_belief -> hold -> run_segments).
     11-17: also the per-piece rotation / pivot drift of the load (RotTrack, record key `rot`) for the collision row's tilt cover (adapters/collision_rows)."""
     task, plan_id, wp, cell, a, i, seed, level, *rest = args
     strict_claw = bool(rest[0]) if rest else False               # 11-17: the run's own strict_claw (probe_select passes ep.strict_claw); default False = as before
     member = rest[1] if len(rest) > 1 else None                  # M5: a member of the measured set (set_members record) or None = the task's world as today
-    os.environ["BIMANUAL_PLANNER"] = "closed_chain"
     import dataclasses
     from world_model.v2.backends.carry import carry as CR
     from world_model.v2.backends.carry import carry_cert as CC
