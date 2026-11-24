@@ -278,7 +278,32 @@ def grown_boxes(world):
     """{entity: hull_box} of every non-carried entity of the set (the boxes compose() writes into the scene)."""
     gw = world
     car = carried_entity(gw)
-    return {n: hull_box(gw, n) for n in gw.gs.entities if n != car}
+    out = {n: hull_box(gw, n) for n in gw.gs.entities if n != car}
+    ce = counter_entity(gw)
+    if ce in out:
+        out[ce] = _cap_top(out[ce], start_top_cap(gw), ce)
+    return out
+
+
+class GrownSceneInconsistent(RuntimeError):
+    """the grown scene is not physically consistent: a capped start support has no height left, or the grown-scene settle moves the robot (SETTLE_MOVE_MAX_M)."""
+
+
+def start_top_cap(gw):
+    """MODEL (USER 11-23 "Fix scene + guard"): the carried object rests on its start support, so no member's start-support top lies above the object's underside.  The highest
+    underside over the set = cz_hi - sz_lo/2 of the carried entity [m, world z].  The grown start support's top is capped at it: sound under this contact model; it narrows the
+    support's top range only (its xy hull and its bottom are unchanged)."""
+    b = field_bounds(gw, carried_entity(gw))
+    return float(b["cz"][1] - b["sz"][0] / 2)
+
+
+def _cap_top(hb, cap, name):
+    zc, hz = float(hb["centre"][2]), float(hb["half"][2])
+    zlo, zhi = zc - hz, min(zc + hz, cap)
+    if zhi <= zlo:
+        raise GrownSceneInconsistent(f"start support {name!r}: its lowest possible bottom ({zlo:.4f} m) is at or above the carried object's highest underside ({cap:.4f} m); the set is "
+                                     "inconsistent with the object resting on it")
+    return dict(hb, centre=(hb["centre"][0], hb["centre"][1], 0.5 * (zlo + zhi)), half=(hb["half"][0], hb["half"][1], 0.5 * (zhi - zlo)), top_cap=cap)
 
 
 @_guard
@@ -334,6 +359,10 @@ def _sim_world(gw, grown=False):
     kw["counter_centre"] = (c["cx"], c["cy"], c["cz"])
     kw["counter_half"] = (c["sx"] / 2, c["sy"] / 2, c["sz"] / 2)
     kw.update(_goal_kw(gw, kw["obj_xy"], kw["box_outer"], kw["counter_centre"], kw["counter_half"]))
+    if grown:                                                      # USER 11-23: the grown crate rests on the grown (capped) counter top, so the grown scene starts without overlap
+        hb = grown_boxes(gw)[counter_entity(gw)]
+        top = float(hb["centre"][2] + hb["half"][2])
+        kw["counter_centre"] = (c["cx"], c["cy"], top - c["sz"] / 2)
     w = replace(base, **kw)
     gw._cache[key] = w
     return w
@@ -409,11 +438,65 @@ def _episode(gw):
             ep = _make_ep(gwd, hq_point)
         finally:
             BS.build_spec = orig
+        _settle_guard(gw, ep)
         gw._cache["ep"] = ep
     ep = gw._cache["ep"]
     BSW._EP[repr(grown_world(gw))] = ep
     BSW._EP[repr(point_world(gw))] = ep           # only the robot (start yaw) is read from it for the point world
     return ep
+
+
+SETTLE_MOVE_MAX_M = 1e-3     # ASSUMED (USER 11-23 "Fix scene + guard"): the grown-scene settle may move the robot's steer pivots by at most this much relative to the nominal scene's settle
+
+
+def _pivots(ep):
+    return np.array([ep.d.xanchor[ep.m.joint(f"{n}_steer").id] for n in SW.MODULES], float)
+
+
+def _settle_guard(gw, ep):
+    """refuse (GrownSceneInconsistent) when the grown-scene settle moved the robot: its steer pivots differ from those of the nominal scene's settle (same base_dpose) by more than
+    SETTLE_MOVE_MAX_M.  A moved robot makes start_pose (yaw read from the pivots) and sweep (starts from the settled qpos) wrong; the message names the deepest robot-vs-scene
+    penetrations at the settle start."""
+    ref = BSW._episode(replace(gw.base_world, base_dpose=tuple(float(v) for v in gw.base_dpose)))
+    mv = float(np.max(np.linalg.norm(_pivots(ep) - _pivots(ref), axis=1)))
+    if mv <= SETTLE_MOVE_MAX_M:
+        return
+    m = ep.m
+    d0 = mujoco.MjData(m)
+    mujoco.mj_forward(m, d0)
+    pen = []
+    for c in d0.contact[:d0.ncon]:
+        b1, b2 = int(m.geom_bodyid[c.geom1]), int(m.geom_bodyid[c.geom2])
+        if c.dist < -1e-4 and (b1 == 0) != (b2 == 0):
+            g_w, g_o = (c.geom1, c.geom2) if b1 == 0 else (c.geom2, c.geom1)
+            pen.append((float(c.dist), m.geom(g_w).name, m.geom(g_o).name or m.body(m.geom_bodyid[g_o]).name))
+    pen = sorted(set(pen))[:3]
+    raise GrownSceneInconsistent(f"the grown-scene settle moves the robot by {mv * 1000:.1f} mm (> {SETTLE_MOVE_MAX_M * 1000:.0f} mm): the grown boxes overlap it at the settle start "
+                                 f"(deepest: {', '.join(f'{a} vs {b} {d * 1000:.0f} mm' for d, a, b in pen) or 'none found'})")
+
+
+_QW = {0: 7, 1: 4, 2: 1, 3: 1}     # qpos width per joint type (free, ball, slide, hinge)
+_VW = {0: 6, 1: 3, 2: 1, 3: 1}
+
+
+def _pinned_settle(m, d, seconds=1.0):
+    """USER 11-23 "Pin robot in settle": as backends.scenes.contents.settle (same steps, same return: the displacement of `obj` [m]), with every joint of the robot (all bodies
+    under the base's root) held at its start value, so only the objects come to rest.  Used only while the grown episode is built (the grown boxes may overlap the robot)."""
+    from world_model.v2.backends.scenes import contents as SC0
+    mujoco.mj_forward(m, d)
+    root = m.body_rootid[m.body("base").id]
+    rj = [j for j in range(m.njnt) if m.body_rootid[m.jnt_bodyid[j]] == root]
+    qa = np.concatenate([np.arange(m.jnt_qposadr[j], m.jnt_qposadr[j] + _QW[int(m.jnt_type[j])]) for j in rj]).astype(int)
+    va = np.concatenate([np.arange(m.jnt_dofadr[j], m.jnt_dofadr[j] + _VW[int(m.jnt_type[j])]) for j in rj]).astype(int)
+    q0 = d.qpos[qa].copy()
+    b = m.body("obj").id
+    p0 = d.xpos[b].copy()
+    for _ in range(int(seconds / m.opt.timestep)):
+        SC0.PS.step(m, d)
+        d.qpos[qa] = q0
+        d.qvel[va] = 0.0
+    mujoco.mj_forward(m, d)
+    return float(np.linalg.norm(d.xpos[b] - p0))
 
 
 def _make_ep(world, point):
@@ -430,7 +513,13 @@ def _make_ep(world, point):
     except NH.GraspUnreachable:
         cap = json.loads(E.CAP_FILE.read_text())["pot"]["q"]["W0_liftoff"]
         hq = {s: cap[s] for s in C.SIDES}
-    ep = SM.make_ep(world, hold_q=hq)
+    from world_model.v2.backends.scenes import contents as SC0
+    orig_settle = SC0.settle
+    SC0.settle = _pinned_settle                                    # the CarryEpisode built below settles through SC.settle (backends/carry/carry.py)
+    try:
+        ep = SM.make_ep(world, hold_q=hq)
+    finally:
+        SC0.settle = orig_settle
     mujoco.mj_forward(ep.m, ep.d)
     return ep
 

@@ -227,7 +227,7 @@ def test_midpoint_matches_truth_backend_shape():
     same(GW.obstacles(gw), t.obstacles(tw), "obstacles")
     sp_set = GW.start_pose(gw)
     sp_true = t.start_pose(tw)
-    assert np.allclose(sp_set, sp_true, atol=1e-9), (sp_set, sp_true)          # the robot's own pose is MODEL: identical
+    assert np.allclose(sp_set, sp_true, atol=1e-6), (sp_set, sp_true)          # the robot's own pose is MODEL: identical up to the truth settle's drift (~5e-8 rad; the set backend pins the robot in its settle, USER 11-23)
     poses = [(0, *sp_set), (0, sp_set[0] - 0.05, sp_set[1], sp_set[2])]
     rs, rt = GW.sweep(gw, poses), t.sweep(tw, poses)
     same(rs, rt, "sweep")
