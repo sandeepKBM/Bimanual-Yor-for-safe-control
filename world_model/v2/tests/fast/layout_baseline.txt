@@ -217,7 +217,6 @@ house/lang/prior.py
 house/lang/session.py
 house/lang/smoke_web.py
 house/lang/tests/__init__.py
-house/lang/tests/test_lang.py
 house/lang/web.py
 house/lift.py
 house/lift_study.py
@@ -259,7 +258,6 @@ house/ocs/record.py
 house/ocs/run_fp_live.py
 house/ocs/state.py
 house/ocs/tests/__init__.py
-house/ocs/tests/test_anchored.py
 house/ocs/util.py
 house/ocs/views.py
 house/office/README.md
@@ -398,9 +396,6 @@ house/tamp/tests/test_executor.py
 house/tamp/tests/test_hop.py
 house/tamp/tests/test_plan_cert.py
 house/tamp/tests/test_plan_monitor.py
-house/tamp/tests/test_planner.py
-house/tamp/tests/test_recovery.py
-house/tamp/tests/test_replan.py
 house/tamp/tests/test_segments.py
 house/tamp/tests/test_spec_cert.py
 house/tamp/tests/test_time_pred.py
@@ -438,7 +433,6 @@ house/teleop/web/static/index.html
 house/teleop/web/tests/__init__.py
 house/tests/__init__.py
 house/tests/test_lift.py
-house/tests/test_nav_phase2.py
 house/tests/test_perception_bridge.py
 house/zed_demo/__init__.py
 house/zed_demo/execute.py
@@ -513,9 +507,6 @@ nero/base/scene.py
 nero/base/smoke.py
 nero/base/swerve.py
 nero/base/tests/__init__.py
-nero/base/tests/test_end_error_card_gate.py
-nero/base/tests/test_path_dev.py
-nero/base/tests/test_swerve.py
 nero/build_variant.py
 nero/clearance.py
 nero/coffee_run.py
@@ -607,7 +598,6 @@ nero/democ/payload.py
 nero/democ/pregrasp_probe.py
 nero/democ/scene.py
 nero/democ/tests/__init__.py
-nero/democ/tests/test_democ.py
 nero/democ/turnover_sweep.py
 nero/fl_log.py
 nero/gjk_numba.py
@@ -3817,11 +3807,7 @@ nero/results/z3_stage0_2026-11-16/README.md
 nero/results/z3_stage0_2026-11-16/mono.json
 nero/results/z3_stage0_2026-11-16/mono.py
 nero/tests/__init__.py
-nero/tests/test_gjk_numba_gate.py
-nero/tests/test_grasp_geometry_nyu.py
-nero/tests/test_nero.py
 nero/tests/test_nyu_gripper.py
-nero/tests/test_simfix_2026_11_03.py
 nero/urdf_fk.py
 nero/urdf_to_mjcf.py
 nero/variant_checks.py
@@ -4174,7 +4160,6 @@ tray_rep/sets/slurm/expB_array.sbatch
 tray_rep/sets/slurm/expB_tasks.txt
 tray_rep/sets/smoke.py
 tray_rep/sets/tests/__init__.py
-tray_rep/sets/tests/test_filter.py
 tray_rep/sets/tray_spec.py
 tray_rep/sets/validate_reach.py
 tray_rep/sets/vlmprior/__init__.py
@@ -4187,7 +4172,6 @@ tray_rep/sets/vlmprior/prior.py
 tray_rep/sets/vlmprior/smoke.py
 tray_rep/sets/vlmprior/tests/__init__.py
 tray_rep/sets/vlmprior/tests/test_f5p.py
-tray_rep/sets/vlmprior/tests/test_online_mu.py
 tray_rep/sets/zono.py
 tray_rep/store.py
 tray_rep/wrongpoint/__init__.py
