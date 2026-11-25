@@ -1,6 +1,6 @@
 """adapters/rule1_contents.py -- the physics callables of Rule 1 (checks/rule1.admit_step) for the contents carry tasks.  SIMULATION ONLY.
 
-Tasks: box, tray2/4/6, box_behind, tray6_behind (not pot).  Planner: carry.resolve_planner() (env BIMANUAL_PLANNER, default "scripted"); the table-behind tasks
+Tasks: box, tray2/4/6, box_behind, tray6_behind (not pot).  Planner: carry.resolve_planner() (env BIMANUAL_PLANNER, default "closed_chain"); the table-behind tasks
 always use the closed_chain default WaypointPlan (they have no scripted plan).
 
 What is checked (all STATIC rows are proof under MODEL = the rows of checks/admit: torque / payload u <= U_ADMIT of the lever split on the arm

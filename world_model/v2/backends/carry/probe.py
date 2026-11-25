@@ -134,7 +134,7 @@ def interval_spec(task, c_lo, c_hi, com=None, world=None):
 
 
 def static_interval(task, c_lo, c_hi, world=None, planner=None, wp=None):
-    """planner (11-05): None -> carry.resolve_planner() (env BIMANUAL_PLANNER, default "scripted").  wp: a closed_chain.WaypointPlan (the proposer's plan)."""
+    """planner (11-05): None -> carry.resolve_planner() (env BIMANUAL_PLANNER, default "closed_chain").  wp: a closed_chain.WaypointPlan (the proposer's plan)."""
     world = world if world is not None else CC.world_default(task)
     return CC.static_cell(task, (round(c_lo, 4), round(c_hi, 4)), world, spec=interval_spec(task, c_lo, c_hi, world=world), planner=planner, wp=wp)
 

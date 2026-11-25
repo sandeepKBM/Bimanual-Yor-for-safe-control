@@ -142,10 +142,10 @@ SPILL_TAU = 0.025          # s, low-pass on the mug acceleration (spill proxy)
 
 PLANNERS = ("scripted", "closed_chain")
 
-
 def resolve_planner(planner=None):
-    """11-05 opt-in: which plan the contents carry executes / is admitted on.  None -> env BIMANUAL_PLANNER (default "scripted" = the legacy PLANS +
-    continuation IK, byte-identical); "closed_chain" = stack/planners/closed_chain.py (SRS IK + TOPP-RA, planned joint references)."""
+    """which plan the contents carry executes / is admitted on.  None -> env BIMANUAL_PLANNER (default "closed_chain" = stack/planners/closed_chain.py: SRS IK +
+    TOPP-RA, planned joint references, an unreachable path is refused before it runs); "scripted" = the legacy PLANS + continuation IK, kept to reproduce old runs.
+    Every carry task gets closed_chain unless "scripted" is asked for (argument or env); where closed_chain cannot plan, the task is refused at planning (PlanRefused)."""
     p = config().planner if planner is None else planner
     if p not in PLANNERS:
         raise ValueError(f"planner must be one of {PLANNERS}, got {p!r}")
@@ -270,7 +270,7 @@ class CarryEpisode(CT.Episode):
         self.base, self.goal_support = base, goal_support
         self.sb = self.driver = self.bmon = None
         self.step_hooks = []                                    # per-step callbacks hook(ep), run at the end of _step (see _step)
-        self.planner = resolve_planner(planner)               # 11-05: "scripted" (default) | "closed_chain"
+        self.planner = resolve_planner(planner)               # "closed_chain" (default) | "scripted"
         self.wp = wp                                            # 11-05 opt-in: closed_chain.WaypointPlan written by the proposer (stack/proposer/compile.py); None = the default plan
         if wp is not None:
             self.planner = "closed_chain"                       # a waypoint plan is planned by the closed-chain planner only

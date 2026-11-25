@@ -1,7 +1,7 @@
 """grasp_search.py (11-20, step 12 S12-1): the port of the 11-20 box search, generalised to the tray; claw-vs-mug row.  SIMULATION ONLY, CPU, no network.
 
-Fresh plan cache per run (BIMANUAL_PLAN_CACHE).  The 11-20 box per-world JSONs (downloads/bimanual/2026-11-20_grasp_alternatives/02_per_world_json) are the reference of
-test_box_table_reproduced; the test skips when they are absent.  Slow tests are marked `slow`."""
+Fresh plan cache per run (BIMANUAL_PLAN_CACHE).  The expected numbers of test_box_table_reproduced come from the SRS IK (robots/nero_arm/srs_ik.solve_pose) and no longer
+reproduce the 11-20 DLS grasp table.  Slow tests are marked `slow`."""
 import json
 import pathlib
 
@@ -15,8 +15,6 @@ from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.backends.carry import nyu_hold as NH
 from world_model.v2.runs.carry import grasp_search as GS
 from world_model.v2.backends.scenes import contents as SC
-
-REF = pathlib.Path("/common/users/ss5772/downloads/bimanual/2026-11-20_grasp_alternatives/02_per_world_json")
 
 
 def test_world_info_tray_and_box():
@@ -88,17 +86,19 @@ def test_smoke_max_cells(tmp_path):
 
 
 @pytest.mark.slow
-@pytest.mark.skipif(not REF.exists(), reason="11-20 per-world JSONs missing")
-@pytest.mark.parametrize("i", [0, 4, 5])
-def test_box_table_reproduced(i):
-    """stage 0 on box worlds of the 11-20 table: default verdict, failing step and candidate counts equal the 11-20 JSON; world 5's passing cell (0, 0, -5) passes."""
-    ref = json.loads((REF / f"w{i:02d}.json").read_text())
+@pytest.mark.parametrize("i, step, n_cand", [
+    (0, "hold clearance", {"left": 14, "right": 12}),
+    (4, "IK (joint limit)", {"left": 15, "right": 0}),
+    (5, "IK (joint limit)", {"left": 0, "right": 12}),
+])
+def test_box_table_reproduced(i, step, n_cand):
+    """stage 0 on box worlds 0, 4, 5 (box_bookcase): the default verdict fails at the stated step with the stated candidate counts; world 5's cell (0, 0, -5) passes.
+    The expected numbers come from the SRS IK (robots/nero_arm/srs_ik.solve_pose); they no longer reproduce the 11-20 DLS grasp table."""
     w = SM.behind_world("box_bookcase", i)[1]
     ctx = GS.Ctx(w)
     de = GS.evaluate(ctx, {"left": "left", "right": "right"}, 80, diag=True, check_base=True)
-    assert de["ok"] == ref["default"]["ok"] and de.get("step") == ref["default"].get("step") and de["n_cand"] == ref["default"]["n_cand"]
+    assert de["ok"] is False and de.get("step") == step and de["n_cand"] == n_cand
     if i == 5:
-        cell = next(c for c in ref["grid"]["base_grid"] if c["off"] == [0.0, 0.0, -5])
         ctx.set_base((0.0, 0.0, -5))
         r = GS.evaluate(ctx, {"left": "left", "right": "right"}, 0)
-        assert r["ok"] == cell["ok"] is True
+        assert r["ok"] is True

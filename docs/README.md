@@ -21,7 +21,7 @@ the box, drive the swerve base about 2.5 m, turn, and place it in the lower comp
 `gpt-5.6-sol:high`, `world_model/v2/proposer/pan/llm.py` DEFAULT) writes the plan from a goal-only prompt; the run path is `world_model/v2/runs/carry/probe_select.py`
 (probe, static admission, planned-path rows, Rule 1 through `world_model/v2/backends/rule1_contents.py`, then `world_model/v2/executor/executor.py` with Rules 3 and 4).
 Probe default: `claw_guard` (`world_model/v2/backends/carry/probe.py` `PROBE_METHOD`). Rule 1 always plans with ClosedChainPlanner; elsewhere
-ScriptedPlanner is still the default of `CarryEpisode` (`carry.resolve_planner`, `world_model/v2/backends/carry/carry.py:145`) and ClosedChainPlanner is opt-in (`BIMANUAL_PLANNER`). Status
+ClosedChainPlanner plans every carry task (`carry.resolve_planner`, `world_model/v2/backends/carry/carry.py`; USER 11-24); a task it cannot plan is refused at planning; `BIMANUAL_PLANNER=scripted` or `planner="scripted"` reproduces old runs. Status
 in detail: `docs/status/current_state_2026-11-17.md`.
 
 ## All documents

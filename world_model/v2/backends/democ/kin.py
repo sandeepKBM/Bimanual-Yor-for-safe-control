@@ -14,6 +14,7 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import gripper as G
 from world_model.v2.nero import ik as IK
+from world_model.v2.robots.nero_arm import srs_ik as SRS
 from world_model.v2.robots.nero_arm.chain_kin import rotvec_err
 from world_model.v2.backends.democ import scene as S
 
@@ -56,8 +57,8 @@ class PoseIK:
         pc, Rc = self.ik.pose(q)
         return np.concatenate([p - pc, rotvec_err(Rc, R)])
 
-    def solve(self, p, R, q0, q_post=None, k_post=0.3, iters=300, tol=1e-10, lam=1e-9, max_step=0.2):
-        """DLS pose IK + nullspace posture; q clipped to the URDF limits.  -> (q, |e|_2 over [pos m; rotvec rad])"""
+    def _legacy_solve(self, p, R, q0, q_post=None, k_post=0.3, iters=300, tol=1e-10, lam=1e-9, max_step=0.2):
+        """LEGACY (nothing calls it; replaced by the SRS-backed `solve`): DLS pose IK + nullspace posture; q clipped to the URDF limits.  -> (q, |e|_2 over [pos m; rotvec rad])"""
         qp = self.q_post if q_post is None else q_post
         q = np.clip(np.asarray(q0, float), self.lo, self.hi)
         for _ in range(iters):
@@ -76,6 +77,18 @@ class PoseIK:
             q = qn
         return q, float(np.linalg.norm(self.err(q, p, R)))
 
+    def solve(self, p, R, q0, q_post=None, k_post=0.3, iters=300, tol=1e-10, lam=1e-9, max_step=0.2):
+        """-> (q, |e|_2 over [pos m; rotvec rad]).  The in-limit SRS solution closest to q0 for the full 6-D pose (no jaw-sign equivalence); q_post, k_post, iters, tol, lam,
+        max_step are kept for the old signature and unused.  No in-limit solution: the closest out-of-limit configuration clipped to the limits (q0 clipped when out of reach)."""
+        T = np.eye(4)
+        T[:3, :3], T[:3, 3] = np.asarray(R, float), np.asarray(p, float)
+        res = SRS.solve_pose(self.ik._srs_arm(), T, seed=np.asarray(q0, float))
+        if isinstance(res, SRS.IKSolution):
+            q = res.q
+        else:
+            q = np.clip(res.q if res.q is not None else np.asarray(q0, float), self.lo, self.hi)
+        return q, float(np.linalg.norm(self.err(q, p, R)))
+
     def margin(self, q):
         """(min joint-limit distance [rad], joint index 1..7)"""
         dist = np.minimum(q - self.lo, self.hi - q)
@@ -87,12 +100,29 @@ class PoseIK:
 
 
 def collect_pose(pik: PoseIK, p, R, n_sol=12, seeds=60, seed=0, ok=1e-6):
+    """in-limit SRS solutions of the pose, widest joint margin first, kept when >0.08 rad apart (max over joints), at most n_sol: [(q, |e|)].  seeds, seed unused."""
+    T = np.eye(4)
+    T[:3, :3], T[:3, 3] = np.asarray(R, float), np.asarray(p, float)
+    c = [s_ for s_, ex in SRS.enumerate_solutions(pik.ik._srs_arm(), T, psi_step_deg=3.0) if ex == 0.0]
+    c.sort(key=lambda s_: -s_.margin)
+    sols = []
+    for s_ in c:
+        e = float(np.linalg.norm(pik.err(s_.q, p, R)))
+        if e < ok and all(np.abs(s_.q - o[0]).max() > 0.08 for o in sols):
+            sols.append((s_.q, e))
+        if len(sols) >= n_sol:
+            break
+    return sols
+
+
+def _legacy_collect_pose(pik: PoseIK, p, R, n_sol=12, seeds=60, seed=0, ok=1e-6):
+    """LEGACY (nothing calls it): random-restart DLS solutions."""
     rng = np.random.default_rng(seed)
     sols = []
     for s in range(seeds):
         q0 = pik.q_post if s == 0 else rng.uniform(pik.lo, pik.hi)
         qpt = pik.q_post if s == 0 else rng.uniform(pik.lo, pik.hi)
-        q, e = pik.solve(p, R, q0, qpt, iters=250)
+        q, e = pik._legacy_solve(p, R, q0, qpt, iters=250)
         if e < ok and all(np.abs(q - o[0]).max() > 0.08 for o in sols):
             sols.append((q, e))
         if len(sols) >= n_sol:
