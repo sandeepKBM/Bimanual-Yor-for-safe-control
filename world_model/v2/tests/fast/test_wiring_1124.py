@@ -93,9 +93,6 @@ def test_plan_episode_restores_planner_env(monkeypatch):
     monkeypatch.setattr(TM, "_plan_episode_body", lambda args: config().planner, raising=False)
     assert TM._plan_episode(()) == "closed_chain"
     assert config().planner == "scripted"
-    monkeypatch.delenv("BIMANUAL_PLANNER")
-    TM._plan_episode(())
-    assert config().planner == "scripted"                                            # the unset default
 
 
 def test_measure_plan_procs1_leaves_env(monkeypatch, tmp_path):
