@@ -321,7 +321,12 @@ def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=N
     from world_model.v2.planners import closed_chain as CCP
     p0 = be.start_pose(wp)
     with BR.use_backend(be):                                                       # the loop runs under the SET backend: the oracle plans on the truth backend
-        _form, dwp = CCP.default_waypoint_form(task, wp)                               # the TRUTH planner's default plan of this world (lift dz, base route, insert delta): the oracle copies its aim
+        try:                                                                           # the TRUTH planner's default plan of this world at the oracle's lift (lift dz, base route, insert delta), its route
+            dwp = CCP.default_waypoint(task, wp, lift_extra_m=float(lift_extra))      # chosen by the WHOLE-route check (the planner's one route rule): the oracle copies its aim
+        except CCP.PlanRefused as e:
+            if (getattr(e, "info", None) or {}).get("reason") in ("base_route_form", "grasp_unreachable"):   # no route passes the whole-route check, or no hold pose: the oracle has no plan (fail closed)
+                raise
+            _form, dwp = CCP.default_waypoint_form(task, wp, lift_extra_m=float(lift_extra))   # another row refused (e.g. the joint limit): the first form in range; the planner refuses it with its reason
     route = BR.normalize_route(dwp.base[0][1])
     carry["args"] = dict(route=[dict({k: round(float(v), 4)}) for k, v in route])
     route = BR.normalize_route(carry["args"]["route"])
@@ -342,7 +347,7 @@ def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=N
         if st["skill"] == "move":                                                      # (absent from a plan without insert)
             st["args"] = dict(dx=round(float(dw[0]), 4), dy=round(float(dw[1]), 4), dz=0.0)
         if st["skill"] == "lift":
-            st["args"] = dict(dz=round(float(dwp.deltas[0][2]) + float(lift_extra), 4))
+            st["args"] = dict(dz=round(float(dwp.deltas[0][2]), 4))                 # lift_extra is already in dwp's lift
     if off:
         c0 = be.start_pose(w0)
         dx, dy, dyaw = (float(v) for v in off)

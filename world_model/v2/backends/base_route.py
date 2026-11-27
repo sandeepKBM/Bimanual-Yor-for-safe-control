@@ -460,38 +460,34 @@ def route_forms(p0, p_end, retreat_m):
     return out
 
 
-def default_route_form(task_def, world=None, backend=None, off_xy=(0.0, 0.0), obj_dz=0.0, skip=()):
+def default_route_form(task_def, world=None, backend=None, off_xy=(0.0, 0.0), skip=()):
     """-> (form, route, info).  world None: the TaskDef's route R1 (nominal world only; form "taskdef").  With a world: the route is computed from the backend geometry
-    (be.start_pose, be.goal, be.required_end_pose): the first candidate of route_forms that is inside the ASSUMED ranges (MAX_SEGMENTS ...) and whose retreat + turn sweep clear (a cheap pre-filter; the WHOLE route is checked by closed_chain.PlanInputs through `check` and a failing form is passed back in `skip`); none -> PlanRefused (fail closed), the reason names each form.  obj_dz = the lift height the object has during the route (for the sweep)."""
+    (be.start_pose, be.required_end_pose): the first candidate of route_forms that is inside the ASSUMED ranges (MAX_SEGMENTS ...) and not in `skip`.  Collision is NOT judged
+    here: the one route collision rule is `check` (the WHOLE route, the planned lifted arms, CLEARANCE_MIN + the MEASURED card margin), run by closed_chain.default_waypoint /
+    PlanInputs, which pass a failing form back in `skip`.  None left -> PlanRefused (fail closed), the reason names each form."""
     if world is None:
         return "taskdef", default_route(task_def), {}
     be = backend or default_backend()
     p0 = be.start_pose(world)
     pe = be.required_end_pose(world, off_xy)
-    g = be.goal(world)
-    clr = _base_clr(be)
     why = []
-    for form, route in route_forms(p0, pe, g["retreat_m"]):
-        if form in skip:                                 # a form the caller found to fail the WHOLE-route check (closed_chain.PlanInputs: base_route.check on the planned geometry)
+    for form, route in route_forms(p0, pe, be.goal(world)["retreat_m"]):
+        if form in skip:                                 # a form the caller found to fail the WHOLE-route check (closed_chain: base_route.check on the planned geometry)
             why.append(f"{form}: refused by the whole-route check")
             continue
         errs = check_ranges(route)
         if errs:
             why.append(f"{form}: {'; '.join(errs)}")
             continue
-        r = be.sweep(world, route_poses(p0, route[:2]), obj_off=(float(off_xy[0]), float(off_xy[1]), float(obj_dz)), clearance_min=clr)      # the retreat + the turn (the part that differs between forms)
-        if r["min_dist"] < clr:
-            why.append(f"{form}: the retreat / turn sweeps {r['min_dist'] * 1e3:.1f} mm from {r['worst']['pair']} (need >= {clr * 1e3:.1f} mm)")
-            continue
         return form, route, dict(start_pose=[float(a) for a in p0], required_end_pose=[float(a) for a in pe])
     _refuse("no base route of <= %s segments reaches the required end pose (%.3f, %.3f, %.1f deg) from the start pose: %s"
             % (MAX_SEGMENTS if MAX_SEGMENTS is not None else "any number of", pe[0], pe[1], math.degrees(pe[2]), " | ".join(why)), reason="base_route_form")
 
 
-def default_route(task_def, world=None, backend=None, off_xy=(0.0, 0.0), obj_dz=0.0, skip=()):
+def default_route(task_def, world=None, backend=None, off_xy=(0.0, 0.0), skip=()):
     """the default base route.  world None: the TaskDef's first named route (R1, nominal world).  With a world: computed from the geometry (default_route_form)."""
     if world is not None:
-        return default_route_form(task_def, world, backend, off_xy, obj_dz, skip)[1]
+        return default_route_form(task_def, world, backend, off_xy, skip)[1]
     if not task_def.routes:
         raise ValueError(f"{task_def.name}: no route in TaskDef.routes")
     return normalize_route(task_def.routes[0][1])

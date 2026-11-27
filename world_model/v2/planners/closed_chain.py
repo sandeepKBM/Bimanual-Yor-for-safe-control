@@ -153,20 +153,10 @@ class PlanInputs:
         self.arms = {s: SRSArm(m, s) for s in SIDES}
         self.T0 = {s: self.arms[s].fk(self.q0[s]) for s in SIDES}                      # claw TCP pose at the hold = rigidly fixed relative to the object
         if default_sel:                                                                # the default route is accepted only if the WHOLE route passes the planned-geometry check (geometry_for -> base_route.check); else the next form
-            skip, why = [], []
-            while True:
-                try:
-                    geometry_for(self)
-                    break
-                except PlanRefused as e:
-                    if e.info.get("reason") != "base_sweep":
-                        raise
-                    why.append(f"{self.route_form}: {e}")
-                    skip.append(self.route_form)
-                    try:
-                        self.route_form, self.wp = default_waypoint_form(task, world, skip_forms=tuple(skip))
-                    except PlanRefused as e2:
-                        raise PlanRefused("no default base route passes the whole-route check: " + " | ".join(why + [str(e2)]), reason="base_route_form") from e2
+            def _try(form, wp):
+                self.route_form, self.wp = form, wp
+                geometry_for(self)
+            self.route_form, self.wp = first_passing_route(task, world, _try)
 
     def key(self):
         sk = getattr(self.world, "set_key_data", None)
@@ -226,27 +216,33 @@ def inputs_from_episode(ep):
 
 BASE_LEVEL_DEFAULT = "L1"      # ASSUMED: base speed level written into a default plan (= today's swerve Limits); the admission / caller passes the level it picked (plan(level=...))
 BASE_STOP_MAX_S = 4.0          # ASSUMED s: base_stop timeout (= CarryEpisode.BASE_STOP_MAX_S; 11-13 F2)
-def default_waypoint(task, world, backend=None):
-    """the default plan of a table-behind task whose route passes the WHOLE-route check (planned geometry + base_route.check) in `world`: forms are tried in order, a form that
-    collides is skipped, none passing = PlanRefused (reason base_route_form).  With a caller-supplied backend (tests) only the route-form pre-filter applies."""
-    if backend is not None:
-        return default_waypoint_form(task, world, backend)[1]
+def first_passing_route(task, world, try_plan, backend=None, lift_extra_m=0.0):
+    """-> (form, WaypointPlan): the first default plan (default_waypoint_form, forms in route_forms order) for which try_plan(form, wp) does not raise.  try_plan runs the WHOLE-route
+    check (planned geometry + base_route.check); a PlanRefused with reason "base_sweep" skips that form, any other refusal is raised; no form left = PlanRefused (reason base_route_form)."""
     skip, why = [], []
     while True:
         try:
-            form, wp = default_waypoint_form(task, world, None, tuple(skip))
+            form, wp = default_waypoint_form(task, world, backend, tuple(skip), lift_extra_m=lift_extra_m)
         except PlanRefused as e:
             if not why:
                 raise
             raise PlanRefused("no default base route passes the whole-route check: " + " | ".join(why + [str(e)]), reason="base_route_form") from e
         try:
-            geometry_for(inputs_for_world(task, world, wp))
-            return wp
+            try_plan(form, wp)
+            return form, wp
         except PlanRefused as e:
             if e.info.get("reason") != "base_sweep":
                 raise
             why.append(f"{form}: {e}")
             skip.append(form)
+
+
+def default_waypoint(task, world, backend=None, lift_extra_m=0.0):
+    """the default plan of a table-behind task whose route passes the WHOLE-route check (planned geometry + base_route.check) in `world` (first_passing_route).  lift_extra_m: added
+    to the default lift height (the mock oracle's lift), so the check sees the lift that runs.  With a caller-supplied backend (tests) only the route ranges apply (no geometry)."""
+    if backend is not None:
+        return default_waypoint_form(task, world, backend, lift_extra_m=lift_extra_m)[1]
+    return first_passing_route(task, world, lambda form, wp: geometry_for(inputs_for_world(task, world, wp)), lift_extra_m=lift_extra_m)[1]
 
 
 def roof_room_worst(be, world, goal_support, zc):
@@ -261,7 +257,7 @@ def roof_room_worst(be, world, goal_support, zc):
     return roof_lo - (float(gbs["counter"]["top"][1]) + zc + hz)
 
 
-def default_waypoint_form(task, world, backend=None, skip_forms=()):
+def default_waypoint_form(task, world, backend=None, skip_forms=(), lift_extra_m=0.0):
     """-> (route form, WaypointPlan).  skip_forms: route forms the caller found to fail the whole-route check.  The default plan of a table-behind task (ASSUMED shape, design section 2): lift CLEAR_M -> base_move (TaskDef route R1) -> straight down onto the goal support
     (the route puts the place pose of the object at the pick pose in the robot frame: scene.place_pose_xy), then release.  Arm-space deltas, base frame."""
     td = TK.task(str(task))
@@ -273,7 +269,7 @@ def default_waypoint_form(task, world, backend=None, skip_forms=()):
     gbs = gb["supports"]
     t0_lo, t0_hi = (float(v) for v in gbs["counter"]["top"])
     gs_hi = float(gbs[td.goal_support]["top"][1])
-    zc = max(gs_hi, t0_hi) + CLEAR_M[td.kind] - t0_lo                  # lift clears the highest support on the path by CLEAR_M at the WORST end (= max(goal top, t0) + CLEAR_M - t0 for a point world)
+    zc = max(gs_hi, t0_hi) + CLEAR_M[td.kind] - t0_lo + float(lift_extra_m)   # lift_extra_m: a caller's extra lift (mock oracle), 0 = the default plan.  The lift clears the highest support on the path by CLEAR_M at the WORST end (= max(goal top, t0) + CLEAR_M - t0 for a point world)
     dz = float(gs["top"]) - (t0 + zc)
     g = be.goal(world)
     ins = float(g["insert_m"])
@@ -282,7 +278,8 @@ def default_waypoint_form(task, world, backend=None, skip_forms=()):
         if room < float(getattr(be, "CLEARANCE_MIN", 0.005)):
             raise PlanRefused(f"{td.name}: the crate top at lift height is {room * 1e3:.1f} mm below the compartment roof (needs >= {float(getattr(be, 'CLEARANCE_MIN', 0.005)) * 1e3:.1f} mm)",
                               reason="roof_clearance", room_m=float(room))
-    form, route, _ = BR.default_route_form(td, world, be, obj_dz=zc, skip=skip_forms)
+    be.hold_q(world)                                                   # the default grasp must exist in this world: GraspUnreachable (a PlanRefused, reason grasp_unreachable) fails closed here, before a route is picked
+    form, route, _ = BR.default_route_form(td, world, be, skip=skip_forms)
     if td.insert_m > 0:        # box_bookcase (USER 11-16): lift -> base route (+ turn) -> insert straight into the compartment at lift height (base-frame +x = toward the bookcase after the turn) -> lower -> release
         # backups (USER 11-17): set_down for every step (landing on the plinth).
         bk = ("set_down", "set_down", "set_down")

@@ -124,7 +124,7 @@ def test_v2_goal_and_oracle_plan(monkeypatch, tmp_path):
     monkeypatch.setattr(BR, "END_CARD", str(p))
     cp = PC.compile_plan(tp, V2, world=w, level="L1", build=False)                # the compile's goal check (xy tolerance, goal support) without the planner
     assert cp.goal["miss_m"] <= cp.goal["goal_tol_m"] and cp.goal["end_support"] == "bookcase_l1", cp.goal
-    d1 = MK.oracle_plan(V1, 2, "bookcase_l1")
+    d1 = MK.oracle_plan(V1, 1, "bookcase_l1")                                     # world 1: world 2 of box_bookcase has no route that passes the whole-route check
     assert [s["skill"] for s in d1["steps"]] == ["grasp", "lift", "base_move", "move", "place", "release"]      # box_bookcase keeps its insert step
 
 
