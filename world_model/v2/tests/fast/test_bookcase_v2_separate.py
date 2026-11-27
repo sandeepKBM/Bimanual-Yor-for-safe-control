@@ -24,13 +24,13 @@ def test_prior_independent_copy_scaled_start_y():
 def test_fixture_folders_by_task():
     assert MK.fixture_dir("box_bookcase") == MK.FIXTURE_DIR
     d = MK.fixture_dir("box_bookcase_v2")
-    assert d != MK.FIXTURE_DIR and d.name == "geo_boxes_box_bookcase_v2" and d.parent == MK.FIXTURE_DIR.parent
+    assert d != MK.FIXTURE_DIR and d.name == "geo_boxes_box_bookcase_v2" and d.parent == MK.TASK_FIXTURE_ROOT
     assert GF.out_dir_of("box_bookcase_v2") == d and GF.out_dir_of("box_bookcase") == GF.OUT_DIR
     assert MK.load_geo_fixture("box_bookcase", 4)
 
 
-def test_v2_fixture_absent_raises_naming_task_never_v1():
-    assert not MK.fixture_dir("box_bookcase_v2").exists()
+def test_v2_fixture_absent_raises_naming_task_never_v1(tmp_path, monkeypatch):
+    monkeypatch.setattr(MK, "TASK_FIXTURE_ROOT", tmp_path)            # an empty fixture root: no v2 file, and v1's files are never read instead
     for wi in (4, MK.HAND_WORLD):
         with pytest.raises(FileNotFoundError, match="box_bookcase_v2"):
             MK.load_geo_fixture("box_bookcase_v2", wi)
@@ -42,10 +42,17 @@ def test_v2_fixture_read_from_its_own_folder(tmp_path, monkeypatch):
     d = tmp_path / "geo_boxes_box_bookcase_v2"
     d.mkdir()
     (d / "w04.json").write_text(src.read_text())
-    monkeypatch.setattr(MK, "FIXTURE_DIR", tmp_path / "geo_boxes")
+    monkeypatch.setattr(MK, "TASK_FIXTURE_ROOT", tmp_path)
     assert MK.load_geo_fixture("box_bookcase_v2", 4) == MK._norm_fixture(json.loads(src.read_text()))
     with pytest.raises(FileNotFoundError, match="box_bookcase_v2"):
         MK.load_geo_fixture("box_bookcase_v2", 5)
+
+
+def test_v2_world16_has_no_fixture():
+    """v2 world 16: the generated boxes do not bind (11-26 run; open), so it has no file and a mock run of it raises naming the task."""
+    assert (MK.fixture_dir("box_bookcase_v2") / "w00.json").exists()
+    with pytest.raises(FileNotFoundError, match="box_bookcase_v2"):
+        MK.load_geo_fixture("box_bookcase_v2", 16)
 
 
 def test_oracle_tables_by_task():

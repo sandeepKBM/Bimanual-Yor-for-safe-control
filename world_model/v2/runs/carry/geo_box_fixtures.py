@@ -26,8 +26,9 @@ KINDS = {"crate": "object", "counter": "support", "bookcase_l1_floor": "support"
 
 
 def out_dir_of(task):
-    """the fixture folder of `task` (proposer/mock.fixture_dir): geo_boxes/ for box_bookcase, geo_boxes_<task>/ otherwise."""
-    return OUT_DIR if task == TASK else OUT_DIR.parent / f"geo_boxes_{task}"
+    """the fixture folder of `task`: the one proposer/mock.fixture_dir reads (geo_boxes/ for box_bookcase, proposer/fixtures/geo_boxes_<task>/ otherwise)."""
+    from world_model.v2.proposer import mock as MK
+    return OUT_DIR if task == TASK else MK.fixture_dir(task)
 
 
 def fixture_from_views(world_i, views, geom_ent, size, task=TASK):

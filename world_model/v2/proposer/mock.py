@@ -251,9 +251,12 @@ def _norm_fixture(d):
 FIXTURE_TASK = "box_bookcase"                       # the task whose fixtures live in FIXTURE_DIR (geo_boxes/); every other task has its own folder geo_boxes_<task>/
 
 
+TASK_FIXTURE_ROOT = Path(__file__).resolve().parent / "fixtures"   # every task but box_bookcase: proposer/fixtures/geo_boxes_<task>/ (the target layout; no new files under stack/)
+
+
 def fixture_dir(task):
-    """the fixture folder of `task`: FIXTURE_DIR for box_bookcase (unchanged), fixtures/geo_boxes_<task>/ for any other task."""
-    return FIXTURE_DIR if task == FIXTURE_TASK else FIXTURE_DIR.parent / f"geo_boxes_{task}"
+    """the fixture folder of `task`: FIXTURE_DIR for box_bookcase (unchanged), TASK_FIXTURE_ROOT/geo_boxes_<task>/ for any other task."""
+    return FIXTURE_DIR if task == FIXTURE_TASK else TASK_FIXTURE_ROOT / f"geo_boxes_{task}"
 
 
 def oracle_premove(task):
@@ -311,10 +314,17 @@ def task_lift_extra(task):
     return ORACLE_LIFT_EXTRA_M if v is None else float(v)
 
 
+def _oracle_clearance():
+    """the base clearance the oracle's route checks use (backend CLEARANCE_MIN or the diagnostic REVIEW override): part of the memo key."""
+    import importlib
+    from world_model.v2.backends import base_route as BR
+    return BR._base_clr(importlib.import_module("world_model.v2.backends.base_sweep"))
+
+
 def oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=None, stop_m=0.0):
     """memoised per (task, world, goal support, knobs): the truth planning costs seconds.  The defaults = the mock:geo:oracle plan."""
     lift_extra = task_lift_extra(task) if lift_extra is None else lift_extra
-    k = (task, int(world_i), goal_support, None if premove is None else (premove if isinstance(premove, str) else tuple(premove)), float(lift_extra), float(stop_m))
+    k = (task, int(world_i), goal_support, None if premove is None else (premove if isinstance(premove, str) else tuple(premove)), float(lift_extra), float(stop_m), _oracle_clearance())
     if k not in _ORACLE_MEMO:
         _ORACLE_MEMO[k] = json.dumps(_oracle_plan(task, world_i, goal_support, premove=premove, lift_extra=lift_extra, stop_m=stop_m))
     return json.loads(_ORACLE_MEMO[k])
