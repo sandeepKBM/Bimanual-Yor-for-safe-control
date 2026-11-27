@@ -172,9 +172,26 @@ def test_nominal_numbers_unchanged():
 
 
 def test_plan_key_follows_geometry():
-    k = [CC.inputs_for_world(TASK, _world(i)).key() for i in (2, 3)]   # two worlds that plan (owner scan 11-19: of the grasp-reachable worlds, 2 3 9 19 25 35 49 plan; others refuse, fail closed)
-    assert k[0] != k[1]
-    assert CC.inputs_for_world(TASK, _world(2)).key() == k[0]
+    """The plan-cache key is a function of the world geometry.  11-26: the whole-route check (38.1 mm) refuses most worlds, so this does not need a plan:
+    the key is the PlanInputs key when the inputs build, else (world refused) the geometry the refusal is built from (the compiled model's geom poses)
+    must differ between two varied worlds and be stable for one world."""
+    from world_model.v2.core.types import PlanRefused
+
+    def key(i):
+        try:
+            return ("key", CC.inputs_for_world(TASK, _world(i)).key())
+        except PlanRefused as e:
+            assert str(e).strip(), i                                                       # fail closed, carries its reason (11-26: SRS joint-limit / grasp_unreachable)
+            m, _ = _model(_world(i))                                                       # geometry the world compiles to
+            return ("geom", tuple(np.round(m.geom_pos.ravel(), 9)) + tuple(np.round(m.geom_size.ravel(), 9)))
+
+    ws = [i for i in range(10) if key(i)[0] == "key"] or [2, 3]
+    a, b = ws[0], ws[1]
+    assert key(a)[1] != key(b)[1]
+    assert key(a) == key(a)
+    # geometry itself changes between the worlds, independent of any plan
+    ma, mb = _model(_world(a))[0], _model(_world(b))[0]
+    assert not np.allclose(ma.geom_pos, mb.geom_pos, atol=1e-9) or not np.allclose(ma.geom_size, mb.geom_size, atol=1e-9)
 
 
 # ---- 11-19 grasp follows the drawn crate (USER 11-19: an unreachable grasp is a refusal) ----

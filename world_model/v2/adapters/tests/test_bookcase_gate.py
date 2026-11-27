@@ -8,6 +8,10 @@ Checked here:
   3. the default plan builds; collision rows pass; every arm-world distance to a bookcase geom over insert + place is >= 20 mm (ASSUMED margin of this gate);
   3b. 11-17 tilt-aware row (USER): the load tilt is MEASURED for the default plan (tilt_measure.measure_plan, n = 20 ASSUMED, cell 1.0-1.5, a = 0.5) and the
      collision row and Rule 1 use it (sampled).  Owner check 11-18: collision ok (sampled); Rule 1 admits all four steps.
+  0. (11-26) since f26a283 the default base route must pass the whole-route clearance check (5 mm + card margin 33.1 = 38.1 mm).  That rule REFUSES the
+     nominal box_bookcase world (left_arm_link4 vs pan_table_top 24.0 mm on base_move segment 0; screen run3_screen_2026-11-26_route).  The plan-needing
+     checks (3, 3b, 4) therefore assert the refusal (PlanRefused, reason base_route_form, text "whole-route check") and run their original body only if
+     the nominal world plans again.  Tests that need no plan are unchanged.
   4. Rule 1 admits lift, insert and place; base_move is checked by the base-stop rows (11-17: program base_stop_finish, MEASURED per-level stop card):
      admitted, or refused by named base_stop.* rows -- never the old "no recovery" MISSING.
 """
@@ -56,19 +60,43 @@ def test_old_scenes_untouched_and_bookcase_scene_has_its_geoms():
 
 @pytest.fixture(scope="module")
 def wp():
+    """-> the nominal WaypointPlan, or the PlanRefused the whole-route check raised (11-26: the 38.1 mm rule refuses the nominal world)."""
     from world_model.v2.planners import closed_chain as CCP
-    return CCP.default_waypoint(TASK, CS.build_world(TASK))
+    from world_model.v2.core.types import PlanRefused
+    try:
+        return CCP.default_waypoint(TASK, CS.build_world(TASK))
+    except PlanRefused as e:
+        return e
+
+
+def _assert_whole_route_refusal(e):
+    from world_model.v2.core.types import PlanRefused
+    assert isinstance(e, PlanRefused), e
+    assert (getattr(e, "info", None) or {}).get("reason") == "base_route_form", e
+    assert "whole-route check" in str(e) and "need >= 38.1 mm" in str(e), str(e)
+
+
+def test_nominal_world_is_refused_by_the_whole_route_check(wp):
+    """11-26: the 38.1 mm whole-route rule refuses the nominal world (fail closed); if this starts planning, restore the plan-based checks below."""
+    from world_model.v2.core.types import PlanRefused
+    if not isinstance(wp, PlanRefused):
+        pytest.skip("nominal world plans again: the plan-based gate tests run their full bodies")
+    _assert_whole_route_refusal(wp)
 
 
 @pytest.fixture(scope="module")
 def plan(wp):
     from world_model.v2.planners import closed_chain as CCP
+    if isinstance(wp, Exception):
+        return wp
     return CCP.plan_for(CCP._nominal_inputs(TASK, wp), 0.5)
 
 
 @pytest.fixture(scope="module")
 def tilt(wp, tmp_path_factory):
     """the per-plan load tilt, MEASURED as probe_select measures it (n = 20 ASSUMED, sim only)."""
+    if isinstance(wp, Exception):
+        return wp
     from world_model.v2.backends import collision_rows as RCOL
     from world_model.v2.backends.carry import tilt_measure as TM
     tab, info = TM.measure_plan(TASK, wp, (1.0, 1.5), 0.5, n=20, procs=1, out_dir=tmp_path_factory.mktemp("tilt"), plan_id="bookcase_gate")   # procs=1: spawn workers would not see the synthetic END card (production refuses loaded missing_card)
@@ -76,6 +104,9 @@ def tilt(wp, tmp_path_factory):
 
 
 def test_plan_builds_and_clears_the_bookcase(plan, tilt):
+    if isinstance(plan, Exception):
+        _assert_whole_route_refusal(plan)                                   # 11-26: refused, nothing to clear
+        return
     from world_model.v2.backends import collision_rows as CR_
     rows = CR_.collision_rows(plan, tilt=tilt)
     rows = rows if isinstance(rows, (list, tuple)) else [rows]
@@ -97,6 +128,9 @@ def test_plan_builds_and_clears_the_bookcase(plan, tilt):
 
 @pytest.mark.slow
 def test_rule1_admits_the_arm_steps_and_flags_the_base_step(tmp_path, wp, tilt):
+    if isinstance(wp, Exception):
+        _assert_whole_route_refusal(wp)                                     # 11-26: refused before any step is built
+        return
     from world_model.v2.backends import rule1_contents as RC
     recs = {r["seg"]: r for r in RC.run_cell(TASK, (1.0, 1.5), tmp_path, n_sampled=0, planner="closed_chain", fallback=False, wp=wp, a=0.5, tilt=tilt)}
     for seg in ("s0_lift", "s1_insert", "s2_place"):

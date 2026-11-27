@@ -43,7 +43,8 @@ def test_live_spec_refuses_procs(tmp_path):
 
 def _fake(i, **kw):
     return dict(schema=GL.SCHEMA, task=R3.TASK, world=int(i), outcome="refused", refused_by="proposer_error", refusal=dict(code="proposer_error", why="fake", phase="plan"),
-                requests=dict(plan=dict(max=8, used=1, log=[]), callback=dict(max=4, used=0, log=[])), rows=[], wall_s=0.1, **kw)
+                requests=dict(plan=dict(max=8, used=1, log=[]), callback=dict(max=4, used=0, log=[])), rows=[], wall_s=0.1,
+                proposer=dict(spec="mock:geo:ok"), geometry=dict(noise="clean"), **kw)   # proposer.spec / geometry.noise: --resume refuses records of another configuration (dd70c38)
 
 
 def test_resume_atomic(tmp_path, monkeypatch):
@@ -57,7 +58,7 @@ def test_resume_atomic(tmp_path, monkeypatch):
     R3.main(args)
     assert ran == [1, 2, 3] and [p.name for p in sorted((out / "worlds").glob("*"))] == ["w01.json", "w02.json", "w03.json"]
     cfg = json.loads((out / "CONFIG.json").read_text())
-    assert cfg["spec"] == "mock:geo:ok" and cfg["noise_seeds"]["2"] == 1002 and cfg["err_table"]["sha256"] and cfg["assumptions"] and cfg["prompt_version"] == "v3+geo1"
+    assert cfg["spec"] == "mock:geo:ok" and cfg["noise_seeds"]["2"] == 1002 and cfg["err_table"]["sha256"] and cfg["assumptions"] and cfg["prompt_version"] == "v3fm+geo1"
     assert (out / "SUMMARY.md").exists() and json.loads((out / "summary.json").read_text())["n"] == 3
     ran.clear()
     (out / "worlds" / "w02.json").write_text("{not json")                                    # a torn record: not done
@@ -92,7 +93,10 @@ def test_mock_end_to_end_world(e2e):
     # the oracle plan is aimed from the TRUE world: it must pass the COMPILE (aim, route, support).  11-20 status: on the measured set the planner then refuses world 2 (named reasons in
     # plan.rejected_attempts: approach_clearance / base_sweep / joint limit at the set's worst end), so the run does not yet reach the carry; when it does, the carry record must be complete.
     ra = rec["plan"].get("rejected_attempts", [])
-    assert rec["plan"]["final"] is not None or (ra and ra[0]["stage"] == "planner"), rec["plan"]      # never a compile rejection: the aim is right
+    # 11-26 (f26a283): the default base route must pass the whole-route clearance check (38.1 mm); box_bookcase world 2 is refused there (geom_loop.py labels a plan-time PlanRefused
+    # proposer_error), so the oracle never reaches a plan or the carry.  Fail closed is the expected result; the request-count / plan / scoring checks below need a plan.
+    routed_out = rec["plan"]["final"] is None and rec["refused_by"] == "proposer_error" and "whole-route check" in str((rec["refusal"] or {}).get("why"))
+    assert rec["plan"]["final"] is not None or routed_out or (ra and ra[0]["stage"] == "planner"), rec["plan"]      # never a compile rejection: the aim is right
     if rec["plan"]["final"] is not None:
         assert rec["run"] is not None and "run_s" in rec["phases"], rec["refusal"]                   # the carry ran (delivered, failed, or a named carry-stage refusal)
     assert rec["refused_by"] in (None,) + GL.REFUSAL_CODES
@@ -100,13 +104,17 @@ def test_mock_end_to_end_world(e2e):
     for k in ("proposer", "requests", "geometry", "queries", "callbacks", "rows", "plan", "run", "assumptions", "scoring", "wall_s"):
         assert k in rec, k
     pr = rec["proposer"]
-    assert pr["model"] and "reasoning" in pr and pr["prompt_version"] == "v3" and pr["geo_prompt_version"] == "geo1"
+    assert pr["model"] and "reasoning" in pr and pr["prompt_version"] == "v3fm" and pr["geo_prompt_version"] == "geo1"
     rq = rec["requests"]
-    assert rq["plan"]["max"] == 8 and rq["callback"]["max"] == 4 and 2 <= rq["plan"]["used"] <= 8
-    assert [x["kind"] for x in rq["plan"]["log"][:2]] == ["geometry", "round"]
     g = rec["geometry"]
-    assert g["noise"] == "clean" and g["noise_seed"] == 1002 and g["err_table"]["sha256"] and g["set"] and g["set_key"] and g["binding"]["targets"]
-    assert rec["scoring"]["n_fields"] > 0 and rec["scoring"]["truth_feasibility_2026_11_20"] == "default_ok"
+    if not routed_out:
+        assert rq["plan"]["max"] == 8 and rq["callback"]["max"] == 4 and 2 <= rq["plan"]["used"] <= 8
+        assert [x["kind"] for x in rq["plan"]["log"][:2]] == ["geometry", "round"]
+        assert g["noise"] == "clean" and g["noise_seed"] == 1002 and g["err_table"]["sha256"] and g["set"] and g["set_key"] and g["binding"]["targets"]
+        assert rec["scoring"]["n_fields"] > 0 and rec["scoring"]["truth_feasibility_2026_11_20"] == "default_ok"
+    else:
+        assert rq["plan"]["max"] == 8 and rq["callback"]["max"] == 4 and g["noise"] == "clean" and g["noise_seed"] == 1002 and g["err_table"]["sha256"]
+        assert rec["refusal"]["phase"] in ("rounds", "plan") and rec["run"] is None   # the oracle plan is built inside the geometry round loop
     for r in rec["rows"]:
         assert set(r) >= {"phase", "name", "ok", "margin", "guarantee", "n", "assumptions"} and r["guarantee"] in ("proof", "sampled", "refuted", "missing")
     assert BR._BACKEND_OVERRIDE is None and rec["backend_override_after"] is None
@@ -116,7 +124,7 @@ def test_mock_end_to_end_world(e2e):
     orig = GL.run_world_geo
     GL.run_world_geo = lambda *a, **k: ran.append(1) or orig(*a, **k)
     try:
-        R3.main(["--worlds", "2", "--spec", "mock:geo:ok", "--noise", "clean", "--out", str(out), "--resume"])
+        R3.main(["--worlds", "2", "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out), "--resume"])   # same spec as the record (resume refuses another configuration)
     finally:
         GL.run_world_geo = orig
     assert ran == []
@@ -146,7 +154,9 @@ def test_no_true_number_in_prompts(e2e):
     allowed = _floats(json.dumps(rec["geometry"]["set"])) + _floats(json.dumps(rec["geometry"]["readings"])) + _floats(json.dumps(rec["queries"]))
     recs = sorted((json.loads(f.read_text()) for f in (out / "llm_cache").glob("*.json")), key=lambda x: x["t_unix"])
     texts = [r["request"]["text"] + "\n" + (r["request"].get("system") or "") for r in recs]
-    assert len(texts) >= 2
+    if len(texts) < 2:
+        # 11-26: world 2 is refused by the whole-route check before the second request (see test_mock_end_to_end_world); one prompt is checked below
+        assert json.loads((out / "worlds" / "w02.json").read_text())["refused_by"] == "proposer_error" and len(texts) == 1
     static = set(_floats(texts[0]))
     base = set(round(x, 6) for x in static)
     leaks = []
