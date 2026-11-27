@@ -31,7 +31,7 @@ def test_geo_request_without_world():
 def test_new_object_uses_current_world(monkeypatch):
     seen = []
     monkeypatch.setattr(M, "oracle_plan", lambda task, wi, goal=None, **kw: seen.append(int(wi)) or dict(steps=[]))
-    monkeypatch.setattr(M, "load_geo_fixture", lambda wi: [])
+    monkeypatch.setattr(M, "load_geo_fixture", lambda task, wi: [])
     monkeypatch.setattr(M, "geo_reply_fixture", lambda ents, v="ok": dict(entities=[]))
     M.MockProposer("geo:oracle")._ask_geo(M.GEO_MARK, ["/r/photos/w07/a.png"], "box_bookcase")   # world 7's geometry request (the previous world of this worker)
     M.set_current_world(8)                                                                       # run_world_geo starts world 8

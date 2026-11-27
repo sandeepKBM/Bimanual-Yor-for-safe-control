@@ -27,6 +27,7 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")                      # CPU renderin
 for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
     os.environ.setdefault(_k, "1")
 
+from world_model.v2.core.tasks import BOOKCASE_TASKS  # noqa: E402
 from world_model.v2.runs.carry import geom_loop as GL  # noqa: E402
 
 TASK = "box_bookcase"
@@ -36,8 +37,12 @@ DEFAULT_OK = frozenset({1, 2, 3, 9, 14, 16, 19, 20, 23, 25, 33, 35, 37, 38, 49})
 BASE_MOVE = frozenset({5, 6, 10, 13, 18, 22, 24, 26, 27, 29, 31, 41, 45, 47, 48})
 
 
-def feasibility_class(i):
-    return "default_ok" if i in DEFAULT_OK else ("base_move" if i in BASE_MOVE else "none")
+CLASSES = {"box_bookcase": (DEFAULT_OK, BASE_MOVE)}     # per task; box_bookcase_v2 has none measured (empty: every world "none"), never box_bookcase's
+
+
+def feasibility_class(i, task=TASK):
+    ok, mv = CLASSES.get(task, (frozenset(), frozenset()))
+    return "default_ok" if i in ok else ("base_move" if i in mv else "none")
 
 
 def parse_worlds(s):
@@ -97,7 +102,7 @@ def add_scoring(rec, world):
     except Exception as ex:
         tis = {"_error": repr(ex)[:200]}
     vals = [v for k, v in tis.items() if not k.startswith("_")]
-    rec["scoring"] = dict(truth_in_set=tis, n_fields=len(vals), n_in_set=int(sum(vals)), truth_feasibility_2026_11_20=feasibility_class(int(rec["world"])),
+    rec["scoring"] = dict(truth_in_set=tis, n_fields=len(vals), n_in_set=int(sum(vals)), truth_feasibility_2026_11_20=feasibility_class(int(rec["world"]), rec.get("task", TASK)),
                           tag="scoring only: never read by the loop; truth = geom_probe.true_box; feasibility = MEASURED 2026-11-20 grasp alternatives table")
     return rec
 
@@ -184,7 +189,7 @@ def summarize(out):
         sc = r.get("scoring") or {}
         rq = r.get("requests") or {}
         rows.append(dict(world=r["world"], outcome=r.get("outcome"), refused_by=r.get("refused_by"), plan_used=(rq.get("plan") or {}).get("used"), plan_max=(rq.get("plan") or {}).get("max"),
-                         cb_used=(rq.get("callback") or {}).get("used"), wall_s=r.get("wall_s"), feasibility=sc.get("truth_feasibility_2026_11_20", feasibility_class(r["world"])),
+                         cb_used=(rq.get("callback") or {}).get("used"), wall_s=r.get("wall_s"), feasibility=sc.get("truth_feasibility_2026_11_20", feasibility_class(r["world"], r.get("task", TASK))),
                          in_set=f"{sc.get('n_in_set')}/{sc.get('n_fields')}" if sc.get("n_fields") is not None else "-", guarantees=sorted({x.get("guarantee") for x in r.get("rows", []) if x.get("guarantee")}),
                          n_rows=len(r.get("rows", []))))
     by_out = Counter(x["outcome"] for x in rows)
@@ -253,7 +258,8 @@ def write_config(out, a, gcfg_d, worlds):
                noise_seeds={i: a.noise_seed_base + i for i in worlds}, budgets=dict(plan=a.plan_budget, callback=a.callback_budget), offline=bool(a.offline), procs=a.procs,
                err_table=dict(path=str(errp), sha256=GL._sha(errp) if errp.exists() else None, tag="MEASURED worlds 0..49 (in-sample for Run 3)"), assumptions=GL.assumptions_list(),
                review_base_clearance_m=gcfg_d.get("review_base_clearance_m"),
-               feasibility_tag="MEASURED 2026-11-20 grasp alternatives (truth backend): default_ok %d, base_move %d worlds of 0..49" % (len(DEFAULT_OK), len(BASE_MOVE)))
+               feasibility_tag=("MEASURED 2026-11-20 grasp alternatives (truth backend): default_ok %d, base_move %d worlds of 0..49" % (len(DEFAULT_OK), len(BASE_MOVE))) if a.task == TASK
+               else f"none measured for {a.task} (every world class 'none', no oracle pre-move)")
     _write_atomic(Path(out) / "CONFIG.json", cfg)
     return cfg
 
@@ -285,7 +291,7 @@ def main(argv=None):
         return 0
     if is_live(a.spec) and a.procs > 1:
         raise SystemExit(f"--procs {a.procs} refused: a live spec ({a.spec}) runs one LLM call at a time (sequential worlds)")
-    if a.task != TASK:
+    if a.task not in BOOKCASE_TASKS:
         raise SystemExit(f"run3_geo is built for {TASK} only (got {a.task})")
     worlds = parse_worlds(a.worlds)
     out.mkdir(parents=True, exist_ok=True)

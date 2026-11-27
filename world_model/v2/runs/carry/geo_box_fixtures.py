@@ -25,7 +25,12 @@ CARRIES = {"counter": ("crate",)}   # a support's box also encloses what rests o
 KINDS = {"crate": "object", "counter": "support", "bookcase_l1_floor": "support"}
 
 
-def fixture_from_views(world_i, views, geom_ent, size):
+def out_dir_of(task):
+    """the fixture folder of `task` (proposer/mock.fixture_dir): geo_boxes/ for box_bookcase, geo_boxes_<task>/ otherwise."""
+    return OUT_DIR if task == TASK else OUT_DIR.parent / f"geo_boxes_{task}"
+
+
+def fixture_from_views(world_i, views, geom_ent, size, task=TASK):
     """-> the fixture dict for one world from segmentation views (pure: no simulation)."""
     from world_model.v2.backends import geom_bind as GB
     pix = GB._pixels(views, geom_ent)
@@ -44,22 +49,22 @@ def fixture_from_views(world_i, views, geom_ent, size):
                 boxes[v["label"]] = bx
         if boxes:
             ents.append(dict(name=n, kind=KINDS.get(n, "obstacle"), roles=ROLES.get(n, []), boxes=boxes))
-    return dict(task=TASK, world=int(world_i), size=list(size), segmentation="privileged sim segmentation (ASSUMED stand-in)", photos=[v["label"] for v in views], entities=ents)
+    return dict(task=task, world=int(world_i), size=list(size), segmentation="privileged sim segmentation (ASSUMED stand-in)", photos=[v["label"] for v in views], entities=ents)
 
 
-def make(world_i, out_dir=OUT_DIR, size=None):
+def make(world_i, out_dir=None, size=None, task=TASK):
     from world_model.v2.backends import geom_bind as GB
     from world_model.v2.perception.carry import plan_images as PI
     S = importlib.import_module("world_model.v2.nero.results.geom_noise_2026-11-19.study")
-    w, m, d = S._scene(TASK, world_i)
+    w, m, d = S._scene(task, world_i)
     size = PI.room_size() if size is None else size
     views = GB.segmentation_views(m, d, w, size=size)
     gm = GB.sim_geom_map(m)
-    fx = fixture_from_views(world_i, views, gm, size)
+    fx = fixture_from_views(world_i, views, gm, size, task)
     b = GB.bind_from_views(dict(entities=fx["entities"]), views, gm)
     if b.refusal is not None:
         raise RuntimeError(f"world {world_i}: the generated boxes do not bind: {b.refusal['evidence']}")
-    out_dir = Path(out_dir)
+    out_dir = Path(out_dir) if out_dir is not None else out_dir_of(task)
     out_dir.mkdir(parents=True, exist_ok=True)
     p = out_dir / f"w{world_i:02d}.json"
     tmp = p.with_suffix(".json.tmp")
@@ -76,10 +81,11 @@ def _worlds(s):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--worlds", default="0-9")
-    ap.add_argument("--out", default=str(OUT_DIR))
+    ap.add_argument("--task", default=TASK)
+    ap.add_argument("--out", default=None, help="default: the task's fixture folder (geo_boxes/ for box_bookcase)")
     a = ap.parse_args(argv)
     for i in _worlds(a.worlds):
-        p, fx = make(i, a.out)
+        p, fx = make(i, a.out, task=a.task)
         print(f"w{i:02d}: {len(fx['entities'])} entities -> {p}", flush=True)
 
 

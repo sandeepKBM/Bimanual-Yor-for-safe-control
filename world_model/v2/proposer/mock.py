@@ -49,6 +49,7 @@ GEO_VARIANTS = ("ok", "reading_outside_prior", "contents_outside_B", "invalid_al
 # mock:geo:oracle (11-20): the geometry replies of `ok`, but the PLAN is aimed from the TRUE world (the mock only; a result carries "oracle": true so it is never read as a proposer result).
 # MEASURED /common/users/ss5772/downloads/bimanual/2026-11-20_grasp_alternatives/02_per_world_json/w<ii>.json (n = 50 worlds, sim, sampled; ASSUMED search grid 5 cm x 5 deg): per world the first
 # feasible cell of the base grid (smallest |dx|+|dy|, then |dyaw|), (dx m, dy m, dyaw deg) in the world frame = the pre-grasp base offset (base_dpose).  Worlds not listed compile with the default grasp.
+ORACLE_PREMOVE_BY_TASK = {"box_bookcase_v2": {}}                  # box_bookcase_v2: no pre-move table (none measured for its scene: empty = no pre-move), never box_bookcase's
 ORACLE_PREMOVE = {5: (0.0, 0.0, -5.0), 6: (0.0, -0.05, 0.0), 10: (0.0, 0.0, 10.0), 13: (0.0, -0.1, 0.0), 18: (0.0, -0.05, 0.0), 22: (0.0, -0.05, 0.0), 24: (0.0, 0.0, 15.0), 26: (0.0, 0.05, -10.0), 27: (0.0, 0.0, 5.0), 29: (0.0, 0.05, 0.0), 31: (0.0, 0.0, 5.0), 41: (0.0, 0.0, 5.0), 45: (0.0, -0.05, 10.0), 47: (0.0, -0.05, 5.0), 48: (0.0, -0.05, 0.0)}
 ORACLE_LIFT_EXTRA_M = 0.02    # ASSUMED (mock only): added to the truth planner's default lift dz so the base-move clearance row passes at the worst end of the measured set (world 2: needs > 0.037 m, default 0.030 m)
 ORACLE_PRE_ARMS = "tucked"    # only the tucked-arm end-error card is valid now (L1/L2; the pregrasp card is invalid: wheel_liftoff)
@@ -247,16 +248,30 @@ def _norm_fixture(d):
     return out
 
 
-def load_geo_fixture(world_i, hand_first=False):
+FIXTURE_TASK = "box_bookcase"                       # the task whose fixtures live in FIXTURE_DIR (geo_boxes/); every other task has its own folder geo_boxes_<task>/
+
+
+def fixture_dir(task):
+    """the fixture folder of `task`: FIXTURE_DIR for box_bookcase (unchanged), fixtures/geo_boxes_<task>/ for any other task."""
+    return FIXTURE_DIR if task == FIXTURE_TASK else FIXTURE_DIR.parent / f"geo_boxes_{task}"
+
+
+def oracle_premove(task):
+    """-> {world: (dx, dy, dyaw)} pre-grasp offsets of `task`'s oracle: ORACLE_PREMOVE for box_bookcase, the task's own table (empty when none) otherwise."""
+    return ORACLE_PREMOVE if task == FIXTURE_TASK else ORACLE_PREMOVE_BY_TASK.get(task, {})
+
+
+def load_geo_fixture(task, world_i, hand_first=False):
     """the entity list of world `world_i`: fixtures/geo_boxes/w<ii>.json when present, else (world 2 only) the hand fixture w02_hand.json; hand_first=True (G3 tests) tries the hand fixture first for world 2
     (its priors are the TRUE box +-0.12 m: a test fixture only, it must not serve the truth-leak checks).  FileNotFoundError otherwise (the mock never invents boxes)."""
-    own = FIXTURE_DIR / f"w{int(world_i):02d}.json"
-    hand = FIXTURE_DIR / "w02_hand.json"
+    fdir = fixture_dir(task)
+    own = fdir / f"w{int(world_i):02d}.json"
+    hand = fdir / "w02_hand.json"
     order = (hand, own) if (hand_first and int(world_i) == HAND_WORLD) else (own,) + ((hand,) if int(world_i) == HAND_WORLD else ())
     for f in order:
         if f.exists():
             return _norm_fixture(json.loads(f.read_text()))
-    raise FileNotFoundError(f"no geometry fixture for world {world_i}: {FIXTURE_DIR}/w{int(world_i):02d}.json")
+    raise FileNotFoundError(f"no geometry fixture for task {task} world {world_i}: {fdir}/w{int(world_i):02d}.json")
 
 
 def _world_of(images):
@@ -320,7 +335,7 @@ def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=N
     be = importlib.import_module("world_model.v2.backends.base_sweep")
     smoke = importlib.import_module("world_model.v2.envs.table_behind.worlds")
     w0 = smoke.behind_world(task, int(world_i))[1]
-    off = ORACLE_PREMOVE.get(int(world_i)) if premove == "table" else (None if premove is None or not any(abs(float(v)) > 1e-12 for v in premove) else tuple(premove))
+    off = oracle_premove(task).get(int(world_i)) if premove == "table" else (None if premove is None or not any(abs(float(v)) > 1e-12 for v in premove) else tuple(premove))
     wp = dataclasses.replace(w0, base_dpose=tuple(float(v) for v in off)) if off else w0
     d = fixture_plan_v2(task, "fixture", goal_support)
     steps = d["steps"]
@@ -398,7 +413,7 @@ class MockProposer(Backend):
             wi = _world_of(images)
             if wi is None and images:                               # photos that name no world: fail loud, never the hand world's fixture
                 raise ValueError(f"mock geometry request: no w<N> folder in the photo paths {list(images)[:2]}")
-            self._fix = load_geo_fixture(HAND_WORLD if wi is None else wi)
+            self._fix = load_geo_fixture(task, HAND_WORLD if wi is None else wi)
             self._wi = HAND_WORLD if wi is None else wi
             _ORACLE_STATE["world"] = self._wi                   # later requests may come through a NEW backend object (re-asks): the world of the last geometry request of this process
             return json.dumps(geo_reply_fixture(self._fix, v))
@@ -407,7 +422,7 @@ class MockProposer(Backend):
             return _dump(oracle_plan(task, self._wi if self._wi is not None else _ORACLE_STATE["world"], goal))
         if GEO_ROUND in text:
             if v == "queries" and "MODEL QUERY ANSWERS" not in text:
-                fix = self._fix or load_geo_fixture(HAND_WORLD)
+                fix = self._fix or load_geo_fixture(task, HAND_WORLD)
                 cr = next(e for e in fix if e["name"] == "crate")
                 pose = [round(0.5 * sum(cr["priors"][k]), 4) for k in ("cx", "cy")] + [0.0]
                 return json.dumps(dict(probes=[], queries=[dict(skill="arm_room", args=dict(object_pose=pose)), dict(skill="reach_room", args=dict(object_pose=pose))], why="mock: two model queries"))

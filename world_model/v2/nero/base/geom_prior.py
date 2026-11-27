@@ -36,7 +36,9 @@ GEOM_PRIOR = {
     "box_behind": dict(_COMMON, box_x=(0.18, 0.26), box_y=(0.26, 0.34), box_z=(0.12, 0.18), c2_dx=(-0.10, 0.10), c2_dy=(-0.10, 0.10)),
 }
 
-GEOM_PRIOR["box_bookcase_v2"] = GEOM_PRIOR["box_bookcase"]
+# box_bookcase_v2: its OWN dict (an independent copy, not the same object).  The box_bookcase values, except the start y offset: ASSUMED m, +-0.05 scaled by the counter
+# y-half 0.12 / 0.15 (USER 11-26 "Scale by counter width"; v2 world 28 fell off the narrower counter with +-0.05).  Same key order = the same random numbers as box_bookcase.
+GEOM_PRIOR["box_bookcase_v2"] = dict(GEOM_PRIOR["box_bookcase"], obj_dy=(-0.04, 0.04))
 
 
 def draw(task, i):

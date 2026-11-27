@@ -40,7 +40,7 @@ def _no_network(monkeypatch):
 def _hand_world2(monkeypatch):
     # these tests were written against the G3 hand fixture of world 2 (crate + narrow priors); G4's w02.json (segmentation boxes, no priors) is the default elsewhere
     orig = MK.load_geo_fixture
-    monkeypatch.setattr(MK, "load_geo_fixture", lambda wi, hand_first=True: orig(wi, hand_first=hand_first))
+    monkeypatch.setattr(MK, "load_geo_fixture", lambda task, wi, hand_first=True: orig(task, wi, hand_first=hand_first))
 
 
 def _mock(variant="ok"):
@@ -260,13 +260,13 @@ def test_mock_fixture_world_lookup():
     if not (MK.FIXTURE_DIR / "w05.json").exists():
         with pytest.raises(FileNotFoundError):
             _mock("ok").ask(PR.geo_first_prompt(TASK), ["/x/photos/w05/room_front.png"])
-    assert MK.load_geo_fixture(2)[0]["name"] == "crate"
+    assert MK.load_geo_fixture("box_bookcase", 2)[0]["name"] == "crate"
 
 
 def test_mock_fixture_formats(tmp_path, monkeypatch):
     monkeypatch.setattr(MK, "FIXTURE_DIR", tmp_path)
     (tmp_path / "w04.json").write_text(json.dumps({"world": 4, "entities": {"crate": {"room_front": [1, 2, 30, 40]}, "counter": {"room_front": [5, 6, 70, 80]}, "bookcase_l1_floor": {}}}))
-    ents = MK.load_geo_fixture(4)
+    ents = MK.load_geo_fixture("box_bookcase", 4)
     assert [(e["name"], e["kind"], e["roles"]) for e in ents] == [("crate", "object", ["carried"]), ("counter", "support", []), ("bookcase_l1_floor", "support", ["goal_support"])]
     assert ents[0]["priors"]["sx"] == [0.05, 2.0] and ents[0]["boxes"] == {"room_front": [1, 2, 30, 40]}
     GS.validate_geo_reply(MK.geo_reply_fixture(ents))

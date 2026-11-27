@@ -34,14 +34,14 @@ def _rev():
         return f"unknown ({e})"
 
 
-def prereg(worlds, take, spec=SPEC, review_clr=None):
-    return dict(date=datetime.date.today().isoformat(), ruling="USER 11-23 'Screen worlds on truth'", task=R3.TASK, worlds=list(worlds), spec=spec, noise=NOISE,
+def prereg(worlds, take, spec=SPEC, review_clr=None, task=R3.TASK):
+    return dict(date=datetime.date.today().isoformat(), ruling="USER 11-23 'Screen worlds on truth'", task=task, worlds=list(worlds), spec=spec, noise=NOISE,
                 review_base_clearance_m=review_clr, review_note=None if review_clr is None else "DIAGNOSTIC: not the adopted clearance; never selects worlds for a reported run",
                 pass_rule=f"outcome == {PASS!r}", take=int(take), take_rule="the first `take` passing worlds in index order", git_rev=_rev(),
                 caveat="geometry = clean measured set (MEASURED half-widths <= 7 mm), not the exact truth; the oracle is the mock's, not a model")
 
 
-def select(out, worlds, take):
+def select(out, worlds, take, task=R3.TASK):
     rows = []
     for i in worlds:
         f = Path(out) / "worlds" / f"w{i:02d}.json"
@@ -56,7 +56,7 @@ def select(out, worlds, take):
             why = f"{why} | last rejection ({ra[-1].get('stage')}): {ra[-1]['reasons'][0]}"
         se = (d.get("plan") or {}).get("search") or {}
         rows.append(dict(world=i, outcome=d.get("outcome"), refused_by=d.get("refused_by"), why=str(why)[:400],
-                         feasibility_2026_11_20=R3.feasibility_class(i), search_checks=len(se.get("tried") or []), search_admitted=se.get("admitted")))
+                         feasibility_2026_11_20=R3.feasibility_class(i, task), search_checks=len(se.get("tried") or []), search_admitted=se.get("admitted")))
     passing = [r["world"] for r in rows if r["outcome"] == PASS]
     return dict(selected=passing[:take], n_pass=len(passing), passing=passing, enough=len(passing) >= take, rows=rows)
 
@@ -64,6 +64,7 @@ def select(out, worlds, take):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
+    ap.add_argument("--task", default=R3.TASK, choices=R3.BOOKCASE_TASKS)
     ap.add_argument("--worlds", default="0-49")
     ap.add_argument("--take", type=int, default=10)
     ap.add_argument("--procs", type=int, default=1)
@@ -76,10 +77,10 @@ def main(argv=None):
     worlds = R3.parse_worlds(a.worlds)
     pr = out / "PREREG.json"
     if not pr.exists():
-        pr.write_text(json.dumps(prereg(worlds, a.take, a.spec, a.review_base_clearance_m), indent=1))
-    R3.main(["--worlds", a.worlds, "--spec", a.spec, "--noise", NOISE, "--procs", str(a.procs), "--out", str(out)] + (["--resume"] if a.resume else [])
+        pr.write_text(json.dumps(prereg(worlds, a.take, a.spec, a.review_base_clearance_m, a.task), indent=1))
+    R3.main(["--task", a.task, "--worlds", a.worlds, "--spec", a.spec, "--noise", NOISE, "--procs", str(a.procs), "--out", str(out)] + (["--resume"] if a.resume else [])
             + ([] if a.review_base_clearance_m is None else ["--review-base-clearance-m", str(a.review_base_clearance_m)]))
-    sel = select(out, worlds, a.take)
+    sel = select(out, worlds, a.take, a.task)
     (out / "SCREEN.json").write_text(json.dumps(dict(prereg=json.loads(pr.read_text()), **sel), indent=1))
     lines = [f"# Run 3 world screen ({a.spec}, noise {NOISE}" + ("" if a.review_base_clearance_m is None else f", DIAGNOSTIC base clearance {a.review_base_clearance_m * 1e3:g} mm") + ")", "", f"passing: {sel['n_pass']}/{len(worlds)}; selected (first {a.take}): {sel['selected']}"
              + ("" if sel["enough"] else f"  -- FEWER than {a.take} passed"), "", "| world | outcome | refused_by | 11-20 grasp class | reason |", "|---|---|---|---|---|"]
