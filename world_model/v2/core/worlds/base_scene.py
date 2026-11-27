@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from world_model.v2.core import tasks as _TK
+
 
 # Base route pick -> place (ASSUMED): at the pick pose the arms' shoulder links (z ~ 0.8, 0.13 m in front of the base centre) touch the counter corner, so the base cannot turn
 # there (seen 11-09: the turn stalls at yaw ~0.4 rad against the counter).  Route: drive back RETREAT_M (-x), turn 180 deg in place, drive forward ADVANCE_M (now -x).
@@ -38,10 +40,10 @@ BC_DEPTH = 0.45        # ASSUMED m (range 0.35-0.45): inner depth (x), opening t
 BC_T = 0.02            # ASSUMED m: board / side / back thickness
 BC_GAP_M = -0.25       # ASSUMED m: after the base route the box FRONT face (-x, 0.10 m ahead of the obj origin) stands this far in front of the opening plane (negative = INSIDE: the base route
                        # itself drives the box 0.25 m into the compartment, the arms 0.05 m more)
-BC_INSERT_M = 0.05     # ASSUMED m: the arm's straight insert move (base frame +x after the turn).  USER range 0.10-0.20 is INFEASIBLE for the arms: SRS IK scan 11-16, the hold pose reaches
+BC_INSERT_M = _TK.BOOKCASE_INSERT_M    # ASSUMED m: the arm's straight insert move (base frame +x after the turn).  USER range 0.10-0.20 is INFEASIBLE for the arms: SRS IK scan 11-16, the hold pose reaches
                        # 0.05 m (joint margin 0.032 rad) but not 0.07-0.095 (left/right arm outside a joint limit).  Final: front face 0.30 m inside the opening, box centre 0.20 m inside, back face 0.10 m inside, 0.15 m to the back board (depth 0.45).
-BC_RETREAT_M = 0.50    # ASSUMED m: route "line -0.50"  (stack/tasks.py _BOOKCASE_ROUTE; keep in sync, tests/test_tasks_match_nero.py)
-BC_ADVANCE_M = 1.25    # ASSUMED m: route "line 1.0" + "line 0.25"  (sum of the segments after the 180 turn)
+BC_RETREAT_M = _TK.BOOKCASE_RETREAT_M    # derived from the TaskDef route (core/tasks.py: the one source)
+BC_ADVANCE_M = sum(_TK.BOOKCASE_ADVANCE_SEGS_M)    # derived: the sum of the route segments after the 180 turn
 BC_SUPPORT = "bookcase_l1"            # TaskDef.goal_support
 BC_DIM_NAMES = dict(inner_w="BC_INNER_W", inner_h="BC_INNER_H", floor_w="BC_FLOOR_W", plinth_h="BC_PLINTH_H", depth="BC_DEPTH", gap_m="BC_GAP_M", insert_m="BC_INSERT_M")
 GOAL_GEOMS = {"counter2": "counter2", "bookcase_l1": "bookcase_l1_floor"}      # goal_support name -> its MuJoCo geom

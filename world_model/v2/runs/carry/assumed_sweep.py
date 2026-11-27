@@ -964,12 +964,23 @@ def _load_classes(a):
     return {}
 
 
+E1_WORLDS_BY_TASK = {"box_bookcase": (5, 6, 22, 24, 29, 31, 41)}      # task -> its E1 (base-move) worlds, used when end_error_card cannot be imported
+
+
+def e1_worlds(task):
+    """the E1 worlds of `task`; a task without an entry raises."""
+    if task not in E1_WORLDS_BY_TASK:
+        raise KeyError(f"no E1 worlds for task {task!r}; have {sorted(E1_WORLDS_BY_TASK)}")
+    return E1_WORLDS_BY_TASK[task]
+
+
 def _e1_worlds():
+    e1_worlds(TASK)
     try:
         from world_model.v2.runs import end_error_card as EC
-        return tuple(EC.BASE_MOVE_WORLDS)
-    except Exception:
-        return (5, 6, 22, 24, 29, 31, 41)
+        return tuple(EC.base_move_worlds(TASK))
+    except ImportError:
+        return tuple(e1_worlds(TASK))
 
 
 def heldout_report(worlds):

@@ -13,7 +13,7 @@ Where the numbers come from (checked by world_model/v2/adapters/tests/test_tasks
   carry U / R      nero/contents/carry.py U_TILT_OBJ, U_TILT_CUP, R_TILT_OBJ, R_TILT_CUP, LID_*, R_SPEED, the drop test in CarryEpisode._check
   pan U / R        nero/pan/segments.py U, R
   goal             closed_chain.GOAL_DXY (xy offset), the carry tasks' goal terms = AgentChord ac_success (USER 11-09); pan success(seg); coffee_tray/env.py
-  contents prior   was probe.PRIOR = probe_trace.PRIOR = agentchord tasks.PRIOR (deleted 11-09; prior_box() is the one reader)
+  contents prior   prior_box() is the one reader
 """
 from __future__ import annotations
 
@@ -222,12 +222,15 @@ TASKS.update({t.name: t for t in (
 )})
 
 # ---- box_bookcase (USER 11-16): lift, base route, turn, insert the crate into the LOWER compartment of a 2-level bookcase, lower it, release.
-# Scene: nero/base/scene.py bookcase variant (BoxWorld(bookcase=True): bookcase INSTEAD of counter2); sizes there (ASSUMED, USER-approved defaults 11-16).
+# Scene: core/worlds/base_scene.py bookcase variant (BoxWorld(bookcase=True): bookcase INSTEAD of counter2); sizes there (ASSUMED, USER-approved defaults 11-16).
 # Route: back 0.5, turn 180, forward 1.0 + 0.25 (ASSUMED; |line| <= 1.0 m, 4 segments).  The box origin travels 2*(0.38 + 0.875) = 2.51 m (MODEL).
 # goal_dxy MODEL = scene.place_pose_xy(world) - world.obj_xy, place_pose_xy = mirror(obj_xy, mirror_centre(0.5, 1.25)) - (BC_INSERT_M, 0)
 #   = (-2*(0.38 + 0.875) - BC_INSERT_M, 2*(c_y - obj_y)) with c_y the base rotation-centre y; recomputed in adapters/tests/test_tasks_match_nero.py.
-_BOOKCASE_ROUTE = ("RB", (("line", -0.50), ("turn", 180.0), ("line", 1.0), ("line", 0.25)))      # ASSUMED (nero/base/scene.py BC_RETREAT_M / BC_ADVANCE_M)
-_BOOKCASE_INSERT_M = 0.05     # ASSUMED m, = nero/base/scene.py BC_INSERT_M (the arms reach 0.05 m, not the USER range 0.10-0.20: see there)
+BOOKCASE_RETREAT_M = 0.50                 # ASSUMED m: the route's first segment, line -BOOKCASE_RETREAT_M (the one source; the scene module derives its BC_RETREAT_M from it)
+BOOKCASE_ADVANCE_SEGS_M = (1.0, 0.25)     # ASSUMED m: the lines after the 180 turn, each <= 1.0 m (the scene's BC_ADVANCE_M is their sum)
+BOOKCASE_INSERT_M = 0.05                  # ASSUMED m: the arm's straight insert move; the arms reach 0.05 m, not the USER range 0.10-0.20 (see core/worlds/base_scene.py BC_INSERT_M)
+_BOOKCASE_ROUTE = ("RB", (("line", -BOOKCASE_RETREAT_M), ("turn", 180.0)) + tuple(("line", x) for x in BOOKCASE_ADVANCE_SEGS_M))      # ASSUMED
+_BOOKCASE_INSERT_M = BOOKCASE_INSERT_M
 _BOOKCASE_DXY = (-2.56, 0.0209)                                                                   # MODEL, NOMINAL world only (see above); readers use adapters/base_sweep.goal(world)
 
 
@@ -262,7 +265,9 @@ FIXED_OF = {"tray6_behind": "tray6", "box_behind": "box", "box_bookcase": "box",
 
 BASE_TASKS = ("tray6_behind", "box_behind", "box_bookcase", "box_bookcase_v2")      # TaskDef.base == "swerve": the object goes to the counter BEHIND the robot; the base can move (base_move)
 BOOKCASE_TASKS = ("box_bookcase", "box_bookcase_v2")      # the tasks whose goal is the lower compartment of the bookcase
-GRASP_TASKS = ("box_bookcase", "box_bookcase_v2")    # tasks whose plan STARTS with the grasp step (the crate stands on counter 1, the claws open); every other task starts welded, as before (11-20 plan series B)
+# tasks whose plan STARTS with the grasp step (the crate stands on counter 1, the claws open); every other task starts welded, as before (11-20 plan
+# series B)
+GRASP_TASKS = ("box_bookcase", "box_bookcase_v2")
 
 
 def fixed_task(name: str) -> str:

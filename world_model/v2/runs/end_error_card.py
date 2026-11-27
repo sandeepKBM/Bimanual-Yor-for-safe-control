@@ -65,7 +65,19 @@ def set_task(name):
     """select the loaded-family task (a TaskDef name: its world, route and goal support); box_bookcase = the default.  A job / record carries `task` only when it is not the default."""
     global TASK
     TASK = str(name)
-BASE_MOVE_WORLDS = (5, 6, 22, 24, 29, 31, 41)        # the base-move worlds whose pre-grasp plan compiled in the 11-20 approach scan (scanB)
+BASE_MOVE_WORLDS_BY_TASK = {                         # task -> the base-move worlds whose pre-grasp plan compiled in the 11-20 approach scan (scanB)
+    "box_bookcase": (5, 6, 22, 24, 29, 31, 41),
+}
+
+
+def base_move_worlds(task):
+    """the base-move worlds of `task`; a task without an entry raises (the scan was run for the listed tasks only)."""
+    if task not in BASE_MOVE_WORLDS_BY_TASK:
+        raise KeyError(f"no base-move worlds for task {task!r}; have {sorted(BASE_MOVE_WORLDS_BY_TASK)}")
+    return BASE_MOVE_WORLDS_BY_TASK[task]
+
+
+BASE_MOVE_WORLDS = BASE_MOVE_WORLDS_BY_TASK[DEFAULT_TASK]      # the default task's table
 COMPILED = (                                         # (world, (dx_m, dy_m, dyaw_deg), arms) that compiled in that scan (status "compiles")
     (5, (0, 0, -15), "tucked"), (5, (0, 0, -10), "tucked"), (5, (0.05, 0, -5), "tucked"), (5, (0.05, 0, 0), "tucked"), (5, (0.05, 0, 0), "pregrasp"), (5, (0.05, 0, 5), "tucked"),
     (6, (0.05, 0, 0), "tucked"), (6, (0.05, 0, 0), "pregrasp"), (22, (0.05, 0, 0), "tucked"), (22, (0.05, 0, 0), "pregrasp"), (24, (0.05, 0, 0), "tucked"), (24, (0.05, 0, 0), "pregrasp"),
@@ -85,7 +97,8 @@ FAMILIES = ("C", "C_open", "G", "R")
 ALL_ARMS, ALL_FAMILIES = ARMS + ("loaded",), FAMILIES + ("T",)    # "loaded" (11-21): the carry drive, the crate welded to the claws and riding; family T = the task's nominal carry route (loaded only)
 G_SAMPLE_LOADED, R_SAMPLE_LOADED, G_SAMPLE_SEED = 200, 200, 20261121   # ASSUMED (owner 11-21): the loaded G and R families are seeded subsamples of this many of their jobs ("sampled subset")
 LOADED_GRID_KG = (0.5, 2.5, 4.5)                        # ASSUMED grid inside the prior mass range 0.5..5.0 kg (TaskDef.prior); the heaviest end 5.0 is not driven (claw payload cap ~5.1 kg total)
-LOADED_VARIANTS = ("m0.5", "m2.5", "m4.5", "m4.5++", "m4.5--")   # kg at the COM centre; 4.5 kg also at the two diagonal horizontal corners (+hx, +hy), (-hx, -hy) of the prior COM box (ASSUMED sampled variants)
+# kg at the COM centre; 4.5 kg also at the two diagonal horizontal corners (+hx, +hy), (-hx, -hy) of the prior COM box (ASSUMED sampled variants)
+LOADED_VARIANTS = ("m0.5", "m2.5", "m4.5", "m4.5++", "m4.5--")
 OK_KINDS = frozenset({"route_unfinished", "wheel_liftoff"})   # USER 11-22: a back-wheel hover with a level base is not a failure
 RESULTS = Path(__file__).resolve().parents[1] / "nero" / "results"
 END_CARD = RESULTS / "base_end_error_2026-11-22/CARD.json"           # = adapters/grasp_rows.CARD
@@ -309,7 +322,7 @@ def grid_offsets() -> list:
 
 def jobs(families=FAMILIES, arms=ARMS, levels=LEVELS, g_sample=None, r_sample=None) -> list:
     """deterministic job list, slow first (C, R, C_open, G).  dict(job_id, family, world, cell | None, route | None, arms, pose_ix | None (pregrasp pose of G / R: index into the sorted
-    pose keys), open, stops, levels).  C / C_open: world, cell and arms from COMPILED; G: world = BASE_MOVE_WORLDS[j % 7], cell = the lattice offset; R: the seeded route."""
+    pose keys), open, stops, levels).  C / C_open: world, cell and arms from COMPILED; G: world = base_move_worlds(TASK)[j % n], cell = the lattice offset; R: the seeded route."""
     out = []
     for fam in ("C", "R", "C_open", "G"):
         if fam not in families:
@@ -322,11 +335,11 @@ def jobs(families=FAMILIES, arms=ARMS, levels=LEVELS, g_sample=None, r_sample=No
         elif fam == "G":
             for j, cell in enumerate(grid_offsets()):
                 for a in (x for x in arms if x in ARMS):
-                    out.append(dict(job_id=f"G-{j:04d}-{a}", family="G", world=BASE_MOVE_WORLDS[j % 7], cell=list(cell), route=None, arms=a, pose_ix=j, open=True, stops=False, levels=list(levels)))
+                    out.append(dict(job_id=f"G-{j:04d}-{a}", family="G", world=base_move_worlds(TASK)[j % len(base_move_worlds(TASK))], cell=list(cell), route=None, arms=a, pose_ix=j, open=True, stops=False, levels=list(levels)))
         else:
             for j, r in enumerate(random_routes()):
                 for a in (x for x in arms if x in ARMS):
-                    out.append(dict(job_id=f"R-{j:03d}-{a}", family="R", world=BASE_MOVE_WORLDS[j % 7], cell=None, route=[list(s) for s in r], arms=a, pose_ix=j, open=True, stops=False, levels=list(levels)))
+                    out.append(dict(job_id=f"R-{j:03d}-{a}", family="R", world=base_move_worlds(TASK)[j % len(base_move_worlds(TASK))], cell=None, route=[list(s) for s in r], arms=a, pose_ix=j, open=True, stops=False, levels=list(levels)))
     if "loaded" in arms:
         out = loaded_jobs(families, levels, g_sample, r_sample) + out
     return out
