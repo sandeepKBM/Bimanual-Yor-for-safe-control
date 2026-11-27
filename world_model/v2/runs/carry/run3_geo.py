@@ -123,8 +123,29 @@ def load_record(path: Path):
     return d if isinstance(d, dict) and d.get("schema") == GL.SCHEMA else None
 
 
-def done_worlds(out):
-    return {int(p.stem[1:]) for p in (Path(out) / "worlds").glob("w[0-9][0-9]*.json") if load_record(p) is not None}
+def _review_note(v):
+    return None if v is None else f"DIAGNOSTIC review: base-move sweep clearance {float(v) * 1e3:g} mm"
+
+
+def done_worlds(out, task=None, spec=None, noise=None, review_base_clearance_m=None):
+    """-> the worlds --resume skips: a record of this schema whose outcome is not "error" (a crashed world runs again).  With task / spec / noise given, a finished record of
+    another task, proposer spec, noise or review clearance is refused (SystemExit naming the worlds): one --out folder holds one configuration."""
+    done, other = set(), []
+    for p in (Path(out) / "worlds").glob("w[0-9][0-9]*.json"):
+        d = load_record(p)
+        if d is None or d.get("outcome") == "error":
+            continue
+        if task is not None:
+            note = _review_note(review_base_clearance_m)
+            has = [a for a in d.get("assumptions") or [] if str(a).startswith("DIAGNOSTIC review: base-move sweep clearance")]
+            got = (d.get("task"), (d.get("proposer") or {}).get("spec"), (d.get("geometry") or {}).get("noise"), bool(has) and any(str(a).startswith(note) for a in has) if note else not has)
+            if got != (task, spec, noise, True):
+                other.append(f"{p.name}: task {got[0]}, spec {got[1]}, noise {got[2]}, review clearance {'matches' if got[3] else 'differs'}")
+                continue
+        done.add(int(p.stem[1:]))
+    if other:
+        raise SystemExit(f"--resume refused: {out} holds records of another configuration ({len(other)}): " + "; ".join(other[:3]) + "; use a new --out")
+    return done
 
 
 def clean_tmp(out):
@@ -270,7 +291,7 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     (out / "worlds").mkdir(exist_ok=True)
     clean_tmp(out)
-    done = done_worlds(out) if a.resume else set()
+    done = done_worlds(out, a.task, a.spec, a.noise, a.review_base_clearance_m) if a.resume else set()
     todo = [i for i in worlds if i not in done]
     cache = Path(a.cache) if a.cache else out / "llm_cache"
     cache.mkdir(parents=True, exist_ok=True)

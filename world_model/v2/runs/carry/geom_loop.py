@@ -615,6 +615,8 @@ def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
                geometry=dict(noise=gcfg.noise, noise_seed=int(gcfg.noise_seed), prior_contradictions=[], contradictions=[]), queries=[], callbacks=[], rows=[], plan=dict(final=None, plan_key=None, reasks=0),
                run=None, assumptions=assumptions_list() + (["TEST-ONLY exact_readings: every reading is the TRUE value with half-width 0 (MODEL); not a measurement"] if gcfg.exact_readings else []), phases={}, scoring=None, wall_s=None)
     r = None
+    from world_model.v2.proposer import mock as MK
+    MK.set_current_world(i)                                                      # a mock re-ask through a new object uses THIS world, never the worker's previous world
     BR.REVIEW_BASE_CLEARANCE_M = gcfg.review_base_clearance_m                    # None (the default) = the backend CLEARANCE_MIN
     if gcfg.review_base_clearance_m is not None:
         rec["assumptions"].append(f"DIAGNOSTIC review: base-move sweep clearance {gcfg.review_base_clearance_m * 1e3:g} mm in place of CLEARANCE_MIN (ASSUMED 5 mm); not the adopted value")

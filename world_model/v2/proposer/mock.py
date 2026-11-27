@@ -260,11 +260,18 @@ def load_geo_fixture(world_i, hand_first=False):
 
 
 def _world_of(images):
+    """the world index of a photo path: the LAST path component w<N> (the run's photos/w<NN>/ folder), so a parent folder such as /data/w2_test/ is never taken.  None = no image names one."""
     for p in images or []:
-        mm = re.search(r"(?:^|/)w(\d+)(?:/|_|\.|$)", str(p))
-        if mm:
-            return int(mm.group(1))
+        hits = [int(mm.group(1)) for mm in re.finditer(r"(?:^|/)w(\d+)(?=/|_|\.|$)", str(p))]
+        if hits:
+            return hits[-1]
     return None
+
+
+def set_current_world(world_i):
+    """the world the run is on now (geom_loop.run_world_geo calls it at the start of every world): a later request through a NEW mock object (a re-ask) uses this world, never the
+    previous world of the same worker process.  None = no world."""
+    _ORACLE_STATE["world"] = None if world_i is None else int(world_i)
 
 
 def geo_reply_fixture(ents, variant="ok"):
@@ -389,6 +396,8 @@ class MockProposer(Backend):
             return json.dumps({"entities": "none"})
         if GEO_MARK in text or GEO_REJECT in text:
             wi = _world_of(images)
+            if wi is None and images:                               # photos that name no world: fail loud, never the hand world's fixture
+                raise ValueError(f"mock geometry request: no w<N> folder in the photo paths {list(images)[:2]}")
             self._fix = load_geo_fixture(HAND_WORLD if wi is None else wi)
             self._wi = HAND_WORLD if wi is None else wi
             _ORACLE_STATE["world"] = self._wi                   # later requests may come through a NEW backend object (re-asks): the world of the last geometry request of this process

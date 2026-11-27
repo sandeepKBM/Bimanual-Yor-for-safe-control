@@ -650,12 +650,6 @@ def w_bind(p, ctx):
     return out
 
 
-def _patch_mock_world_of():
-    """mock._world_of reads a 2-digit world index from the photo path ('w100' -> None -> world 2!): patch it to read any number of digits (inside the worker only)."""
-    from world_model.v2.proposer import mock as MK
-    MK._world_of = lambda images: next((int(mm.group(1)) for mm in (re.search(r"(?:^|/)w(\d+)(?:/|_|\.|$)", str(x)) for x in (images or [])) if mm), None)
-
-
 def _patch_more(mode):
     """scripted stand-ins for a proposer that keeps asking for more geometry: 'always' never plans; 'until_notice' plans only after the 'ROUND LIMIT' notice.  NOT a model (ASSUMED behaviour)."""
     from world_model.v2.proposer import mock as MK
@@ -681,7 +675,6 @@ def w_plan_now(p, ctx):
     fx_dir = work / "fixtures"
     GF.make(i, fx_dir)
     MK.FIXTURE_DIR = fx_dir                                          # fixtures of the held-out world (generated from the sim segmentation, as geo_box_fixtures) instead of the repo's 0..9
-    _patch_mock_world_of()
     if cl.get("cls") == "base_move":
         MK.ORACLE_PREMOVE[int(i)] = tuple(float(v) for v in cl["cell"])         # the oracle's pre-grasp offset of this world = the first compiling cell of heldout's search
     if behaviour:
