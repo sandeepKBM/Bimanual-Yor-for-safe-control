@@ -836,9 +836,6 @@ class Ctx:
                      assumptions=dict(model="USER 11-17: safe = resting on a support; an object held in the arms is not"), why="held in the arms: not on a support (USER 11-17)")
             rows = [ns, self.torque_row(model, theta, model.static[arg], 0.0, "hold_poses"),
                     missing("R_K", "not computed: hold is not a safe landing (USER 11-17)")]
-        elif kind == "hold" and arg in model.names:
-            rows = [self.torque_row(model, theta, model.static[arg], 0.0, "hold_poses"),
-                    self.witness(model, model.names.index(arg), theta, f"remaining plan from {arg}: depth 1 (covers every hold pose of the segment)")]
         else:
             rows = [missing("S", f"landing {landing!r}: no S check built (let go in the air / set down elsewhere than the start or the goal)"),
                     missing("R_K", f"R_K witness not built for landing {landing}")]
@@ -1105,10 +1102,21 @@ def _worst_sweep(results: list) -> dict:
 
 
 def _sweep_job(a):
-    """pool worker: one BR.check_continuation (world, geo, prev, pose, rem); the backend is the default one of the worker."""
+    """pool worker: one BR.check_continuation (world, geo, prev, pose, rem).  Under spawn the worker starts with default module globals, so the parent's use_backend() module name and
+    REVIEW_BASE_CLEARANCE_M ride in the job args (a 5-tuple = the default backend, no review value) and are re-entered here."""
+    import contextlib
+    import importlib
     from world_model.v2.backends import base_route as BR
-    world, geo, prev, pose, rem = a
-    return BR.check_continuation(world, geo, prev, pose, rem, backend=BR.default_backend())
+    world, geo, prev, pose, rem = a[:5]
+    be_name = a[5] if len(a) > 5 else None
+    review = a[6] if len(a) > 6 else None
+    old = BR.REVIEW_BASE_CLEARANCE_M
+    BR.REVIEW_BASE_CLEARANCE_M = review
+    try:
+        with (BR.use_backend(importlib.import_module(be_name)) if be_name else contextlib.nullcontext()):
+            return BR.check_continuation(world, geo, prev, pose, rem, backend=BR.default_backend())
+    finally:
+        BR.REVIEW_BASE_CLEARANCE_M = old
 
 
 def base_stop_record(ctx: Ctx, model: PathModel, theta_t: TH.ThetaSet, ix: int, skills=None, card=None, level=None) -> dict:
@@ -1186,7 +1194,8 @@ def base_stop_record(ctx: Ctx, model: PathModel, theta_t: TH.ThetaSet, ix: int, 
         jobs = list(pending.items())
         pending = None
         order = sorted(range(len(jobs)), key=lambda i: -len(BR.route_poses(jobs[i][1][0], jobs[i][1][1])))        # biggest first (load balance); results are stored by key
-        args = [(ctx.world, model.geo, prev, jobs[i][1][0], jobs[i][1][1]) for i in order]
+        be_name = BR._BACKEND_OVERRIDE.__name__ if BR._BACKEND_OVERRIDE is not None else None        # the active use_backend() module, re-entered in the spawned workers
+        args = [(ctx.world, model.geo, prev, jobs[i][1][0], jobs[i][1][1], be_name, BR.REVIEW_BASE_CLEARANCE_M) for i in order]
         import multiprocessing as mp
         with mp.get_context("spawn").Pool(min(ctx.procs, max(1, len(args))), maxtasksperchild=3) as pool:
             for i, r in zip(order, pool.imap(_sweep_job, args, chunksize=1)):

@@ -325,7 +325,7 @@ def inputs_for_world(task, world, wp=None):
     from world_model.v2.backends.carry import envelope as E
     from world_model.v2.backends.scenes import contents as SC
     be = BR.default_backend()                                         # M3: a set backend's compose() is the GROWN scene (the collision rows then run on it)
-    k = (str(task), repr(world), wp, getattr(be, "__name__", repr(be)))
+    k = (str(task), repr(world), wp, getattr(be, "__name__", repr(be)), BR._base_clr(be))      # the effective clearance: base_route.check reads it (CLEARANCE_MIN / the REVIEW override)
     if k not in _WORLD_INPUTS:
         wpl = planning_world(world, wp)                                                # a pre-grasp base_move: the planning world has the base at its end pose
         m = be.compose(wpl) if is_base_task(task) else SC.compose(wpl)
@@ -1045,8 +1045,20 @@ class RefusedMemo:
         self.msg, self.info = msg, info
 
 
+def _route_memo_extra(inp):
+    """what BR.check / check_pre read besides inp.key(): the effective base clearance (backend CLEARANCE_MIN or the REVIEW override) and the base-move levels (carry_tracking_margin(level, ...)).
+    () for a plan without a base move, so fixed-base keys are unchanged."""
+    wp = inp.wp
+    if wp is None or not (wp.base or wp.pre_base):
+        return ()
+    return (BR._base_clr(BR.default_backend()), tuple(lv for _, _, lv in wp.base), tuple(lv for _, lv, _ in wp.pre_base))
+
+
 def geometry_for(inp: PlanInputs):
     k = inp.key()
+    ex = _route_memo_extra(inp)
+    if ex:
+        k = (k, ex)
     if isinstance(_GEO.get(k), RefusedMemo):
         raise PlanRefused(_GEO[k].msg, **_GEO[k].info)
     if k not in _GEO:
