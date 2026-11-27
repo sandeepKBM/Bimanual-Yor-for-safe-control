@@ -35,7 +35,6 @@ from world_model.v2.core.results import BASE_END_ERROR_V2_CARD  # noqa: E402
 GAP_S = 0.5                 # ASSUMED: rest after each route segment (smoke gap) [s]
 END_CARDS_EXTRA = (BASE_END_ERROR_V2_CARD,)      # MEASURED (sim, protocol of runs/end_error_card.py; core/results.py): further cards the LOADED keys are looked up in when END_CARD lacks the key (a missing file = no keys; an existing key is never taken from here)
 END_CARD = "nero/results/base_end_error_2026-11-22/CARD.json"                   # path_dev per key "arms/level" and "loaded:<task>/<level>" (nero/base/end_error_card.py); relative to world_model/v2 (read as JSON: no physics import)
-MIN_LINE_M = 1e-6
 
 
 _BACKEND_OVERRIDE = None       # use_backend(): a module with base_sweep's calls (the measured-set backend adapters/geom_world); None = the truth backend
@@ -45,6 +44,31 @@ REVIEW_BASE_CLEARANCE_M = None # DIAGNOSTIC ONLY (USER 11-23 "Search + review th
 def _base_clr(be):
     """the clearance every base-move sweep row needs before the tracking margin: the backend CLEARANCE_MIN, or the diagnostic review value when set."""
     return float(REVIEW_BASE_CLEARANCE_M) if REVIEW_BASE_CLEARANCE_M is not None else float(getattr(be, "CLEARANCE_MIN", 0.005))
+
+
+def sweep_threshold(be, margin_m):
+    """the ONE whole-route base clearance rule of the plan's base_move row: the swept min distance must be >= _base_clr(be) + the tracking margin (MEASURED card).  -> (threshold_m, clr_m)."""
+    clr = _base_clr(be)
+    return clr + float(margin_m), clr
+
+
+def query_tracking_margin(task, levels, card_path=None):
+    """margin for a model-query path (no route, no level): the LARGEST path_dev.dev_max_m over the valid "loaded:<task>/<level>" entries of `levels` (conservative; route coverage NOT judged).
+    -> (margin_m, tag, src, level); (None, why, None, None) when no level has a valid entry."""
+    best, why = None, []
+    for lv in levels:
+        e, key, src, _note, w = _loaded_entry(lv, task, None, card_path)
+        if e is None:
+            why.append(w)
+            continue
+        try:
+            m, tag = _path_dev_margin(e, key, src)
+        except (ValueError, KeyError, TypeError, AttributeError) as ex:
+            why.append(f"missing_card: {key} in {src}: {ex.__class__.__name__}")
+            continue
+        if best is None or m > best[0]:
+            best = (m, tag, src, lv)
+    return best if best else (None, "; ".join(why) or "missing_card: no levels", None, None)
 
 
 def default_backend():
@@ -183,7 +207,7 @@ def _loaded_entry(level, task, route, card_path=None):
             e = _read_card(src)["per"][key]
             if not e.get("valid"):
                 return None, key, src, "", f"missing_card: {key} invalid in {src} (U kinds {e.get('U_kinds')})"
-            why, note = card_covers(e["covered"], route)
+            why, note = card_covers(e["covered"], route) if route is not None else ("", "")      # route None: the caller has no route (model_query path_clear): the coverage is NOT judged
             if why:
                 return None, key, src, "", f"missing_card: route outside the measured family of {key} ({why})"
             return e, key, src, note, ""
@@ -534,7 +558,7 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=None, card_path=
     p0 = be.start_pose(world)
     poses = route_poses(p0, route)
     clr = _base_clr(be)
-    r = be.sweep(world, poses, q_hold=q_hold, obj_off=tuple(float(x) for x in off), clearance_min=clr + margin_m)
+    r = be.sweep(world, poses, q_hold=q_hold, obj_off=tuple(float(x) for x in off), clearance_min=sweep_threshold(be, margin_m)[0])
     end = route_end(p0, route)
     req = tuple(be.required_end_pose(world)) if hasattr(be, "required_end_pose") else None
     info = dict(end_pose_required=None if req is None else [float(a) for a in req],

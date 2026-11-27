@@ -240,14 +240,15 @@ TASKS["box_bookcase"] = replace(TASKS["box_behind"], name="box_bookcase", routes
 # the bookcase dimensions (BoxWorld.bc_dims) and the counter / pan-table fields ride in world_kw, so every process that builds a world from (task name, world index) gets them.
 # The route RB is the same as box_bookcase's (retreat 0.50, turn 180, advance 1.25 as lines of <= 1.0 m); only the insert (arm move after the route) is 0.
 _V2 = "ASSUMED (USER 11-23 approved layout T7CY3)"
+_V2_INSERT_M = 0.0            # ASSUMED (USER 11-23 approved layout T7CY3) m: the ONE source of box_bookcase_v2's insert: TaskDef.insert_m AND the world's bc_dims insert_m both read it
 _V2_BC_DIMS = (("inner_w", 1.20),     # ASSUMED (USER 11-23 approved layout T7CY3) m: inner width of the compartments (box_bookcase: 1.10)
                ("gap_m", -0.22),      # ASSUMED (USER 11-23 approved layout T7CY3) m: box front face this far in front of the opening plane, negative = inside (box_bookcase: -0.25)
-               ("insert_m", 0.0))     # ASSUMED (USER 11-23 approved layout T7CY3) m: the arm's straight insert after the route (box_bookcase: 0.05); = TaskDef.insert_m below
+               ("insert_m", _V2_INSERT_M))     # ASSUMED (USER 11-23 approved layout T7CY3) m: the arm's straight insert after the route (box_bookcase: 0.05); = TaskDef.insert_m below
 # inner_h .35, floor_w .30, plinth_h .15, depth .45 are the module constants of core/worlds/base_scene.py (the same as box_bookcase's).
 _V2_COUNTER_HALF = (0.20, 0.12, 0.03)     # ASSUMED (USER 11-23 approved layout T7CY3) m: counter y half 0.12 (box_bookcase: the BoxWorld default 0.15, i.e. -0.03)
 _V2_TABLE_TOP_Z = 0.69                    # ASSUMED (USER 11-23 approved layout T7CY3) m: pan table top (box_bookcase: the BoxWorld default 0.76, i.e. -0.07)
 _V2_DXY = (_BOOKCASE_DXY[0] + _BOOKCASE_INSERT_M, _BOOKCASE_DXY[1])      # MODEL, NOMINAL world only: insert 0 instead of 0.05
-TASKS["box_bookcase_v2"] = replace(TASKS["box_bookcase"], name="box_bookcase_v2", insert_m=0.0, goal_dxy=_V2_DXY,
+TASKS["box_bookcase_v2"] = replace(TASKS["box_bookcase"], name="box_bookcase_v2", insert_m=_V2_INSERT_M, goal_dxy=_V2_DXY,
                                    lift_extra_m=0.03,                     # ASSUMED (USER 11-23 approved layout T7CY3) m: lift above the planner zc (box_bookcase oracle: 0.02)
                                    world_kw=(("shelf", False), ("bookcase", True), ("counter_half", _V2_COUNTER_HALF), ("table_top_z", _V2_TABLE_TOP_Z), ("bc_dims", _V2_BC_DIMS)),
                                    note=f"{_BEHIND_NOTE}; box_bookcase with the layout approved 11-23 (T7CY3: bookcase inner width 1.20, gap -0.22, insert 0, counter y half 0.12, pan table top -0.07 m); all {_V2}; "

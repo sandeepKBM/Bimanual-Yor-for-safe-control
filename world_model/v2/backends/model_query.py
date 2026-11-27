@@ -219,7 +219,7 @@ def _legs(wps):
     return out
 
 
-def _path_query(p, backend, world):
+def _path_query(p, backend, world, task=None):
     poses = _legs(p["waypoints"])
     if len(poses) > MAX_POSES:
         raise _Invalid(f"waypoints: {len(poses)} samples (straight legs, 1 cm / 2 deg) > {MAX_POSES}; shorten the path")
@@ -229,19 +229,26 @@ def _path_query(p, backend, world):
         yaw0 = backend.start_pose(world)[2]
         dx, dy = p["object_pose"][0] - xy0[0], p["object_pose"][1] - xy0[1]
         off = (math.cos(yaw0) * dx + math.sin(yaw0) * dy, -math.sin(yaw0) * dx + math.cos(yaw0) * dy, 0.0)      # world shift -> start frame (R0^T)
-    clr = float(getattr(backend, "CLEARANCE_MIN", 0.005))
-    r = backend.sweep(world, poses, obj_off=off, clearance_min=clr)
+    from world_model.v2.backends import base_route as BR
+    tname = getattr(task, "name", task)
+    margin, mtag, msrc, mlevel = BR.query_tracking_margin(tname, tuple(backend.levels()) if hasattr(backend, "levels") else (), card_path=None)
+    if margin is None:                                                         # fail closed: the plan rule needs the MEASURED card margin
+        raise GeometryMissing(f"path_clear: the plan's base_move rule needs the tracking margin of the end-error card: {mtag}")
+    thr, clr = BR.sweep_threshold(backend, margin)                            # the ONE whole-route rule of base_route.check: CLEARANCE_MIN + card margin
+    rule = dict(name="base_route.check: sweep min distance >= CLEARANCE_MIN + MEASURED tracking margin", clearance_min_m=clr, tracking_margin_m=margin,
+                threshold_m=thr, margin_level=mlevel, margin_tag=mtag, margin_src=msrc, margin_note="largest over the levels with a valid loaded entry; route coverage not judged")
+    r = backend.sweep(world, poses, obj_off=off, clearance_min=thr)
     md = float(r["min_dist"])
-    vals = dict(min_dist_m=md, clearance_min_m=clr, n_poses=int(r.get("n_poses", len(poses))), worst=r.get("worst"),
+    vals = dict(min_dist_m=md, clearance_min_m=thr, rule=rule, n_poses=int(r.get("n_poses", len(poses))), worst=r.get("worst"),
                 by_leg={int(k): float(v) for k, v in (r.get("by_segment") or {}).items()})
     if not p["carrying"]:
         vals["note"] = "the sweep always includes the welded load: with carrying=false the number is a lower bound" + (
             " (the binding pair is in the load group)" if (r.get("worst") or {}).get("group") == "load" else "")
-    if md >= clr:
-        return "ok", vals, f"min clearance {md:.4f} m >= {clr} m along {len(p['waypoints'])} waypoints"
+    if md >= thr:
+        return "ok", vals, f"min clearance {md:.4f} m >= {thr:.4f} m (plan rule: {clr} m + card margin {margin:.4f} m) along {len(p['waypoints'])} waypoints"
     w = r.get("worst") or {}
-    vals["binding"] = [dict(kind="clearance", dist_m=md, required_m=clr, leg=w.get("seg"), pose=w.get("pose"), group=w.get("group"), pair=w.get("pair"))]
-    return "limit", vals, f"clearance {md:.4f} m < {clr} m at leg {w.get('seg')} pose {w.get('pose')}, {w.get('group')} group, pair {w.get('pair')}"
+    vals["binding"] = [dict(kind="clearance", dist_m=md, required_m=thr, leg=w.get("seg"), pose=w.get("pose"), group=w.get("group"), pair=w.get("pair"))]
+    return "limit", vals, f"clearance {md:.4f} m < {thr:.4f} m (plan rule: {clr} m + card margin {margin:.4f} m) at leg {w.get('seg')} pose {w.get('pose')}, {w.get('group')} group, pair {w.get('pair')}"
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ entry point
@@ -258,7 +265,7 @@ def answer(query, task, backend, world, geometry_mode=False) -> dict:
         if geometry_mode and not is_set:
             return _out(query, "missing", "truth backend blocked in geometry mode", None, False)
         if name == "path_clear":
-            st, vals, why = _path_query(p, backend, world)
+            st, vals, why = _path_query(p, backend, world, task)
         else:
             st, vals, why = _hold_query(name, p, backend, world)
         return _out(query, st, why, vals, is_set)
