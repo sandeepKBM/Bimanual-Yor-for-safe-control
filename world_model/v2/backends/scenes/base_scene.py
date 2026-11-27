@@ -179,9 +179,11 @@ def _swerve_builder(second_table, base):
 
 @contextlib.contextmanager
 def use_swerve_scene(second_table=True, base="swerve"):
-    """inside the block contents.scenes.build_spec (hence carry.CarryEpisode(world), which calls it) builds THIS scene.  Restored on exit."""
+    """inside the block contents.scenes.build_spec (hence carry.CarryEpisode(world), which calls it) builds THIS scene.  Restored on exit to the builder active before the
+    block (nested blocks and outside wrappers survive)."""
+    prev = SC.build_spec
     SC.build_spec = _swerve_builder(second_table, base)
     try:
         yield
     finally:
-        SC.build_spec = _ORIG_BUILD
+        SC.build_spec = prev
