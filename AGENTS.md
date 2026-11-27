@@ -35,6 +35,9 @@ Folder names are under `world_model/v2/`.
   (seconds).
 - A refactor keeps the goldens: `python -m world_model.v2.runs.goldens --check` prints SAME for all five. Do not export
   `MUJOCO_GL` for it.
+- A change that moves a golden on purpose writes a new store folder (`goldens --write --dir <new folder>`, OSMesa, the check's
+  renderer), adds its README.txt (commit, cause, ruling per smoke) and moves `GOLDEN_DIR` in the same commit. `--write` refuses
+  a folder that already holds goldens.
 - Settings are read through `world_model/v2/core/config.py` (`config()`, `override()`); no code reads `BIMANUAL_*` itself
   (`tests/fast/test_env_reads.py` fails on one). A new setting is a new field there, not a new variable read elsewhere.
 - Scratch files: the session scratchpad, or `$CLAUDE_JOB_DIR/tmp` when set. Never `/tmp` (parallel jobs clobber it).

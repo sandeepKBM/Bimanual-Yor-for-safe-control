@@ -58,6 +58,7 @@ run3_mock 2, run3_mock_w2 3 (all DIFF). Largest changes:
 | carry | segment-0 nominal `cup_tilt_max` 0.5239 -> 0.4193 (lower), `Fz_max` 5.0832 -> 5.0673, `fl_res_static_min_m` 0.0243 -> 0.0068, `e_int_deg` 0.101 -> 0.0994 |
 | base_route | `cup_tilt_max_deg` 0.469 -> 0.4892, `F_end_mean/left[1]` -0.619 -> -0.0679, `right[1]` 0.6231 -> 0.076 (N), `obj_end_xyz[0]` -1.3763 -> -1.3767 |
 | rows | worst waypoint: `box/static_cell/worst_one/wp` p11 -> p0; `tray2/.../lift/torque_payload/worst/wp` p6 -> p0; `place` p13 -> p18 |
+| rows | box place payload row binds: `box/static_cell/rows/place/torque_payload/u_max` inf -> 1.0417, `u_best_split` inf -> 0.6697, `box/static_cell/u_one_nom` inf -> 1.3395; `worst_one` binding none -> payload, worst joint 5, worst mass 2.5 -> 3.0 kg; `ok` false in both |
 | run3_mock | `refusal/why` clearance count 16/12 -> 14/12 (two hold poses lost) |
 | run3_mock_w2 | first rejection reason of the rejected plan attempts changes from segment 2 `Lift_Top_collision` to segment 0 (line -0.7154 m) `left_arm_link4_col` |
 

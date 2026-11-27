@@ -1,6 +1,6 @@
 """runs/goldens.py -- golden outputs of four fixed deterministic sim smokes, for the restructure (every move commit must reproduce them).  SIMULATION ONLY.
 
-  python -m world_model.v2.runs.goldens --write [--only carry,rows]   write <GOLDEN_DIR>/<smoke>.json (+ SHA256SUMS.txt)
+  python -m world_model.v2.runs.goldens --write [--only carry,rows]   write <dir>/<smoke>.json (+ <smoke>.sha256); refused (exit 2) when <dir> already holds one of them
   python -m world_model.v2.runs.goldens --check [--only ...]          recompute and compare to the written JSON: SAME / DIFF per smoke, exit 1 on any DIFF
 
 Smokes (cheapest existing calls, the arguments the tests use):
@@ -28,7 +28,7 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")
 os.environ.setdefault("PYOPENGL_PLATFORM", "osmesa")
 os.environ.setdefault("BIMANUAL_NO_NETWORK", "1")
 
-GOLDEN_DIR = Path("/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-11-22")
+GOLDEN_DIR = Path("/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-11-26_route")
 SMOKES = ("carry", "base_route", "rows", "run3_mock", "run3_mock_w2")
 SIG = 9
 
@@ -177,6 +177,11 @@ def main(argv=None):
     if bad:
         ap.error(f"unknown smoke {bad}; choose from {SMOKES}")
     gd = Path(a.dir)
+    if a.write:                                                   # a store is written once: a re-baseline goes to a NEW folder (and GOLDEN_DIR moves to it)
+        have = [s for s in names if (gd / f"{s}.json").exists()]
+        if have:
+            print(f"refused: {gd} already holds {have}; write a new store with --dir <new folder>", file=sys.stderr, flush=True)
+            return 2
     rc = 0
     for name in names:
         doc, wall = compute(name)
