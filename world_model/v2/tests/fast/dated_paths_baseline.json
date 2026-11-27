@@ -105,9 +105,6 @@
   "results/base_card_unloaded_2026-11-22": 1,
   "results/base_end_error_2026-11-22": 1
  },
- "runs/goldens.py": {
-  "results/restructure_goldens_2026-11-22": 1
- },
  "runs/pan/drake_spike/unit_tests.py": {
   "results/drake_spike_2026-10-30": 1
  },

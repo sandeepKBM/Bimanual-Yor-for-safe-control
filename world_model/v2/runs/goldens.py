@@ -28,7 +28,9 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")
 os.environ.setdefault("PYOPENGL_PLATFORM", "osmesa")
 os.environ.setdefault("BIMANUAL_NO_NETWORK", "1")
 
-GOLDEN_DIR = Path("/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-11-26_route")
+from world_model.v2.core.results import GOLDEN_STORE  # noqa: E402
+
+GOLDEN_DIR = Path(GOLDEN_STORE)
 SMOKES = ("carry", "base_route", "rows", "run3_mock", "run3_mock_w2")
 SIG = 9
 
