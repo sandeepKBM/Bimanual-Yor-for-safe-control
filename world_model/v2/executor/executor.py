@@ -212,8 +212,14 @@ def _log(ep):
     return ep.program_log
 
 
+# D2 labels (11-27, additive record fields; no logic): where a recovery starts and how densely the branch family covers a move.
+RECOVERY_START = "commanded q (not measured)"       # retrace / advance / hermite stop start from ep._cmd (the reference), not from the measured joint state
+BRANCH_COVERAGE = dict(kind="sampled", period_s=0.25,        # snapshot hooks every int(0.25 / DT) control steps inside "move" / "track" phases (see run_phases)
+                       excluded=["instants between snapshots (a branch from t not on the 0.25 s grid is not run)", "phase 0 of a move (i = 0)", "phases other than move / track"])
+
+
 def _event(rt, **kw):
-    ev = dict(where=rt.get("where"), t_branch=rt.get("t_branch"), seg=rt.get("seg"), **kw)
+    ev = dict(where=rt.get("where"), t_branch=rt.get("t_branch"), seg=rt.get("seg"), start_state=RECOVERY_START, **kw)
     if rt.get("events") is not None:
         rt["events"].append(ev)
     return ev
@@ -785,7 +791,7 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
             ep.program_log = []
             if rt is not None:
                 rt["where"], rt["t_branch"] = "nominal", 0.0
-        rec["segments"].append(dict(seg=seg, nominal=nominal, family={0.0: fam}, fl=fl_nom,
+        rec["segments"].append(dict(seg=seg, nominal=nominal, family={0.0: fam}, fl=fl_nom, recovery_start=RECOVERY_START, branch_coverage=copy.deepcopy(BRANCH_COVERAGE),
                                     accel=(dict(ep.last_accel) if seg != "release" and getattr(ep, "last_accel", None) else None),
                                     **(dict(resumed=True) if resumed else {}), **(dict(epoch=epoch) if epoch else {})))
         if not grasp_ok:                                                  # the grasp tolerance was missed: stopped safe, nothing welded, the run ends (rec["grasp"]["refused"])

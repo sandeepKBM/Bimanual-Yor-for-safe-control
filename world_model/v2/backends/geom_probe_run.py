@@ -10,7 +10,7 @@ nero/results/geom_noise_2026-11-19/ exists; today the caller supplies it, e.g. a
 from __future__ import annotations
 
 import json
-import math
+import math, re
 
 import numpy as np
 
@@ -312,8 +312,10 @@ def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None,
         for f, rec in fl.items():
             if f not in G.FIELDS or f not in tab:
                 continue
+            cids = sorted(set(re.findall(r"C\d+", rec["how"])))
+            tag = f"MEASURED+MODEL({','.join(cids)})" if cids else "MEASURED"      # D-M4: derived through assumed contacts -> MODEL part named (G.Reading.source stays in its vocabulary)
             r = G.Reading(probe="measure_scene", value=rec["value"], err=float(tab[f]), guarantee="sampled", noise_model=nm, n=ntab.get(f), source="MEASURED",
-                          note=f"{rec['how']} (MODEL contacts C1-C8 of adapters/geom_probe_run.py)")
+                          note=f"{tag}: {rec['how']} (MODEL contacts C1-C11 of adapters/geom_probe_run.py)")
             gs.add_reading(e, f, r)
             out.append((e, f, r))
     return out

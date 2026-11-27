@@ -108,7 +108,7 @@ def geo_bounds(be, world):
 
 
 def z_under_worst(be, world, off_z, goal_key):
-    """M2 (proof under MODEL over the measured set): the crate underside above the goal support during the base move at its WORST end: the crate rests on the LOWEST start support top and
+    """M2 (sampled: the corners of the sampled measured set, under MODEL): the crate underside above the goal support during the base move at its WORST end: the crate rests on the LOWEST start support top and
     is lifted by off_z, the goal support is at its HIGHEST top.  = top1 + off_z - top2 for a point world (the truth backend)."""
     gbs = geo_bounds(be, world)["supports"]
     return float(gbs["counter"]["top"][0]) + float(off_z) - float(gbs[goal_key]["top"][1])
@@ -572,7 +572,7 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=None, card_path=
                 sampling=dict(step_m=STEP_M, step_deg=STEP_DEG, tag="ASSUMED A7"))
     if z_under2_w != z_under2:                                         # only a measured set differs: truth-backend records keep exactly their keys
         info["z_under_counter2_worst_m"] = float(z_under2_w)
-        info["geo_bounds_tag"] = "worst end of the measured set (proof under MODEL over it)"
+        info["geo_bounds_tag"] = "worst end of the measured set (sampled: the corners of the sampled measured set, under MODEL)"
     if r["min_dist"] < clr + margin_m:
         w = r["worst"]
         k, v = route[w["seg"]]

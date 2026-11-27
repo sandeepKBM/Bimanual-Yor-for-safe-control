@@ -5,4 +5,69 @@
 BASE_END_ERROR_V2_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_v2_2026-11-24/CARD_end_error.json"
 
 # the restructure golden store runs/goldens.py checks against by default (OSMesa; README.txt there names the commit, and per smoke the cause and ruling of each change).
-GOLDEN_STORE = "/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-11-26_route"
+GOLDEN_STORE = "/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-11-27_labels"
+
+
+# ----------------------------------------------------------------------------------------------------------------------- result folders
+def _git_head():
+    import subprocess
+    from pathlib import Path
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent, capture_output=True, text=True, timeout=20, check=True).stdout.strip()
+    except Exception as e:  # noqa: BLE001
+        return f"unknown ({e!r})"[:80]
+
+
+def manifest_lines(out):
+    """-> ['<sha256>  <relative path>', ...] for every file under out except MANIFEST.sha256 itself, sorted by path."""
+    import hashlib
+    from pathlib import Path
+    out = Path(out)
+    lines = []
+    for p in sorted(x for x in out.rglob("*") if x.is_file() and not x.is_symlink() and not (x.parent == out and x.name == "MANIFEST.sha256")):
+        h = hashlib.sha256()
+        with open(p, "rb") as f:
+            for blk in iter(lambda: f.read(1 << 20), b""):
+                h.update(blk)
+        lines.append(f"{h.hexdigest()}  {p.relative_to(out).as_posix()}")
+    return sorted(lines, key=lambda s: s.split("  ", 1)[1])
+
+
+def verify_manifest(out):
+    """sha256sum -c semantics: -> list of relative paths that are missing or differ (empty = OK).  Files not listed are not checked."""
+    import hashlib
+    from pathlib import Path
+    out = Path(out)
+    bad = []
+    for ln in (out / "MANIFEST.sha256").read_text().splitlines():
+        if not ln.strip():
+            continue
+        digest, rel = ln.split("  ", 1)
+        p = out / rel
+        if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest() != digest:
+            bad.append(rel)
+    return bad
+
+
+def finish_run_dir(out, *, cause, rulings=(), commit=None):
+    """write out/README.md (what ran, code commit, cause, rulings, CONFIG summary) and out/MANIFEST.sha256 (sha256 of every other file, sorted).
+    Call it LAST: a file written afterwards is not in the manifest.  Existing files are not rewritten (README.md / MANIFEST.sha256 are replaced)."""
+    import json
+    from pathlib import Path
+    out = Path(out)
+    commit = commit or _git_head()
+    cfg = {}
+    if (out / "CONFIG.json").exists():
+        try:
+            cfg = json.loads((out / "CONFIG.json").read_text())
+        except Exception:  # noqa: BLE001
+            cfg = {}
+    keys = ("task", "spec", "model", "reasoning", "noise", "worlds", "review_base_clearance_m", "argv")
+    L = [f"# {out.name}", "",
+         f"what ran: task `{cfg.get('task', '?')}`, " + (f"argv `{' '.join(map(str, cfg['argv']))}`" if cfg.get("argv") else "argv unknown"),
+         f"code commit (git rev-parse HEAD): `{commit}`", f"cause: {cause or '(none given)'}", "rulings:"]
+    L += [f"- {r}" for r in rulings] or ["- (none given)"]
+    L += ["", "CONFIG summary (CONFIG.json):"] + [f"- {k}: {json.dumps(cfg[k], default=str)}" for k in keys if k in cfg]
+    L += ["", "MANIFEST.sha256 lists sha256 of every other file in this folder (`sha256sum -c MANIFEST.sha256`)."]
+    (out / "README.md").write_text("\n".join(L) + "\n")
+    (out / "MANIFEST.sha256").write_text("\n".join(manifest_lines(out)) + "\n")

@@ -94,8 +94,8 @@ def test_mock_end_to_end_world(e2e):
     # plan.rejected_attempts: approach_clearance / base_sweep / joint limit at the set's worst end), so the run does not yet reach the carry; when it does, the carry record must be complete.
     ra = rec["plan"].get("rejected_attempts", [])
     # 11-26 (f26a283): the default base route must pass the whole-route clearance check (38.1 mm); box_bookcase world 2 is refused there (geom_loop.py labels a plan-time PlanRefused
-    # proposer_error), so the oracle never reaches a plan or the carry.  Fail closed is the expected result; the request-count / plan / scoring checks below need a plan.
-    routed_out = rec["plan"]["final"] is None and rec["refused_by"] == "proposer_error" and "whole-route check" in str((rec["refusal"] or {}).get("why"))
+    # oracle_refused: the mock oracle's truth planner found no plan), so the oracle never reaches a plan or the carry.  Fail closed is the expected result; the request-count / plan / scoring checks below need a plan.
+    routed_out = rec["plan"]["final"] is None and rec["refused_by"] == "oracle_refused" and "whole-route check" in str((rec["refusal"] or {}).get("why"))
     assert rec["plan"]["final"] is not None or routed_out or (ra and ra[0]["stage"] == "planner"), rec["plan"]      # never a compile rejection: the aim is right
     if rec["plan"]["final"] is not None:
         assert rec["run"] is not None and "run_s" in rec["phases"], rec["refusal"]                   # the carry ran (delivered, failed, or a named carry-stage refusal)
@@ -156,7 +156,7 @@ def test_no_true_number_in_prompts(e2e):
     texts = [r["request"]["text"] + "\n" + (r["request"].get("system") or "") for r in recs]
     if len(texts) < 2:
         # 11-26: world 2 is refused by the whole-route check before the second request (see test_mock_end_to_end_world); one prompt is checked below
-        assert json.loads((out / "worlds" / "w02.json").read_text())["refused_by"] == "proposer_error" and len(texts) == 1
+        assert json.loads((out / "worlds" / "w02.json").read_text())["refused_by"] == "oracle_refused" and len(texts) == 1
     static = set(_floats(texts[0]))
     base = set(round(x, 6) for x in static)
     leaks = []

@@ -28,6 +28,7 @@ for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_
     os.environ.setdefault(_k, "1")
 
 from world_model.v2.core.tasks import BOOKCASE_TASKS  # noqa: E402
+from world_model.v2.core.results import finish_run_dir  # noqa: E402
 from world_model.v2.runs.carry import geom_loop as GL  # noqa: E402
 
 TASK = "box_bookcase"
@@ -199,7 +200,7 @@ def summarize(out):
     cfg = json.loads(cfgp.read_text()) if cfgp.exists() else {}
     doc = dict(n=len(rows), outcomes=dict(by_out), refused_by=dict(by_ref), by_feasibility={c: dict(v) for c, v in by_cls.items()}, rows=rows, config=cfg)
     (Path(out) / "summary.json").write_text(json.dumps(doc, indent=1, default=str))
-    L = [f"# Run 3 geometry loop: {Path(out).name}", "",
+    L = [f"# Run 3 geometry loop, task {cfg.get('task', '?')}: {Path(out).name}", "",
          f"spec `{cfg.get('spec')}` ({cfg.get('model')}, reasoning {cfg.get('reasoning')}), noise `{cfg.get('noise')}`, {len(rows)} worlds.  Prompt versions {cfg.get('prompt_version')}.",
          "Guarantee type of the admission rows is in each record (`rows[].guarantee`: proof / sampled / refuted / missing).  The error tables are MEASURED on worlds 0..49: this run is IN-SAMPLE.",
          "Examples, not rates, unless n is large.  Read each outcome against its truth-backend feasibility class (a `none` world cannot deliver on any backend).", "",
@@ -281,6 +282,8 @@ def main(argv=None):
     ap.add_argument("--err-table", default=None)
     ap.add_argument("--task", default=TASK)
     ap.add_argument("--summarize", action="store_true")
+    ap.add_argument("--cause", default="", help="why this run exists; written to README.md")
+    ap.add_argument("--no-finish", action="store_true", help=argparse.SUPPRESS)   # screen_worlds finishes the folder itself
     ap.add_argument("--review-base-clearance-m", type=float, default=None,
                     help="DIAGNOSTIC (USER 11-23): base-move sweep clearance in place of CLEARANCE_MIN (5 mm ASSUMED); recorded in CONFIG and every world record")
     a = ap.parse_args(argv)
@@ -318,6 +321,8 @@ def main(argv=None):
     doc = summarize(out)
     print("outcomes: " + json.dumps(doc["outcomes"]) + "  refused_by: " + json.dumps(doc["refused_by"]), flush=True)
     print(f"summary: {out / 'SUMMARY.md'}", flush=True)
+    if not a.no_finish:
+        finish_run_dir(out, cause=a.cause)
     return 0
 
 

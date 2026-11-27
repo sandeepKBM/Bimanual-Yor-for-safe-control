@@ -413,7 +413,9 @@ def geo_request(prompt, images, backend, budget, system=None):
             return dict(ok=False, why="parse: " + "; ".join(e.reasons), cap=False, text=text, request_hash=key)
         return dict(ok=True, reply=reply, text=text, request_hash=key, cached=bool(out.get("cached")), wall_s=round(float(wall), 3), latency_s=_latency(out, wall))
     except Exception as e:                                       # never raises: any backend / prompt error is the result
-        return dict(ok=False, why=f"{type(e).__name__}: {e}", cap=False, text=None, request_hash=None)
+        from world_model.v2.core.types import PlanRefused
+        return dict(ok=False, why=f"{type(e).__name__}: {e}", cap=False, text=None, request_hash=None,
+                    plan_refused=isinstance(e, PlanRefused))       # True: a planner inside the backend (the mock oracle) refused; not a model failure
 
 
 def main(argv=None):

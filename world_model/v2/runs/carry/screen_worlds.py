@@ -19,6 +19,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from world_model.v2.core.results import finish_run_dir
 from world_model.v2.runs.carry import run3_geo as R3
 
 SPEC = "mock:geo:oracle"
@@ -71,6 +72,7 @@ def main(argv=None):
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--spec", default=SPEC, choices=SPECS)
     ap.add_argument("--review-base-clearance-m", type=float, default=None, help="DIAGNOSTIC: see run3_geo")
+    ap.add_argument("--cause", default="", help="why this run exists; written to README.md")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -78,16 +80,17 @@ def main(argv=None):
     pr = out / "PREREG.json"
     if not pr.exists():
         pr.write_text(json.dumps(prereg(worlds, a.take, a.spec, a.review_base_clearance_m, a.task), indent=1))
-    R3.main(["--task", a.task, "--worlds", a.worlds, "--spec", a.spec, "--noise", NOISE, "--procs", str(a.procs), "--out", str(out)] + (["--resume"] if a.resume else [])
+    R3.main(["--task", a.task, "--worlds", a.worlds, "--spec", a.spec, "--noise", NOISE, "--procs", str(a.procs), "--out", str(out), "--no-finish"] + (["--resume"] if a.resume else [])
             + ([] if a.review_base_clearance_m is None else ["--review-base-clearance-m", str(a.review_base_clearance_m)]))
     sel = select(out, worlds, a.take, a.task)
     (out / "SCREEN.json").write_text(json.dumps(dict(prereg=json.loads(pr.read_text()), **sel), indent=1))
-    lines = [f"# Run 3 world screen ({a.spec}, noise {NOISE}" + ("" if a.review_base_clearance_m is None else f", DIAGNOSTIC base clearance {a.review_base_clearance_m * 1e3:g} mm") + ")", "", f"passing: {sel['n_pass']}/{len(worlds)}; selected (first {a.take}): {sel['selected']}"
+    lines = [f"# Run 3 world screen, task {a.task} ({a.spec}, noise {NOISE}" + ("" if a.review_base_clearance_m is None else f", DIAGNOSTIC base clearance {a.review_base_clearance_m * 1e3:g} mm") + ")", "", f"passing: {sel['n_pass']}/{len(worlds)}; selected (first {a.take}): {sel['selected']}"
              + ("" if sel["enough"] else f"  -- FEWER than {a.take} passed"), "", "| world | outcome | refused_by | 11-20 grasp class | reason |", "|---|---|---|---|---|"]
     lines[-2:] = ["| world | outcome | refused_by | 11-20 grasp class | search checks | admitted knobs | reason |", "|---|---|---|---|---|---|---|"]
     lines += [f"| {r['world']} | {r['outcome']} | {r['refused_by'] or ''} | {r.get('feasibility_2026_11_20', '')} | {r['search_checks']} | {r['search_admitted'] or ''} | {r['why'].replace('|', '/')[:200]} |"
               for r in sel["rows"]]
     (out / "SCREEN.md").write_text("\n".join(lines) + "\n")
+    finish_run_dir(out, cause=a.cause)
     print(f"screen: {sel['n_pass']}/{len(worlds)} delivered; selected {sel['selected']}", flush=True)
 
 

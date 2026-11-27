@@ -71,7 +71,7 @@ def test_contents_outside_B_reask_certified(tmp_path):
     assert rec["requests"]["plan"]["used"] == sum(1 for x in log if x["kind"] != "run_reasks") + sum(x.get("n", 0) for x in log if x["kind"] == "run_reasks")
     run = rec["run"] or {}
     reasks = (run.get("v2") or {}).get("reasks") or []
-    if rec["refused_by"] not in ("geo_reply_invalid", "binding_failed", "geometry_missing", "request_cap", "proposer_error", "compile", "pre_grasp_rows", "missing_card"):
+    if rec["refused_by"] not in ("geo_reply_invalid", "binding_failed", "geometry_missing", "request_cap", "proposer_error", "oracle_refused", "compile", "pre_grasp_rows", "missing_card"):
         assert reasks and reasks[0]["trigger"] == "T2", reasks                   # the omitted PH1 is refused on the whole prior -> Rule 2 T2 (charged on the plan budget)
     for r in rec["rows"]:
         assert r["guarantee"] in ("proof", "sampled", "refuted", "missing"), r
@@ -110,7 +110,7 @@ def test_budget_per_world(tmp_path, monkeypatch):
         raise GL._Refuse("proposer_error", "test stop", "plan")
     monkeypatch.setattr(GL._Run, "plan_phase", stop)
     b = GL.run_world_geo(TASK, 3, world(3), GL.GeoCfg(spec="mock:geo:ok", cache_dir=tmp_path / "b" / "llm_cache", out_dir=tmp_path / "b", noise_seed=1003))
-    assert b["refusal"]["why"] == "test stop", b["refusal"]
+    assert b["refusal"]["why"] == f"{TASK} w03: test stop", b["refusal"]      # the record names task and world first
     assert b["requests"]["plan"]["used"] == 2                                   # geometry + round: world 3 started at 0
     assert len(seen) == 2 and seen[0].plan_bud is not seen[1].plan_bud and seen[0].cb_bud is not seen[1].cb_bud
     assert seen[1].cb_bud.used == 0 and seen[1].cb_bud.max == 4 and seen[1].plan_bud.max == 8

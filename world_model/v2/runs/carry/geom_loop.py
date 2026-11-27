@@ -36,7 +36,7 @@ import numpy as np
 
 SCHEMA = "run3_geo/1"
 PHASES = ("pre", "geometry", "binding", "probes", "queries", "set_world", "rounds", "plan", "run")
-REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "err_table_missing", "missing_card", "request_cap", "proposer_error", "compile", "planner", "pre_grasp_rows", "static",
+REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "err_table_missing", "missing_card", "request_cap", "proposer_error", "oracle_refused", "compile", "planner", "pre_grasp_rows", "static",
                  "base_level", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "grown_scene_inconsistent", "search_exhausted", "error")
 MAX_PLAN_NOW = 1          # ASSUMED: a "more" reply after MAX_GEO_ROUNDS rounds is answered once with "reply with the plan now" (charged); another "more" refuses the world (proposer_error)
 ERR_DIR = Path(__file__).resolve().parents[2] / "nero" / "results" / "geom_noise_2026-11-19" / "fill_1120b"      # MEASURED error tables (n = 160 per field)
@@ -130,7 +130,7 @@ class _Run:
             if res.get("cap"):
                 raise _Refuse("request_cap", res["why"], self.phase, which="plan")
             if not str(res.get("why", "")).startswith("parse:"):
-                raise _Refuse("proposer_error", res.get("why"), self.phase)
+                raise _Refuse("oracle_refused" if res.get("plan_refused") else "proposer_error", res.get("why"), self.phase)
         return res
 
     # ------------------------------------------------------------------------------------------------------------------------------ steps 1-6
@@ -417,7 +417,9 @@ class _Run:
             except Exception as e:
                 self.log.append(dict(i=self.plan_bud.used, kind="reask_rejected", wall_s=round(time.time() - t0, 2), ok=False, why=f"{type(e).__name__}: {e}"[:300]))
                 self.rec["plan"].update(reasks=len(rejected), rejected_attempts=_jsonable(hist))
-                raise _Refuse("proposer_error", f"{type(e).__name__}: {e}", "plan")
+                from world_model.v2.core.types import PlanRefused
+                code = "oracle_refused" if isinstance(e, PlanRefused) else "proposer_error"     # oracle_refused: the mock oracle's own truth planner found no plan (not a model failure)
+                raise _Refuse(code, f"{type(e).__name__}: {e}", "plan")
             self.log.append(dict(i=self.plan_bud.used, kind="reask_rejected", wall_s=prec.get("wall_s"), ok=d.get("status") == "ok", request_hash=prec.get("request_hash"), cached=prec.get("cached")))
 
     # ------------------------------------------------------------------------------------------------------------------------------ step 9
@@ -539,8 +541,12 @@ def _rows_of(run, pre_cache, static_log):
     def add(phase, name, r):
         if not isinstance(r, dict):
             return
+        g_row = _grt(r.get("guarantee"))
         rows.append(dict(phase=phase, name=str(name), ok=r.get("ok"), margin=_num(r.get("margin", r.get("margin_m"))), unit=r.get("unit", "m" if "margin_m" in r else None),
-                         guarantee=_grt(r.get("guarantee")), n=r.get("n", r.get("n_samples")), assumptions=_jsonable(r.get("assumptions") or {})))
+                         guarantee=g_row, n=r.get("n", r.get("n_samples")), assumptions=_jsonable(r.get("assumptions") or {}),
+                         # D-M3 (11-27): the row's own type is kept above; every row of this loop is judged over a SAMPLED set (readings = error-table max over n worlds) and, where n is set, over n sampled poses
+                         guarantee_effective="sampled" if g_row == "proof" else g_row,
+                         guarantee_basis="proof-labelled row under MODEL, but over the sampled measured set" + (f" and n={r.get('n', r.get('n_samples'))} sampled poses" if r.get("n", r.get("n_samples")) else "") if g_row == "proof" else None))
     for recs in pre_cache.values():
         for rc in recs:
             for r in rc.get("rows", []):
@@ -626,11 +632,11 @@ def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
         r = _Run(task, i, world_truth, gcfg, rec)
         _go(r, rec)
     except _Refuse as e:
-        rec.update(outcome="refused", refused_by=e.code, refusal=dict(code=e.code, why=e.why[:600], phase=e.phase, **e.extra))
+        rec.update(outcome="refused", refused_by=e.code, refusal=dict(code=e.code, why=f"{task} w{i:02d}: {e.why}"[:600], phase=e.phase, **e.extra))
     except PP.RequestCapReached as e:                              # backstop (the loops convert it)
-        rec.update(outcome="refused", refused_by="request_cap", refusal=dict(code="request_cap", why=str(e)[:300], phase=getattr(r, "phase", "")))
+        rec.update(outcome="refused", refused_by="request_cap", refusal=dict(code="request_cap", why=f"{task} w{i:02d}: {e}"[:300], phase=getattr(r, "phase", "")))
     except Exception as e:
-        rec.update(outcome="error", refused_by="error", refusal=dict(code="error", why=repr(e)[:400], phase=getattr(r, "phase", ""), tb=traceback.format_exc()[-1500:]))
+        rec.update(outcome="error", refused_by="error", refusal=dict(code="error", why=f"{task} w{i:02d}: {e!r}"[:400], phase=getattr(r, "phase", ""), tb=traceback.format_exc()[-1500:]))
     finally:
         leaked = BR._BACKEND_OVERRIDE is not None
         if leaked:
@@ -700,7 +706,8 @@ def _go(r: _Run, rec):
 def assumptions_list():
     from world_model.v2.backends import geom_bind as GB
     from world_model.v2.proposer import geo_schema as GSC
-    return [f"BIND_FRAC={GB.BIND_FRAC} ASSUMED", f"FULL_FRAC={GB.FULL_FRAC} ASSUMED", f"MIN_VIS_PX={GB.MIN_VIS_PX} ASSUMED",
+    return ["geometry set under noise 'clean' (GeoCfg default) is a NEAR-POINT: half-width values 5.4e-6..7.0e-3 m, median 5.7e-5 m over the 85 field statistics of fill_1120b/halfwidth_clean.json (MEASURED); a pass there does not test an uncertain world (ASSUMED zero sensing noise)",
+            f"BIND_FRAC={GB.BIND_FRAC} ASSUMED", f"FULL_FRAC={GB.FULL_FRAC} ASSUMED", f"MIN_VIS_PX={GB.MIN_VIS_PX} ASSUMED",
             f"MAX_QUERIES_PER_ROUND={GSC.MAX_QUERIES_PER_ROUND} ASSUMED", f"MAX_GEO_ROUNDS={GSC.MAX_GEO_ROUNDS} ASSUMED", f"MAX_PLAN_NOW={MAX_PLAN_NOW} ASSUMED",
             "segmentation = privileged sim segmentation (ASSUMED stand-in for the robot's segmenter)",
             "error tables MEASURED over worlds 0..49 (noise draws of other seeds): in-sample for Run 3",
