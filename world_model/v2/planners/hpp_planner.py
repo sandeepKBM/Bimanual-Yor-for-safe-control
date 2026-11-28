@@ -4,7 +4,7 @@
 
 run(problem_json, timeout_s=None, cache_dir=None, parts=None, workers=1) -> {"P1": part, "P2": part, "P3": part,
     "_meta": dict(key, cached, total_s, seed, workers=[outcome per process])}
-workers (ASSUMED default 1 = one server process, today's behaviour): N > 1 starts N server processes on the same problem with seeds
+workers (USER 2026-11-28 default 1 = one server process, today's behaviour): N > 1 starts N server processes on the same problem with seeds
 problem.seed + 0 .. N - 1 (worker 0 = the problem's own seed), each OMP_NUM_THREADS=1, each in <problem dir>/workers/w<i>/; the first whose solution
 is complete and validated wins, the others are killed by PID; the cache stores the winner.  An outcome = dict(worker, seed, solved, refused, part,
 solve_s (the P2 solve time, or the time to the refusal), wall_s, killed).
@@ -12,7 +12,8 @@ part = dict(q (n, 18) float array: base x, y, yaw, lift, 14 arm joints (left 1..
             seed, length_raw, length_short, n_waypoints, validated, stats (the server's sampled clearances and closed-chain residual), hpp_q (n, nq)).
 Raises core.types.PlanRefused(reason="hpp_no_path" | "hpp_error" | "missing_card", part=..., detail=...).
 Cache: <cache_dir>/<sha256>.json, the key = sha256 of the problem content (its JSON without file paths + the bytes of every exported file, the
-problem's out_dir prefix replaced by "<OUT>": the world, task, margins, clearance, seed, budgets and sampling numbers are all inside).  Only a
+problem's out_dir prefix replaced by "<OUT>": the world, task, margins, clearance, seed, budgets and sampling numbers are all inside), and the
+bytes of server.py (USER 2026-11-28).  Only a
 solution the server finished (parts or a refusal other than "error") is cached; a timeout or an error is not.
 """
 from __future__ import annotations
@@ -45,6 +46,7 @@ def content_key(problem_json, parts=None):
     for k in sorted(P["files"]):
         h.update(k.encode())
         h.update(pathlib.Path(P["files"][k]).read_bytes().replace(out, b"<OUT>"))
+    h.update(SERVER.read_bytes())                     # USER 2026-11-28: a server change never returns an old cached answer
     return h.hexdigest()
 
 

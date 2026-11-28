@@ -14,7 +14,7 @@ crate from t = 0; closed chain; lift_1 = lift_2 locked at the start value):
 J2 and G share one base pose: with goal.base_region (USER 2026-11-28) it is drawn in that region around the route-end pose (first draw = the pose
 itself; per draw J2 then G, sampling.tries_per_base tries each, up to sampling.base_draws draws); without it, the route-end pose.
 J1, J2, G are drawn by projecting random configs onto the state constraints + the locked joints (base, crate pose, lift) and keeping the valid ones
-(sampling numbers: problem.json "sampling", ASSUMED).  Each part: ManipulationPlanner (BiRRT without a graph) -> GraphRandomShortcut
+(sampling numbers: problem.json "sampling", USER 2026-11-28).  Each part: ManipulationPlanner (BiRRT without a graph) -> GraphRandomShortcut
 (RandomShortcut) -> validation with
 DiscretizedCollisionAndJointBound(step) in its own scene -> waypoints every `validation_step_m` of path parameter, with sampled stats (coal clearance
 by pair class, closed-chain residual).
@@ -31,7 +31,8 @@ and the crate rests on the counter; three parts come before P1:
   G1 reach  base LOCKED at B, scene "still", crate LOCKED (body grown by m_still, tabs not grown)  JB -> JP (both claws at the pre-grasp pose)
   G2 leg    the straight Cartesian leg of each claw along its approach, JP -> JG (both claws on the tabs), solved by damped least squares (no planner)
   P1 lift   base LOCKED at B (not the start pose); P2, P3 as above.
-B is drawn in grasp.base_region around the start base pose (first draw = the start pose); per draw JG (projection), the leg, JB and J1 must exist.
+B: first the hold-solver seeds (grasp.hold_seeds: grid cells with a hold pose, nearest first, the hold as the projection guess), then draws in
+grasp.base_region around the start base pose (first draw = the start pose); per candidate JG (projection), the leg, JB and J1 must exist.
 The crate start pose is first projected onto its contact surface (the free state's placement; CONTACT_LIFT_M of hpp_scene): it moves by ~1 mm.
 Pair rules of G1 / G2 (as planners/approach.py): robot vs the crate body >= m_still (grown copy), claw vs its own tab >= min(grasp.own_tab_min_m,
 the gap at JG), every other robot geom vs a tab >= m_still; the planner checks tabs at 0 margin and the sampled stats judge the rest.
@@ -58,7 +59,7 @@ HD = ["crate/tab_left", "crate/tab_right"]
 LIBC = ctypes.CDLL(None)
 CRATE_LOCK_TOL = 1e-6           # a locked crate's joint bounds are its pose +- this (rounding of the projected pose)
 LEG_DLS_LAMBDA = 1e-3           # damping of the leg's least-squares steps (numerics, no bound)
-STATS_TOL_M = 1e-5               # ASSUMED: the coal solver band of the 11-28 equivalence gate (BAND_M); a sampled clearance
+STATS_TOL_M = 1e-5               # USER 2026-11-28: the coal solver band of the 11-28 equivalence gate (BAND_M); a sampled clearance
                                  # this far below its need still passes
 CLASSES = ("grown", "real", "floor", "robot_crate", "self", "crate_grown", "tab_own", "tab_other")
 PRUNE_M = 0.3                   # stats: pairs whose bounding spheres are farther apart than this are not measured (the min is reported capped at it)
@@ -255,10 +256,10 @@ def T_to_pose7(T):
 
 
 # ------------------------------------------------------------------------------------------------ junction sampling
-def sample_junction(P, ctx, kind, k, bq=None, tries=None):
+def sample_junction(P, ctx, kind, k, bq=None, tries=None, guess_q=None):
     """J1 | J2 | G -> (q, info) or (None, info).  The crate pose (J1: the start pose raised; J2: the goal pose pulled back and raised; G: the goal
     pose), the base (default J1: start base; J2, G: goal base; `bq` overrides it) and the lift are LOCKED; the arms are projected onto the two grasp
-    constraints from a random guess.  tries: default sampling.tries."""
+    constraints from a random guess.  tries: default sampling.tries.  guess_q: a full q whose arms are the guess (try 0 exactly, then + noise)."""
     S = P["sampling"]
     rng = np.random.default_rng(int(P["seed"]) * 1000 + k)
     seed(P, k)
@@ -289,10 +290,11 @@ def sample_junction(P, ctx, kind, k, bq=None, tries=None):
         q[-7:] = pose
         rand_arms = t < int(S["random_arm_tries"]) and t % 2 == 1
         # the arm guess (a seed only): JG the hold pose of grasp.seed_q; in grasp mode the other junctions start from the drawn JG ("_arm_guess")
-        guess = P.get("grasp", {}).get("seed_q") if kind == "JG" else P.get("_arm_guess")
+        guess = guess_q if guess_q is not None else (P.get("grasp", {}).get("seed_q") if kind == "JG" else P.get("_arm_guess"))
         for i in arms:
             if guess is not None and not rand_arms:
-                q[i] = float(np.clip(guess[i] + rng.normal(0.0, float(S["arm_noise_rad"])), lo[i], hi[i]))
+                noise = 0.0 if (t == 0 and guess_q is not None) else rng.normal(0.0, float(S["arm_noise_rad"]))
+                q[i] = float(np.clip(guess[i] + noise, lo[i], hi[i]))
                 continue
             q[i] = rng.uniform(max(lo[i], -3.0), min(hi[i], 3.0)) if rand_arms else q0[i] + rng.normal(0.0, float(S["arm_noise_rad"]))
             q[i] = float(np.clip(q[i], lo[i], hi[i]))
@@ -676,13 +678,16 @@ def sample_grasp(P, ctx2, cpp, k):
     ctx_reach = Ctx(P, "still", None, None, "Gr", graph="free", crate_lock=cpp, crate_swept=sw_still, keep_claw_crate=True)
     ctx_drive = Ctx(P, "move", None, None, "Gd", graph="free", crate_lock=cpp, crate_swept=sw_move, keep_claw_crate=True)
     rng = np.random.default_rng(int(P["seed"]) * 1000 + 9000 + k)
+    # the hold-solver seeds first (USER 2026-11-28 "yes to 1": each cell's base pose with its hold as the guess), then the random draws
+    cand = [(c["base_pose"], c["seed_q"], "hold", c["offset"]) for c in G.get("hold_seeds", [])]
+    for off in draw_offsets(G["base_region"], int(S["base_draws"]), rng):
+        cand.append((offset_pose(P["start_base_pose"], off), None, "random", [float(off[0]), float(off[1]), float(np.rad2deg(off[2]))]))
     draws = []
-    for b, off in enumerate(draw_offsets(G["base_region"], int(S["base_draws"]), rng)):
-        B = offset_pose(P["start_base_pose"], off)
+    for b, (B, gq, src, offr) in enumerate(cand):
         bq = base_q(B)
-        rec = dict(draw=b, offset=[float(off[0]), float(off[1]), float(np.rad2deg(off[2]))])
+        rec = dict(draw=b, source=src, offset=offr)
         draws.append(rec)
-        jg, ig = sample_junction(P, ctx_lift, "JG", 30_000 + b, bq=bq, tries=int(S["tries_per_base"]))
+        jg, ig = sample_junction(P, ctx_lift, "JG", 30_000 + b, bq=bq, tries=int(S["tries_per_base"]), guess_q=gq)
         rec["JG"] = {a: ig[a] for a in ("tries", "fails", "first_invalid") if a in ig}
         if jg is None:
             continue
@@ -717,8 +722,9 @@ def sample_grasp(P, ctx2, cpp, k):
         st = Stats(ctx_reach)
         gap = st.clearance([ctx_reach.cq(jg)])["tab_own"][0]
         return dict(B=B, JG=jg, legs=legs, leg_info=il, JB=jb, J1=j1, own_tab_gap_m=float(gap)), dict(base_pose=B, offset=rec["offset"], draw=b,
+                                                                                      source=src, n_hold_seeds=len(G.get("hold_seeds", [])),
                                                                                       n_draws=b + 1, draws=draws[-5:], own_tab_gap_m=float(gap))
-    return None, dict(n_draws=len(draws), draws=draws)
+    return None, dict(n_draws=len(draws), n_hold_seeds=len(G.get("hold_seeds", [])), draws=draws)
 
 
 OUTP = None

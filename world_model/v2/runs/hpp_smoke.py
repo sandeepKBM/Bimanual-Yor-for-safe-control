@@ -22,9 +22,10 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--budget", action="append", default=[], help="PART=seconds, repeatable")
     ap.add_argument("--timeout", type=float, default=None)
-    ap.add_argument("--workers", type=int, default=1, help="parallel server processes, the first complete solution wins (ASSUMED default 1)")
+    ap.add_argument("--workers", type=int, default=1, help="parallel server processes, the first complete solution wins (USER 2026-11-28 default 1)")
     ap.add_argument("--world", type=int, default=0)
     ap.add_argument("--nominal", type=int, default=1)
+    ap.add_argument("--hold-procs", type=int, default=1, help="grasp mode: processes for the hold-solver grid (size from the idle cores)")
     ap.add_argument("--grasp", type=int, default=0, help="1 = HPP plans the grasp (free arms at approach.TUCKED_Q; parts G0, G1, G2 first)")
     a = ap.parse_args(argv)
     from world_model.v2.backends import base_sweep as BSW
@@ -43,7 +44,10 @@ def main(argv=None):
             seed_arms = BSW.hold_q(w)                              # a projection guess only
         except NH.GraspUnreachable:
             seed_arms = BSW.hold_q(behind_world("box_bookcase", 0, nominal=True)[1])
-        kw = dict(grasp=True, start_arms=AP.TUCKED_Q, seed_arms=seed_arms)
+        t1 = time.time()
+        cells = HPR.grasp_cells(w, procs=a.hold_procs)
+        print(f"hold-solver grid: {len(cells[0])} of {cells[1]} cells have a hold ({time.time() - t1:.1f} s)", flush=True)
+        kw = dict(grasp=True, start_arms=AP.TUCKED_Q, seed_arms=seed_arms, hold_cells=cells)
     pj = HPR.build_problem(a.out, w, BSW, seed=a.seed, budget=budget, **kw)
     P = json.loads(pathlib.Path(pj).read_text())
     mg, tg = P["margins"], P["margins"]["tags"]

@@ -17,7 +17,7 @@ Grasp mode (grasp=True; USER 2026-11-28 "ofc for 2 and 3": HPP plans the grasp):
 the runs pass planners/approach.TUCKED_Q) and the crate on the counter; parts G0 drive, G1 reach, G2 leg come before P1 (planners/hpp/server.py),
 the grasp base pose is drawn in GRASP_BASE_REGION around the start pose, the handles are hpp_scene.tab_handles (no hold solve).  Truth backend only.
 
-Tags: every number below is ASSUMED (chosen by us, not approved) unless it says otherwise; each is carried in problem.json "assumptions".
+Tags: each number below says its tag (ASSUMED = chosen by us, not approved; USER 2026-11-28 = approved 11-28, ledger row "HPP numbers approved"); each is carried in problem.json "assumptions".
 """
 from __future__ import annotations
 
@@ -34,10 +34,10 @@ from world_model.v2.core.types import PlanRefused
 # as planners/closed_chain.BASE_LEVEL_DEFAULT (ASSUMED there: the swerve's default speed level); the caller may pass `level`
 BASE_LEVEL_DEFAULT = "L1"
 PART_NAMES = ("P1", "P2", "P3")
-BUDGET_S = dict(P1=120.0, P2=300.0, P3=120.0, G0=120.0, G1=120.0)   # ASSUMED: planning time cap per part [s] (user cap 300 s per solve)
+BUDGET_S = dict(P1=120.0, P2=300.0, P3=120.0, G0=120.0, G1=120.0)   # USER 2026-11-28: planning time cap per part [s] (user cap 300 s per solve)
 SHORTCUT_S = 20.0                                   # ASSUMED: time cap of the random-shortcut pass per part [s]
 VALIDATION_STEP_M = 0.005                           # the validation step (runbook: DiscretizedCollisionAndJointBound(device, 0.005))
-SAMPLING = dict(                                    # ASSUMED: how the junction configs J1, J2 and the goal G are drawn in the server
+SAMPLING = dict(                                    # USER 2026-11-28: how the junction configs J1, J2 and the goal G are drawn in the server
     lift_extra_m=(0.005, 0.05),      # the crate of J1 / J2 is raised by (the part margin + a draw from this range) over the start / goal rest height
     arm_noise_rad=0.1,               # std of the Gaussian noise added to the initial arm guess before projection (guess = the start hold arms)
     tries=300,                       # random draws per junction before the part refuses (no_junction)
@@ -45,25 +45,67 @@ SAMPLING = dict(                                    # ASSUMED: how the junction 
     project_max_iter=200, project_error=1e-4,        # config projection: iterations, error threshold (inf-norm, m / rad)
     base_draws=30,                   # base poses drawn in GOAL_BASE_REGION for the J2 + G pair (the first = the route-end pose itself)
     tries_per_base=20)               # J2 tries, then G tries, per base draw
-# ASSUMED: where the base may stand for J2 and G (USER 2026-11-28 "ofc for 2 and 3": the base may move near the goal; the size is ours):
+# USER 2026-11-28: where the base may stand for J2 and G (USER 2026-11-28 "ofc for 2 and 3": the base may move near the goal):
 # offsets in the frame of the route-end pose
 GOAL_BASE_REGION = dict(dx_m=(-0.15, 0.15), dy_m=(-0.15, 0.15), dyaw_deg=(-15.0, 15.0))
-# ASSUMED: where the base may stand for the grasp (USER 2026-11-28: HPP plans the grasp; the size is ours): offsets in the frame of the start pose
+# USER 2026-11-28: where the base may stand for the grasp (HPP plans the grasp): offsets in the frame of the start pose
 GRASP_BASE_REGION = dict(dx_m=(-0.15, 0.15), dy_m=(-0.15, 0.15), dyaw_deg=(-15.0, 15.0))
-LEG_STEP_M = 0.002                  # ASSUMED: Cartesian step of the grasp leg (JP -> JG) [m]
+# ASSUMED: the base grid of the hold-solver seeds (USER 2026-11-28 "yes to 1": the grasp from our hold solver over a grid of base offsets): the steps of
+# the 11-20 grasp-alternatives grid (runs/carry/grasp_search GRID_D 0.05 m, GRID_YAW 5 deg; ASSUMED there), cells inside GRASP_BASE_REGION
+GRASP_GRID_STEP = dict(dxy_m=0.05, dyaw_deg=5.0)
+LEG_STEP_M = 0.002                  # USER 2026-11-28: Cartesian step of the grasp leg (JP -> JG) [m]
 ASSUMPTIONS = dict(
-    BUDGET_S="ASSUMED planning time cap per part [s]", SHORTCUT_S="ASSUMED shortcut time cap per part [s]",
-    SAMPLING="ASSUMED junction sampling numbers (lift_extra_m, arm_noise_rad, tries, random_arm_tries, project_*)",
+    BUDGET_S="USER 2026-11-28 planning time cap per part [s]", SHORTCUT_S="ASSUMED shortcut time cap per part [s]",
+    SAMPLING="USER 2026-11-28 junction sampling numbers (lift_extra_m, arm_noise_rad, tries, random_arm_tries, project_*)",
     G_J2_base="J2 and G share one base pose: the route-end pose base_sweep.required_end_pose(world) (MODEL) moved by an offset drawn in "
-              "GOAL_BASE_REGION (ASSUMED size; USER 2026-11-28 that the base may move); P3 locks it",
-    GRASP_BASE_REGION="ASSUMED region of the grasp base pose around the start pose (dx, dy [m] in its frame, dyaw [deg])",
-    LEG_STEP_M="ASSUMED Cartesian step of the grasp leg [m]",
+              "GOAL_BASE_REGION (USER 2026-11-28); P3 locks it",
+    GRASP_BASE_REGION="USER 2026-11-28 region of the grasp base pose around the start pose (dx, dy [m] in its frame, dyaw [deg])",
+    GRASP_GRID_STEP="ASSUMED base grid of the hold-solver seeds (the 11-20 grid steps, cells inside GRASP_BASE_REGION)",
+    LEG_STEP_M="USER 2026-11-28 Cartesian step of the grasp leg [m]",
     pregrasp_m="USER 11-27: hpp_export.CLAW_CLEARANCE_M + hpp_scene.HANDLE_CLEARANCE_M (the HPP pre-grasp offset)",
     own_tab_min_m="ASSUMED (USER 11-03 example): nyu_gripper.GRASP_CLEARANCE_M; the leg needs min(it, the gap at JG) claw vs its own tab "
                   "(planners/approach.py rule)",
-    GOAL_BASE_REGION="ASSUMED region of the J2 / G base pose around the route-end pose (dx, dy [m] in its frame, dyaw [deg])",
+    GOAL_BASE_REGION="USER 2026-11-28 region of the J2 / G base pose around the route-end pose (dx, dy [m] in its frame, dyaw [deg])",
     J1_crate="J1: crate pose = start pose raised by (m_move + a draw of lift_extra_m); J2: goal pose pulled back by goal.insert_m along the goal "
              "heading and raised the same way (ASSUMED shape of the junction)")
+
+
+def _grid_cells(region, step):
+    """the (dx, dy, dyaw_deg) cells of the grid inside the region, nearest the start first (|dx| + |dy| in steps + |dyaw| in steps)."""
+    def axis(lo, hi, st):
+        n = int(np.floor(max(-lo, hi) / st + 1e-9))
+        return [round(k * st, 6) for k in range(-n, n + 1) if lo - 1e-9 <= k * st <= hi + 1e-9]
+    xs, ys = axis(*region["dx_m"], step["dxy_m"]), axis(*region["dy_m"], step["dxy_m"])
+    ws = axis(*region["dyaw_deg"], step["dyaw_deg"])
+    cells = [(x, y, w) for x in xs for y in ys for w in ws]
+    return sorted(cells, key=lambda c: (abs(c[0]) / step["dxy_m"] + abs(c[1]) / step["dxy_m"] + abs(c[2]) / step["dyaw_deg"], c))
+
+
+def _hold_cell(args):
+    """one grid cell: base_sweep.hold_q of the world with base_dpose = the cell (the hold solver; disk-cached per cell) -> (cell, hold or None)."""
+    world, cell = args
+    from dataclasses import replace
+    from world_model.v2.backends import base_sweep as BSW
+    from world_model.v2.backends.carry import nyu_hold as NH
+    try:
+        hq = BSW.hold_q(replace(world, base_dpose=tuple(float(v) for v in cell)))
+        return cell, {k: [float(v) for v in hq[k]] for k in ("left", "right")}
+    except NH.GraspUnreachable:
+        return cell, None
+
+
+def grasp_cells(world, procs=1):
+    """the hold-solver seeds of the grasp: every cell of GRASP_GRID_STEP inside GRASP_BASE_REGION with a hold pose -> (list of (cell, hold), n cells).
+    procs > 1: a process pool (threads pinned by the caller's env)."""
+    cells = _grid_cells(GRASP_BASE_REGION, GRASP_GRID_STEP)
+    jobs = [(world, c) for c in cells]
+    if procs > 1:
+        import multiprocessing as mp
+        with mp.get_context("fork").Pool(procs, maxtasksperchild=3) as pool:
+            out = pool.map(_hold_cell, jobs, chunksize=1)
+    else:
+        out = [_hold_cell(j) for j in jobs]
+    return [(c, h) for c, h in out if h is not None], len(cells)
 
 
 def _margins(backend, task, level):
@@ -81,14 +123,15 @@ def _margins(backend, task, level):
 
 
 def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task="box_bookcase", grow_mode="swept", robot_convex=True,
-                  goal_region=True, grasp=False, start_arms=None, seed_arms=None):
+                  goal_region=True, grasp=False, start_arms=None, seed_arms=None, hold_cells=None):
     """write the exports and <out_dir>/problem.json -> the path of problem.json.  `backend`: backends/base_sweep (truth: world = a sim world) or
     backends/geom_world (set: world = a GeomWorld).  budget: {part: seconds} overriding BUDGET_S.
     grow_mode "swept" (default; one coal Box per obstacle with swept-sphere radius = the margin) or "exact" (23 pieces per box); both are the
     exact Minkowski sum (hpp_scene.grown_pieces), the swept one is faster.  robot_convex: the server turns the robot's BVH meshes into coal
     Convex (the same vertices; the MuJoCo collision meshes are convex hulls).  goal_region: True = GOAL_BASE_REGION, False = J2 and G at the
     route-end pose (the 11-27 behaviour), or a region dict.  grasp: grasp mode (module doc); start_arms = {side: (7,)} the free arms at the
-    start; seed_arms = {side: (7,)} a hold pose used only as the projection guess of JG (None: random and start-arm guesses)."""
+    start; seed_arms = {side: (7,)} a hold pose used only as the projection guess of JG (None: random and start-arm guesses); hold_cells =
+    grasp_cells(world) (the hold-solver seeds: the server tries each cell's base pose with its hold as the guess, before its random draws)."""
     out = pathlib.Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     m_still, m_move, mtags, lv = _margins(backend, task, level)
@@ -157,12 +200,22 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
                 for i in range(7):
                     seed_q[qm[f"{side}_arm_joint{i + 1}"]] = float(seed_arms[side][i])
         names = ex["crate_geom_names"]
+        sx, sy, syaw = (float(v) for v in ex["start"]["base_pose"])
+        seeds = []
+        for cell, hq_ in (hold_cells[0] if hold_cells else []):
+            q_ = [float(v) for v in ex["start"]["q_hpp"]]
+            for side in ("left", "right"):
+                for i in range(7):
+                    q_[qm[f"{side}_arm_joint{i + 1}"]] = float(hq_[side][i])
+            # base_sweep.start_pose of the moved world: the rotation centre + (dx, dy) in the WORLD frame, yaw + dyaw (MODEL, as base_sweep.start_pose)
+            seeds.append(dict(offset=[float(v) for v in cell], base_pose=[sx + cell[0], sy + cell[1], syaw + float(np.deg2rad(cell[2]))], seed_q=q_))
         prob["mode"] = "grasp"
         prob["grasp"] = dict(start_arms={k: [float(v) for v in start_arms[k]] for k in ("left", "right")}, seed_q=seed_q,
                              base_region=GRASP_BASE_REGION, pregrasp_m=float(HE.CLAW_CLEARANCE_M + HS.HANDLE_CLEARANCE_M),
                              approach={k: [float(v) for v in Ro @ NH.APPROACH[k]] for k in ("left", "right")},
                              own_tab_min_m=float(NG.GRASP_CLEARANCE_M), leg_step_m=LEG_STEP_M,
-                             tabs={k: next(h for h, n in names.items() if n == f"tab_{k}") for k in ("left", "right")})
+                             tabs={k: next(h for h, n in names.items() if n == f"tab_{k}") for k in ("left", "right")},
+                             hold_seeds=seeds, hold_cells_tried=int(hold_cells[1]) if hold_cells else 0, grid_step=GRASP_GRID_STEP)
     p = out / "problem.json"
     p.write_text(json.dumps(prob, indent=1, sort_keys=True))
     return str(p)
