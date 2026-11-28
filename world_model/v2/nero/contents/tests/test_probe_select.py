@@ -144,6 +144,20 @@ def test_t1_phenomenon_shown_and_not_named_reasks(tmp_path):
     assert v["n_reasks"] >= 1
 
 
+@pytest.mark.parametrize("kind", ["planner_refused", "grasp_unreachable"])
+def test_reask_planner_refusal_is_not_proposer_error(tmp_path, monkeypatch, kind):
+    """USER 2026-11-28: a planner / grasp refusal inside the re-ask ends the loop with reask_<kind> and refused_by <kind>, never 'proposer_error'."""
+    plan = plan_for("box", tmp_path)
+
+    def refuse(task, cur_pd, ev, check, **kw):
+        return {}, None, dict(kind=kind, status="plan_rejected"), dict(n_asks=1, attempts=[], proposer_error=None, failure_kind=kind, wall_s=0.0)
+
+    monkeypatch.setattr(PS.PP, "reask_rule2_until_accepted", refuse)
+    r = PS.fixed_job(("box", 0, *EPS, plan), method="poslift", make_skills=lambda w: {"weigh": LowerBound(w)})
+    assert "error" not in r, r.get("tb")
+    assert r["v2"]["reask_end"] == f"reask_{kind}" and r["refused_by"] == kind and "carry" not in r
+
+
 def test_reask_error_is_refused_by_proposer_error_not_static(tmp_path, monkeypatch):
     """11-12 B7: the re-ask raises (proposer error) -> the Rule 2 loop ends with reask_error and the run is refused_by 'proposer_error' (was 'static'); no carry."""
     plan = plan_for("box", tmp_path)

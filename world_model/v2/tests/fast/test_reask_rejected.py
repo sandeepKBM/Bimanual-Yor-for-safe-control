@@ -93,3 +93,24 @@ def test_proposer_error_ends_loop(monkeypatch, tmp_path):
     monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(Boom(), cache_dir, mode="rw"))
     plan, acc, rec, info = PP.propose_until_accepted("box", _check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
     assert acc is None and plan["stage"] == "proposer" and info["final"] == "proposer_error" and "codex exited 1" in info["proposer_error"]
+
+
+@pytest.mark.parametrize("exc,kind", [("planner", "planner_refused"), ("grasp", "grasp_unreachable")])
+def test_planner_or_grasp_refusal_is_not_a_proposer_error(monkeypatch, tmp_path, exc, kind):
+    """USER 2026-11-28: a planner or grasp refusal inside the backend (the mock oracle's truth planner) ends the loop with failure_kind
+    planner_refused / grasp_unreachable, stage = that kind, and proposer_error None."""
+    from world_model.v2.core.types import PlanRefused
+
+    class GraspUnreachable(PlanRefused):                     # the name failure_kind matches (nyu_hold.GraspUnreachable; no mujoco import here)
+        pass
+
+    class Refuse(Backend):
+        name, model = "refuse", "refuse"
+
+        def ask(self, *a, **k):
+            raise (PlanRefused("no base route") if exc == "planner" else GraspUnreachable("no hold pose"))
+    monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(Refuse(), cache_dir, mode="rw"))
+    plan, acc, rec, info = PP.propose_until_accepted("box", _check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    assert acc is None and plan["stage"] == kind and rec["kind"] == kind
+    assert info["final"] == kind and info["failure_kind"] == kind and info["proposer_error"] is None
+    assert PP.failure_kind(RuntimeError("x")) == "proposer_error"

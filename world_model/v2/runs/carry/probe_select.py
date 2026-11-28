@@ -655,7 +655,9 @@ def _phase_reask(w: _RunState):
     w.reasks.append(dict(attempt=k, trigger=trigger, from_plan=cur_pd.get("plan_id"), to_plan=new_pd.get("plan_id") if new_cp is not None else None, n_asks=info["n_asks"],
                          rejected_attempts=clean(info["attempts"]), proposer_error=info["proposer_error"], record=small, wall_s=info["wall_s"]))
     if new_cp is None:
-        w.end_reason = "request_cap" if info.get("end_reason") == "request_cap" else "reask_error"
+        fk = info.get("failure_kind")
+        w.end_reason = ("request_cap" if info.get("end_reason") == "request_cap" else
+                        f"reask_{fk}" if fk in ("planner_refused", "grasp_unreachable") else "reask_error")     # USER 2026-11-28: a planner / grasp refusal is not a proposer error
         return False
     if new_pd.get("plan_id") in w.seen:
         w.end_reason = "reask_fixed_point"
@@ -790,6 +792,8 @@ def _phase_finish(w: _RunState):
     rec["refused_by"] = None if carried else ("T3" if stopped else (decision or {}).get("refused_by") or "probe")
     if end_reason == "reask_error" and not carried and not stopped:      # 11-12 B7: a proposer error ended the Rule 2 loop (not a static refusal)
         rec["refused_by"] = "proposer_error"
+    elif end_reason in ("reask_planner_refused", "reask_grasp_unreachable") and not carried and not stopped:
+        rec["refused_by"] = end_reason[len("reask_"):]
     counts = Counter(t["kind"] for t in w.t_events)
     final_pd = w.cur_pd
     if w.mode is not None:

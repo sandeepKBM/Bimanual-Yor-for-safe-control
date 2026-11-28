@@ -291,7 +291,7 @@ def _proposer_plans(tasks, a, out):
         small = {k: rec.get(k) for k in ("kind", "spec", "model", "reasoning", "backend", "caveats", "request_hash", "raw_reply_path", "status", "stage", "reasons", "plan_id", "cached")}
         if plan.get("status") == "ok" and "phenomena" in plan:                 # schema v2: what the model named (recorded per task)
             small.update(phenomena=plan["phenomena"], probes=plan["probes"])
-        small.update(n_reasks=info["n_reasks"], reask_attempts=info["attempts"], proposer_wall_s=info["proposer_wall_s"], proposer_error=info["proposer_error"],
+        small.update(n_reasks=info["n_reasks"], reask_attempts=info["attempts"], proposer_wall_s=info["proposer_wall_s"], proposer_error=info["proposer_error"], failure_kind=info.get("failure_kind"),
                      request_budget=None if budget is None else budget.record(), end_reason=info.get("end_reason") or info.get("final"))
         item = dict(plan_source="codex", plan_record=small, plan_id=plan.get("plan_id"), n_reasks=info["n_reasks"])        # full record (caveats, prompt hash) in OUT/plans/<task>.json
         doc = dict(plan=plan, record=rec, reask=info)
@@ -306,7 +306,7 @@ def _proposer_plans(tasks, a, out):
             if pim.paths:                                                      # the same initial images ride along on every Rule 2 / rejection re-ask
                 item["plan"]["proposer"].update(images=list(pim.paths), image_note=pim.note)
             doc["compiled"] = cp.to_json()
-        else:                                                                  # only a proposer ERROR leaves no accepted plan (info["proposer_error"])
+        else:                                                                  # an exception ended the loop: info["failure_kind"] (proposer_error / planner_refused / grasp_unreachable)
             item["rejected"] = dict(status="plan_rejected", stage=plan.get("stage"), reasons=plan.get("reasons"))
             doc["rejected"] = item["rejected"]
         (out / "plans" / f"{t}.json").write_text(json.dumps(doc, indent=1, default=str))

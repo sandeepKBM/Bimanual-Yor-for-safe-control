@@ -67,11 +67,31 @@ def _capped(task, spec, budget, hist, t0, n_asks=None, kind="until"):
     plan = dict(status="plan_rejected", stage="request_cap", reasons=[err], task=task)
     rec = dict(kind="request_cap", task=task, spec=spec, status="plan_rejected", stage="request_cap", reasons=[err])
     if kind == "rule2":
-        info = dict(n_asks=n_asks, attempts=hist, proposer_error=None, wall_s=round(time.time() - t0, 2))
+        info = dict(n_asks=n_asks, attempts=hist, proposer_error=None, failure_kind=None, wall_s=round(time.time() - t0, 2))
     else:
-        info = dict(n_reasks=len(hist), attempts=hist, accepted_plan_id=None, proposer_wall_s=round(time.time() - t0, 2), proposer_error=None, final="request_cap")
+        info = dict(n_reasks=len(hist), attempts=hist, accepted_plan_id=None, proposer_wall_s=round(time.time() - t0, 2), proposer_error=None, failure_kind=None, final="request_cap")
     info.update(end_reason="request_cap", budget=budget.record())
     return plan, None, rec, info
+
+
+FAILURE_KINDS = ("proposer_error", "planner_refused", "grasp_unreachable")
+
+
+def failure_kind(e):
+    """who an exception that ended a proposer loop blames (USER 2026-11-28: a planner or grasp refusal is never counted as a proposer failure):
+    "grasp_unreachable" (nyu_hold.GraspUnreachable: no hold pose), "planner_refused" (any other core.types.PlanRefused: a planner inside the
+    backend, e.g. the mock oracle's truth planner, found no plan), else "proposer_error" (the model or its backend failed)."""
+    from world_model.v2.core.types import PlanRefused
+    if not isinstance(e, PlanRefused):
+        return "proposer_error"
+    return "grasp_unreachable" if any(c.__name__ == "GraspUnreachable" for c in type(e).__mro__) else "planner_refused"
+
+
+def _ended(task, spec, err, kind):
+    """the (plan, rec) of a loop ended by an exception or a refusal: stage "proposer" for a proposer error, else the failure kind."""
+    stage = "proposer" if kind == "proposer_error" else kind
+    return (dict(status="plan_rejected", stage=stage, reasons=[err], task=task),
+            dict(kind=kind, task=task, spec=spec, status="plan_rejected", stage=stage, reasons=[err]))
 
 
 class _ReplayOnly(Backend):
@@ -230,7 +250,8 @@ def reask_rule2_until_accepted(task, plan, evidence, check, scene_facts=None, im
     """Rule 2 re-ask (schema v2) whose new plan must also be ACCEPTED (validated + compiled by `check`, as propose_until_accepted): the first request is the Rule 2 prompt (plan +
     evidence); every rejection of the new plan is fed back (rejection_prompt with the evidence block kept as its prefix) and the model is asked again, NO cap (user 11-09).
     -> (plan, accepted, rec, info); info = dict(n_asks (Rule 2 request + rejection re-asks), attempts (every REJECTED attempt), proposer_error, wall_s).
-    A proposer ERROR (backend exception; ProposerCacheMiss re-raised) ends the loop: plan = plan_rejected stage "proposer", accepted None."""
+    An exception ends the loop (ProposerCacheMiss re-raised): info["failure_kind"] = failure_kind(e); a proposer ERROR (the model / backend) gives plan_rejected stage
+    "proposer" and info["proposer_error"]; a planner or grasp refusal inside the backend gives stage "planner_refused" / "grasp_unreachable" and proposer_error None."""
     t0 = time.time()
     rejected, hist = [], []
     f = scene_facts if scene_facts is not None else PR.scene_facts(task, world)
@@ -248,9 +269,10 @@ def reask_rule2_until_accepted(task, plan, evidence, check, scene_facts=None, im
         except RequestCapReached:
             return _capped(task, backend_spec, budget, hist, t0, n_asks - 1, kind="rule2")
         except Exception as e:
-            err = f"{type(e).__name__}: {e}"
-            return (dict(status="plan_rejected", stage="proposer", reasons=[err], task=task), None, dict(kind="proposer_error", task=task, spec=backend_spec, status="plan_rejected",
-                    stage="proposer", reasons=[err]), dict(n_asks=n_asks, attempts=hist, proposer_error=err, wall_s=round(time.time() - t0, 2)))
+            err, kind = f"{type(e).__name__}: {e}", failure_kind(e)
+            pl, rc = _ended(task, backend_spec, err, kind)
+            return (pl, None, rc, dict(n_asks=n_asks, attempts=hist, proposer_error=err if kind == "proposer_error" else None, failure_kind=kind,
+                                       wall_s=round(time.time() - t0, 2)))
         accepted, rej = None, None
         if new.get("status") != "ok":
             rej = dict(stage=new.get("stage"), reasons=list(new.get("reasons") or []))
@@ -260,13 +282,13 @@ def reask_rule2_until_accepted(task, plan, evidence, check, scene_facts=None, im
             except S.PlanRejected as e:
                 rej = dict(stage=e.stage, reasons=list(e.reasons))
         if rej is None:
-            return new, accepted, rec, dict(n_asks=n_asks, attempts=hist, proposer_error=None, wall_s=round(time.time() - t0, 2))
+            return new, accepted, rec, dict(n_asks=n_asks, attempts=hist, proposer_error=None, failure_kind=None, wall_s=round(time.time() - t0, 2))
         hist.append(dict(attempt=n_asks, plan_id=new.get("plan_id"), request_hash=rec.get("request_hash"), **rej))
         rejected.append(dict(plan=new, reply=rec.get("reply_text"), **rej))
         if sum(r["reply"] == rec.get("reply_text") for r in rejected) >= MAX_IDENTICAL_REJECTED:
             err = f"the model returned an identical rejected reply {MAX_IDENTICAL_REJECTED} times"
-            return (dict(status="plan_rejected", stage="proposer", reasons=[err], task=task), None, dict(kind="proposer_error", task=task, spec=backend_spec, status="plan_rejected",
-                    stage="proposer", reasons=[err]), dict(n_asks=n_asks, attempts=hist, proposer_error=err, wall_s=round(time.time() - t0, 2)))
+            pl, rc = _ended(task, backend_spec, err, "proposer_error")
+            return pl, None, rc, dict(n_asks=n_asks, attempts=hist, proposer_error=err, failure_kind="proposer_error", wall_s=round(time.time() - t0, 2))
 
 
 def reask_rejected(task, attempts, scene_facts=None, backend_spec=DEFAULT_SPEC, cache_dir=None, offline=False, image=None, world=None, prefix=None, images=None, image_note=None, budget=None):
@@ -286,9 +308,10 @@ def reask_rejected(task, attempts, scene_facts=None, backend_spec=DEFAULT_SPEC, 
 def propose_until_accepted(task, check, scene_facts=None, image=None, backend_spec=DEFAULT_SPEC, cache_dir=None, offline=False, world=None, images=None, image_note=None, budget=None):
     """propose, then re-ask on every rejection until a plan is accepted.  NO cap on re-asks (user 11-09), no hidden retry.
     check(plan) -> the accepted object (e.g. a CompiledPlan) or raises schema.PlanRejected (stage, reasons).  A plan that failed validation (status plan_rejected) is rejected
-    without calling check.  A proposer ERROR (backend exception; ProposerCacheMiss under --offline is re-raised) ends the loop: final plan = plan_rejected stage "proposer".
+    without calling check.  An exception ends the loop (ProposerCacheMiss under --offline is re-raised): final = failure_kind(e); a proposer ERROR gives plan_rejected stage
+"proposer", a planner / grasp refusal inside the backend stage "planner_refused" / "grasp_unreachable" (never counted as a proposer failure).
     -> (plan, accepted, rec, info); rec = the accepted (or last) attempt's record; info = dict(n_reasks, attempts=[{attempt, plan_id, stage, reasons}] for every REJECTED attempt,
-    accepted_plan_id, proposer_wall_s, proposer_error, final="accepted"|"proposer_error"|"request_cap").
+    accepted_plan_id, proposer_wall_s, proposer_error, failure_kind, final="accepted"|"proposer_error"|"planner_refused"|"grasp_unreachable"|"request_cap").
     budget = a RequestBudget (shared over the run) or None (no cap).  Each backend request charges 1 BEFORE it is sent; when the budget is exhausted the loop returns (plan_rejected stage
     \"request_cap\", None, rec kind \"request_cap\", info) with info[\"final\"] = info[\"end_reason\"] = \"request_cap\" and info[\"budget\"] = {max, used}."""
     t0 = time.time()
@@ -305,11 +328,12 @@ def propose_until_accepted(task, check, scene_facts=None, image=None, backend_sp
             raise
         except RequestCapReached:
             return _capped(task, backend_spec, budget, hist, t0)
-        except Exception as e:                       # the proposer itself failed: the only way this loop ends without an accepted plan
-            err = f"{type(e).__name__}: {e}"
-            plan = dict(status="plan_rejected", stage="proposer", reasons=[err], task=task)
-            info = dict(n_reasks=len(rejected), attempts=hist, accepted_plan_id=None, proposer_wall_s=round(time.time() - t0, 2), proposer_error=err, final="proposer_error")
-            return plan, None, dict(kind="proposer_error", task=task, spec=backend_spec, status="plan_rejected", stage="proposer", reasons=[err]), info
+        except Exception as e:                       # the proposer failed, or a planner inside its backend (the mock oracle) refused: failure_kind says which
+            err, kind = f"{type(e).__name__}: {e}", failure_kind(e)
+            plan, rc = _ended(task, backend_spec, err, kind)
+            info = dict(n_reasks=len(rejected), attempts=hist, accepted_plan_id=None, proposer_wall_s=round(time.time() - t0, 2),
+                        proposer_error=err if kind == "proposer_error" else None, failure_kind=kind, final=kind)
+            return plan, None, rc, info
         accepted, rej = None, None
         if plan.get("status") != "ok":
             rej = dict(stage=plan.get("stage"), reasons=list(plan.get("reasons") or []))
@@ -319,15 +343,16 @@ def propose_until_accepted(task, check, scene_facts=None, image=None, backend_sp
             except S.PlanRejected as e:
                 rej = dict(stage=e.stage, reasons=list(e.reasons))
         if rej is None:
-            info = dict(n_reasks=len(rejected), attempts=hist, accepted_plan_id=plan.get("plan_id"), proposer_wall_s=round(time.time() - t0, 2), proposer_error=None, final="accepted")
+            info = dict(n_reasks=len(rejected), attempts=hist, accepted_plan_id=plan.get("plan_id"), proposer_wall_s=round(time.time() - t0, 2), proposer_error=None, failure_kind=None, final="accepted")
             return plan, accepted, rec, info
         hist.append(dict(attempt=attempt, plan_id=plan.get("plan_id"), request_hash=rec.get("request_hash"), **rej))
         rejected.append(dict(plan=plan, reply=rec.get("reply_text"), **rej))
         if sum(r["reply"] == rec.get("reply_text") for r in rejected) >= MAX_IDENTICAL_REJECTED:
             err = f"the model returned an identical rejected reply {MAX_IDENTICAL_REJECTED} times"
-            plan = dict(status="plan_rejected", stage="proposer", reasons=[err], task=task)
-            info = dict(n_reasks=len(rejected), attempts=hist, accepted_plan_id=None, proposer_wall_s=round(time.time() - t0, 2), proposer_error=err, final="proposer_error")
-            return plan, None, dict(kind="proposer_error", task=task, spec=backend_spec, status="plan_rejected", stage="proposer", reasons=[err]), info
+            plan, rc = _ended(task, backend_spec, err, "proposer_error")
+            info = dict(n_reasks=len(rejected), attempts=hist, accepted_plan_id=None, proposer_wall_s=round(time.time() - t0, 2), proposer_error=err,
+                        failure_kind="proposer_error", final="proposer_error")
+            return plan, None, rc, info
 
 
 CALLBACK_BUDGET_MAX = 4                     # USER 11-20: call-backs per world (planning budget = 8, separate)
