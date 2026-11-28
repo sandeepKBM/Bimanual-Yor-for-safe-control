@@ -14,7 +14,8 @@ crate from t = 0; closed chain; lift_1 = lift_2 locked at the start value):
 J2 and G share one base pose: with goal.base_region (USER 2026-11-28) it is drawn in that region around the route-end pose (first draw = the pose
 itself; per draw J2 then G, sampling.tries_per_base tries each, up to sampling.base_draws draws); without it, the route-end pose.
 J1, J2, G are drawn by projecting random configs onto the state constraints + the locked joints (base, crate pose, lift) and keeping the valid ones
-(sampling numbers: problem.json "sampling", ASSUMED).  Each part: ManipulationPlanner -> GraphRandomShortcut -> validation with
+(sampling numbers: problem.json "sampling", ASSUMED).  Each part: ManipulationPlanner (BiRRT without a graph) -> GraphRandomShortcut
+(RandomShortcut) -> validation with
 DiscretizedCollisionAndJointBound(step) in its own scene -> waypoints every `validation_step_m` of path parameter, with sampled stats (coal clearance
 by pair class, closed-chain residual).
 Pairs: claw fingers / gripper bodies vs the crate are removed (the weld).  The crate vs the GROWN pieces of the support it rests on (start support in
@@ -24,6 +25,16 @@ numpy rng of the same seed; but neither the projection / junction draw nor the p
 0:
 J1 crate z 0.8949 vs 0.9048, length_raw 0.2256 vs 0.1897; the source of the entropy is not found).  The seed is recorded in solution.json; the
 adapter's cache is what makes a result repeatable.
+Grasp mode (problem "mode": "grasp"; USER 2026-11-28 "ofc for 2 and 3": HPP plans the grasp).  The robot starts with free arms (grasp.start_arms)
+and the crate rests on the counter; three parts come before P1:
+  G0 drive  base free, arms free, scene "move", crate LOCKED (an obstacle grown by m_move)          S0 -> JB (grasp base pose B, start arms)
+  G1 reach  base LOCKED at B, scene "still", crate LOCKED (body grown by m_still, tabs not grown)  JB -> JP (both claws at the pre-grasp pose)
+  G2 leg    the straight Cartesian leg of each claw along its approach, JP -> JG (both claws on the tabs), solved by damped least squares (no planner)
+  P1 lift   base LOCKED at B (not the start pose); P2, P3 as above.
+B is drawn in grasp.base_region around the start base pose (first draw = the start pose); per draw JG (projection), the leg, JB and J1 must exist.
+The crate start pose is first projected onto its contact surface (the free state's placement; CONTACT_LIFT_M of hpp_scene): it moves by ~1 mm.
+Pair rules of G1 / G2 (as planners/approach.py): robot vs the crate body >= m_still (grown copy), claw vs its own tab >= min(grasp.own_tab_min_m,
+the gap at JG), every other robot geom vs a tab >= m_still; the planner checks tabs at 0 margin and the sampled stats judge the rest.
 solution.json: {"parts": {name: {...}}, "seed": int, "junctions": {...}} or {"refused": reason, "part": name, "detail": str, "parts": <parts done>}.
 """
 import ctypes
@@ -45,8 +56,11 @@ from pyhpp.manipulation.urdf import loadModel
 GR = ["robot/left_claw", "robot/right_claw"]
 HD = ["crate/tab_left", "crate/tab_right"]
 LIBC = ctypes.CDLL(None)
+CRATE_LOCK_TOL = 1e-6           # a locked crate's joint bounds are its pose +- this (rounding of the projected pose)
+LEG_DLS_LAMBDA = 1e-3           # damping of the leg's least-squares steps (numerics, no bound)
 STATS_TOL_M = 1e-5               # ASSUMED: the coal solver band of the 11-28 equivalence gate (BAND_M); a sampled clearance
                                  # this far below its need still passes
+CLASSES = ("grown", "real", "floor", "robot_crate", "self", "crate_grown", "tab_own", "tab_other")
 PRUNE_M = 0.3                   # stats: pairs whose bounding spheres are farther apart than this are not measured (the min is reported capped at it)
 
 
@@ -86,50 +100,89 @@ def speedups(gm, E, fast):
 # ------------------------------------------------------------------------------------------------ the scene of one part
 class Ctx:
     """one Device + Problem + graph for one part.  env: "still" | "move"; lock_base: planar root q (4) or None; rest_support: None | "start" | "goal"
-    (the crate rests on that support: its grown pieces are removed from the crate's pairs, the real box stays)."""
+    (the crate rests on that support: its grown pieces are removed from the crate's pairs, the real box stays).
+    A LOCKED base or crate is loaded as an anchor at its pose (no joint): locking it by equal joint bounds breaks HPP's sampling (the shooter
+    draws the planar / freeflyer rotation ignoring the bounds, so no sample is in bounds and no RRT extension succeeds: measured 11-28, 2 nodes
+    after 60 s on a free scene; anchored: solved in 8.5 s).  The part's own config ("ctx q") is then the full q without the anchored entries;
+    cq(full) and full(cq) convert.  Every method takes the FULL q unless it says ctx q."""
 
-    def __init__(self, P, env, lock_base, rest_support, part):
+    def __init__(self, P, env, lock_base, rest_support, part, graph="both", crate_lock=None, crate_swept=None, keep_claw_crate=False,
+                 anchor=True):
+        """graph "both" (the single state both grasped) | "free" (the single state free: no grasp); crate_lock: pose7 the crate is locked at (its
+        pairs with the scene are then not checked); crate_swept: {crate geom: radius} grown copies (swept sphere) for this part; keep_claw_crate:
+        the claw vs crate pairs are checked (the grasp parts; otherwise removed, the weld).  anchor=False: a locked base is held by equal joint
+        bounds and the q stays full (equiv_check only: it judges fixed configs and never samples)."""
         F = P["files"]
         self.P, self.env, self.part = P, env, part
         E = P["envs"][env]
         d = self.d = Device(f"scene_{part}")
         I = pinocchio.SE3.Identity()
-        loadModel(d, 0, "robot", "planar", F["robot_urdf"], F["robot_srdf"], I)
-        loadModel(d, 0, "crate", "freeflyer", F["crate_urdf"], F["crate_srdf"], I)
-        loadModel(d, 0, "env", "anchor", F[f"env_{env}_urdf"], F[f"env_{env}_srdf"], I)
-        q0 = self.q0 = np.array(list(P["q_robot"]) + list(P["crate_pose"]), float)
-        if lock_base is None:
-            d.setJointBounds("robot/root_joint", [-6.0, 6.0, -6.0, 6.0, -1.01, 1.01, -1.01, 1.01])
+        self.lock_base = None if lock_base is None else [float(v) for v in lock_base]
+        bounds_lock = None
+        if not anchor and self.lock_base is not None:
+            bounds_lock, self.lock_base = self.lock_base, None
+        self.crate_lock = None if crate_lock is None else [float(v) for v in crate_lock]
+        if self.lock_base is None:
+            loadModel(d, 0, "robot", "planar", F["robot_urdf"], F["robot_srdf"], I)
         else:
-            b = [float(v) for v in lock_base]
+            x, y, c, s_ = self.lock_base
+            loadModel(d, 0, "robot", "anchor", F["robot_urdf"], F["robot_srdf"],
+                      pinocchio.SE3(pinocchio.utils.rpyToMatrix(0.0, 0.0, float(np.arctan2(s_, c))), np.array([x, y, 0.0])))
+        if self.crate_lock is None:
+            loadModel(d, 0, "crate", "freeflyer", F["crate_urdf"], F["crate_srdf"], I)
+        else:
+            loadModel(d, 0, "crate", "anchor", F["crate_urdf"], F["crate_srdf"], pinocchio.XYZQUATToSE3(np.array(self.crate_lock, float)))
+        loadModel(d, 0, "env", "anchor", F[f"env_{env}_urdf"], F[f"env_{env}_srdf"], I)
+        self.nfull = len(P["q_robot"]) + 7
+        q0 = np.array(list(P["q_robot"]) + list(P["crate_pose"]), float)
+        self.q0 = q0                                     # FULL q
+        if bounds_lock is not None:
+            b = bounds_lock
             d.setJointBounds("robot/root_joint", [b[0], b[0], b[1], b[1], b[2], b[2], b[3], b[3]])
-        d.setJointBounds("crate/root_joint", [-6.0, 6.0, -6.0, 6.0, 0.0, 3.0] + [-1.01, 1.01] * 4)
+        elif self.lock_base is None:
+            d.setJointBounds("robot/root_joint", [-6.0, 6.0, -6.0, 6.0, -1.01, 1.01, -1.01, 1.01])
+        if self.crate_lock is None:
+            d.setJointBounds("crate/root_joint", [-6.0, 6.0, -6.0, 6.0, 0.0, 3.0] + [-1.01, 1.01] * 4)
+        if d.model().nq != len(self.cq(q0)):
+            raise RuntimeError(f"ctx q size {d.model().nq} != {len(self.cq(q0))}")
+        self.crate_swept = dict(crate_swept or {})
         for jn, i in (("robot/lift_1", P["lift_idx"][0]), ("robot/lift_2", P["lift_idx"][1])):
             d.setJointBounds(jn, [q0[i], q0[i]])
         self.gm = d.geomModel()
-        self.fast = speedups(self.gm, E, P.get("fast", {}))
+        self.fast = speedups(self.gm, {**E, "swept": {**E.get("swept", {}), **self.crate_swept}}, P.get("fast", {}))
         names = self.names = [o.name for o in self.gm.geometryObjects]
         ix = {n: i for i, n in enumerate(names)}
         self.ix = ix
         self.removed = 0
         rm = []
-        if P["pairs"].get("remove_claw_crate", True):
+        if P["pairs"].get("remove_claw_crate", True) and not keep_claw_crate:
             rm += [(a, b) for a in P["pairs"]["claw_geoms"] for b in P["pairs"]["crate_geoms"]]
         sup = E["supports"]
         keep_real = sup[rest_support]["real"] if rest_support else None
-        if rest_support:
+        if crate_lock is not None:                      # the crate does not move in this part: crate vs scene is not checked
+            rm += [(a, o) for a in P["pairs"]["crate_geoms"] for o in names if o.startswith("env/")]
+        elif rest_support:
             rm += [(a, b) for a in P["pairs"]["crate_geoms"] for b in sup[rest_support]["pieces"]]
         for rl in E["real_links"]:
             if rl != keep_real:
                 rm += [(rl, o) for o in names if o != rl and not o.startswith("env/")]
         for a, b in rm:
             self._remove(a, b)
+        self.graph = graph
+        self.step = float(P["validation_step_m"])
+        if graph == "free" and self.crate_lock is not None:   # no grasp and nothing to place: a plain hpp-core problem (no constraint graph)
+            p = self.p = core.Problem(d)
+            p.addConfigValidation("CollisionValidation")
+            p.addConfigValidation("JointBoundValidation")
+            p.pathValidation(core.DiscretizedCollisionAndJointBound(d, self.step))
+            self.g = self.state = None
+            self.cons = []
+            return
         p = self.p = Problem(d)
         p.addConfigValidation("CollisionValidation")
         p.addConfigValidation("JointBoundValidation")
         p.errorThreshold = 1e-3
         p.maxIterProjection = 60
-        self.step = float(P["validation_step_m"])
         p.pathValidation(core.DiscretizedCollisionAndJointBound(d, self.step))
         g = self.g = Graph("g", d, p)
         g.maxIterations(60)
@@ -138,7 +191,7 @@ class Ctx:
         f.setGrippers(GR)
         f.setObjects(["crate"], [HD], [["crate/bottom"]])
         f.environmentContacts([f"env/{E['supports'][r]['geom']}_top" for r in ("start", "goal")])
-        f.setRules([Rule(GR, HD, True)])
+        f.setRules([Rule(GR, HD, True)] if graph == "both" else [Rule(GR, ["", ""], True)])
         f.generate()
         g.initialize()
         p.constraintGraph(g)
@@ -154,6 +207,18 @@ class Ctx:
             self.gm.removeCollisionPair(pr)
             self.removed += 1
 
+    def cq(self, q):
+        """FULL q -> ctx q (the anchored base / crate entries dropped)."""
+        q = np.asarray(q, float)
+        if len(q) != self.nfull:
+            raise ValueError(f"cq: expected a full q of {self.nfull}, got {len(q)}")
+        return q[(4 if self.lock_base is not None else 0):(self.nfull - 7 if self.crate_lock is not None else self.nfull)].copy()
+
+    def full(self, c):
+        """ctx q -> FULL q."""
+        c = list(np.asarray(c, float))
+        return np.array((self.lock_base or []) + c + (self.crate_lock or []), float)
+
     def projector(self, base_q, crate_pose, lock_crate=True):
         cp = core.ConfigProjector(self.d, "cp", float(self.P["sampling"]["project_error"]), int(self.P["sampling"]["project_max_iter"]))
         for c in self.cons:
@@ -164,11 +229,11 @@ class Ctx:
         return cp
 
     def chain_error(self, q):
-        e = self.g.getConfigErrorForState(self.state, q)
+        e = self.g.getConfigErrorForState(self.state, self.cq(q))
         return float(np.abs(np.asarray(e[0] if isinstance(e, tuple) else e, float)).max())
 
     def valid(self, q):
-        ok, rep = self.p.isConfigValid(q)
+        ok, rep = self.p.isConfigValid(self.cq(q))
         return bool(ok), str(rep)
 
 
@@ -203,7 +268,7 @@ def sample_junction(P, ctx, kind, k, bq=None, tries=None):
     hi = np.array(ctx.d.model().upperPositionLimit)
     mv = float(P["margins"]["move"])
     gp = P["goal"]
-    if kind == "J1":
+    if kind in ("J1", "JG"):
         bq0, cp0 = base_q(P["start_base_pose"]), np.array(P["crate_pose"], float)
     else:
         bq0, cp0 = base_q(gp["base_pose"]), np.array(P["goal_crate_pose"], float)
@@ -223,7 +288,12 @@ def sample_junction(P, ctx, kind, k, bq=None, tries=None):
         q[:4] = bq
         q[-7:] = pose
         rand_arms = t < int(S["random_arm_tries"]) and t % 2 == 1
+        # the arm guess (a seed only): JG the hold pose of grasp.seed_q; in grasp mode the other junctions start from the drawn JG ("_arm_guess")
+        guess = P.get("grasp", {}).get("seed_q") if kind == "JG" else P.get("_arm_guess")
         for i in arms:
+            if guess is not None and not rand_arms:
+                q[i] = float(np.clip(guess[i] + rng.normal(0.0, float(S["arm_noise_rad"])), lo[i], hi[i]))
+                continue
             q[i] = rng.uniform(max(lo[i], -3.0), min(hi[i], 3.0)) if rand_arms else q0[i] + rng.normal(0.0, float(S["arm_noise_rad"]))
             q[i] = float(np.clip(q[i], lo[i], hi[i]))
         if not ctx.projector(bq, pose).apply(q):
@@ -339,15 +409,27 @@ class Stats:
             if env:
                 e = env[0]
                 self.cls.append("grown" if e in grown else "real" if e in real else "floor")
+            elif na.startswith("crate/") or nb.startswith("crate/"):
+                c_, r_ = (na, nb) if na.startswith("crate/") else (nb, na)
+                tabs = ctx.P.get("grasp", {}).get("tabs", {})                 # {side: crate geom of that tab}
+                if c_ in ctx.crate_swept:
+                    self.cls.append("crate_grown")
+                elif c_ in tabs.values():
+                    side = next(s_ for s_, g_ in tabs.items() if g_ == c_)
+                    own = r_ in ctx.P["pairs"]["claw_geoms"] and f"/{side}_" in r_
+                    self.cls.append("tab_own" if own else "tab_other")
+                else:
+                    self.cls.append("robot_crate")
             else:
-                self.cls.append("robot_crate" if (na.startswith("crate/") or nb.startswith("crate/")) else "self")
+                self.cls.append("self")
         self.rad = np.zeros(len(names))
         for i, o in enumerate(gm.geometryObjects):
             o.geometry.computeLocalAABB()
             self.rad[i] = float(o.geometry.aabb_radius) + float(np.linalg.norm(o.geometry.aabb_center))
         self.A = np.array([a for a, _ in self.pairs])
         self.B = np.array([b for _, b in self.pairs])
-        self.offset = np.array([float(E["grow_m"]) if c == "grown" else 0.0 for c in self.cls])
+        crad = [ctx.crate_swept.get(names[a], ctx.crate_swept.get(names[b], 0.0)) for a, b in self.pairs]
+        self.offset = np.array([float(E["grow_m"]) if c == "grown" else float(r_) if c == "crate_grown" else 0.0 for c, r_ in zip(self.cls, crad)])
         self.cls = np.array(self.cls)
         sup = E["supports"]
         self.handles = {h.key(): h.data() for h in ctx.d.handles()}
@@ -359,7 +441,7 @@ class Stats:
         d, gm = ctx.d, ctx.gm
         pm_, pd_ = d.model(), d.data()
         gd = d.geomData()
-        best = {c: [PRUNE_M, None, -1] for c in ("grown", "real", "floor", "robot_crate", "self")}
+        best = {c: [PRUNE_M, None, -1] for c in CLASSES}
         req, res = coal.DistanceRequest(), coal.DistanceResult()
         for k, q in enumerate(Q):
             pinocchio.forwardKinematics(pm_, pd_, q)
@@ -398,7 +480,28 @@ class Stats:
 
 
 # ------------------------------------------------------------------------------------------------ one part
-def plan_part(P, name, ctx, qi, qg, k):
+def judge(out, name, cl, need):
+    """the sampled stats verdict: every class with a pair needs its distance (tolerance STATS_TOL_M); raises Refused(stats_violation)."""
+    bad = {c: cl[c][:2] for c, m in need.items() if cl[c][1] is not None and cl[c][0] < m - STATS_TOL_M}
+    out["stats"]["ok"] = not bad
+    out["stats"]["need_m"] = need
+    if bad:
+        raise Refused("stats_violation", name, f"sampled coal clearance below its need (tol {STATS_TOL_M} m): {bad}", solve_s=out.get("solve_s"))
+
+
+def stats_block(st, cl, Q):
+    tr, rot = st.residual(Q) if st.ctx.graph == "both" else (None, None)          # Q: ctx q
+    return dict(n_samples=int(len(Q)), prune_cap_m=PRUNE_M,
+                min_grown_pair_real_clearance_m=cl["grown"][0], worst_grown_pair=cl["grown"][1],
+                min_real_support_pair_m=cl["real"][0], worst_real_support_pair=cl["real"][1],
+                min_floor_pair_m=cl["floor"][0], min_robot_crate_pair_m=cl["robot_crate"][0], min_self_pair_m=cl["self"][0],
+                min_crate_grown_pair_real_m=cl["crate_grown"][0], worst_crate_grown_pair=cl["crate_grown"][1],
+                min_tab_own_m=cl["tab_own"][0], min_tab_other_m=cl["tab_other"][0], worst_tab_other_pair=cl["tab_other"][1],
+                closed_chain_residual_max_m=tr, closed_chain_residual_max_rad=rot,
+                note="real clearance = coal distance to a grown piece / copy + its growth (exact); the floor is not grown")
+
+
+def plan_part(P, name, ctx, qi, qg, k, extra_need=None):
     t_all = time.time()
     budget = float(P["budget_s"][name])
     out = dict(part=name, seed=int(P["seed"]), solve_seed_index=k, budget_s=budget, scene=ctx.env, pairs_removed=int(ctx.removed))
@@ -411,9 +514,9 @@ def plan_part(P, name, ctx, qi, qg, k):
         ok, rep = ctx.valid(q)
         if not ok:
             raise Refused("no_path", name, f"{what} config invalid: {rep[:200]}")
-    p.initConfig(qi)
-    p.addGoalConfig(qg)
-    pl = ManipulationPlanner(p)
+    p.initConfig(ctx.cq(qi))
+    p.addGoalConfig(ctx.cq(qg))
+    pl = ManipulationPlanner(p) if ctx.g is not None else core.BiRRTPlanner(p)
     pl.maxIterations(10 ** 8)
     pl.timeOut(budget)
     seed(P, 100 + k)
@@ -429,7 +532,7 @@ def plan_part(P, name, ctx, qi, qg, k):
     out["length_raw"] = float(path.length())
     t1 = time.time()
     try:
-        path2 = pm.GraphRandomShortcut(p).optimize(path)
+        path2 = (pm.GraphRandomShortcut(p) if ctx.g is not None else core.RandomShortcut(p)).optimize(path)
         out["length_short"] = float(path2.length())
     except Exception as e:
         out["shortcut_err"] = str(e)[:200]
@@ -453,25 +556,169 @@ def plan_part(P, name, ctx, qi, qg, k):
         out["validated"] = True
     Q = sample_path(path2, ctx.step)
     out["n_waypoints"] = int(len(Q))
-    out["waypoints"] = Q.tolist()
+    out["waypoints"] = [ctx.full(q).tolist() for q in Q]              # FULL q; Q (ctx q) is what the stats read
     st = Stats(ctx)
     cl = st.clearance(Q)
-    tr, rot = st.residual(Q)
-    out["stats"] = dict(n_samples=int(len(Q)), prune_cap_m=PRUNE_M,
-                        min_grown_pair_real_clearance_m=cl["grown"][0], worst_grown_pair=cl["grown"][1],
-                        min_real_support_pair_m=cl["real"][0], worst_real_support_pair=cl["real"][1],
-                        min_floor_pair_m=cl["floor"][0], min_robot_crate_pair_m=cl["robot_crate"][0], min_self_pair_m=cl["self"][0],
-                        closed_chain_residual_max_m=tr, closed_chain_residual_max_rad=rot,
-                        note="real clearance = coal distance to the grown pieces + grow_m (exact growth); the floor is not grown")
+    out["stats"] = stats_block(st, cl, Q)
     out["wall_s"] = time.time() - t_all
     # isConfigValid is stateful (runbook, 11-28: a 2.5 mm crate-vs-shelf penetration passed right after a valid call), so the planner's own
     # validation can pass a penetrating config.  The sampled coal distances judge the path here: grown pairs need the margin, the rest no penetration.
-    need = dict(grown=out["margin_m"], real=0.0, floor=0.0, robot_crate=0.0, self=0.0)
-    bad = {c: cl[c][:2] for c, m in need.items() if cl[c][1] is not None and cl[c][0] < m - STATS_TOL_M}
-    out["stats"]["ok"] = not bad
-    if bad:
-        raise Refused("stats_violation", name, f"sampled coal clearance below its need (tol {STATS_TOL_M} m): {bad}", solve_s=out.get("solve_s"))
+    need = dict(grown=out["margin_m"], real=0.0, floor=0.0, robot_crate=0.0, self=0.0, crate_grown=out["margin_m"], tab_own=0.0, tab_other=0.0)
+    need.update(extra_need or {})
+    judge(out, name, cl, need)
     return out
+
+
+# ------------------------------------------------------------------------------------------------ grasp mode
+def claw_pose(ctx, q, side):
+    d = ctx.d
+    m, dat = d.model(), d.data()
+    gr = {g.key(): g.data() for g in d.grippers()}[f"robot/{side}_claw"]
+    pinocchio.forwardKinematics(m, dat, q)
+    return gr, dat.oMi[gr.getParentJointId()] * gr.localPosition
+
+
+def grasp_leg(P, ctx, qg):
+    """the leg JP -> JG: each claw on a straight line along its approach (grasp.approach[side], world) from pregrasp_m back to the grasp, orientation
+    held, steps of grasp.leg_step_m; solved from JG backwards by damped least squares on that arm's 7 joints (joint limits held).
+    -> (list of configs JP first .. JG last, info) or (None, info)."""
+    G = P["grasp"]
+    m, dat = ctx.d.model(), ctx.d.data()
+    n = max(2, int(np.ceil(float(G["pregrasp_m"]) / float(G["leg_step_m"]))))
+    lo, hi = np.array(m.lowerPositionLimit), np.array(m.upperPositionLimit)
+    q = np.array(qg, float).copy()
+    legs = [q.copy()]
+    T0 = {}
+    for s in ("left", "right"):
+        T0[s] = claw_pose(ctx, q, s)[1].copy()
+    worst = 0.0
+    for k in range(1, n + 1):
+        u = float(G["pregrasp_m"]) * k / n
+        for s in ("left", "right"):
+            gr, _ = claw_pose(ctx, q, s)
+            jids = [m.getJointId(f"robot/{s}_arm_joint{i + 1}") for i in range(7)]
+            vi = [m.joints[j].idx_v for j in jids]
+            qi = [m.joints[j].idx_q for j in jids]
+            tgt = pinocchio.SE3(T0[s].rotation, T0[s].translation - u * np.array(G["approach"][s], float))
+            err = None
+            for _ in range(200):
+                pinocchio.computeJointJacobians(m, dat, q)
+                Tc = dat.oMi[gr.getParentJointId()] * gr.localPosition
+                e = pinocchio.log6(Tc.inverse() * tgt).vector
+                err = float(np.linalg.norm(e))
+                if err < 1e-8:
+                    break
+                Jj = pinocchio.getJointJacobian(m, dat, gr.getParentJointId(), pinocchio.ReferenceFrame.LOCAL)
+                J = (gr.localPosition.inverse().action @ Jj)[:, vi]
+                dq = J.T @ np.linalg.solve(J @ J.T + LEG_DLS_LAMBDA ** 2 * np.eye(6), e)
+                q[qi] = np.clip(q[qi] + dq, lo[qi], hi[qi])
+            worst = max(worst, err)
+            if err > 1e-6:
+                return None, dict(step=k, side=s, err=err)
+        legs.append(q.copy())
+    return legs[::-1], dict(n_steps=n, max_err=worst)
+
+
+def leg_part(P, name, ctx, legs, need):
+    """a part given as configs (the grasp leg; or [q, q] when the part's ends coincide): every config and every midpoint valid in ctx, the sampled
+    stats judged with `need`."""
+    t0 = time.time()
+    still = ctx.env == "still"
+    out = dict(part=name, seed=int(P["seed"]), scene=ctx.env, pairs_removed=int(ctx.removed),
+               margin_m=float(P["margins"]["still" if still else "move"]),
+               margin_tag=P["margins"]["tags"]["m_still" if still else "m_move"], grow_m=float(P["envs"][ctx.env]["grow_m"]), solve_s=0.0, nodes=0,
+               shortcut_s=0.0)
+    Q = [legs[0]]
+    for a, b in zip(legs[:-1], legs[1:]):
+        Q += [0.5 * (a + b), b]
+    for i, q in enumerate(Q):
+        ok, rep_ = ctx.valid(q)
+        if not ok:
+            raise Refused("invalid_path", name, f"leg config {i}/{len(Q)} invalid: {rep_[:200]}")
+    Q = np.array([ctx.cq(q) for q in Q])                              # ctx q for the stats
+    out.update(validated=True, validation_step_m=float(P["grasp"]["leg_step_m"]) / 2, n_waypoints=int(len(Q)),
+               waypoints=[ctx.full(q).tolist() for q in Q],
+               length_raw=float(P["grasp"]["pregrasp_m"]), length_short=float(P["grasp"]["pregrasp_m"]))
+    st = Stats(ctx)
+    cl = st.clearance(Q)
+    out["stats"] = stats_block(st, cl, Q)
+    out["wall_s"] = time.time() - t0
+    judge(out, name, cl, need)
+    return out
+
+
+def rest_crate(P):
+    """the crate start pose projected onto its contact surface (the free state's placement constraint) -> pose7."""
+    ctx = Ctx(P, "still", None, None, "Gc", graph="free")
+    q = np.array(list(P["q_robot"]) + list(P["crate_pose"]), float)
+    r = ctx.g.applyStateConstraints(ctx.state, q)
+    ok, q2 = (r[0], np.array(r[1], float)) if isinstance(r, tuple) else (bool(r), q)
+    if not ok:
+        raise Refused("no_junction", "G1", "the crate start pose does not project onto its contact surface")
+    return [float(v) for v in q2[-7:]]
+
+
+def grasp_contexts(P, cpp):
+    G, M = P["grasp"], P["margins"]
+    body = [g for g in P["pairs"]["crate_geoms"] if g not in G["tabs"].values()]
+    sw_move = {g: float(M["move"]) for g in P["pairs"]["crate_geoms"]}
+    sw_still = {g: float(M["still"]) for g in body}
+    return sw_move, sw_still
+
+
+def sample_grasp(P, ctx2, cpp, k):
+    """the grasp base pose B and the grasp junctions: per draw B (grasp.base_region around the start pose; first draw = the start pose):
+    JG (both grasped at the rest crate pose), the leg JP..JG, JB (B + start arms), J1 at B; each valid in its part's scene.
+    -> (dict(B, JG, legs, JB, J1), info) or (None, info)."""
+    S, G = P["sampling"], P["grasp"]
+    sw_move, sw_still = grasp_contexts(P, cpp)
+    ctx_lift = Ctx(P, "still", None, "start", "Gs")                                      # both grasped, base not locked (P1's scene)
+    ctx_reach = Ctx(P, "still", None, None, "Gr", graph="free", crate_lock=cpp, crate_swept=sw_still, keep_claw_crate=True)
+    ctx_drive = Ctx(P, "move", None, None, "Gd", graph="free", crate_lock=cpp, crate_swept=sw_move, keep_claw_crate=True)
+    rng = np.random.default_rng(int(P["seed"]) * 1000 + 9000 + k)
+    draws = []
+    for b, off in enumerate(draw_offsets(G["base_region"], int(S["base_draws"]), rng)):
+        B = offset_pose(P["start_base_pose"], off)
+        bq = base_q(B)
+        rec = dict(draw=b, offset=[float(off[0]), float(off[1]), float(np.rad2deg(off[2]))])
+        draws.append(rec)
+        jg, ig = sample_junction(P, ctx_lift, "JG", 30_000 + b, bq=bq, tries=int(S["tries_per_base"]))
+        rec["JG"] = {a: ig[a] for a in ("tries", "fails", "first_invalid") if a in ig}
+        if jg is None:
+            continue
+        jg[-7:] = cpp
+        ok, rp = ctx_reach.valid(jg)
+        if not ok:
+            rec["fail"] = f"JG invalid in the reach scene: {rp[:160]}"
+            continue
+        legs, il = grasp_leg(P, ctx_lift, jg)                              # kinematics on the full q (no anchors in ctx_lift)
+        rec["leg"] = il
+        if legs is None:
+            rec["fail"] = "no leg"
+            continue
+        bad = next((i for i, q in enumerate(legs) if not ctx_reach.valid(q)[0]), None)
+        if bad is not None:
+            rec["fail"] = f"leg config {bad} invalid: {ctx_reach.valid(legs[bad])[1][:160]}"
+            continue
+        jb = jg.copy()
+        for side in ("left", "right"):
+            for i, j in enumerate(P["mapping"][side]):
+                jb[j] = float(G["start_arms"][side][i])
+        okd, rd = ctx_drive.valid(jb)
+        okr, rr = ctx_reach.valid(jb)
+        if not (okd and okr):
+            rec["fail"] = f"JB invalid: {(rd if not okd else rr)[:160]}"
+            continue
+        P["_arm_guess"] = [float(v) for v in jg]
+        j1, i1 = sample_junction(P, ctx2, "J1", 40_000 + b, bq=bq, tries=int(S["tries_per_base"]))
+        rec["J1"] = {a: i1[a] for a in ("tries", "fails", "first_invalid") if a in i1}
+        if j1 is None:
+            continue
+        st = Stats(ctx_reach)
+        gap = st.clearance([ctx_reach.cq(jg)])["tab_own"][0]
+        return dict(B=B, JG=jg, legs=legs, leg_info=il, JB=jb, J1=j1, own_tab_gap_m=float(gap)), dict(base_pose=B, offset=rec["offset"], draw=b,
+                                                                                      n_draws=b + 1, draws=draws[-5:], own_tab_gap_m=float(gap))
+    return None, dict(n_draws=len(draws), draws=draws)
 
 
 OUTP = None
@@ -487,20 +734,40 @@ def main():
     P = json.load(open(a[1]))
     outp = a[2]
     OUTP = outp
-    parts = _arg(a, "--parts", "P1,P2,P3").split(",")
+    grasp_mode = P.get("mode") == "grasp"
+    parts = _arg(a, "--parts", "G0,G1,G2,P1,P2,P3" if grasp_mode else "P1,P2,P3").split(",")
     if "--seed" in a:
         P["seed"] = int(_arg(a, "--seed"))
     jfile = _arg(a, "--junctions")
     sol = dict(seed=int(P["seed"]), parts={}, junctions={}, junction_q={}, requested_parts=parts)
     t_start = time.time()
     try:
+        if grasp_mode:
+            if jfile:
+                raise Refused("error", "", "--junctions is not supported in grasp mode")
+            cpp = rest_crate(P)
+            sol["crate_pose_sim"], sol["crate_pose_rest"] = list(P["crate_pose"]), cpp
+            P["crate_pose"] = cpp                                       # every later part starts from the rest pose on the contact surface
         start_q = np.array(list(P["q_robot"]) + list(P["crate_pose"]), float)
         bs = base_q(P["start_base_pose"])
         region = P["goal"].get("base_region")          # None: J2 and G at the route-end pose (the 11-27 behaviour)
         J = {}
         ctx2 = Ctx(P, "move", None, None, "P2") if any(x in parts for x in ("P1", "P2", "P3")) else None
         given = json.load(open(jfile))["junction_q"] if jfile else {}
+        GJ = None
+        if grasp_mode:
+            GJ, ginfo = sample_grasp(P, ctx2, P["crate_pose"], 0)
+            sol["junctions"]["grasp"] = ginfo
+            if GJ is None:
+                raise Refused("no_junction", "G1", f"grasp over {ginfo['n_draws']} base draws: {ginfo}")
+            bs = base_q(GJ["B"])
+            J["J1"] = GJ["J1"]
+            sol["junctions"]["J1"] = dict(from_grasp_draw=ginfo["draw"])
+            sol["junction_q"].update(J1=[float(v) for v in GJ["J1"]], JG=[float(v) for v in GJ["JG"]], JB=[float(v) for v in GJ["JB"]])
+            sol["grasp_base_pose"] = GJ["B"]
         for kind, k, need in (("J1", 1, ("P1", "P2")), ("J2", 2, ("P2", "P3"))):
+            if kind in J:
+                continue
             if any(x in parts for x in need) or "--junctions-only" in a:
                 if kind in given:
                     J[kind] = np.array(given[kind], float)
@@ -526,6 +793,31 @@ def main():
             sol["total_s"] = time.time() - t_start
             json.dump(sol, open(outp, "w"))
             return
+        if grasp_mode:
+            sw_move, sw_still = grasp_contexts(P, P["crate_pose"])
+            own = min(float(P["grasp"]["own_tab_min_m"]), GJ["own_tab_gap_m"])
+            need_reach = dict(tab_other=float(P["margins"]["still"]), tab_own=own)
+            if "G0" in parts:
+                c0 = Ctx(P, "move", None, None, "G0", graph="free", crate_lock=P["crate_pose"], crate_swept=sw_move, keep_claw_crate=True)
+                if float(np.abs(start_q - GJ["JB"]).max()) < 1e-9:          # B = the start pose: the robot does not drive
+                    mv = float(P["margins"]["move"])
+                    sol["parts"]["G0"] = leg_part(P, "G0", c0, [start_q, start_q], dict(grown=mv, real=0.0, floor=0.0, robot_crate=0.0, self=0.0,
+                                                                                         crate_grown=mv, tab_own=0.0, tab_other=0.0))
+                    sol["parts"]["G0"].update(length_raw=0.0, length_short=0.0)
+                else:
+                    sol["parts"]["G0"] = plan_part(P, "G0", c0, start_q, GJ["JB"], 4)
+                json.dump(sol, open(outp, "w"))
+            if "G1" in parts or "G2" in parts:
+                c1 = Ctx(P, "still", bs, None, "G1", graph="free", crate_lock=P["crate_pose"], crate_swept=sw_still, keep_claw_crate=True)
+                if "G1" in parts:
+                    sol["parts"]["G1"] = plan_part(P, "G1", c1, GJ["JB"], GJ["legs"][0], 5, extra_need=need_reach)
+                    json.dump(sol, open(outp, "w"))
+                if "G2" in parts:
+                    sol["parts"]["G2"] = leg_part(P, "G2", c1, GJ["legs"], dict(grown=float(P["margins"]["still"]), real=0.0, floor=0.0,
+                                                  robot_crate=0.0, self=0.0, crate_grown=float(P["margins"]["still"]), **need_reach))
+                    sol["parts"]["G2"]["leg"] = GJ["leg_info"]                  # n_steps, max_err (the DLS residual, log6 norm)
+                    json.dump(sol, open(outp, "w"))
+            start_q = GJ["JG"]
         res = {}
         bg = [float(v) for v in J["J2"][:4]] if "J2" in J else base_q(P["goal"]["base_pose"])   # P3 locks the base at J2's pose
         order = [("P1", "still", bs, "start", 1), ("P2", "move", None, None, 2), ("P3", "still", bg, "goal", 3)]

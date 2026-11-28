@@ -50,6 +50,9 @@ FLOOR_HALF_M = (10.0, 10.0)      # USER 11-27: floor box half-extents x, y (cove
 FLOOR_THICK_M = 0.1              # USER 11-27: floor box thickness
 HANDLE_CLEARANCE_M = HE.CLAW_CLEARANCE_M   # USER 11-27 (HPP pre-grasp offset only; as the gripper clearance)
 START_GEOM = "counter"
+# the jaw sign of the fixed tab grasp (gripper_base y = sign x nyu_hold.JAW): the sign nyu_hold.solve picks on box_bookcase worlds nominal, 2, 3, 9
+# (checked 2026-11-28: the hold-derived handles equal tab_handles() with these signs within 0.67 mm / 0.05 deg, the hold IK tolerance)
+GRASP_JAW_SIGN = {"left": 1.0, "right": -1.0}
 
 
 # ---------------------------------------------------------------- model reading
@@ -270,7 +273,30 @@ def ee_frames(model, d, hold_q):
     return out
 
 
-def export_crate(out_dir, model, d, hold_q):
+def tab_handles(model):
+    """{tab_<side>: T_crate_handle (4,4)} of the fixed tab grasp built from the crate geometry, with no hold solve (HPP plans the grasp, USER
+    2026-11-28): the target of nyu_hold.solve (site obj_grasp_<side> - SHIFT_M x approach, approach = R_obj APPROACH[side]; gripper_base z =
+    approach, y = GRASP_JAW_SIGN[side] x JAW) with the ee_grasp site's own rotation on gripper_base (MODEL).  The crate at the model's qpos0."""
+    from world_model.v2.backends.carry import nyu_hold as NH
+    d = mujoco.MjData(model)
+    mujoco.mj_forward(model, d)
+    T_obj = obj_pose(model)
+    out = {}
+    for s in HE.SIDES:
+        app = T_obj[:3, :3] @ NH.APPROACH[s]
+        y = GRASP_JAW_SIGN[s] * NH.JAW
+        Rg = np.column_stack([np.cross(y, app), y, app])
+        sid = model.site(f"{s}_arm_ee_grasp").id
+        C = np.zeros(9)
+        mujoco.mju_quat2Mat(C, model.site_quat[sid])
+        T = np.eye(4)
+        T[:3, :3] = Rg @ C.reshape(3, 3)
+        T[:3, 3] = d.site_xpos[model.site(f"obj_grasp_{s}").id] - NH.SHIFT_M * app
+        out[f"tab_{s}"] = HE._Tinv(T_obj) @ T
+    return out
+
+
+def export_crate(out_dir, model, d, hold_q, handles=None):
     """write <out_dir>/crate.urdf, crate.srdf -> dict(urdf, srdf, handles={name: T_crate_handle (4,4)}, T_obj (4,4) start pose, link, contact).
     `model` = the compiled scene (crate + robot), `d` = its MjData with the robot at the START configuration (base pose; the arms are set to hold_q
     here).  The crate root link is 'obj' (frame = the body frame); HPP loads it with a freeflyer root joint."""
@@ -278,8 +304,9 @@ def export_crate(out_dir, model, d, hold_q):
     out.mkdir(parents=True, exist_ok=True)
     T_obj = obj_pose(model)
     mujoco.mj_forward(model, d)
-    ee = ee_frames(model, d, hold_q)
-    handles = {f"tab_{s}": HE._Tinv(T_obj) @ ee[s] for s in HE.SIDES}
+    if handles is None:                     # the hold-derived handles (the robot starts holding the crate)
+        ee = ee_frames(model, d, hold_q)
+        handles = {f"tab_{s}": HE._Tinv(T_obj) @ ee[s] for s in HE.SIDES}
     gs = _crate_geoms(model)
     cols = []
     for g in gs:
@@ -339,7 +366,7 @@ def _grip_geoms(ex):
     return [f"robot/{g['link']}_{g['index']}" for g in ex["geoms"] if any(k in g["link"] for k in ("gripper", "finger"))]
 
 
-def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="exact", crate_model=None, extra_env_grows=None):
+def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="exact", crate_model=None, extra_env_grows=None, start_arms=None):
     """the full HPP problem files of one world under out_dir (robot/, env/, crate/, problem.json).
     scene_model: the compiled scene (TRUTH: base_sweep._episode(world).m, SET: geom_world.compose(gw)); robot_world: the sim world the robot is
     exported and positioned from (TRUTH: the world itself, SET: geom_world.point_world(gw)); hold_q = {side: (7,)} (TRUTH base_sweep.hold_q(world),
@@ -351,6 +378,8 @@ def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="e
     problem_json=path).
     crate_model: the compiled scene the CRATE (pose, boxes, handles) is read from; default scene_model.  SET: the POINT world's scene (the handles
       and the crate start from the planning point, not the grown crate; the obstacles stay from scene_model).
+    start_arms = {side: (7,)} with hold_q None: the robot starts with these arms and does not hold the crate (HPP plans the grasp, USER
+      2026-11-28); the handles are tab_handles(crate model).
     extra_env_grows: {key: grow_m}: further environments written to env_<key>/ (the same boxes grown by another margin); `envs` of the result holds
       every environment ("main" = grow_m) with its piece links."""
     from world_model.v2.backends import base_sweep as BSW
@@ -363,12 +392,12 @@ def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="e
     q[:4] = (x, y, np.cos(yaw), np.sin(yaw))
     for s in HE.SIDES:
         for i in range(7):
-            q[ex["q_map"][f"{s}_arm_joint{i + 1}"]] = float(hold_q[s][i])            # lift_1 = lift_2 = 0 (as compiled)
+            q[ex["q_map"][f"{s}_arm_joint{i + 1}"]] = float((hold_q or start_arms)[s][i])   # lift_1 = lift_2 = 0 (as compiled)
     d = mujoco.MjData(cm)
     qm = ex["hpp_to_mj"](q)                                                           # the robot's MuJoCo qpos: base freejoint pose = the planar pose
     a_s, a_r = cm.jnt_qposadr[cm.joint("floating_base").id], ex["model"].jnt_qposadr[ex["model"].joint("floating_base").id]
     d.qpos[a_s:a_s + 7] = qm[a_r:a_r + 7]
-    crate = export_crate(out / "crate", cm, d, hold_q)
+    crate = export_crate(out / "crate", cm, d, hold_q, handles=None if hold_q is not None else tab_handles(cm))
     grows = {"main": float(grow_m), **{k: float(v) for k, v in (extra_env_grows or {}).items()}}
     envs = {}
     for k, gm_ in grows.items():
@@ -388,4 +417,5 @@ def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="e
                 env_contacts=env["contacts"], grow_m=float(grow_m), grow_mode=grow_mode)
     (out / "problem.json").write_text(json.dumps(prob, indent=1))
     return dict(robot=ex, env=env, envs=envs, crate=crate, start=start, goal=goal, problem_json=str(out / "problem.json"), grow_m=float(grow_m),
-                supports=sup, claw_geoms=_grip_geoms(ex), crate_geoms=[f"crate/obj_{i}" for i in range(len(crate["geoms"]))])
+                supports=sup, claw_geoms=_grip_geoms(ex), crate_geoms=[f"crate/obj_{i}" for i in range(len(crate["geoms"]))],
+                crate_geom_names={f"crate/obj_{i}": n for i, n in enumerate(crate["geoms"])})

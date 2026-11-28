@@ -18,13 +18,14 @@ import numpy as np
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
-    ap.add_argument("--parts", default="P1,P2,P3")
+    ap.add_argument("--parts", default=None, help="default: P1,P2,P3 (grasp mode: G0,G1,G2,P1,P2,P3)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--budget", action="append", default=[], help="PART=seconds, repeatable")
     ap.add_argument("--timeout", type=float, default=None)
     ap.add_argument("--workers", type=int, default=1, help="parallel server processes, the first complete solution wins (ASSUMED default 1)")
     ap.add_argument("--world", type=int, default=0)
     ap.add_argument("--nominal", type=int, default=1)
+    ap.add_argument("--grasp", type=int, default=0, help="1 = HPP plans the grasp (free arms at approach.TUCKED_Q; parts G0, G1, G2 first)")
     a = ap.parse_args(argv)
     from world_model.v2.backends import base_sweep as BSW
     from world_model.v2.backends import hpp_problem as HPR
@@ -34,13 +35,22 @@ def main(argv=None):
     _, w = behind_world("box_bookcase", a.world, nominal=bool(a.nominal))
     t0 = time.time()
     budget = {k: float(v) for k, v in (b.split("=") for b in a.budget)}
-    pj = HPR.build_problem(a.out, w, BSW, seed=a.seed, budget=budget)
+    kw = {}
+    if a.grasp:
+        from world_model.v2.backends.carry import nyu_hold as NH
+        from world_model.v2.planners import approach as AP
+        try:
+            seed_arms = BSW.hold_q(w)                              # a projection guess only
+        except NH.GraspUnreachable:
+            seed_arms = BSW.hold_q(behind_world("box_bookcase", 0, nominal=True)[1])
+        kw = dict(grasp=True, start_arms=AP.TUCKED_Q, seed_arms=seed_arms)
+    pj = HPR.build_problem(a.out, w, BSW, seed=a.seed, budget=budget, **kw)
     P = json.loads(pathlib.Path(pj).read_text())
     mg, tg = P["margins"], P["margins"]["tags"]
     print(f"problem built in {time.time() - t0:.1f} s: {pj}\n  margins: still {mg['still'] * 1e3:.1f} mm ({tg['m_still'][:60]}), "
           f"move {mg['move'] * 1e3:.1f} mm (card L={tg['level']} {tg['card_margin_m'] * 1e3:.1f} mm)\n"
           f"  budgets {P['budget_s']} s, seed {P['seed']}, fast {P.get('fast')}", flush=True)
-    parts = a.parts.split(",")
+    parts = (a.parts or ("G0,G1,G2,P1,P2,P3" if a.grasp else "P1,P2,P3")).split(",")
     try:
         r = HPL.run(pj, timeout_s=a.timeout, parts=parts, workers=a.workers)
     except PlanRefused as e:
@@ -76,9 +86,13 @@ def _print_part(n, p, nw, q=None):
           f"    min real clearance (grown pairs, n = {s['n_samples']} samples, capped at {s['prune_cap_m']} m) {c:.2f} mm vs margin "
           f"{rl:.2f} mm: {'OK' if ok else 'BELOW'}; worst {s['worst_grown_pair']}\n"
           f"    crate vs REAL support {s['min_real_support_pair_m'] * 1e3:.2f} mm, floor {s['min_floor_pair_m'] * 1e3:.2f} mm, "
-          f"robot-crate (non-claw) {s['min_robot_crate_pair_m'] * 1e3:.1f} mm, self {s['min_self_pair_m'] * 1e3:.1f} mm\n"
-          f"    closed chain (left vs right hand crate pose) max {s['closed_chain_residual_max_m'] * 1e3:.4f} mm / "
-          f"{s['closed_chain_residual_max_rad']:.2e} rad")
+          f"robot-crate (non-claw) {s['min_robot_crate_pair_m'] * 1e3:.1f} mm, self {s['min_self_pair_m'] * 1e3:.1f} mm")
+    if s.get("min_crate_grown_pair_real_m") is not None:
+        print(f"    grasp pairs: robot vs crate body {s['min_crate_grown_pair_real_m'] * 1e3:.2f} mm, claw vs own tab "
+              f"{s['min_tab_own_m'] * 1e3:.2f} mm, other vs tab {s['min_tab_other_m'] * 1e3:.2f} mm; need {s.get('need_m')}")
+    if s["closed_chain_residual_max_m"] is not None:
+        print(f"    closed chain (left vs right hand crate pose) max {s['closed_chain_residual_max_m'] * 1e3:.4f} mm / "
+              f"{s['closed_chain_residual_max_rad']:.2e} rad")
 
 
 if __name__ == "__main__":

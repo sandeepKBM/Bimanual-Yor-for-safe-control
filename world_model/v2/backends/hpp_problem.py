@@ -13,6 +13,10 @@ lift_2 locked at the start value.
 Truth backend = backends/base_sweep; set backend = backends/geom_world (SET worlds: the obstacles are the grown scene, the crate and the handles come
 from the planning POINT world).  Claw fingers / gripper bodies vs the crate are not checked (the weld); every other pair is.
 
+Grasp mode (grasp=True; USER 2026-11-28 "ofc for 2 and 3": HPP plans the grasp): the robot starts with free arms (start_arms, the caller's;
+the runs pass planners/approach.TUCKED_Q) and the crate on the counter; parts G0 drive, G1 reach, G2 leg come before P1 (planners/hpp/server.py),
+the grasp base pose is drawn in GRASP_BASE_REGION around the start pose, the handles are hpp_scene.tab_handles (no hold solve).  Truth backend only.
+
 Tags: every number below is ASSUMED (chosen by us, not approved) unless it says otherwise; each is carried in problem.json "assumptions".
 """
 from __future__ import annotations
@@ -30,7 +34,7 @@ from world_model.v2.core.types import PlanRefused
 # as planners/closed_chain.BASE_LEVEL_DEFAULT (ASSUMED there: the swerve's default speed level); the caller may pass `level`
 BASE_LEVEL_DEFAULT = "L1"
 PART_NAMES = ("P1", "P2", "P3")
-BUDGET_S = dict(P1=120.0, P2=300.0, P3=120.0)       # ASSUMED: planning time cap per part [s] (user cap 300 s per solve)
+BUDGET_S = dict(P1=120.0, P2=300.0, P3=120.0, G0=120.0, G1=120.0)   # ASSUMED: planning time cap per part [s] (user cap 300 s per solve)
 SHORTCUT_S = 20.0                                   # ASSUMED: time cap of the random-shortcut pass per part [s]
 VALIDATION_STEP_M = 0.005                           # the validation step (runbook: DiscretizedCollisionAndJointBound(device, 0.005))
 SAMPLING = dict(                                    # ASSUMED: how the junction configs J1, J2 and the goal G are drawn in the server
@@ -44,11 +48,19 @@ SAMPLING = dict(                                    # ASSUMED: how the junction 
 # ASSUMED: where the base may stand for J2 and G (USER 2026-11-28 "ofc for 2 and 3": the base may move near the goal; the size is ours):
 # offsets in the frame of the route-end pose
 GOAL_BASE_REGION = dict(dx_m=(-0.15, 0.15), dy_m=(-0.15, 0.15), dyaw_deg=(-15.0, 15.0))
+# ASSUMED: where the base may stand for the grasp (USER 2026-11-28: HPP plans the grasp; the size is ours): offsets in the frame of the start pose
+GRASP_BASE_REGION = dict(dx_m=(-0.15, 0.15), dy_m=(-0.15, 0.15), dyaw_deg=(-15.0, 15.0))
+LEG_STEP_M = 0.002                  # ASSUMED: Cartesian step of the grasp leg (JP -> JG) [m]
 ASSUMPTIONS = dict(
     BUDGET_S="ASSUMED planning time cap per part [s]", SHORTCUT_S="ASSUMED shortcut time cap per part [s]",
     SAMPLING="ASSUMED junction sampling numbers (lift_extra_m, arm_noise_rad, tries, random_arm_tries, project_*)",
     G_J2_base="J2 and G share one base pose: the route-end pose base_sweep.required_end_pose(world) (MODEL) moved by an offset drawn in "
               "GOAL_BASE_REGION (ASSUMED size; USER 2026-11-28 that the base may move); P3 locks it",
+    GRASP_BASE_REGION="ASSUMED region of the grasp base pose around the start pose (dx, dy [m] in its frame, dyaw [deg])",
+    LEG_STEP_M="ASSUMED Cartesian step of the grasp leg [m]",
+    pregrasp_m="USER 11-27: hpp_export.CLAW_CLEARANCE_M + hpp_scene.HANDLE_CLEARANCE_M (the HPP pre-grasp offset)",
+    own_tab_min_m="ASSUMED (USER 11-03 example): nyu_gripper.GRASP_CLEARANCE_M; the leg needs min(it, the gap at JG) claw vs its own tab "
+                  "(planners/approach.py rule)",
     GOAL_BASE_REGION="ASSUMED region of the J2 / G base pose around the route-end pose (dx, dy [m] in its frame, dyaw [deg])",
     J1_crate="J1: crate pose = start pose raised by (m_move + a draw of lift_extra_m); J2: goal pose pulled back by goal.insert_m along the goal "
              "heading and raised the same way (ASSUMED shape of the junction)")
@@ -69,18 +81,24 @@ def _margins(backend, task, level):
 
 
 def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task="box_bookcase", grow_mode="swept", robot_convex=True,
-                  goal_region=True):
+                  goal_region=True, grasp=False, start_arms=None, seed_arms=None):
     """write the exports and <out_dir>/problem.json -> the path of problem.json.  `backend`: backends/base_sweep (truth: world = a sim world) or
     backends/geom_world (set: world = a GeomWorld).  budget: {part: seconds} overriding BUDGET_S.
     grow_mode "swept" (default; one coal Box per obstacle with swept-sphere radius = the margin) or "exact" (23 pieces per box); both are the
     exact Minkowski sum (hpp_scene.grown_pieces), the swept one is faster.  robot_convex: the server turns the robot's BVH meshes into coal
     Convex (the same vertices; the MuJoCo collision meshes are convex hulls).  goal_region: True = GOAL_BASE_REGION, False = J2 and G at the
-    route-end pose (the 11-27 behaviour), or a region dict."""
+    route-end pose (the 11-27 behaviour), or a region dict.  grasp: grasp mode (module doc); start_arms = {side: (7,)} the free arms at the
+    start; seed_arms = {side: (7,)} a hold pose used only as the projection guess of JG (None: random and start-arm guesses)."""
     out = pathlib.Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     m_still, m_move, mtags, lv = _margins(backend, task, level)
     is_set = hasattr(backend, "point_world")
-    if is_set:
+    if grasp and (is_set or start_arms is None):
+        raise ValueError("grasp mode needs the truth backend and start_arms")
+    if grasp:
+        robot_world, hq = world, None
+        scene, crate_model = backend._episode(world).m, None
+    elif is_set:
         from world_model.v2.backends import swerve_episode as SM
         pw = backend.point_world(world)
         hq = backend.hold_q(world)
@@ -91,7 +109,8 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
     else:
         robot_world, hq = world, backend.hold_q(world)
         scene, crate_model = backend._episode(world).m, None
-    ex = HS.export_world(out, scene, robot_world, hq, m_still, grow_mode=grow_mode, crate_model=crate_model, extra_env_grows={"move": m_move})
+    ex = HS.export_world(out, scene, robot_world, hq, m_still, grow_mode=grow_mode, crate_model=crate_model, extra_env_grows={"move": m_move},
+                         start_arms=start_arms if grasp else None)
     qm = ex["robot"]["q_map"]
     ge = ex["goal"]
     mapping = dict(x=0, y=1, cos=2, sin=3, lift=qm["lift_1"], lift_2=qm["lift_2"],
@@ -116,7 +135,8 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
         goal_crate_pose=[float(v) for v in ge["crate_pose"]], goal=dict(base_pose=[float(v) for v in ge["base_pose_route_end"]],
                                                                        heading=float(ge["goal"]["heading"]), insert_m=float(ge["goal"]["insert_m"]),
                                                                        goal_xy=[float(v) for v in ge["goal"]["goal_xy"]],
-                                                                       base_region=(GOAL_BASE_REGION if goal_region is True else goal_region or None)),
+                                                                       base_region=(GOAL_BASE_REGION if goal_region is True
+                                                                                    else goal_region or None)),
         start_base_pose=[float(v) for v in ex["start"]["base_pose"]],
         lift_idx=[int(qm["lift_1"]), int(qm["lift_2"])],
         mapping=mapping,
@@ -126,6 +146,23 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
         validation_step_m=VALIDATION_STEP_M,
         budget_s={**BUDGET_S, **{k: float(v) for k, v in (budget or {}).items()}}, shortcut_s=SHORTCUT_S,
         sampling=SAMPLING, assumptions=ASSUMPTIONS)
+    if grasp:
+        from world_model.v2.backends.carry import nyu_hold as NH
+        from world_model.v2.robots.nero_arm import nyu_gripper as NG
+        Ro = ex["crate"]["T_obj"][:3, :3]
+        seed_q = None
+        if seed_arms is not None:
+            seed_q = [float(v) for v in ex["start"]["q_hpp"]]
+            for side in ("left", "right"):
+                for i in range(7):
+                    seed_q[qm[f"{side}_arm_joint{i + 1}"]] = float(seed_arms[side][i])
+        names = ex["crate_geom_names"]
+        prob["mode"] = "grasp"
+        prob["grasp"] = dict(start_arms={k: [float(v) for v in start_arms[k]] for k in ("left", "right")}, seed_q=seed_q,
+                             base_region=GRASP_BASE_REGION, pregrasp_m=float(HE.CLAW_CLEARANCE_M + HS.HANDLE_CLEARANCE_M),
+                             approach={k: [float(v) for v in Ro @ NH.APPROACH[k]] for k in ("left", "right")},
+                             own_tab_min_m=float(NG.GRASP_CLEARANCE_M), leg_step_m=LEG_STEP_M,
+                             tabs={k: next(h for h, n in names.items() if n == f"tab_{k}") for k in ("left", "right")})
     p = out / "problem.json"
     p.write_text(json.dumps(prob, indent=1, sort_keys=True))
     return str(p)

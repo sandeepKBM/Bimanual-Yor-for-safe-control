@@ -126,7 +126,7 @@ def draw_qb(P, ex, rng, scene, qa):
 
 def check_scene(P, Pf, scene, n_lines, rng, time_n):
     name, env, lock, rest = scene
-    ex, fa = S.Ctx(P, env, lock, rest, name), S.Ctx(Pf, env, lock, rest, name)
+    ex, fa = S.Ctx(P, env, lock, rest, name, anchor=False), S.Ctx(Pf, env, lock, rest, name, anchor=False)
     st_e, st_f = S.Stats(ex), S.Stats(fa)
     rec = dict(scene=name, env=env, n=0, n_near=0, n_near_grown=0, n_valid=0, lag_flips_exact=0, lag_flips_fast=0, plain_flips_exact_vs_fast=0,
                truth_flips_exact=0, truth_flips_fast=0, truth_flips_exact_out_of_band=0, truth_flips_fast_out_of_band=0, mismatches=[], solver_band=0,

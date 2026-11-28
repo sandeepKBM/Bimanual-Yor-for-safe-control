@@ -37,6 +37,18 @@ Check it:
   per obstacle with `setSweptSphereRadius(margin)` (the exact Minkowski sum; coal's box-vs-convex and box-vs-box solvers honour it) and the
   robot meshes as coal `Convex` (`buildConvexRepresentation`, then assign `geometry.convex`) give 2,000 pairs and 2 ms. The problem.json key
   `fast` selects them (`planners/hpp/server.py` `speedups`); `tests/sim/test_hpp_fast_equiv.py` is the equivalence gate.
+- Never lock a joint by equal joint bounds when the planner must sample (11-28). The shooter draws a planar or freeflyer rotation ignoring
+  the bounds, so no sample is in bounds and no RRT extension succeeds (measured: 2 nodes after 60 s on a scene where 305 of 400 random arm
+  configs were valid). With the base locked that way, P1 and P3 solved only when the direct start-goal line was free (2 nodes each
+  time). Load a locked base or crate as an `anchor` at its pose instead (`Ctx` does: the part's config drops those entries; `Ctx.cq`
+  and `Ctx.full` convert).
+- A `pyhpp.manipulation.Problem` refuses to plan without a constraint graph ("No graph in the problem"). For a part with no grasp and a
+  fixed crate the server uses `core.Problem`, `core.BiRRTPlanner` and `core.RandomShortcut`.
+- HPP's full grasp graph (free, pre-grasp, grasp states) found no path from free arms to both claws on the crate in 120 s (11-28, world 3).
+  The server's grasp mode plans the reach to the pre-grasp pose as a free-arm part and solves the last 4 cm leg as a straight Cartesian line
+  (damped least squares on each arm).
+- The adapter's cache key (`hpp_planner.content_key`) covers the problem files, not `server.py`: after a server change, use a new output
+  folder or the old result comes back from the cache.
 
 ## The 11-27 spike
 Toy robot (planar base, two 6-joint arms, one box, two tables, one obstacle): files and results in
