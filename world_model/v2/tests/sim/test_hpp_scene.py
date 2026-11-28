@@ -102,7 +102,7 @@ def run_hpp_check(r):
 def nom(tmp_path_factory):
     w = behind_world("box_bookcase", 0, nominal=True)[1]
     m = BSW._episode(w).m
-    r = HS.export_world(tmp_path_factory.mktemp("hpp_scene"), m, w, BSW.hold_q(w), GROW_M)
+    r = HS.export_world(tmp_path_factory.mktemp("hpp_scene"), m, w, BSW.hold_q(w), GROW_M, grow_mode="inflate")
     return dict(w=w, m=m, r=r)
 
 
@@ -223,7 +223,7 @@ def test_hpp_loads_all_three(nom):
 def test_grown_scene_refuses_5mm(nom, tmp_path):
     """not a pass / fail of the export: reports what grow_m = CLEARANCE_MIN (5 mm) does to the nominal hold."""
     from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN
-    r = HS.export_world(tmp_path, nom["m"], nom["w"], BSW.hold_q(nom["w"]), CLEARANCE_MIN)
+    r = HS.export_world(tmp_path, nom["m"], nom["w"], BSW.hold_q(nom["w"]), CLEARANCE_MIN, grow_mode="inflate")
     j = run_hpp_check(r)
     print(f"\ngrow_m = CLEARANCE_MIN = {CLEARANCE_MIN} m: start config valid {j['valid']} ({j['report']!r})")
 
@@ -233,14 +233,14 @@ def test_drawn_worlds(i, tmp_path):
     from world_model.v2.backends.carry import nyu_hold as NH
     w = behind_world("box_bookcase", i)[1]
     m = BSW._episode(w).m
-    env = HS.export_env(tmp_path / "env", m, GROW_M)
+    env = HS.export_env(tmp_path / "env", m, GROW_M, grow_mode="inflate")
     assert pathlib.Path(env).exists() and len(list(ET.parse(env).getroot().iter("joint"))) == 11
     try:
         hq = BSW.hold_q(w)
     except NH.GraspUnreachable as e:
         print(f"\ndrawn world {i}: GraspUnreachable ({str(e)[:100]}); env exported, handles not checked")
         return
-    r = HS.export_world(tmp_path / "w", m, w, hq, GROW_M)
+    r = HS.export_world(tmp_path / "w", m, w, hq, GROW_M, grow_mode="inflate")
     ep, er = handle_errors(r)
     print(f"\ndrawn world {i}: handle vs gripper max position error {ep:.3e} m, rotation {er:.3e} rad; "
           f"start crate {np.round(r['start']['crate_pose'][:3], 4)}, "
@@ -285,7 +285,7 @@ def test_set_source(nom, tmp_path):
     gw = GW.GeomWorld(gs, "box_bookcase", base_world=w)
     pm = GW.compose(gw)
     pw = GW.point_world(gw)
-    r = HS.export_world(tmp_path, pm, pw, GW.hold_q(gw), GROW_M)
+    r = HS.export_world(tmp_path, pm, pw, GW.hold_q(gw), GROW_M, grow_mode="inflate")
     ep, er = handle_errors(r)
     j = run_hpp_check(r)
     rt = nom["r"]

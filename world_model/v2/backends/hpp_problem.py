@@ -1,0 +1,112 @@
+"""backends/hpp_problem.py -- build the problem.json of the HPP planner (planners/hpp/server.py) for one world.  SIMULATION ONLY (no hardware code).
+Main env (mujoco, numpy; no pinocchio / HPP import).  H3 of the HPP plan.
+
+The robot starts HOLDING the crate (the grasp is a rigid weld from t = 0): three parts, all in the single state "both grasped" (closed chain), lift_1 =
+lift_2 locked at the start value.
+  P1 lift      base LOCKED at its start pose; obstacles grown by m_still = backend.CLEARANCE_MIN.  Start config -> J1.
+  P2 carry     base and arms move together; obstacles grown by m_move = base_route.sweep_threshold(backend, card margin) (the ONE whole-route rule:
+               CLEARANCE_MIN + the MEASURED tracking margin of the card entry "loaded:<task>/<level>", level default = the planner's
+               BASE_LEVEL_DEFAULT; the route is not known, so card coverage is not judged).  J1 -> J2.  A missing card entry refuses (missing_card).
+  P3 place     base LOCKED at J2's base pose; margin m_still.  J2 -> G (the crate at the goal pose on the goal support).
+Truth backend = backends/base_sweep; set backend = backends/geom_world (SET worlds: the obstacles are the grown scene, the crate and the handles come
+from the planning POINT world).  Claw fingers / gripper bodies vs the crate are not checked (the weld); every other pair is.
+
+Tags: every number below is ASSUMED (chosen by us, not approved) unless it says otherwise; each is carried in problem.json "assumptions".
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+
+import numpy as np
+
+from world_model.v2.backends import base_route as BR
+from world_model.v2.backends import hpp_export as HE
+from world_model.v2.backends import hpp_scene as HS
+from world_model.v2.core.types import PlanRefused
+
+BASE_LEVEL_DEFAULT = "L1"      # as planners/closed_chain.BASE_LEVEL_DEFAULT (ASSUMED there: the swerve's default speed level); the caller may pass `level`
+PART_NAMES = ("P1", "P2", "P3")
+BUDGET_S = dict(P1=120.0, P2=300.0, P3=120.0)       # ASSUMED: planning time cap per part [s] (user cap 300 s per solve)
+SHORTCUT_S = 20.0                                   # ASSUMED: time cap of the random-shortcut pass per part [s]
+VALIDATION_STEP_M = 0.005                           # the validation step (runbook: DiscretizedCollisionAndJointBound(device, 0.005))
+SAMPLING = dict(                                    # ASSUMED: how the junction configs J1, J2 and the goal G are drawn in the server
+    lift_extra_m=(0.005, 0.05),      # the crate of J1 / J2 is raised by (the part margin + a draw from this range) over the start / goal rest height
+    arm_noise_rad=0.1,               # std of the Gaussian noise added to the initial arm guess before projection (guess = the start hold arms)
+    tries=300,                       # random draws per junction before the part refuses (no_junction)
+    random_arm_tries=100,            # of the tries, how many start from uniformly random arm joints (the rest from hold arms + noise)
+    project_max_iter=200, project_error=1e-4)        # config projection: iterations, error threshold (inf-norm, m / rad)
+ASSUMPTIONS = dict(
+    BUDGET_S="ASSUMED planning time cap per part [s]", SHORTCUT_S="ASSUMED shortcut time cap per part [s]",
+    SAMPLING="ASSUMED junction sampling numbers (lift_extra_m, arm_noise_rad, tries, random_arm_tries, project_*)",
+    G_J2_base="MODEL: G and J2 use the base pose base_sweep.required_end_pose(world) (the base route end of the sim); P3 locks it",
+    J1_crate="J1: crate pose = start pose raised by (m_move + a draw of lift_extra_m); J2: goal pose pulled back by goal.insert_m along the goal "
+             "heading and raised the same way (ASSUMED shape of the junction)")
+
+
+def _margins(backend, task, level):
+    """-> (m_still, m_move, tags dict, level).  Fails closed: PlanRefused(reason='missing_card') when the card has no valid entry."""
+    clr = float(getattr(backend, "CLEARANCE_MIN", 0.005))
+    lv = level or BASE_LEVEL_DEFAULT
+    m, tag, src = BR.carry_tracking_margin(lv, task, None)           # route not given: the card's family coverage is not judged (reported)
+    if m is None:
+        raise PlanRefused(f"hpp: {tag}", reason="missing_card", part="P2", detail=str(tag))
+    thr, _ = BR.sweep_threshold(backend, m)
+    tags = dict(m_still="ASSUMED backend.CLEARANCE_MIN (robots/nero_arm/clearance.py: 5 mm, the planner's clearance rule)",
+                m_move=f"base_route.sweep_threshold = CLEARANCE_MIN + card margin; {tag}; the route is not judged against the card family",
+                level=lv, card_margin_m=float(m), card_src=str(src))
+    return clr, float(thr), tags, lv
+
+
+def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task="box_bookcase"):
+    """write the exports and <out_dir>/problem.json -> the path of problem.json.  `backend`: backends/base_sweep (truth: world = a sim world) or
+    backends/geom_world (set: world = a GeomWorld).  budget: {part: seconds} overriding BUDGET_S."""
+    out = pathlib.Path(out_dir).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    m_still, m_move, mtags, lv = _margins(backend, task, level)
+    is_set = hasattr(backend, "point_world")
+    if is_set:
+        from world_model.v2.backends import swerve_episode as SM
+        pw = backend.point_world(world)
+        hq = backend.hold_q(world)
+        scene = backend.compose(world)
+        crate_model = SM.make_ep(pw, hold_q=hq).m           # the planning POINT world's scene: the crate and the handles start from the point (H2 finding 6)
+        robot_world = pw
+    else:
+        robot_world, hq = world, backend.hold_q(world)
+        scene, crate_model = backend._episode(world).m, None
+    ex = HS.export_world(out, scene, robot_world, hq, m_still, grow_mode="exact", crate_model=crate_model, extra_env_grows={"move": m_move})
+    qm = ex["robot"]["q_map"]
+    ge = ex["goal"]
+    mapping = dict(x=0, y=1, cos=2, sin=3, lift=qm["lift_1"], lift_2=qm["lift_2"],
+                   left=[qm[f"left_arm_joint{i + 1}"] for i in range(7)], right=[qm[f"right_arm_joint{i + 1}"] for i in range(7)], nq=int(qm["nq"]))
+    envs = {}
+    for k, name in (("main", "still"), ("move", "move")):
+        e = ex["envs"][k]
+        sup = {role: dict(pieces=[f"env/{ln}_0" for ln in e["links"][g]], real=f"env/{e['real_link'][g]}_0" if g in e["real_link"] else None, geom=g)
+               for role, g in ex["supports"].items()}
+        envs[name] = dict(urdf=e["urdf"], srdf=e["srdf"], grow_m=e["grow_m"], supports=sup,
+                          grown_pieces=[f"env/{ln}_0" for g, lns in e["links"].items() if g != "floor" for ln in lns],
+                          real_links=[f"env/{ln}_0" for ln in e["real_link"].values()])
+    prob = dict(
+        schema=1, task=task, backend="geom_world" if is_set else "base_sweep", seed=int(seed), level=lv,
+        files=dict(robot_urdf=ex["robot"]["urdf"], robot_srdf=ex["robot"]["srdf"], crate_urdf=ex["crate"]["urdf"], crate_srdf=ex["crate"]["srdf"],
+                   env_still_urdf=envs["still"]["urdf"], env_still_srdf=envs["still"]["srdf"], env_move_urdf=envs["move"]["urdf"],
+                   env_move_srdf=envs["move"]["srdf"]),
+        out_dir=str(out),
+        envs={k: {a: b for a, b in v.items() if a not in ("urdf", "srdf")} for k, v in envs.items()},
+        q_robot=[float(v) for v in ex["start"]["q_hpp"]], crate_pose=[float(v) for v in ex["start"]["crate_pose"]],
+        goal_crate_pose=[float(v) for v in ge["crate_pose"]], goal=dict(base_pose=[float(v) for v in ge["base_pose_route_end"]],
+                                                                       heading=float(ge["goal"]["heading"]), insert_m=float(ge["goal"]["insert_m"]),
+                                                                       goal_xy=[float(v) for v in ge["goal"]["goal_xy"]]),
+        start_base_pose=[float(v) for v in ex["start"]["base_pose"]],
+        lift_idx=[int(qm["lift_1"]), int(qm["lift_2"])],
+        mapping=mapping,
+        pairs=dict(claw_geoms=ex["claw_geoms"], crate_geoms=ex["crate_geoms"], remove_claw_crate=True),
+        margins=dict(still=m_still, move=m_move, tags=mtags),
+        validation_step_m=VALIDATION_STEP_M,
+        budget_s={**BUDGET_S, **{k: float(v) for k, v in (budget or {}).items()}}, shortcut_s=SHORTCUT_S,
+        sampling=SAMPLING, assumptions=ASSUMPTIONS)
+    p = out / "problem.json"
+    p.write_text(json.dumps(prob, indent=1, sort_keys=True))
+    return str(p)
