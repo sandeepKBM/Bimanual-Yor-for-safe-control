@@ -1,7 +1,8 @@
 """backends/hpp_problem.py -- build the problem.json of the HPP planner (planners/hpp/server.py) for one world.  SIMULATION ONLY (no hardware code).
 Main env (mujoco, numpy; no pinocchio / HPP import).  H3 of the HPP plan.
 
-The robot starts HOLDING the crate (the grasp is a rigid weld from t = 0): three parts, all in the single state "both grasped" (closed chain), lift_1 =
+The robot starts HOLDING the crate (the grasp is a rigid weld from t = 0): three parts, all in the single state "both grasped" (closed chain), lift_1
+=
 lift_2 locked at the start value.
   P1 lift      base LOCKED at its start pose; obstacles grown by m_still = backend.CLEARANCE_MIN.  Start config -> J1.
   P2 carry     base and arms move together; obstacles grown by m_move = base_route.sweep_threshold(backend, card margin) (the ONE whole-route rule:
@@ -25,7 +26,8 @@ from world_model.v2.backends import hpp_export as HE
 from world_model.v2.backends import hpp_scene as HS
 from world_model.v2.core.types import PlanRefused
 
-BASE_LEVEL_DEFAULT = "L1"      # as planners/closed_chain.BASE_LEVEL_DEFAULT (ASSUMED there: the swerve's default speed level); the caller may pass `level`
+# as planners/closed_chain.BASE_LEVEL_DEFAULT (ASSUMED there: the swerve's default speed level); the caller may pass `level`
+BASE_LEVEL_DEFAULT = "L1"
 PART_NAMES = ("P1", "P2", "P3")
 BUDGET_S = dict(P1=120.0, P2=300.0, P3=120.0)       # ASSUMED: planning time cap per part [s] (user cap 300 s per solve)
 SHORTCUT_S = 20.0                                   # ASSUMED: time cap of the random-shortcut pass per part [s]
@@ -58,9 +60,12 @@ def _margins(backend, task, level):
     return clr, float(thr), tags, lv
 
 
-def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task="box_bookcase"):
+def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task="box_bookcase", grow_mode="swept", robot_convex=True):
     """write the exports and <out_dir>/problem.json -> the path of problem.json.  `backend`: backends/base_sweep (truth: world = a sim world) or
-    backends/geom_world (set: world = a GeomWorld).  budget: {part: seconds} overriding BUDGET_S."""
+    backends/geom_world (set: world = a GeomWorld).  budget: {part: seconds} overriding BUDGET_S.
+    grow_mode "swept" (default; one coal Box per obstacle with swept-sphere radius = the margin) or "exact" (23 pieces per box); both are the
+    exact Minkowski sum (hpp_scene.grown_pieces), the swept one is faster.  robot_convex: the server turns the robot's BVH meshes into coal
+    Convex (the same vertices; the MuJoCo collision meshes are convex hulls)."""
     out = pathlib.Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     m_still, m_move, mtags, lv = _margins(backend, task, level)
@@ -70,12 +75,13 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
         pw = backend.point_world(world)
         hq = backend.hold_q(world)
         scene = backend.compose(world)
-        crate_model = SM.make_ep(pw, hold_q=hq).m           # the planning POINT world's scene: the crate and the handles start from the point (H2 finding 6)
+        # the planning POINT world's scene: the crate and the handles start from the point (H2 finding 6)
+        crate_model = SM.make_ep(pw, hold_q=hq).m
         robot_world = pw
     else:
         robot_world, hq = world, backend.hold_q(world)
         scene, crate_model = backend._episode(world).m, None
-    ex = HS.export_world(out, scene, robot_world, hq, m_still, grow_mode="exact", crate_model=crate_model, extra_env_grows={"move": m_move})
+    ex = HS.export_world(out, scene, robot_world, hq, m_still, grow_mode=grow_mode, crate_model=crate_model, extra_env_grows={"move": m_move})
     qm = ex["robot"]["q_map"]
     ge = ex["goal"]
     mapping = dict(x=0, y=1, cos=2, sin=3, lift=qm["lift_1"], lift_2=qm["lift_2"],
@@ -87,7 +93,8 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
                for role, g in ex["supports"].items()}
         envs[name] = dict(urdf=e["urdf"], srdf=e["srdf"], grow_m=e["grow_m"], supports=sup,
                           grown_pieces=[f"env/{ln}_0" for g, lns in e["links"].items() if g != "floor" for ln in lns],
-                          real_links=[f"env/{ln}_0" for ln in e["real_link"].values()])
+                          real_links=[f"env/{ln}_0" for ln in e["real_link"].values()],
+                          swept={f"env/{ln}_0": float(r) for ln, r in e.get("swept", {}).items()})
     prob = dict(
         schema=1, task=task, backend="geom_world" if is_set else "base_sweep", seed=int(seed), level=lv,
         files=dict(robot_urdf=ex["robot"]["urdf"], robot_srdf=ex["robot"]["srdf"], crate_urdf=ex["crate"]["urdf"], crate_srdf=ex["crate"]["srdf"],
@@ -102,6 +109,7 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
         start_base_pose=[float(v) for v in ex["start"]["base_pose"]],
         lift_idx=[int(qm["lift_1"]), int(qm["lift_2"])],
         mapping=mapping,
+        fast=dict(grow_mode=grow_mode, robot_convex=bool(robot_convex)),
         pairs=dict(claw_geoms=ex["claw_geoms"], crate_geoms=ex["crate_geoms"], remove_claw_crate=True),
         margins=dict(still=m_still, move=m_move, tags=mtags),
         validation_step_m=VALIDATION_STEP_M,

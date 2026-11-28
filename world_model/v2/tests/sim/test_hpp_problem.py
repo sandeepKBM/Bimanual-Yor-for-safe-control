@@ -1,11 +1,13 @@
 """tests/sim/test_hpp_problem.py -- H3 of the HPP plan: exact obstacle growth, the problem.json, the HPP server through the adapter.
 
   growth    the exact Minkowski sum (3 slabs + 12 edge cylinders + 8 corner spheres, hpp_scene.grown_pieces): coal distance of a probe to the union ==
-            the distance to the real box - g, for probes closest to a face, an edge and a corner (<= 1e-6 m); the exported env.urdf holds those pieces.
-  problem   problem.json round trip: margins from their one source (base_route.sweep_threshold, base_sweep.CLEARANCE_MIN), the mapping table, the
+            the distance to the real box - g, for probes closest to a face, an edge and a corner (<= 1e-6 m); the exported env.urdf holds those
+  pieces. problem   problem.json round trip: margins from their one source (base_route.sweep_threshold, base_sweep.CLEARANCE_MIN), the mapping table,
+  the
             content key (same world exported twice = same key; another seed = another key).
   server    P1 of the nominal world through planners/hpp_planner.run with a SHORT budget: either a solution (sampled real clearance >= the part
-            margin, closed-chain residual <= 1e-3 m, MuJoCo-order q, the cache returns the same path; the planner RNG is not seedable) or a clean PlanRefused (never a crash).
+            margin, closed-chain residual <= 1e-3 m, MuJoCo-order q, the cache returns the same path; the planner RNG is not seedable) or a clean
+            PlanRefused (never a crash).
 """
 import json
 import pathlib
@@ -85,8 +87,9 @@ def nom(tmp_path_factory):
     return dict(w=w, out=out, pj=pj, P=json.loads(pathlib.Path(pj).read_text()))
 
 
-def test_exact_env_urdf(nom):
-    P = nom["P"]
+def test_exact_env_urdf(nom, tmp_path):
+    pj = HPR.build_problem(tmp_path / "exact", nom["w"], BSW, seed=0, budget=dict(P1=SHORT_BUDGET_S), grow_mode="exact", robot_convex=False)
+    P = json.loads(pathlib.Path(pj).read_text())
     root = ET.parse(P["files"]["env_move_urdf"]).getroot()
     links = {e.get("name") for e in root.iter("link")}
     for g, ln in (("counter", None),):
@@ -125,20 +128,35 @@ def test_server_p1(nom, tmp_path):
         return
     p = r["P1"]
     s = p["stats"]
-    print(f"\nP1: {p['wall_s']:.1f} s, {p['nodes']} nodes, {len(p['q'])} waypoints, min real clearance {s['min_grown_pair_real_clearance_m'] * 1e3:.2f} mm "
+    print(f"\nP1: {p['wall_s']:.1f} s, {p['nodes']} nodes, {len(p['q'])} waypoints, "
+          f"min real clearance {s['min_grown_pair_real_clearance_m'] * 1e3:.2f} mm "
           f"(margin {p['margin_m'] * 1e3:.1f} mm), chain residual {s['closed_chain_residual_max_m']:.2e} m")
     assert p["validated"] and p["q"].shape[1] == 18 and p["q"].shape[0] == p["n_waypoints"]
     assert s["min_grown_pair_real_clearance_m"] >= p["margin_m"] - 1e-9
     assert s["min_real_support_pair_m"] >= 0.0 and s["closed_chain_residual_max_m"] <= TOL_RESID_M
     q0 = np.asarray(P["q_robot"])
     assert np.allclose(r["P1"]["hpp_q"][0][:len(q0)], q0, atol=1e-6)    # starts at the exported start config
-    assert np.allclose(r["P1"]["q"][:, 3], r["P1"]["q"][0, 3]) and np.allclose(r["P1"]["q"][:, :3], r["P1"]["q"][0, :3], atol=1e-9)    # base and lift locked
-    # the planner's own RNG is NOT controlled by the seed (measured: P1 length_raw 0.2256 vs 0.1897 for two runs with seed 0; see server.py): the junction
-    # draws differ too (J1 crate z 0.8949 vs 0.9048).  A rerun without the cache is a new valid path.
+    # base and lift locked
+    assert np.allclose(r["P1"]["q"][:, 3], r["P1"]["q"][0, 3]) and np.allclose(r["P1"]["q"][:, :3], r["P1"]["q"][0, :3], atol=1e-9)
+    # the planner's own RNG is NOT controlled by the seed (measured: P1 length_raw 0.2256 vs 0.1897 for two runs with seed 0; see server.py): the
+    # junction draws differ too (J1 crate z 0.8949 vs 0.9048).  A rerun without the cache is a new valid path.
     r2 = HPL.run(nom["pj"], timeout_s=400, cache_dir=tmp_path / "cache2", parts=["P1"])
     assert not r2["_meta"]["cached"] and r2["P1"]["validated"]
     r3 = HPL.run(nom["pj"], timeout_s=400, cache_dir=tmp_path / "cache1", parts=["P1"])
     assert r3["_meta"]["cached"] and np.array_equal(r3["P1"]["q"], p["q"])
+
+
+@pytest.mark.skipif(not pathlib.Path(HPP_PYTHON).exists(), reason="HPP env not installed")
+def test_parallel_workers(nom, tmp_path):
+    """workers = 2: two server processes (seeds 0 and 1) on the same problem; exactly one
+    winner, whose path the cache stores; every process has an outcome record."""
+    from world_model.v2.planners import hpp_planner as HPL
+    r = HPL.run(nom["pj"], timeout_s=400, cache_dir=tmp_path / "cache", parts=["P1"], workers=2)
+    ws = r["_meta"]["workers"]
+    print(f"\nworkers: {ws}")
+    assert [w["seed"] for w in ws] == [0, 1] and sum(w["solved"] for w in ws) == 1 and r["P1"]["validated"]
+    r2 = HPL.run(nom["pj"], timeout_s=400, cache_dir=tmp_path / "cache", parts=["P1"], workers=2)
+    assert r2["_meta"]["cached"] and np.array_equal(r2["P1"]["q"], r["P1"]["q"]) and r2["_meta"]["workers"] == ws
 
 
 def test_set_problem_uses_point_crate(nom, tmp_path):
@@ -150,8 +168,10 @@ def test_set_problem_uses_point_crate(nom, tmp_path):
     pj = HPR.build_problem(tmp_path, gw, GW, seed=0)
     Ps = json.loads(pathlib.Path(pj).read_text())
     grown_T = HS.obj_pose(GW.compose(gw))
-    print(f"\nSET problem: crate start z {Ps['crate_pose'][2]:.4f} (truth {nom['P']['crate_pose'][2]:.4f}; the grown scene's crate z {grown_T[2, 3]:.4f})")
+    print(f"\nSET problem: crate start z {Ps['crate_pose'][2]:.4f} (truth {nom['P']['crate_pose'][2]:.4f}; "
+          f"the grown scene's crate z {grown_T[2, 3]:.4f})")
     assert Ps["backend"] == "geom_world"
-    assert np.allclose(Ps["crate_pose"], nom["P"]["crate_pose"], atol=1e-6)         # the point crate = the truth crate (the fixture's readings are the truth)
+    # the point crate = the truth crate (the fixture's readings are the truth)
+    assert np.allclose(Ps["crate_pose"], nom["P"]["crate_pose"], atol=1e-6)
     assert abs(Ps["crate_pose"][2] - grown_T[2, 3]) > 1e-3                           # and not the grown crate
     assert np.allclose(Ps["q_robot"], nom["P"]["q_robot"], atol=1e-6)

@@ -237,7 +237,8 @@ def test_distance_matches_mujoco(exp):
                 d_ref = dmj
             diffs.append(abs(res.min_distance - d_ref))
     diffs = np.array(diffs)
-    print(f"\ndistance: {N_DIST} configs, {len(diffs)} pairs within {DIST_NEAR} m (penetrating by coal: {n_pen}; mj_geomDistance 0.0 judged by GJK: {n_gjk}): "
+    print(f"\ndistance: {N_DIST} configs, {len(diffs)} pairs within {DIST_NEAR} m (penetrating by coal: {n_pen}; "
+          f"mj_geomDistance 0.0 judged by GJK: {n_gjk}): "
           f"max |dd| {diffs.max():.2e} m, "
           f"p95 {np.percentile(diffs, 95):.2e} m, median {np.median(diffs):.2e} m")
     assert len(diffs) >= 100

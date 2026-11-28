@@ -1,6 +1,10 @@
 """server.py -- STANDALONE (no repo imports; runs in the HPP env, planners.hpp.HPP_PYTHON).  SIMULATION ONLY.  H3 of the HPP plan.
 
-    HPP_PYTHON server.py <abs problem.json> <abs solution.json> [--parts P1,P2,P3]
+    HPP_PYTHON server.py <abs problem.json> <abs solution.json> [--parts P1,P2,P3] [--seed S] [--junctions FILE] [--junctions-only]
+
+--seed S replaces the problem's seed (a parallel worker's seed index; recorded in solution.json).  --junctions FILE: a solution.json that holds
+"junction_q" (J1, J2 as HPP configs): P2 plans between those instead of drawing its own, so workers can differ only in the planner's seed.
+--junctions-only: draw J1 and J2, write them ("junction_q") and stop.
 
 Reads the problem.json of backends/hpp_problem.py and plans the three parts of the carry, all in the single state "both grasped" (the robot holds the
 crate from t = 0; closed chain; lift_1 = lift_2 locked at the start value):
@@ -13,9 +17,11 @@ DiscretizedCollisionAndJointBound(step) in its own scene -> waypoints every `val
 by pair class, closed-chain residual).
 Pairs: claw fingers / gripper bodies vs the crate are removed (the weld).  The crate vs the GROWN pieces of the support it rests on (start support in
 P1, goal support in P3) is removed; the crate is judged against the REAL support box there ("<G>__real" link).  Real-box links are otherwise removed.
-Seeding: pyhpp exposes no seed.  libc srand(seed * 1000 + k) makes the configuration shooter deterministic (checked), and the junction draws use a numpy
-rng of the same seed; but neither the projection / junction draw nor the planners are reproducible run to run (measured 11-28: two P1 runs, seed 0:
-J1 crate z 0.8949 vs 0.9048, length_raw 0.2256 vs 0.1897; the source of the entropy is not found).  The seed is recorded in solution.json; the adapter's cache is what makes a result repeatable.
+Seeding: pyhpp exposes no seed.  libc srand(seed * 1000 + k) makes the configuration shooter deterministic (checked), and the junction draws use a
+numpy rng of the same seed; but neither the projection / junction draw nor the planners are reproducible run to run (measured 11-28: two P1 runs, seed
+0:
+J1 crate z 0.8949 vs 0.9048, length_raw 0.2256 vs 0.1897; the source of the entropy is not found).  The seed is recorded in solution.json; the
+adapter's cache is what makes a result repeatable.
 solution.json: {"parts": {name: {...}}, "seed": int, "junctions": {...}} or {"refused": reason, "part": name, "detail": str, "parts": <parts done>}.
 """
 import ctypes
@@ -37,17 +43,42 @@ from pyhpp.manipulation.urdf import loadModel
 GR = ["robot/left_claw", "robot/right_claw"]
 HD = ["crate/tab_left", "crate/tab_right"]
 LIBC = ctypes.CDLL(None)
-PRUNE_M = 0.3                    # stats: pairs whose bounding spheres are farther apart than this are not measured (the min is reported capped at it)
+STATS_TOL_M = 1e-5               # ASSUMED: the coal solver band of the 11-28 equivalence gate (BAND_M); a sampled clearance
+                                 # this far below its need still passes
+PRUNE_M = 0.3                   # stats: pairs whose bounding spheres are farther apart than this are not measured (the min is reported capped at it)
 
 
 class Refused(Exception):
-    def __init__(self, reason, part, detail=""):
+    def __init__(self, reason, part, detail="", **info):
         super().__init__(f"{reason} {part} {detail}")
-        self.reason, self.part, self.detail = reason, part, detail
+        self.reason, self.part, self.detail, self.info = reason, part, detail, info
 
 
 def seed(P, k):
     LIBC.srand(int(P["seed"]) * 1000 + int(k))
+
+
+# ------------------------------------------------------------------------------------------------ collision speed-ups (same verdicts)
+def speedups(gm, E, fast):
+    """Applied to the device's geometry model BEFORE the Problem is built; the same collision rule as the plain scene.
+    swept: a grown obstacle is the REAL coal Box with swept-sphere radius = the margin (= the exact Minkowski sum of the box and a ball; coal's
+      box-vs-convex and box-vs-box solvers honour it: tests/sim/test_hpp_fast_equiv.py).
+    robot_convex: the robot's BVH (triangle) meshes become the coal Convex of the same vertices (the MuJoCo collision meshes are convex hulls).
+    -> dict(n_swept, n_convex)."""
+    ns = nc = 0
+    sw = E.get("swept", {})
+    for o in gm.geometryObjects:
+        if o.name in sw:
+            o.geometry.setSweptSphereRadius(float(sw[o.name]))
+            o.geometry.computeLocalAABB()
+            ns += 1
+        elif fast.get("robot_convex") and o.name.startswith("robot/") and type(o.geometry).__name__.startswith("BVH"):
+            o.geometry.buildConvexRepresentation(False)
+            o.geometry = o.geometry.convex
+            nc += 1
+    if len(sw) != ns:
+        raise RuntimeError(f"swept obstacles not found in the geometry model: {sorted(set(sw) - {o.name for o in gm.geometryObjects})}")
+    return dict(n_swept=ns, n_convex=nc)
 
 
 # ------------------------------------------------------------------------------------------------ the scene of one part
@@ -74,6 +105,7 @@ class Ctx:
         for jn, i in (("robot/lift_1", P["lift_idx"][0]), ("robot/lift_2", P["lift_idx"][1])):
             d.setJointBounds(jn, [q0[i], q0[i]])
         self.gm = d.geomModel()
+        self.fast = speedups(self.gm, E, P.get("fast", {}))
         names = self.names = [o.name for o in self.gm.geometryObjects]
         ix = {n: i for i, n in enumerate(names)}
         self.ix = ix
@@ -157,7 +189,8 @@ def T_to_pose7(T):
 
 # ------------------------------------------------------------------------------------------------ junction sampling
 def sample_junction(P, ctx, kind, k):
-    """J1 | J2 | G -> (q, info) or (None, info).  The crate pose (J1: the start pose raised; J2: the goal pose pulled back and raised; G: the goal pose),
+    """J1 | J2 | G -> (q, info) or (None, info).  The crate pose (J1: the start pose raised; J2: the goal pose pulled back and raised; G: the goal
+    pose),
     the base (J1: start base; J2, G: goal base) and the lift are LOCKED; the arms are projected onto the two grasp constraints from a random guess."""
     S = P["sampling"]
     rng = np.random.default_rng(int(P["seed"]) * 1000 + k)
@@ -335,7 +368,8 @@ def plan_part(P, name, ctx, qi, qg, k):
         path = pl.solve()
     except Exception as e:                                                   # no path within the budget (the planner raises)
         out["solve_s"] = time.time() - t0
-        raise Refused("no_path", name, f"{str(e)[:300]} (solve {out['solve_s']:.1f} s, budget {budget:.0f} s)")
+        raise Refused("no_path", name, f"{str(e)[:300]} (solve {out['solve_s']:.1f} s, budget {budget:.0f} s)",
+                      solve_s=out["solve_s"], budget_s=budget)
     out["solve_s"] = time.time() - t0
     out["nodes"] = int(len(pl.roadmap().nodes()))
     out["length_raw"] = float(path.length())
@@ -356,7 +390,8 @@ def plan_part(P, name, ctx, qi, qg, k):
     if not ok:
         r0 = dv.validate(path, False)
         ok0 = bool(r0[0]) if isinstance(r0, tuple) else bool(r0)
-        out["shortcut_rejected"] = f"the shortcut path fails DiscretizedCollisionAndJointBound({ctx.step}) ({describe(r, ctx)}); raw path valid: {ok0}"
+        out["shortcut_rejected"] = (f"the shortcut path fails DiscretizedCollisionAndJointBound({ctx.step}) ({describe(r, ctx)}); "
+                                    f"raw path valid: {ok0}")
         if not ok0:
             raise Refused("invalid_path", name, f"final path fails DiscretizedCollisionAndJointBound({ctx.step}) in its scene: {describe(r0, ctx)}")
         path2 = path                                      # the raw planner path passed the 5 mm validation: it is the final path
@@ -375,34 +410,57 @@ def plan_part(P, name, ctx, qi, qg, k):
                         closed_chain_residual_max_m=tr, closed_chain_residual_max_rad=rot,
                         note="real clearance = coal distance to the grown pieces + grow_m (exact growth); the floor is not grown")
     out["wall_s"] = time.time() - t_all
+    # isConfigValid is stateful (runbook, 11-28: a 2.5 mm crate-vs-shelf penetration passed right after a valid call), so the planner's own
+    # validation can pass a penetrating config.  The sampled coal distances judge the path here: grown pairs need the margin, the rest no penetration.
+    need = dict(grown=out["margin_m"], real=0.0, floor=0.0, robot_crate=0.0, self=0.0)
+    bad = {c: cl[c][:2] for c, m in need.items() if cl[c][1] is not None and cl[c][0] < m - STATS_TOL_M}
+    out["stats"]["ok"] = not bad
+    if bad:
+        raise Refused("stats_violation", name, f"sampled coal clearance below its need (tol {STATS_TOL_M} m): {bad}", solve_s=out.get("solve_s"))
     return out
 
 
 OUTP = None
 
 
+def _arg(a, flag, default=None):
+    return a[a.index(flag) + 1] if flag in a else default
+
+
 def main():
     global OUTP
-    P = json.load(open(sys.argv[1]))
-    outp = sys.argv[2]
+    a = sys.argv
+    P = json.load(open(a[1]))
+    outp = a[2]
     OUTP = outp
-    parts = ["P1", "P2", "P3"]
-    if "--parts" in sys.argv:
-        parts = sys.argv[sys.argv.index("--parts") + 1].split(",")
-    sol = dict(seed=int(P["seed"]), parts={}, junctions={}, requested_parts=parts)
+    parts = _arg(a, "--parts", "P1,P2,P3").split(",")
+    if "--seed" in a:
+        P["seed"] = int(_arg(a, "--seed"))
+    jfile = _arg(a, "--junctions")
+    sol = dict(seed=int(P["seed"]), parts={}, junctions={}, junction_q={}, requested_parts=parts)
     t_start = time.time()
     try:
         start_q = np.array(list(P["q_robot"]) + list(P["crate_pose"]), float)
         bs, bg = base_q(P["start_base_pose"]), base_q(P["goal"]["base_pose"])
         J = {}
         ctx2 = Ctx(P, "move", None, None, "P2") if any(x in parts for x in ("P1", "P2", "P3")) else None
+        given = json.load(open(jfile))["junction_q"] if jfile else {}
         for kind, k, need in (("J1", 1, ("P1", "P2")), ("J2", 2, ("P2", "P3"))):
-            if any(x in parts for x in need):
-                q, info = sample_junction(P, ctx2, kind, k)
-                sol["junctions"][kind] = info
-                if q is None:
-                    raise Refused("no_junction", need[0] if kind == "J1" else need[-1], f"{kind}: {info}")
-                J[kind] = q
+            if any(x in parts for x in need) or "--junctions-only" in a:
+                if kind in given:
+                    J[kind] = np.array(given[kind], float)
+                    sol["junctions"][kind] = dict(from_file=jfile)
+                else:
+                    q, info = sample_junction(P, ctx2, kind, k)
+                    sol["junctions"][kind] = info
+                    if q is None:
+                        raise Refused("no_junction", need[0] if kind == "J1" else need[-1], f"{kind}: {info}")
+                    J[kind] = q
+                sol["junction_q"][kind] = [float(v) for v in J[kind]]
+        if "--junctions-only" in a:
+            sol["total_s"] = time.time() - t_start
+            json.dump(sol, open(outp, "w"))
+            return
         res = {}
         order = [("P1", "still", bs, "start", 1), ("P2", "move", None, None, 2), ("P3", "still", bg, "goal", 3)]
         for name, env, lock, rest, k in order:
@@ -424,11 +482,11 @@ def main():
             json.dump(sol, open(outp, "w"))
         sol["total_s"] = time.time() - t_start
     except Refused as e:
-        sol.update(refused=e.reason, part=e.part, detail=e.detail, total_s=time.time() - t_start)
+        sol.update(refused=e.reason, part=e.part, detail=e.detail, refused_info=e.info, total_s=time.time() - t_start)
     except Exception as e:
         sol.update(refused="error", part="", detail=f"{e.__class__.__name__}: {e}\n{traceback.format_exc()[-1500:]}", total_s=time.time() - t_start)
     json.dump(sol, open(outp, "w"))
-    print(json.dumps({k: v for k, v in sol.items() if k != "parts"}), flush=True)
+    print(json.dumps({k: v for k, v in sol.items() if k not in ("parts", "junction_q")}), flush=True)
 
 
 if __name__ == "__main__":

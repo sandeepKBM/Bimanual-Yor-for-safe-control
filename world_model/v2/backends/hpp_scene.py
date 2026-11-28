@@ -18,15 +18,13 @@ export_env     every collidable geom of a STATIC non-robot body (body_rootid == 
                bookcase task, else "counter2") on the REAL top, lifted CONTACT_LIFT_M.
                The crate ('obj', 'contents') is NOT an obstacle here.
 export_crate   the crate body 'obj' (8 boxes: floor, lid, 4 walls, 2 tabs) as a freeflyer-root URDF; the 'contents' body (inside the crate) is left
-  out.
-               Handles tab_left / tab_right: the frame of the claw's grasp site (<side>_arm_ee_grasp) at the hold configuration, expressed in the
-                 crate
-               frame T_obj^-1 T_ee(side): at hold_q each claw frame equals its handle frame EXACTLY (fixed grasp).  Contact surface "bottom" = the
-                 bottom
-               face of box_floor (opposite winding to the supports).
+               out. Handles tab_left / tab_right: the frame of the claw's grasp site (<side>_arm_ee_grasp) at the hold configuration, expressed
+               in the crate frame T_obj^-1 T_ee(side): at hold_q each claw frame equals its handle frame EXACTLY (fixed grasp).
+               Contact surface "bottom" = the bottom face of box_floor (opposite winding to the supports).
 export_world   robot + env + crate + start / goal of one world, problem.json for planners/hpp/load_scene_check.py.
 
-Tags: CONTACT_LIFT_M, FLOOR_RELIEF_M, FLOOR_HALF_M, FLOOR_THICK_M are USER 11-27 (approved; below).  Everything else is read from the compiled model (MODEL).
+Tags: CONTACT_LIFT_M, FLOOR_RELIEF_M, FLOOR_HALF_M, FLOOR_THICK_M are USER 11-27 (approved; below).  Everything else is read from the compiled model
+(MODEL).
 Goal crate pose (MODEL): xy = base_sweep.place_pose_xy (backends/scenes/base_scene.py:136, via base_sweep.goal(world)['goal_xy'],
   base_sweep.py:154-166:
 the obj frame origin at the end of the arm insert), yaw = start yaw + (goal heading - start base yaw) (the crate is welded to the base turn:
@@ -69,8 +67,8 @@ def goal_geom_name(model):
 
 
 def env_boxes(model, grow_m):
-    """[dict(name, T (4,4) world pose of the box centre, half (3,) of the EXPORTED (grown) box, real_half (3,), geom id, is_floor)] of the
-      obstacles."""
+    """[dict(name, T (4,4) world pose of the box centre, half (3,) of the EXPORTED
+    (grown) box, real_half (3,), geom id, is_floor)] of the obstacles."""
     d = mujoco.MjData(model)
     mujoco.mj_forward(model, d)
     out = []
@@ -94,7 +92,7 @@ def env_boxes(model, grow_m):
 
 
 # ---------------------------------------------------------------- environment
-GROW_MODES = ("exact", "inflate")
+GROW_MODES = ("exact", "inflate", "swept")
 
 
 def _R_axis_z_to(k):
@@ -169,11 +167,12 @@ def export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact"):
 
 
 def _export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact"):
-    """-> (path of env.urdf, info = dict(links={obstacle: [link names of its grown pieces]}, real_link={support: link}, grow_mode)).  Writes <out_dir>/env.urdf, env.srdf -> the path of env.urdf.  contact_geoms: names of the supports that get a top contact surface (default
+    """-> (path of env.urdf, info = dict(links={obstacle: [link names of its grown pieces]}, real_link={support: link}, grow_mode)).  Writes
+    <out_dir>/env.urdf, env.srdf -> the path of env.urdf.  contact_geoms: names of the supports that get a top contact surface (default
     START_GEOM and goal_geom_name(model)).  The surface of geom G is named "<G>_top".
     grow_mode "exact" (default): every box B grown by grow_m is the exact union of grown_pieces(B, grow_m), one fixed link per piece
-      (link "<B>" = the first slab, "<B>__<tag>" the others); a support in `contact_geoms` also gets the link "<B>__real" = the REAL box (not grown), which
-      the crate is judged against where it rests on the support (the server removes crate vs the grown pieces of that support in that part).
+      (link "<B>" = the first slab, "<B>__<tag>" the others); a support in `contact_geoms` also gets the link "<B>__real" = the REAL box (not grown),
+      which the crate is judged against where it rests on the support (the server removes crate vs the grown pieces of that support in that part).
     grow_mode "inflate" (H2): one box per obstacle, every half-size + grow_m (over-grows edges and corners)."""
     if grow_mode not in GROW_MODES:
         raise ValueError(f"grow_mode {grow_mode!r} not in {GROW_MODES}")
@@ -191,8 +190,20 @@ def _export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact"):
     urdf = ['<?xml version="1.0"?>', '<robot name="env">', '<link name="env_root"/>']
     links = {}                                    # obstacle name -> [link names of its grown pieces]
     real_link = {}
+    swept = {}                                    # link -> swept-sphere radius [m] the server sets on the link's coal Box (grow_mode "swept")
     for b in boxes:
         n = b["name"]
+        if grow_mode == "swept" and not b["is_floor"] and g > 0.0:
+            urdf.append(f'<joint name="{n}_fix" type="fixed"><parent link="env_root"/><child link="{n}"/>{HE._origin(b["T"])}</joint>')
+            urdf.append(_box_link(n, b["real_half"]))
+            links[n] = [n]
+            swept[n] = g
+            if n in cg:
+                ln = f"{n}__real"
+                urdf.append(f'<joint name="{ln}_fix" type="fixed"><parent link="env_root"/><child link="{ln}"/>{HE._origin(b["T"])}</joint>')
+                urdf.append(_box_link(ln, b["real_half"]))
+                real_link[n] = ln
+            continue
         if grow_mode == "inflate" or b["is_floor"] or g <= 0.0:
             urdf.append(f'<joint name="{n}_fix" type="fixed"><parent link="env_root"/><child link="{n}"/>{HE._origin(b["T"])}</joint>')
             urdf.append(_box_link(n, b["half"]))
@@ -218,7 +229,7 @@ def _export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact"):
                 "support"))      # polygon on the REAL top (link frame = box centre)
     srdf.append("</robot>")
     (out / "env.srdf").write_text("\n".join(srdf) + "\n")
-    return str(out / "env.urdf"), dict(links=links, real_link=real_link, grow_mode=grow_mode)
+    return str(out / "env.urdf"), dict(links=links, real_link=real_link, grow_mode=grow_mode, swept=swept)
 
 
 # ---------------------------------------------------------------- crate
@@ -312,8 +323,8 @@ def _top_z(model, name):
 
 
 def goal_crate_pose(model, robot_world, T_obj0, start_model=None):
-    """MODEL: T (4,4) of the crate at the goal (see the module doc) and the goal dict of base_sweep.goal(robot_world).  The rest offset (crate z - start
-    support top) is read in `start_model` (the model the crate pose T_obj0 comes from; default `model`); the goal support top in `model`."""
+    """MODEL: T (4,4) of the crate at the goal (see the module doc) and the goal dict of base_sweep.goal(robot_world).  The rest offset (crate z -
+    start support top) is read in `start_model` (the model the crate pose T_obj0 comes from; default `model`); the goal support top in `model`."""
     from world_model.v2.backends import base_sweep as BSW
     g = BSW.goal(robot_world)
     dl = float(g["heading"] - BSW.start_pose(robot_world)[2])
@@ -331,8 +342,8 @@ def _grip_geoms(ex):
 def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="exact", crate_model=None, extra_env_grows=None):
     """the full HPP problem files of one world under out_dir (robot/, env/, crate/, problem.json).
     scene_model: the compiled scene (TRUTH: base_sweep._episode(world).m, SET: geom_world.compose(gw)); robot_world: the sim world the robot is
-      exported
-    and positioned from (TRUTH: the world itself, SET: geom_world.point_world(gw)); hold_q = {side: (7,)} (TRUTH base_sweep.hold_q(world), SET
+    exported and positioned from (TRUTH: the world itself, SET: geom_world.point_world(gw)); hold_q = {side: (7,)} (TRUTH base_sweep.hold_q(world),
+    SET
     geom_world.hold_q(gw) = base_sweep.hold_q(point_world(gw))).  -> dict(robot=<hpp_export.export dict>, env=dict(urdf, srdf, contacts),
       crate=<export_crate dict>,
     start=dict(q_hpp (robot start), crate_pose (7,), base_pose (x, y, yaw)), goal=dict(crate_pose (7,), goal=base_sweep.goal(...),

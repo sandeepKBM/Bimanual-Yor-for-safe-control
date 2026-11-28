@@ -29,6 +29,14 @@ Check it:
 - `GraphRandomShortcut(p).optimize(path)`, not a call.
 - `setSecurityMarginBetween` held for single configurations but not along planned paths in the 11-27 spike. The planner grows the
   obstacles by the margin instead and the checker judges the final path.
+- `Problem.isConfigValid` is stateful (11-28, exact and fast scenes alike): right after a call that returned valid, a config that penetrates a
+  pair by a few mm (measured: crate vs the real support, 2.5 mm) is reported valid; after a call on a deeply colliding config the same config is
+  reported invalid. Judge a final path by pure coal distances (the server's `Stats`), not by `isConfigValid` alone: the server refuses a part
+  (`stats_violation`) when a sampled grown-pair clearance is below the margin or any other sampled pair penetrates.
+- Collision cost (11-28): 16,000 pairs and 27 ms per call on the P2 scene with BVH robot meshes and 23 pieces per grown box. One coal `Box`
+  per obstacle with `setSweptSphereRadius(margin)` (the exact Minkowski sum; coal's box-vs-convex and box-vs-box solvers honour it) and the
+  robot meshes as coal `Convex` (`buildConvexRepresentation`, then assign `geometry.convex`) give 2,000 pairs and 2 ms. The problem.json key
+  `fast` selects them (`planners/hpp/server.py` `speedups`); `tests/sim/test_hpp_fast_equiv.py` is the equivalence gate.
 
 ## The 11-27 spike
 Toy robot (planar base, two 6-joint arms, one box, two tables, one obstacle): files and results in

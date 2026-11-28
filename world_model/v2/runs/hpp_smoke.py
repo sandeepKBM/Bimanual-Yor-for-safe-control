@@ -3,6 +3,7 @@ adapter, print per part: solved, wall time, nodes, path length, the sampled min 
 part's margin, and the closed-chain (left- vs right-hand crate pose) residual max.  SIMULATION ONLY.
 
     PYTHONPATH=<worktree root> python -m world_model.v2.runs.hpp_smoke --out <dir> [--parts P1,P2,P3] [--seed 0] [--budget P2=300] [--timeout 580]
+    [--workers 1]
 Needs the HPP env (planners/hpp HPP_PYTHON).  A refusal is printed with its reason and detail (never a crash)."""
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--budget", action="append", default=[], help="PART=seconds, repeatable")
     ap.add_argument("--timeout", type=float, default=None)
+    ap.add_argument("--workers", type=int, default=1, help="parallel server processes, the first complete solution wins (ASSUMED default 1)")
     ap.add_argument("--world", type=int, default=0)
     ap.add_argument("--nominal", type=int, default=1)
     a = ap.parse_args(argv)
@@ -34,14 +36,18 @@ def main(argv=None):
     budget = {k: float(v) for k, v in (b.split("=") for b in a.budget)}
     pj = HPR.build_problem(a.out, w, BSW, seed=a.seed, budget=budget)
     P = json.loads(pathlib.Path(pj).read_text())
-    print(f"problem built in {time.time() - t0:.1f} s: {pj}\n  margins: still {P['margins']['still'] * 1e3:.1f} mm ({P['margins']['tags']['m_still'][:60]}), "
-          f"move {P['margins']['move'] * 1e3:.1f} mm (card L={P['margins']['tags']['level']} {P['margins']['tags']['card_margin_m'] * 1e3:.1f} mm)\n"
-          f"  budgets {P['budget_s']} s, seed {P['seed']}", flush=True)
+    mg, tg = P["margins"], P["margins"]["tags"]
+    print(f"problem built in {time.time() - t0:.1f} s: {pj}\n  margins: still {mg['still'] * 1e3:.1f} mm ({tg['m_still'][:60]}), "
+          f"move {mg['move'] * 1e3:.1f} mm (card L={tg['level']} {tg['card_margin_m'] * 1e3:.1f} mm)\n"
+          f"  budgets {P['budget_s']} s, seed {P['seed']}, fast {P.get('fast')}", flush=True)
     parts = a.parts.split(",")
     try:
-        r = HPL.run(pj, timeout_s=a.timeout, parts=parts)
+        r = HPL.run(pj, timeout_s=a.timeout, parts=parts, workers=a.workers)
     except PlanRefused as e:
         print(f"REFUSED reason={e.info.get('reason')} part={e.info.get('part')} server={e.info.get('server_reason')}: {str(e)[:600]}")
+        for o in e.info.get("workers") or []:
+            print(f"  worker {o['worker']} seed {o['seed']}: solved={o['solved']} refused={o['refused']} solve_s={o['solve_s']} "
+                  f"wall_s={o['wall_s']:.1f}")
         sol = pathlib.Path(pj).with_name("solution.json")
         if sol.exists():
             for n, p in json.loads(sol.read_text()).get("parts", {}).items():
@@ -51,6 +57,9 @@ def main(argv=None):
         p = r[n]
         _print_part(n, p, len(p["q"]), q=p["q"])
     print(f"meta {r['_meta']}")
+    for o in r["_meta"].get("workers") or []:
+        print(f"  worker {o['worker']} seed {o['seed']}: solved={o['solved']} refused={o['refused']} solve_s={o['solve_s']} wall_s={o['wall_s']:.1f} "
+              f"killed={o['killed']}")
     return 0
 
 
@@ -59,14 +68,17 @@ def _print_part(n, p, nw, q=None):
     L = np.linalg.norm(np.diff(q, axis=0), axis=1).sum() if q is not None else float("nan")
     base = np.linalg.norm(np.diff(q[:, :2], axis=0), axis=1).sum() if q is not None else float("nan")
     ok = s["min_grown_pair_real_clearance_m"] >= p["margin_m"] - 1e-9
-    print(f"{n}: solved=True validated={p['validated']} wall {p['wall_s']:.1f} s (solve {p['solve_s']:.1f}, shortcut {p['shortcut_s']:.1f}) nodes {p['nodes']} "
-          f"seed {p['seed']}\n"
-          f"    path: HPP length raw {p['length_raw']:.3f} -> short {p['length_short']:.3f}, {nw} waypoints, MuJoCo-q arc {L:.3f}, base xy travel {base:.3f} m\n"
-          f"    min real clearance (grown pairs, n = {s['n_samples']} samples, capped at {s['prune_cap_m']} m) {s['min_grown_pair_real_clearance_m'] * 1e3:.2f} mm vs margin "
-          f"{p['margin_m'] * 1e3:.2f} mm: {'OK' if ok else 'BELOW'}; worst {s['worst_grown_pair']}\n"
-          f"    crate vs REAL support {s['min_real_support_pair_m'] * 1e3:.2f} mm, floor {s['min_floor_pair_m'] * 1e3:.2f} mm, robot-crate (non-claw) "
-          f"{s['min_robot_crate_pair_m'] * 1e3:.1f} mm, self {s['min_self_pair_m'] * 1e3:.1f} mm\n"
-          f"    closed chain (left vs right hand crate pose) max {s['closed_chain_residual_max_m'] * 1e3:.4f} mm / {s['closed_chain_residual_max_rad']:.2e} rad")
+    c, rl = s["min_grown_pair_real_clearance_m"] * 1e3, p["margin_m"] * 1e3
+    print(f"{n}: solved=True validated={p['validated']} wall {p['wall_s']:.1f} s (solve {p['solve_s']:.1f}, shortcut {p['shortcut_s']:.1f}) "
+          f"nodes {p['nodes']} seed {p['seed']}\n"
+          f"    path: HPP length raw {p['length_raw']:.3f} -> short {p['length_short']:.3f}, {nw} waypoints, MuJoCo-q arc {L:.3f}, "
+          f"base xy travel {base:.3f} m\n"
+          f"    min real clearance (grown pairs, n = {s['n_samples']} samples, capped at {s['prune_cap_m']} m) {c:.2f} mm vs margin "
+          f"{rl:.2f} mm: {'OK' if ok else 'BELOW'}; worst {s['worst_grown_pair']}\n"
+          f"    crate vs REAL support {s['min_real_support_pair_m'] * 1e3:.2f} mm, floor {s['min_floor_pair_m'] * 1e3:.2f} mm, "
+          f"robot-crate (non-claw) {s['min_robot_crate_pair_m'] * 1e3:.1f} mm, self {s['min_self_pair_m'] * 1e3:.1f} mm\n"
+          f"    closed chain (left vs right hand crate pose) max {s['closed_chain_residual_max_m'] * 1e3:.4f} mm / "
+          f"{s['closed_chain_residual_max_rad']:.2e} rad")
 
 
 if __name__ == "__main__":
