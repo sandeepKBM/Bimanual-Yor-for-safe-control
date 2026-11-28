@@ -10,7 +10,9 @@ Reads the problem.json of backends/hpp_problem.py and plans the three parts of t
 crate from t = 0; closed chain; lift_1 = lift_2 locked at the start value):
   P1 lift   base LOCKED at the start pose, scene "still" (obstacles grown by m_still)           start -> J1
   P2 carry  base free, scene "move" (grown by m_move)                                            J1 -> J2
-  P3 place  base LOCKED at the goal base pose (= J2's), scene "still"                            J2 -> G
+  P3 place  base LOCKED at J2's base pose, scene "still"                                         J2 -> G
+J2 and G share one base pose: with goal.base_region (USER 2026-11-28) it is drawn in that region around the route-end pose (first draw = the pose
+itself; per draw J2 then G, sampling.tries_per_base tries each, up to sampling.base_draws draws); without it, the route-end pose.
 J1, J2, G are drawn by projecting random configs onto the state constraints + the locked joints (base, crate pose, lift) and keeping the valid ones
 (sampling numbers: problem.json "sampling", ASSUMED).  Each part: ManipulationPlanner -> GraphRandomShortcut -> validation with
 DiscretizedCollisionAndJointBound(step) in its own scene -> waypoints every `validation_step_m` of path parameter, with sampled stats (coal clearance
@@ -188,10 +190,10 @@ def T_to_pose7(T):
 
 
 # ------------------------------------------------------------------------------------------------ junction sampling
-def sample_junction(P, ctx, kind, k):
+def sample_junction(P, ctx, kind, k, bq=None, tries=None):
     """J1 | J2 | G -> (q, info) or (None, info).  The crate pose (J1: the start pose raised; J2: the goal pose pulled back and raised; G: the goal
-    pose),
-    the base (J1: start base; J2, G: goal base) and the lift are LOCKED; the arms are projected onto the two grasp constraints from a random guess."""
+    pose), the base (default J1: start base; J2, G: goal base; `bq` overrides it) and the lift are LOCKED; the arms are projected onto the two grasp
+    constraints from a random guess.  tries: default sampling.tries."""
     S = P["sampling"]
     rng = np.random.default_rng(int(P["seed"]) * 1000 + k)
     seed(P, k)
@@ -202,12 +204,14 @@ def sample_junction(P, ctx, kind, k):
     mv = float(P["margins"]["move"])
     gp = P["goal"]
     if kind == "J1":
-        bq, cp0 = base_q(P["start_base_pose"]), np.array(P["crate_pose"], float)
+        bq0, cp0 = base_q(P["start_base_pose"]), np.array(P["crate_pose"], float)
     else:
-        bq, cp0 = base_q(gp["base_pose"]), np.array(P["goal_crate_pose"], float)
+        bq0, cp0 = base_q(gp["base_pose"]), np.array(P["goal_crate_pose"], float)
+    bq = bq0 if bq is None else [float(v) for v in bq]
+    n_tries = int(S["tries"] if tries is None else tries)
     fails = dict(project=0, chain=0, invalid=0)
     first_invalid = ""
-    for t in range(int(S["tries"])):
+    for t in range(n_tries):
         pose = cp0.copy()
         if kind in ("J1", "J2"):
             pose[2] += mv + rng.uniform(*S["lift_extra_m"])
@@ -233,8 +237,58 @@ def sample_junction(P, ctx, kind, k):
             fails["invalid"] += 1
             first_invalid = first_invalid or rep[:160]
             continue
-        return q, dict(tries=t + 1, fails=fails, crate_pose=[float(v) for v in q[-7:]])
-    return None, dict(tries=int(S["tries"]), fails=fails, first_invalid=first_invalid)
+        return q, dict(tries=t + 1, fails=fails, crate_pose=[float(v) for v in q[-7:]], base_q=[float(v) for v in bq])
+    return None, dict(tries=n_tries, fails=fails, first_invalid=first_invalid, base_q=[float(v) for v in bq])
+
+
+def offset_pose(pose, off):
+    """(x, y, yaw) moved by off = (dx, dy, dyaw [rad]), dx / dy in the frame of `pose`."""
+    x, y, yaw = pose
+    dx, dy, dyaw = off
+    c, s = np.cos(yaw), np.sin(yaw)
+    return [float(x + c * dx - s * dy), float(y + s * dx + c * dy), float(yaw + dyaw)]
+
+
+def draw_offsets(R, n, rng):
+    """n base offsets (dx, dy, dyaw [rad]) uniform in the region R (dx_m, dy_m, dyaw_deg ranges); the first is (0, 0, 0) (the nominal pose)."""
+    out = [(0.0, 0.0, 0.0)]
+    for _ in range(n - 1):
+        out.append((rng.uniform(*R["dx_m"]), rng.uniform(*R["dy_m"]), np.deg2rad(rng.uniform(*R["dyaw_deg"]))))
+    return out
+
+
+def sample_goal_pair(P, ctx2, ctxg, k):
+    """J2 and G at ONE base pose drawn in goal.base_region around the route-end pose (USER 2026-11-28 "ofc for 2 and 3"): per base draw, J2 is
+    projected in the move scene (ctx2) and G in the still scene (ctxg, base not locked by its bounds; the projector locks it).  The first draw is the
+    nominal pose.  -> (J2, G, info) or (None, None, info)."""
+    S, R = P["sampling"], P["goal"]["base_region"]
+    rng = np.random.default_rng(int(P["seed"]) * 1000 + 7000 + k)
+    draws = []
+    for b, off in enumerate(draw_offsets(R, int(S["base_draws"]), rng)):
+        pose = offset_pose(P["goal"]["base_pose"], off)
+        bq = base_q(pose)
+        j2, i2 = sample_junction(P, ctx2, "J2", 10_000 + b, bq=bq, tries=int(S["tries_per_base"]))
+        rec = dict(draw=b, offset=[float(off[0]), float(off[1]), float(np.rad2deg(off[2]))], base_pose=pose, J2=i2)
+        if j2 is not None:
+            g, ig = sample_junction(P, ctxg, "G", 20_000 + b, bq=bq, tries=int(S["tries_per_base"]))
+            rec["G"] = ig
+            if g is not None:
+                draws.append(rec)
+                return j2, g, dict(base_pose=pose, offset=rec["offset"], draw=b, n_draws=b + 1, draws=_brief(draws))
+        draws.append(rec)
+    return None, None, dict(n_draws=len(draws), draws=_brief(draws))
+
+
+def _brief(draws):
+    """the draw records without the long fields (each J2 / G info keeps tries, fails, the first invalid report)."""
+    out = []
+    for r in draws:
+        o = dict(draw=r["draw"], offset=r["offset"])
+        for kk in ("J2", "G"):
+            if kk in r:
+                o[kk] = {a: r[kk][a] for a in ("tries", "fails", "first_invalid") if a in r[kk]}
+        out.append(o)
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ path handling
@@ -441,7 +495,8 @@ def main():
     t_start = time.time()
     try:
         start_q = np.array(list(P["q_robot"]) + list(P["crate_pose"]), float)
-        bs, bg = base_q(P["start_base_pose"]), base_q(P["goal"]["base_pose"])
+        bs = base_q(P["start_base_pose"])
+        region = P["goal"].get("base_region")          # None: J2 and G at the route-end pose (the 11-27 behaviour)
         J = {}
         ctx2 = Ctx(P, "move", None, None, "P2") if any(x in parts for x in ("P1", "P2", "P3")) else None
         given = json.load(open(jfile))["junction_q"] if jfile else {}
@@ -450,6 +505,16 @@ def main():
                 if kind in given:
                     J[kind] = np.array(given[kind], float)
                     sol["junctions"][kind] = dict(from_file=jfile)
+                    if kind == "J2" and "G" in given:
+                        J["G"] = np.array(given["G"], float)
+                elif kind == "J2" and region is not None:
+                    ctxg = Ctx(P, "still", None, "goal", "P3g")
+                    q, g, info = sample_goal_pair(P, ctx2, ctxg, k)
+                    sol["junctions"]["J2"] = info
+                    if q is None:
+                        raise Refused("no_junction", "P3", f"J2+G over {info['n_draws']} base draws: {info}")
+                    J["J2"], J["G"] = q, g
+                    sol["junction_q"]["G"] = [float(v) for v in g]
                 else:
                     q, info = sample_junction(P, ctx2, kind, k)
                     sol["junctions"][kind] = info
@@ -462,6 +527,7 @@ def main():
             json.dump(sol, open(outp, "w"))
             return
         res = {}
+        bg = [float(v) for v in J["J2"][:4]] if "J2" in J else base_q(P["goal"]["base_pose"])   # P3 locks the base at J2's pose
         order = [("P1", "still", bs, "start", 1), ("P2", "move", None, None, 2), ("P3", "still", bg, "goal", 3)]
         for name, env, lock, rest, k in order:
             if name not in parts:
@@ -472,11 +538,12 @@ def main():
             elif name == "P2":
                 qi, qg = J["J1"], J["J2"]
             else:
-                ctx3 = ctx
-                G, info = sample_junction(P, ctx3, "G", 3)
-                sol["junctions"]["G"] = info
+                G = J.get("G")
                 if G is None:
-                    raise Refused("no_junction", "P3", f"G: {info}")
+                    G, info = sample_junction(P, ctx, "G", 3, bq=bg)
+                    sol["junctions"]["G"] = info
+                    if G is None:
+                        raise Refused("no_junction", "P3", f"G: {info}")
                 qi, qg = J["J2"], G
             sol["parts"][name] = plan_part(P, name, ctx, qi, qg, k)
             json.dump(sol, open(outp, "w"))

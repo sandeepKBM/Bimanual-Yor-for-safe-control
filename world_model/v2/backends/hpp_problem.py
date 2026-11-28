@@ -8,7 +8,8 @@ lift_2 locked at the start value.
   P2 carry     base and arms move together; obstacles grown by m_move = base_route.sweep_threshold(backend, card margin) (the ONE whole-route rule:
                CLEARANCE_MIN + the MEASURED tracking margin of the card entry "loaded:<task>/<level>", level default = the planner's
                BASE_LEVEL_DEFAULT; the route is not known, so card coverage is not judged).  J1 -> J2.  A missing card entry refuses (missing_card).
-  P3 place     base LOCKED at J2's base pose; margin m_still.  J2 -> G (the crate at the goal pose on the goal support).
+  P3 place     base LOCKED at J2's base pose; margin m_still.  J2 -> G (the crate at the goal pose on the goal support).  J2 and G share one
+               base pose drawn in GOAL_BASE_REGION around the route-end pose (USER 2026-11-28).
 Truth backend = backends/base_sweep; set backend = backends/geom_world (SET worlds: the obstacles are the grown scene, the crate and the handles come
 from the planning POINT world).  Claw fingers / gripper bodies vs the crate are not checked (the weld); every other pair is.
 
@@ -37,11 +38,18 @@ SAMPLING = dict(                                    # ASSUMED: how the junction 
     arm_noise_rad=0.1,               # std of the Gaussian noise added to the initial arm guess before projection (guess = the start hold arms)
     tries=300,                       # random draws per junction before the part refuses (no_junction)
     random_arm_tries=100,            # of the tries, how many start from uniformly random arm joints (the rest from hold arms + noise)
-    project_max_iter=200, project_error=1e-4)        # config projection: iterations, error threshold (inf-norm, m / rad)
+    project_max_iter=200, project_error=1e-4,        # config projection: iterations, error threshold (inf-norm, m / rad)
+    base_draws=30,                   # base poses drawn in GOAL_BASE_REGION for the J2 + G pair (the first = the route-end pose itself)
+    tries_per_base=20)               # J2 tries, then G tries, per base draw
+# ASSUMED: where the base may stand for J2 and G (USER 2026-11-28 "ofc for 2 and 3": the base may move near the goal; the size is ours):
+# offsets in the frame of the route-end pose
+GOAL_BASE_REGION = dict(dx_m=(-0.15, 0.15), dy_m=(-0.15, 0.15), dyaw_deg=(-15.0, 15.0))
 ASSUMPTIONS = dict(
     BUDGET_S="ASSUMED planning time cap per part [s]", SHORTCUT_S="ASSUMED shortcut time cap per part [s]",
     SAMPLING="ASSUMED junction sampling numbers (lift_extra_m, arm_noise_rad, tries, random_arm_tries, project_*)",
-    G_J2_base="MODEL: G and J2 use the base pose base_sweep.required_end_pose(world) (the base route end of the sim); P3 locks it",
+    G_J2_base="J2 and G share one base pose: the route-end pose base_sweep.required_end_pose(world) (MODEL) moved by an offset drawn in "
+              "GOAL_BASE_REGION (ASSUMED size; USER 2026-11-28 that the base may move); P3 locks it",
+    GOAL_BASE_REGION="ASSUMED region of the J2 / G base pose around the route-end pose (dx, dy [m] in its frame, dyaw [deg])",
     J1_crate="J1: crate pose = start pose raised by (m_move + a draw of lift_extra_m); J2: goal pose pulled back by goal.insert_m along the goal "
              "heading and raised the same way (ASSUMED shape of the junction)")
 
@@ -60,12 +68,14 @@ def _margins(backend, task, level):
     return clr, float(thr), tags, lv
 
 
-def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task="box_bookcase", grow_mode="swept", robot_convex=True):
+def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task="box_bookcase", grow_mode="swept", robot_convex=True,
+                  goal_region=True):
     """write the exports and <out_dir>/problem.json -> the path of problem.json.  `backend`: backends/base_sweep (truth: world = a sim world) or
     backends/geom_world (set: world = a GeomWorld).  budget: {part: seconds} overriding BUDGET_S.
     grow_mode "swept" (default; one coal Box per obstacle with swept-sphere radius = the margin) or "exact" (23 pieces per box); both are the
     exact Minkowski sum (hpp_scene.grown_pieces), the swept one is faster.  robot_convex: the server turns the robot's BVH meshes into coal
-    Convex (the same vertices; the MuJoCo collision meshes are convex hulls)."""
+    Convex (the same vertices; the MuJoCo collision meshes are convex hulls).  goal_region: True = GOAL_BASE_REGION, False = J2 and G at the
+    route-end pose (the 11-27 behaviour), or a region dict."""
     out = pathlib.Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     m_still, m_move, mtags, lv = _margins(backend, task, level)
@@ -105,7 +115,8 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
         q_robot=[float(v) for v in ex["start"]["q_hpp"]], crate_pose=[float(v) for v in ex["start"]["crate_pose"]],
         goal_crate_pose=[float(v) for v in ge["crate_pose"]], goal=dict(base_pose=[float(v) for v in ge["base_pose_route_end"]],
                                                                        heading=float(ge["goal"]["heading"]), insert_m=float(ge["goal"]["insert_m"]),
-                                                                       goal_xy=[float(v) for v in ge["goal"]["goal_xy"]]),
+                                                                       goal_xy=[float(v) for v in ge["goal"]["goal_xy"]],
+                                                                       base_region=(GOAL_BASE_REGION if goal_region is True else goal_region or None)),
         start_base_pose=[float(v) for v in ex["start"]["base_pose"]],
         lift_idx=[int(qm["lift_1"]), int(qm["lift_2"])],
         mapping=mapping,
