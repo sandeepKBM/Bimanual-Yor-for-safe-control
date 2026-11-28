@@ -24,7 +24,7 @@ export_crate   the crate body 'obj' (8 boxes: floor, lid, 4 walls, 2 tabs) as a 
                face of box_floor (opposite winding to the supports).
 export_world   robot + env + crate + start / goal of one world, problem.json for planners/hpp/load_scene_check.py.
 
-Tags: CONTACT_LIFT_M, FLOOR_RELIEF_M, FLOOR_HALF_M, FLOOR_THICK_M are ASSUMED (below).  Everything else is read from the compiled model (MODEL).
+Tags: CONTACT_LIFT_M, FLOOR_RELIEF_M, FLOOR_HALF_M, FLOOR_THICK_M are USER 11-27 (approved; below).  Everything else is read from the compiled model (MODEL).
 Goal crate pose (MODEL): xy = base_sweep.place_pose_xy (backends/scenes/base_scene.py:136, via base_sweep.goal(world)['goal_xy'],
   base_sweep.py:154-166:
 the obj frame origin at the end of the arm insert), yaw = start yaw + (goal heading - start base yaw) (the crate is welded to the base turn:
@@ -41,14 +41,14 @@ import mujoco
 from world_model.v2.backends import hpp_export as HE
 from world_model.v2.core.worlds.base_scene import GOAL_GEOMS
 
-CONTACT_LIFT_M = 0.002           # ASSUMED (the HPP spike's value): the support contact surface lies this far ABOVE the real top;
+CONTACT_LIFT_M = 0.002           # USER 11-27 (approved; the HPP spike's value): the support contact surface lies this far ABOVE the real top;
 #                                  a surface exactly on the top
 #                                  made the resting crate count as colliding.  The exported crate poses are the sim's (they rest ~0.1 mm above the
 # top).
-FLOOR_RELIEF_M = 0.001           # ASSUMED: the floor box top lies this far BELOW z_floor (wheels touch the floor at the start: 0 = collision)
-FLOOR_HALF_M = (10.0, 10.0)      # ASSUMED: floor box half-extents x, y (covers the ~5 m scene)
-FLOOR_THICK_M = 0.1              # ASSUMED: floor box thickness
-HANDLE_CLEARANCE_M = HE.CLAW_CLEARANCE_M   # ASSUMED (HPP pre-grasp offset only; as the gripper clearance)
+FLOOR_RELIEF_M = 0.001           # USER 11-27: the floor box top lies this far BELOW z_floor (wheels touch the floor at the start: 0 = collision)
+FLOOR_HALF_M = (10.0, 10.0)      # USER 11-27: floor box half-extents x, y (covers the ~5 m scene)
+FLOOR_THICK_M = 0.1              # USER 11-27: floor box thickness
+HANDLE_CLEARANCE_M = HE.CLAW_CLEARANCE_M   # USER 11-27 (HPP pre-grasp offset only; as the gripper clearance)
 START_GEOM = "counter"
 
 

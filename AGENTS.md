@@ -146,8 +146,9 @@ Folder names are under `world_model/v2/`.
 Why: an unbuilt `observe_pose` was once modelled as "the pan is within ±5 mm / 2° of nominal". That shrank the set of worlds,
 not only the aim error. The plan passed 32/32 and 30/30; with the real skill on the real prior box it held 47/62.
 1. **Label every bound** a checker, planner or certificate uses: `MEASURED` (file, n, statistic, noise model), `MODEL`
-   (derived from the MJCF or physics; give the formula or function) or `ASSUMED` (a number we chose). Tag it in code (`#
-   ASSUMED`, `# MEASURED <path>`, `# MODEL`) and carry it in each result's `assumptions`.
+   (derived from the MJCF or physics; give the formula or function), `USER <date>` (a number the user approved; its ledger row) or
+   `ASSUMED` (a number we chose that the user has not approved). Tag it in code (`# ASSUMED`, `# USER 11-27`, `# MEASURED <path>`,
+   `# MODEL`) and carry it in each result's `assumptions`.
 2. **Raise every new ASSUMED bound to the user** when it is introduced, before any claim rests on it.
 3. **Unbuilt skills** enter only as ASSUMED. A result that depends on one is conditional: write the condition in the same
    sentence or table row ("held 30/30, *assuming* observe_pose residual ≤ 5 mm / 2°").

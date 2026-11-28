@@ -30,7 +30,7 @@ Frames and joints
   inertial  mass / inertia of each MuJoCo body, floor 1e-3 kg (ASSUMED; HPP needs a positive mass; not used by planning).
 SRDF
   grippers  left_claw / right_claw at the ee_grasp sites nyu_hold.solve aims with (<side>_arm_ee_grasp on <side>_arm_gripper_base): position and
-            quaternion (w x y z) of the site frame in its link.  clearance 0.02 m: ASSUMED (HPP pre-grasp offset only; the spike's value).
+            quaternion (w x y z) of the site frame in its link.  clearance 0.02 m: USER 11-27 (HPP pre-grasp offset only; the spike's value).
   disable   every link pair with no MuJoCo-colliding geom pair: parent-child bodies (MuJoCo filterparent), <exclude> pairs, contype / conaffinity
             filtering ((c1 & a2) | (c2 & a1) == 0).  In this model only left-arm vs right-arm pairs stay enabled (the base and lift never collide
             with the arms in MuJoCo).  Added (USER 11-27): arm vs chassis (base, wheels, lift) pairs, see arm_chassis_pairs.
@@ -50,7 +50,7 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.robots.nero_arm import gripper as G
 
 SIDES = ("left", "right")
-CLAW_CLEARANCE_M = 0.02          # ASSUMED (SRDF gripper clearance; pre-grasp offset only)
+CLAW_CLEARANCE_M = 0.02          # USER 11-27 (SRDF gripper clearance; pre-grasp offset only)
 _MIN_MASS = 1e-3                 # ASSUMED: floor for zero-mass bodies (HPP / pinocchio need a positive mass; not used by planning)
 
 
