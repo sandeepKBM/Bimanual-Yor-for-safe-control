@@ -125,6 +125,7 @@ Status: **current** = use it; **superseded by X** = use X instead; **history** =
 
 | Path | Purpose | Status | Date |
 |---|---|---|---|
+| `runbooks/hpp_env.md` | the HPP planner env: create, versions, pyhpp settings, the 11-27 spike | current | 11-27 |
 | `runbooks/slurm.md` | sbatch rule: generous `--time`, self-release | current as a general rule; who may submit where: `AGENTS.md` + user's compute rules | 09-06 |
 | `runbooks/slurm_rules_vendor_skill.md` | vendor Slurm rules copy | superseded for node choice; history | 09-06 |
 | `offload.md` | Box uploader + Slurm gateway adapter | reference; network actions need the user's approval | 09-21 |

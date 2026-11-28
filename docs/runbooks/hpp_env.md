@@ -1,0 +1,41 @@
+# HPP environment (the `hpp` planner)
+
+HPP (Humanoid Path Planner, LAAS-CNRS, BSD licence) runs in its own conda env. The main env `mujoco_ur5e` is not changed. Repo code
+calls HPP through a subprocess (`world_model/v2/planners/hpp/`, `HPP_PYTHON`).
+
+## The env
+- Path: `/data/local/ss5772/envs/hpp` (westeros local disk; Slurm nodes cannot read it). Package cache: `/data/local/ss5772/conda_pkgs`.
+- Versions: hpp-python, hpp-manipulation, hpp-core, hpp-constraints 7.0.0; pinocchio 3.9.0; coal 3.0.2; Python 3.14.
+- Python bindings: the `pyhpp` package (`pyhpp.manipulation`, `pyhpp.core`, `pyhpp.constraints`, `pyhpp.pinocchio`).
+
+Create it (downloads about 282 MB from conda-forge):
+
+    CONDA_PKGS_DIRS=/data/local/ss5772/conda_pkgs /common/users/ss5772/miniforge3/bin/mamba create -y \
+      -p /data/local/ss5772/envs/hpp -c conda-forge --override-channels \
+      hpp-python hpp-manipulation-urdf pinocchio coal numpy
+
+Check it:
+
+    /data/local/ss5772/envs/hpp/bin/python -c "import pinocchio, pyhpp.manipulation; print(pinocchio.__version__)"
+
+## Settings that pyhpp does not set for you
+- Config validation is empty by default: add `CollisionValidation` and `JointBoundValidation` to the problem.
+- Set `errorThreshold` and `maxIterProjection` on the problem explicitly; they start uninitialised.
+- The default path validation step let paths go up to 2 cm into obstacles: use `DiscretizedCollisionAndJointBound(device, 0.005)`.
+- Graph `errorThreshold` must be at least 1e-3 when a placement constraint is used (the placement leaves about 1e-4).
+- Factory loop edges have weight 0: set the weight of the loop edges the planner must use to 1.
+- SRDF quaternions are `w x y z`. Contact-surface triangle winding decides which side is up.
+- `TransitionPlanner.planPath` needs at least two goal rows and a finite `maxIterations` or `timeOut`.
+- `GraphRandomShortcut(p).optimize(path)`, not a call.
+- `setSecurityMarginBetween` held for single configurations but not along planned paths in the 11-27 spike. The planner grows the
+  obstacles by the margin instead and the checker judges the final path.
+
+## The 11-27 spike
+Toy robot (planar base, two 6-joint arms, one box, two tables, one obstacle): files and results in
+`/common/home/ss5772/.tmp/claude-1905239669/hpp_spike/` (scratch; `spike2.py` is the phased run). Run, from that folder:
+
+    OMP_NUM_THREADS=1 /data/local/ss5772/envs/hpp/bin/python spike2.py
+
+MEASURED there (one toy scene, host load about 22 on 4 cores): left- vs right-hand box pose residual max 0.36 mm / 0.46 mrad
+(16 paths, n = 200 each); a single-plan two-hand carry found nothing in 420 s (0 of 5); split into grasp, carry and release, each
+part solved (grasp 17 s, carry 2-16 s over 3 seeds, release 54 s).
