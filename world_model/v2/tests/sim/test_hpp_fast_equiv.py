@@ -5,7 +5,7 @@ Speed-ups (planners/hpp/server.py `speedups`, problem.json "fast"): (1) a grown 
   coal      swept Box vs the 23 exact pieces, for a box and a sphere probe at the collision boundary: verdicts and distances (no HPP env needed).
   hpp       planners/hpp/equiv_check.py in the HPP env: P1 / P3 (still, base locked) and P2 (move) scenes, >= 1000 configs each, a third of them near
             the collision threshold: Problem.isConfigValid of the exact and the fast problem, and the coal distances of every pair class.
-Pass rule: every verdict flip has |clearance| <= BAND_M (the coal solver band; bound ASSUMED), the distance difference of separated configs <= 1e-6
+Pass rule: every verdict flip has |clearance| <= BAND_M (the coal solver band; bound USER 2026-11-28), the distance difference of separated configs <= 1e-6
 m, and the fast
 scene has fewer pairs.  Flips inside the band are reported, not hidden.
 """
@@ -26,10 +26,10 @@ from world_model.v2.planners.hpp import HPP_PYTHON
 
 EQUIV = pathlib.Path(HS.__file__).resolve().parents[1] / "planners" / "hpp" / "equiv_check.py"
 TOL_DD = 1e-6                     # the task's bound on a coal distance difference
-BAND_M = 1e-5                     # ASSUMED test bound: a verdict flip is accepted when |clearance| <= this (coal GJK tolerance 1e-6)
-STRICTER_M = 1e-4                 # ASSUMED test bound: a flip beyond BAND_M is accepted only as "fast collides, exact valid" with |clearance| <= this
-SHARDS, LINES = 6, 20             # per scene: 6 processes x 20 random lines x 11 offsets = 1320 configs
-MIN_CONFIGS, MIN_NEAR = 1000, 200
+BAND_M = 1e-5                     # USER 2026-11-28 test bound: a verdict flip is accepted when |clearance| <= this (coal GJK tolerance 1e-6)
+STRICTER_M = 1e-4                 # USER 2026-11-28 test bound: a flip beyond BAND_M is accepted only as "fast collides, exact valid" with |clearance| <= this
+SHARDS, LINES = 6, 20             # USER 2026-11-28; per scene: 6 processes x 20 random lines x 11 offsets = 1320 configs
+MIN_CONFIGS, MIN_NEAR = 1000, 200  # USER 2026-11-28
 
 
 def _env():

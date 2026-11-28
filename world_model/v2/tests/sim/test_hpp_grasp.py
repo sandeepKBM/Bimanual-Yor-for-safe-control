@@ -23,10 +23,10 @@ from world_model.v2.envs.table_behind.worlds import behind_world
 from world_model.v2.planners import approach as AP
 from world_model.v2.planners.hpp import HPP_PYTHON
 
-TOL_HANDLE_M = 1e-3       # ASSUMED: the hold IK tolerance band (measured 11-28: 0.63-0.67 mm on worlds nominal, 2, 3, 9)
-TOL_HANDLE_DEG = 0.1      # ASSUMED (measured 11-28: 0.05 deg)
-SHORT_BUDGET_S = 60.0     # ASSUMED: G1 of drawn world 3 solved in 6 s (11-28); a refusal is also accepted
-TOL_LINE_M = 1e-5         # ASSUMED: the leg's DLS solves each step to 1e-8 (log6 norm)
+TOL_HANDLE_M = 1e-3       # USER 2026-11-28: the hold IK tolerance band (measured 11-28: 0.63-0.67 mm on worlds nominal, 2, 3, 9)
+TOL_HANDLE_DEG = 0.1      # USER 2026-11-28 (measured 11-28: 0.05 deg)
+SHORT_BUDGET_S = 60.0     # USER 2026-11-28: G1 of drawn world 3 solved in 6 s (11-28); a refusal is also accepted
+TOL_LINE_M = 1e-5         # USER 2026-11-28: the leg's DLS solves each step to 1e-8 (log6 norm)
 
 
 def _rot_deg(A, B):

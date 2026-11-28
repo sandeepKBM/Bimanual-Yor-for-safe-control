@@ -17,8 +17,8 @@ import pathlib
 import subprocess
 import time
 
-N_WORKERS_DEFAULT = 16        # ASSUMED: the number of parallel P2 processes of a rate measurement (the task's number)
-BUDGET_P2_DEFAULT = 300.0     # ASSUMED: P2 time cap per process [s] (as hpp_problem.BUDGET_S)
+N_WORKERS_DEFAULT = 16        # USER 2026-11-28: the number of parallel P2 processes of a rate measurement (the task's number)
+BUDGET_P2_DEFAULT = 300.0     # USER 2026-11-28: P2 time cap per process [s] (as hpp_problem.BUDGET_S)
 
 
 def main(argv=None):

@@ -30,8 +30,8 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import server as S                                    # noqa: E402
 
-NEAR_M = 0.01                 # near-contact: within 1 cm of the collision threshold (the task's number)
-# ASSUMED (test bound, 10 um; coal's GJK tolerance is 1e-6): a verdict flip with |clearance| below it is the solver band, counted apart
+NEAR_M = 0.01                 # USER 2026-11-28: near-contact = within 1 cm of the collision threshold
+# USER 2026-11-28 (test bound, 10 um; coal's GJK tolerance is 1e-6): a verdict flip with |clearance| below it is the solver band, counted apart
 BAND_M = 1e-5
 OFFSETS_M = (-5e-2, -1e-2, -1e-3, -1e-5, -1e-7, 0.0, 1e-7, 1e-5, 1e-3, 1e-2, 5e-2)   # physical offsets along the line past the boundary
 
@@ -39,7 +39,7 @@ OFFSETS_M = (-5e-2, -1e-2, -1e-3, -1e-5, -1e-7, 0.0, 1e-7, 1e-5, 1e-3, 1e-2, 5e-
 def reset_config(ex, q):
     """a deeply colliding config (the crate 0.3 m below q's): calling isConfigValid on it first makes the next verdict correct."""
     r = q.copy()
-    r[-5] -= 0.3
+    r[-5] -= 0.3                                                   # USER 2026-11-28: the reset move
     return r
 
 
