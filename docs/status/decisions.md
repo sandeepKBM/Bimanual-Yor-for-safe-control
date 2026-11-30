@@ -9,6 +9,7 @@ full. What is built and tested: `docs/status/current_state_2026-11-17.md`. Rulin
 
 | Since | Question | Where |
 |---|---|---|
+| 2026-11-30 | **Back-edge wheel_liftoff in the HPP carry** (drawn worlds 3 fresh, 5, 9: both back wheels off for 0.05 s, tilt 0.01-0.02 deg). USER: "leave the wheel liftoff it is a kinodynamic planning problem and agentic skill problem it is for later". Deferred; those runs stay not-successes. | `planners/hpp_plan.py`, `robots/yor_base/monitors.py` |
 | 2026-11-28 | **Grasp freedom for the HPP grasp** (claw pitch and roll where the fixed grasp's fingers hit the counter; drawn worlds 4-8). USER: "hold 2". Reopens 11-27 "Fixed grasp first". | `planners/hpp/server.py` |
 | 2026-11-27 | Success counts recoveries? Today `outcome="carried"` = end in R and no nominal violation; admitted recoveries are not in the verdict (skills audit C-H3). USER: "For now let us leave this but note it". | `executor/`, `runs/u_groups.py` |
 | 2026-11-27 | Recovery vocabulary: only set_down can be admitted; the other three recovery skills have no check rows (skills audit B-H1, B-M3). USER: "We will work on them latee". | `proposer/schema.py`, `proposer/compile.py` |
