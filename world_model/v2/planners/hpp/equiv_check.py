@@ -63,7 +63,7 @@ def normalise(q, ctx):
 
 def clear_min(st, q):
     """-> (min over the threshold classes of the clearance (grown pairs: real distance - grow_m), dict class -> value); classes capped at PRUNE_M."""
-    b = st.clearance([q])
+    b = st.clearance([st.ctx.cq(q)])                               # q is FULL; an anchored ctx drops its locked entries
     d = {c: b[c][0] for c in b}
     d["grown"] = d["grown"] - float(st.ctx.P["envs"][st.ctx.env]["grow_m"])
     return min(d[c] for c in ("grown", "robot_crate", "self")), d
@@ -124,22 +124,26 @@ def draw_qb(P, ex, rng, scene, qa):
     return normalise(qb, ex)
 
 
-def check_scene(P, Pf, scene, n_lines, rng, time_n):
+def check_scene(P, Pf, scene, n_lines, rng, time_n, anchor=False):
+    """anchor=False: a locked base held by equal joint bounds; anchor=True: the locked base loaded as an anchor (what the planner uses since
+    11-28).  The configs are drawn and normalised in the FULL q of the bounds-lock context `dr` either way; verdicts come from ex / fa."""
     name, env, lock, rest = scene
-    ex, fa = S.Ctx(P, env, lock, rest, name, anchor=False), S.Ctx(Pf, env, lock, rest, name, anchor=False)
+    dr = S.Ctx(P, env, lock, rest, name, anchor=False)
+    ex = S.Ctx(P, env, lock, rest, name, anchor=True) if anchor else dr
+    fa = S.Ctx(Pf, env, lock, rest, name, anchor=anchor)
     st_e, st_f = S.Stats(ex), S.Stats(fa)
-    rec = dict(scene=name, env=env, n=0, n_near=0, n_near_grown=0, n_valid=0, lag_flips_exact=0, lag_flips_fast=0, plain_flips_exact_vs_fast=0,
+    rec = dict(scene=name, env=env, anchor=bool(anchor), n=0, n_near=0, n_near_grown=0, n_valid=0, lag_flips_exact=0, lag_flips_fast=0, plain_flips_exact_vs_fast=0,
                truth_flips_exact=0, truth_flips_fast=0, truth_flips_exact_out_of_band=0, truth_flips_fast_out_of_band=0, mismatches=[], solver_band=0,
                pairs_exact=len(ex.gm.collisionPairs),
                pairs_fast=len(fa.gm.collisionPairs), fast_info=fa.fast, max_dd_free={}, max_dd_pen={}, lines=0)
     valid_qs = []
     t0 = time.time()
     for _ in range(n_lines):
-        qa = draw_pair(P, ex, rng, scene)
+        qa = draw_pair(P, dr, rng, scene)
         if qa is None:
             continue
         for _ in range(10):                                  # an INVALID end point: the line crosses the boundary
-            qb = draw_qb(P, ex, rng, scene, qa)
+            qb = draw_qb(P, dr, rng, scene, qa)
             if not ex.valid(qb)[0]:
                 break
         L = float(np.linalg.norm(qb - qa))
@@ -151,14 +155,14 @@ def check_scene(P, Pf, scene, n_lines, rng, time_n):
             lo_s, hi_s = 0.0, 1.0
             for _ in range(34):
                 mid = 0.5 * (lo_s + hi_s)
-                if ex.valid(normalise(qa + mid * (qb - qa), ex))[0]:
+                if ex.valid(normalise(qa + mid * (qb - qa), dr))[0]:
                     lo_s = mid
                 else:
                     hi_s = mid
         rec["lines"] += 1
         for off in OFFSETS_M:
             s = float(np.clip(0.5 * (lo_s + hi_s) + off / max(L, 1e-9), 0.0, 1.0))
-            q = normalise(qa + s * (qb - qa), ex)
+            q = normalise(qa + s * (qb - qa), dr)
             qr = reset_config(ex, q)
             ve0, vf0 = ex.valid(q), fa.valid(q)                    # plain: whatever state the previous call left
             ex.valid(qr)
@@ -215,16 +219,17 @@ def main():
     seed = int(a[a.index("--seed") + 1]) if "--seed" in a else 0
     time_n = int(a[a.index("--time-n") + 1]) if "--time-n" in a else 60
     only = a[a.index("--only") + 1].split(",") if "--only" in a else None
+    anchor = bool(int(a[a.index("--anchor") + 1])) if "--anchor" in a else False
     rng = np.random.default_rng(seed)
     out = dict(seed=seed, lines_per_scene=n_lines, offsets_m=list(OFFSETS_M), near_m=NEAR_M, band_m=BAND_M, scenes=[])
     for sc in scenes(P):
         if only and sc[0] not in only:
             continue
-        r = check_scene(P, Pf, sc, n_lines, rng, time_n)
+        r = check_scene(P, Pf, sc, n_lines, rng, time_n, anchor=anchor)
         out["scenes"].append(r)
         print(json.dumps({k: v for k, v in r.items() if k != "mismatches"}), "mismatches", len(r["mismatches"]), flush=True)
-        json.dump(out, open(a[3], "w"))
-    json.dump(out, open(a[3], "w"))
+        S._write_sol(out, a[3])
+    S._write_sol(out, a[3])
 
 
 if __name__ == "__main__":

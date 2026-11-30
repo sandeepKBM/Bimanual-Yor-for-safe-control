@@ -136,15 +136,16 @@ def test_fast_problem_files(problems):
 
 
 @pytest.mark.skipif(not pathlib.Path(HPP_PYTHON).exists(), reason="HPP env not installed")
-@pytest.mark.parametrize("sc", ["P1", "P3", "P2"])
-def test_fast_scene_equals_exact_scene(problems, sc):
+@pytest.mark.parametrize("sc,anchor", [("P1", 0), ("P3", 0), ("P2", 0), ("P1", 1), ("P3", 1)])
+def test_fast_scene_equals_exact_scene(problems, sc, anchor):
+    """anchor 1: the locked base loaded as an anchor, as the planner runs P1 / P3 since 11-28 (P2 has no locked base)."""
     tmp, pe, pf = problems
-    procs = [subprocess.Popen([HPP_PYTHON, str(EQUIV), pe, pf, str(tmp / f"eq_{sc}_{k}.json"), "--lines", str(LINES), "--seed", str(1 + k),
-                               "--only", sc, "--time-n", "20"], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, env=_env())
+    procs = [subprocess.Popen([HPP_PYTHON, str(EQUIV), pe, pf, str(tmp / f"eq_{sc}_{anchor}_{k}.json"), "--lines", str(LINES), "--seed", str(1 + k),
+                               "--only", sc, "--time-n", "20", "--anchor", str(anchor)], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, env=_env())
              for k in range(SHARDS)]
     for p in procs:
         assert p.wait() == 0
-    r = _merge([json.loads((tmp / f"eq_{sc}_{k}.json").read_text())["scenes"][0] for k in range(SHARDS)])
+    r = _merge([json.loads((tmp / f"eq_{sc}_{anchor}_{k}.json").read_text())["scenes"][0] for k in range(SHARDS)])
     bad = [m for m in r["mismatches"] if not m["in_band"]]                          # flips beyond the solver band
     looser = [m for m in bad if m["fast"]]                                          # ... where the fast scene is the one that admits
     worst_bad = max([abs(m["min_clearance_m"]) for m in bad], default=0.0)

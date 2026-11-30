@@ -57,7 +57,6 @@ from pyhpp.manipulation.urdf import loadModel
 GR = ["robot/left_claw", "robot/right_claw"]
 HD = ["crate/tab_left", "crate/tab_right"]
 LIBC = ctypes.CDLL(None)
-CRATE_LOCK_TOL = 1e-6           # a locked crate's joint bounds are its pose +- this (rounding of the projected pose)
 LEG_DLS_LAMBDA = 1e-3           # damping of the leg's least-squares steps (numerics, no bound)
 STATS_TOL_M = 1e-5               # USER 2026-11-28: the coal solver band of the 11-28 equivalence gate (BAND_M); a sampled clearance
                                  # this far below its need still passes
@@ -730,6 +729,15 @@ def sample_grasp(P, ctx2, cpp, k):
 OUTP = None
 
 
+def _write_sol(sol, outp):
+    """write solution.json atomically (temp file + rename): a killed worker never leaves a partial file."""
+    import os
+    tmp = f"{outp}.tmp{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(sol, f)
+    os.replace(tmp, outp)
+
+
 def _arg(a, flag, default=None):
     return a[a.index(flag) + 1] if flag in a else default
 
@@ -797,7 +805,7 @@ def main():
                 sol["junction_q"][kind] = [float(v) for v in J[kind]]
         if "--junctions-only" in a:
             sol["total_s"] = time.time() - t_start
-            json.dump(sol, open(outp, "w"))
+            _write_sol(sol, outp)
             return
         if grasp_mode:
             sw_move, sw_still = grasp_contexts(P, P["crate_pose"])
@@ -812,17 +820,17 @@ def main():
                     sol["parts"]["G0"].update(length_raw=0.0, length_short=0.0)
                 else:
                     sol["parts"]["G0"] = plan_part(P, "G0", c0, start_q, GJ["JB"], 4)
-                json.dump(sol, open(outp, "w"))
+                _write_sol(sol, outp)
             if "G1" in parts or "G2" in parts:
                 c1 = Ctx(P, "still", bs, None, "G1", graph="free", crate_lock=P["crate_pose"], crate_swept=sw_still, keep_claw_crate=True)
                 if "G1" in parts:
                     sol["parts"]["G1"] = plan_part(P, "G1", c1, GJ["JB"], GJ["legs"][0], 5, extra_need=need_reach)
-                    json.dump(sol, open(outp, "w"))
+                    _write_sol(sol, outp)
                 if "G2" in parts:
                     sol["parts"]["G2"] = leg_part(P, "G2", c1, GJ["legs"], dict(grown=float(P["margins"]["still"]), real=0.0, floor=0.0,
                                                   robot_crate=0.0, self=0.0, crate_grown=float(P["margins"]["still"]), **need_reach))
                     sol["parts"]["G2"]["leg"] = GJ["leg_info"]                  # n_steps, max_err (the DLS residual, log6 norm)
-                    json.dump(sol, open(outp, "w"))
+                    _write_sol(sol, outp)
             start_q = GJ["JG"]
         res = {}
         bg = [float(v) for v in J["J2"][:4]] if "J2" in J else base_q(P["goal"]["base_pose"])   # P3 locks the base at J2's pose
@@ -844,13 +852,13 @@ def main():
                         raise Refused("no_junction", "P3", f"G: {info}")
                 qi, qg = J["J2"], G
             sol["parts"][name] = plan_part(P, name, ctx, qi, qg, k)
-            json.dump(sol, open(outp, "w"))
+            _write_sol(sol, outp)
         sol["total_s"] = time.time() - t_start
     except Refused as e:
         sol.update(refused=e.reason, part=e.part, detail=e.detail, refused_info=e.info, total_s=time.time() - t_start)
     except Exception as e:
         sol.update(refused="error", part="", detail=f"{e.__class__.__name__}: {e}\n{traceback.format_exc()[-1500:]}", total_s=time.time() - t_start)
-    json.dump(sol, open(outp, "w"))
+    _write_sol(sol, outp)
     print(json.dumps({k: v for k, v in sol.items() if k not in ("parts", "junction_q")}), flush=True)
 
 

@@ -36,7 +36,7 @@ import numpy as np
 
 SCHEMA = "run3_geo/1"
 PHASES = ("pre", "geometry", "binding", "probes", "queries", "set_world", "rounds", "plan", "run")
-REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "err_table_missing", "missing_card", "request_cap", "proposer_error", "oracle_refused", "compile", "planner", "pre_grasp_rows", "static",
+REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "err_table_missing", "missing_card", "request_cap", "proposer_error", "oracle_refused", "planner_refused", "grasp_unreachable", "facts_error", "compile", "planner", "pre_grasp_rows", "static",
                  "base_level", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "grown_scene_inconsistent", "search_exhausted", "error")
 MAX_PLAN_NOW = 1          # ASSUMED: a "more" reply after MAX_GEO_ROUNDS rounds is answered once with "reply with the plan now" (charged); another "more" refuses the world (proposer_error)
 ERR_DIR = Path(__file__).resolve().parents[2] / "nero" / "results" / "geom_noise_2026-11-19" / "fill_1120b"      # MEASURED error tables (n = 160 per field)
@@ -130,7 +130,9 @@ class _Run:
             if res.get("cap"):
                 raise _Refuse("request_cap", res["why"], self.phase, which="plan")
             if not str(res.get("why", "")).startswith("parse:"):
-                raise _Refuse("oracle_refused" if res.get("plan_refused") else "proposer_error", res.get("why"), self.phase)
+                if res.get("plan_refused"):                     # the mock oracle's own planner refused; kind = planner_refused / grasp_unreachable (USER 2026-11-28)
+                    raise _Refuse("oracle_refused", res.get("why"), self.phase, kind=res.get("failure_kind"))
+                raise _Refuse("proposer_error", res.get("why"), self.phase)
         return res
 
     # ------------------------------------------------------------------------------------------------------------------------------ steps 1-6
@@ -418,8 +420,9 @@ class _Run:
                 self.log.append(dict(i=self.plan_bud.used, kind="reask_rejected", wall_s=round(time.time() - t0, 2), ok=False, why=f"{type(e).__name__}: {e}"[:300]))
                 self.rec["plan"].update(reasks=len(rejected), rejected_attempts=_jsonable(hist))
                 from world_model.v2.core.types import PlanRefused
-                code = "oracle_refused" if isinstance(e, PlanRefused) else "proposer_error"     # oracle_refused: the mock oracle's own truth planner found no plan (not a model failure)
-                raise _Refuse(code, f"{type(e).__name__}: {e}", "plan")
+                if isinstance(e, PlanRefused):                 # oracle_refused: the mock oracle's own truth planner found no plan (not a model failure)
+                    raise _Refuse("oracle_refused", f"{type(e).__name__}: {e}", "plan", kind=PP.failure_kind(e))
+                raise _Refuse("proposer_error", f"{type(e).__name__}: {e}", "plan")
             self.log.append(dict(i=self.plan_bud.used, kind="reask_rejected", wall_s=prec.get("wall_s"), ok=d.get("status") == "ok", request_hash=prec.get("request_hash"), cached=prec.get("cached")))
 
     # ------------------------------------------------------------------------------------------------------------------------------ step 9

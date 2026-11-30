@@ -166,9 +166,11 @@ def test_d5a_refused_in_geometry_mode(gw):
 
 
 def test_geo_facts_failure_ends_reask_closed(gw, tmp_path, monkeypatch, truth_closures):
-    """geo_facts raising (here: the mock task 'box' is not a geometry task) must never fall back to the truth scene: no re-ask call, reask_error."""
+    """geo_facts raising (here: the mock task 'box' is not a geometry task) must never fall back to the truth scene: no re-ask call, reask_facts_error
+    (our facts builder failed: refused_by facts_error, never proposer_error)."""
     plan = _plan(tmp_path)
     called = []
     monkeypatch.setattr(PS.PP, "reask_rule2_until_accepted", lambda *a, **kw: called.append(1))
     r = PS.fixed_job(("box", 0, *EPS, plan), method="poslift", make_skills=lambda w: {"weigh": LowerBound(w)}, check_world=gw, rule1=lambda *a: [], path_rows=lambda *a: [])
-    assert not called and r["v2"]["reask_end"] == "reask_error" and "geo_facts" in str(r["v2"]["reasks"][0]["proposer_error"])
+    assert not called and r["v2"]["reask_end"] == "reask_facts_error" and "geo_facts" in str(r["v2"]["reasks"][0]["facts_error"])
+    assert r["v2"]["reasks"][0]["proposer_error"] is None and r.get("refused_by") != "proposer_error"

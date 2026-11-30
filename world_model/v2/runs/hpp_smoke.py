@@ -44,6 +44,7 @@ def main(argv=None):
             seed_arms = BSW.hold_q(w)                              # a projection guess only
         except NH.GraspUnreachable:
             seed_arms = BSW.hold_q(behind_world("box_bookcase", 0, nominal=True)[1])
+            print("no hold pose at the start base: the projection guess of JG is the NOMINAL world's hold", flush=True)
         t1 = time.time()
         cells = HPR.grasp_cells(w, procs=a.hold_procs)
         print(f"hold-solver grid: {len(cells[0])} of {cells[1]} cells have a hold ({time.time() - t1:.1f} s)", flush=True)

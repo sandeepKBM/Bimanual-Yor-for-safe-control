@@ -4,8 +4,8 @@
             base_sweep.hold_q) on the nominal world and drawn world 3 within the hold IK tolerance (TOL_HANDLE_M / TOL_HANDLE_DEG)
   problem   a grasp-mode problem.json of a grasp_unreachable world (drawn world 0: no hold pose at its start base) builds: mode "grasp", the start
             arms in q_robot, the pre-grasp offset from its USER 11-27 source, one tab geom per side
-  server    grasp mode of the nominal world through planners/hpp_planner.run with SHORT budgets: a solution with every part's sampled stats ok and
-            the grasp leg straight (claw path off its line <= TOL_LINE_M), or a clean PlanRefused (never a crash)
+  server    grasp mode of drawn world 3 (solved on 11-28, G1 in 6 s) through planners/hpp_planner.run with SHORT budgets, seed 0: a solution
+            (a refusal fails the test) with every part's sampled stats ok and the grasp leg straight (claw path off its line <= TOL_LINE_M)
 """
 import json
 import pathlib
@@ -18,14 +18,13 @@ from world_model.v2.backends import base_sweep as BSW
 from world_model.v2.backends import hpp_export as HE
 from world_model.v2.backends import hpp_problem as HPR
 from world_model.v2.backends import hpp_scene as HS
-from world_model.v2.core.types import PlanRefused
 from world_model.v2.envs.table_behind.worlds import behind_world
 from world_model.v2.planners import approach as AP
 from world_model.v2.planners.hpp import HPP_PYTHON
 
 TOL_HANDLE_M = 1e-3       # USER 2026-11-28: the hold IK tolerance band (measured 11-28: 0.63-0.67 mm on worlds nominal, 2, 3, 9)
 TOL_HANDLE_DEG = 0.1      # USER 2026-11-28 (measured 11-28: 0.05 deg)
-SHORT_BUDGET_S = 60.0     # USER 2026-11-28: G1 of drawn world 3 solved in 6 s (11-28); a refusal is also accepted
+SHORT_BUDGET_S = 60.0     # USER 2026-11-28: G1 of drawn world 3 solved in 6 s (11-28)
 TOL_LINE_M = 1e-5         # USER 2026-11-28: the leg's DLS solves each step to 1e-8 (log6 norm)
 
 
@@ -67,14 +66,10 @@ def test_grasp_mode_server(tmp_path):
     if not pathlib.Path(HPP_PYTHON).exists():
         pytest.skip("HPP env missing")
     from world_model.v2.planners import hpp_planner as HPL
-    _, w = behind_world("box_bookcase", 0, nominal=True)
-    pj = HPR.build_problem(tmp_path / "p", w, BSW, grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
+    _, w = behind_world("box_bookcase", 3, nominal=False)
+    pj = HPR.build_problem(tmp_path / "p", w, BSW, seed=0, grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
                            budget={k: SHORT_BUDGET_S for k in ("G0", "G1", "P1", "P2", "P3")})
-    try:
-        r = HPL.run(pj, parts=["G0", "G1", "G2", "P1"])
-    except PlanRefused as e:
-        assert e.info.get("reason") in ("hpp_no_path", "missing_card")
-        return
+    r = HPL.run(pj, parts=["G0", "G1", "G2", "P1"], cache_dir=str(tmp_path / "cache"))
     for n in ("G0", "G1", "G2", "P1"):
         assert r[n]["stats"]["ok"], n
     # the leg: each claw on its approach line (the server's DLS residual, log6 norm, max over the steps); base and crate fixed along it

@@ -639,8 +639,9 @@ def _phase_reask(w: _RunState):
         try:
             gkw = dict(scene_facts=_geo_facts(c), world=c.check_world)
         except Exception as ex:                                          # fail closed: no facts of the set = no re-ask (never the truth scene)
-            w.end_reason = "reask_error"
-            w.reasks.append(dict(attempt=k, trigger=trigger, from_plan=cur_pd.get("plan_id"), to_plan=None, n_asks=0, rejected_attempts=[], proposer_error=f"geo_facts: {ex!r}"[:300], record={}, wall_s=0.0))
+            w.end_reason = "reask_facts_error"                          # our facts builder failed, not the model: never a proposer_error (USER 2026-11-28)
+            w.reasks.append(dict(attempt=k, trigger=trigger, from_plan=cur_pd.get("plan_id"), to_plan=None, n_asks=0, rejected_attempts=[], proposer_error=None,
+                                 facts_error=f"geo_facts: {ex!r}"[:300], failure_kind="facts_error", record={}, wall_s=0.0))
             return False
     else:                                                              # the prompt facts come from the run's own world, never the task's default scene
         gkw = dict(world=check_world(c))
@@ -792,7 +793,7 @@ def _phase_finish(w: _RunState):
     rec["refused_by"] = None if carried else ("T3" if stopped else (decision or {}).get("refused_by") or "probe")
     if end_reason == "reask_error" and not carried and not stopped:      # 11-12 B7: a proposer error ended the Rule 2 loop (not a static refusal)
         rec["refused_by"] = "proposer_error"
-    elif end_reason in ("reask_planner_refused", "reask_grasp_unreachable") and not carried and not stopped:
+    elif end_reason in ("reask_planner_refused", "reask_grasp_unreachable", "reask_facts_error") and not carried and not stopped:
         rec["refused_by"] = end_reason[len("reask_"):]
     counts = Counter(t["kind"] for t in w.t_events)
     final_pd = w.cur_pd

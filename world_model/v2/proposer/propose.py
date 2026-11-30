@@ -440,7 +440,8 @@ def geo_request(prompt, images, backend, budget, system=None):
     except Exception as e:                                       # never raises: any backend / prompt error is the result
         from world_model.v2.core.types import PlanRefused
         return dict(ok=False, why=f"{type(e).__name__}: {e}", cap=False, text=None, request_hash=None,
-                    plan_refused=isinstance(e, PlanRefused))       # True: a planner inside the backend (the mock oracle) refused; not a model failure
+                    plan_refused=isinstance(e, PlanRefused),       # True: a planner inside the backend (the mock oracle) refused; not a model failure
+                    failure_kind=failure_kind(e))
 
 
 def main(argv=None):

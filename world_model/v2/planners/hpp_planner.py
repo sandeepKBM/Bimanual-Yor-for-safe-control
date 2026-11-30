@@ -47,7 +47,15 @@ def content_key(problem_json, parts=None):
         h.update(k.encode())
         h.update(pathlib.Path(P["files"][k]).read_bytes().replace(out, b"<OUT>"))
     h.update(SERVER.read_bytes())                     # USER 2026-11-28: a server change never returns an old cached answer
+    h.update(json.dumps(env_versions()).encode())     # an HPP env upgrade changes the key too
     return h.hexdigest()
+
+
+def env_versions():
+    """the package versions of the HPP env (its conda-meta file names, e.g. hpp-core-7.0.0-<build>): sorted list; [] when the env is missing."""
+    meta = pathlib.Path(HPP_PYTHON).parents[1] / "conda-meta"
+    keep = ("hpp-", "pinocchio-", "coal-", "eigenpy-", "python-3")
+    return sorted(f.stem for f in meta.glob("*.json") if f.name.startswith(keep)) if meta.is_dir() else []
 
 
 def _to_mujoco_order(Q, mp):

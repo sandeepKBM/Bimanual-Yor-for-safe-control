@@ -47,8 +47,8 @@ Check it:
 - HPP's full grasp graph (free, pre-grasp, grasp states) found no path from free arms to both claws on the crate in 120 s (11-28, world 3).
   The server's grasp mode plans the reach to the pre-grasp pose as a free-arm part and solves the last 4 cm leg as a straight Cartesian line
   (damped least squares on each arm).
-- The adapter's cache key (`hpp_planner.content_key`) covers the problem files and the bytes of `server.py` (it imports no
-  repo module); an upgrade of the HPP env does not change the key.
+- The adapter's cache key (`hpp_planner.content_key`) covers the problem files, the bytes of `server.py` (it imports no
+  repo module) and the HPP env's package versions (`hpp_planner.env_versions`, from its conda-meta).
 
 ## The 11-27 spike
 Toy robot (planar base, two 6-joint arms, one box, two tables, one obstacle): files and results in
