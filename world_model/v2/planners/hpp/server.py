@@ -914,7 +914,7 @@ def main():
         bs = base_q(P["start_base_pose"])
         region = P["goal"].get("base_region")          # None: J2 and G at the route-end pose (the 11-27 behaviour)
         J = {}
-        ctx2 = Ctx(P, "move", None, None, "P2") if any(x in parts for x in ("P1", "P2", "P3")) else None
+        ctx2 = Ctx(P, "move", None, None, "P2") if grasp_mode or any(x in parts for x in ("P1", "P2", "P3")) else None   # grasp mode: J1 (lifted) needs it
         given = json.load(open(jfile))["junction_q"] if jfile else {}
         GJ = None
         if grasp_mode:

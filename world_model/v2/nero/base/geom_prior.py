@@ -52,6 +52,28 @@ def draw(task, i):
     return {k: float(rng.uniform(lo, hi)) for k, (lo, hi) in GEOM_PRIOR[task].items()}      # dict order is fixed -> deterministic
 
 
+# parameter groups of a draw, for one-group-at-a-time runs (runs/hpp_smoke --geom-reset / --geom-only)
+GROUPS = dict(pos=("obj_dx", "obj_dy"), dx=("obj_dx",), dy=("obj_dy",), yaw=("obj_yaw_deg",), counter=("counter_dz",),
+              size=("box_x", "box_y", "box_z"), bookcase=("bc_dx", "bc_dy", "bc_yaw_deg", "bc_l1_dh"))
+
+
+def nominal_values(d):
+    """{name: the value that leaves the nominal world unchanged} for the entries of draw d: 0 for an offset, the nominal crate (BoxWorld) size for box_x/y/z."""
+    from world_model.v2.backends.scenes import contents as SC
+    bx = dict(zip(("box_x", "box_y", "box_z"), SC.BoxWorld().box_outer))
+    return {k: float(bx.get(k, 0.0)) for k in d}
+
+
+def with_groups(d, reset=(), only=None):
+    """draw d with the entries of the `reset` groups at their nominal values; with `only` (a list of groups), every entry OUTSIDE those groups at nominal."""
+    nv = nominal_values(d)
+    if only is not None:
+        keep = {k for g in only for k in GROUPS[g]}
+        return {k: (v if k in keep else nv[k]) for k, v in d.items()}
+    drop = {k for g in reset for k in GROUPS[g]}
+    return {k: (nv[k] if k in drop else v) for k, v in d.items()}
+
+
 def apply(world, d):
     """world with the drawn geometry (absent entries = nominal)."""
     if not d:

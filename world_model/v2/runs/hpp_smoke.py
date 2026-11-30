@@ -29,6 +29,8 @@ def main(argv=None):
     ap.add_argument("--base-solve", default="free", choices=["free", "locked"],
                     help="free (USER 2026-11-29): grasp / goal base poses solved with the arms from guesses; locked: the 11-28 draws")
     ap.add_argument("--hold-grid", type=int, default=-1, help="grasp mode: 1 = hold-solver grid seeds, 0 = none, -1 = auto (locked: on, free: off)")
+    ap.add_argument("--geom-reset", default="", help="drawn world: these geom_prior.GROUPS at nominal (comma list: pos,dx,dy,yaw,counter,size,bookcase)")
+    ap.add_argument("--geom-only", default=None, help="drawn world: only these geom_prior.GROUPS drawn, the rest at nominal (comma list)")
     ap.add_argument("--grasp", type=int, default=0, help="1 = HPP plans the grasp (free arms at approach.TUCKED_Q; parts G0, G1, G2 first)")
     a = ap.parse_args(argv)
     from world_model.v2.backends import base_sweep as BSW
@@ -37,6 +39,12 @@ def main(argv=None):
     from world_model.v2.envs.table_behind.worlds import behind_world
     from world_model.v2.planners import hpp_planner as HPL
     _, w = behind_world("box_bookcase", a.world, nominal=bool(a.nominal))
+    if not a.nominal and (a.geom_reset or a.geom_only is not None):
+        from world_model.v2.nero.base import geom_prior as GP
+        gl = lambda v: [g for g in v.split(",") if g]
+        d = GP.with_groups(GP.draw("box_bookcase", a.world), reset=gl(a.geom_reset), only=None if a.geom_only is None else gl(a.geom_only))
+        w = GP.apply(behind_world("box_bookcase", a.world, nominal=True)[1], d)
+        print(f"geometry: reset {a.geom_reset or '-'}, only {a.geom_only}: {d}", flush=True)
     t0 = time.time()
     budget = {k: float(v) for k, v in (b.split("=") for b in a.budget)}
     kw = {}
