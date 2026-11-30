@@ -40,7 +40,7 @@ def _part(n=200, corner=True, lift_move=0.0, crate=True):
 @pytest.mark.parametrize("name", ["G1", "P2"])
 def test_limits_held_at_every_sample(name):
     tp = HP.time_part(_part(), name, BASE, a_plan=A_PLAN)
-    vel, acc, _ = HP.limits(BASE, A_PLAN, carry=name in HP.CARRY_PARTS)
+    vel, acc, _ = HP.limits(BASE, A_PLAN, carry=name in HP.CARRY_PARTS, free=name in HP.FREE_PARTS)
     yd = np.hstack([tp.base_d, tp.left_d, tp.right_d])
     assert np.max(np.abs(yd) / vel[:17]) <= 1.0 + HP.RATIO_TOL
     assert np.max(np.abs(np.hstack([tp.left_dd, tp.right_dd])) / acc[3:17]) <= 1.0 + HP.RATIO_TOL

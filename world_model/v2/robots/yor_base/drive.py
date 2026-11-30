@@ -2,7 +2,8 @@
 
 A step hook of the episode: while a route runs it drives `SwerveBase` from a `PathFollower` (one trapezoid profile per segment at a speed LEVEL,
 P hold on the segment goal in the rest gap after each); while idle it holds the steers and lets the wheel command decay (`SwerveBase.stop`).
-The arms are held by the carry controller (joint references), they are not touched here (ASSUMED A4: no concurrent arm and base motion).
+The arms are held by the carry controller (joint references), they are not touched here (ASSUMED A4: no concurrent arm and base motion), except in
+whole-body tracking (H5, the HPP planner): `start_track(refs)` follows a timed SE2 reference while the arms track their own joint references.
 
   ep.base_move(ref, branch=None)   (CarryEpisode method, calls BaseDriver.run)
       ref = {"route": [["line", d_m] | ["turn", deg], ...], "level": "L1" | "L2" | "L3"}   line d along the robot's CURRENT +x, turn deg CCW.
@@ -28,6 +29,7 @@ DT = 0.005                 # = carry.DT (checked by the base tests)
 GAP_S = 0.5                # ASSUMED s: rest after each route segment (G0 smoke)
 END_SETTLE_S = 0.5         # ASSUMED s: extra hold after the last rest gap (G0 smoke ran route + 0.5 s)
 BRANCH_PERIOD_S = 0.25     # same as the arm moves
+TRACK_STILL = 1e-9         # MODEL: a tracked base reference whose pose spread is below this stands still (moving() False: the load may rest on its support)
 PRE_STEER_MAX_S = 1.0      # ASSUMED s (USER 11-17 "wait for wheels"): the base stands STILL (twist 0) while the steer modules swing to +-90 deg before a "shift"; the shift starts when every module is within the swerve gate's
                            # gate_e0 (0.30 rad, existing ASSUMED) of that direction; after PRE_STEER_MAX_S without it the shift and the rest of the route are ABORTED and reported (flag shift_misaligned), never driven misaligned
 ACC_WIN_STEPS = 10         # ASSUMED: achieved base acceleration = |v(t) - v(t - 0.05 s)| / 0.05 s of the base freejoint xy velocity (recording only; one step is contact-noisy)
@@ -152,9 +154,63 @@ class BaseDriver(CT.BaseDriver):
         return f"seg{self.seg_idx}_{self.seg_kind}" if self.pf is not None else f"rest{self.seg_idx}"
 
     def moving(self):
-        return self.active
+        tr = getattr(self, "trk", None)
+        return self.active or (tr is not None and tr["moves"])          # a tracked reference that stands still (P1 / P3) is not base motion
+
+    # ---- whole-body tracking (H5) -----------------------------------------------------------------------------------------
+    def start_track(self, refs, level="L1"):
+        """follow refs["base"] (n+1, 3) = x, y, yaw of the module-pivot centre (world; the pose SwerveBase.pose() reads) at the control period, with the
+        feed-forward refs["base_d"] (world-frame xdot, ydot, yawdot).  Twist = feed-forward + the path follower's P on the pose error (Limits.kp_pos /
+        kp_yaw, ASSUMED there), through its alignment gate and rate limiter at the level's limits (swerve.level_limits).  No new numbers."""
+        if self.active:
+            raise RuntimeError("start_track while a route runs")
+        self.sb.lim = SW.level_limits(level)
+        b = np.asarray(refs["base"], float)
+        self.trk = dict(base=b, base_d=np.asarray(refs["base_d"], float), k=0, e_pos=[], e_yaw=[], gate=[],
+                        lim=SW.PathFollower(self.sb), level=level, p0=self.sb.pose().tolist(),
+                        moves=bool(np.ptp(b, axis=0).max() > TRACK_STILL))
+
+    def _track_twist(self):
+        tr, sb, L = self.trk, self.sb, self.sb.lim
+        k = min(tr["k"], len(tr["base"]) - 1)
+        ref, ff = tr["base"][k], tr["base_d"][k] if tr["k"] < len(tr["base"]) else np.zeros(3)
+        p = sb.pose()
+        e = ref[:2] - p[:2]
+        ey = float(SW._wrap(ref[2] - p[2]))
+        tr["e_pos"].append(float(np.linalg.norm(e)))
+        tr["e_yaw"].append(abs(ey))
+        vw = ff[:2] + L.kp_pos * e
+        vb = SW.SwerveBase._rot(p[2]).T @ vw
+        tw = np.array([vb[0], vb[1], ff[2] + L.kp_yaw * ey])
+        g = sb.align_gate(tw) if L.gate_e1 > 0 else 1.0
+        tr["gate"].append(float(g))
+        if g < 1.0 - 1e-9 and "gate_drop" not in tr:                  # diagnosis: the first step the alignment gate reduces the twist
+            th_t, _ = sb.module_cmd(tw)
+            th_g, qd_g = sb.module_cmd(tw * g)
+            tr["gate_drop"] = dict(k=tr["k"], tw=tw.tolist(), gate=float(g), steer=sb.steer().tolist(), target=th_t.tolist(), target_gated=th_g.tolist(),
+                                   pivot_speed_gated=[float(np.hypot(*(np.array([tw[0] * g - tw[2] * g * ry, tw[1] * g + tw[2] * g * rx])))) for rx, ry in sb.r],
+                                   v_hold=float(L.v_hold), v_floor=float(L.v_floor))
+        tr["k"] += 1
+        return tr["lim"]._limit(tw * g, DT), tw
+
+    def stop_track(self):
+        """end tracking -> record dict(n, pos_err p50 / p95 / max [m], yaw_err ... [deg], start, end, end_ref)."""
+        tr, self.trk = self.trk, None
+        ep_, ey = np.asarray(tr["e_pos"] or [0.0]), np.degrees(np.asarray(tr["e_yaw"] or [0.0]))
+        st = lambda a: dict(p50=float(np.percentile(a, 50)), p95=float(np.percentile(a, 95)), max=float(a.max()))
+        g = np.asarray(tr["gate"] or [1.0])
+        every = max(1, int(round(0.1 / DT)))                           # the error series every 0.1 s (diagnosis)
+        return dict(kind="wb_track", level=tr["level"], n=len(tr["e_pos"]), pos_err_m=st(ep_), yaw_err_deg=st(ey), start=tr["p0"], moves=tr["moves"],
+                    gate_min=float(g.min()), gate_frac_below_1=float((g < 1.0 - 1e-9).mean()), gate_drop=tr.get("gate_drop"),
+                    series=dict(dt_s=every * DT, pos_err_m=ep_[::every].tolist(), yaw_err_deg=ey[::every].tolist(), gate=g[::every].tolist()),
+                    end=self.sb.pose().tolist(), end_ref=tr["base"][-1].tolist(), slip_peak_mps=float(self.slip_peak))
 
     def __call__(self, ep):
+        if getattr(self, "trk", None) is not None:
+            tw, tw_dir = self._track_twist()
+            self.sb.apply(tw, DT, steer_tw=tw_dir)                    # the steers aim at the ungated twist (no hold deadlock below v_hold)
+            self.slip_peak = max(self.slip_peak, float(self.sb.wheel_slip().max()))
+            return
         if self.active:
             self._advance()
             if self.pf is not None:

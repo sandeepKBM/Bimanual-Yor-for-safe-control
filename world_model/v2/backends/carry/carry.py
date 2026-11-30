@@ -1035,6 +1035,21 @@ class CarryEpisode(CT.Episode):
         self.base_log.append(out)
         return out
 
+    def base_track_start(self, refs, level="L1"):
+        """H5: the base follows refs["base"] while the arms track their joint references (drive.BaseDriver.start_track).  The lift is not moved: its
+        command must already equal refs["lift"] (recorded as lift_err_m)."""
+        if self.base != "swerve":
+            raise ValueError("base_track needs CarryEpisode(base='swerve')")
+        self.base_log = getattr(self, "base_log", [])
+        self._trk_lift = float(refs.get("lift", np.nan))
+        self.driver.start_track(refs, level)
+
+    def base_track_stop(self):
+        out = self.driver.stop_track()
+        out["lift_ref_m"] = self._trk_lift
+        self.base_log.append(out)
+        return out
+
     # ASSUMED (11-13 F2): base_stop tolerances / timeout (no measured base card yet)
     BASE_STOP_TOL_MPS = 2e-3       # ASSUMED m/s: base counts as at rest below this (commanded twist AND measured displacement rate)
     BASE_STOP_TOL_RADPS = 2e-3     # ASSUMED rad/s

@@ -211,11 +211,18 @@ class SwerveBase:
             emax = max(emax, abs(e))                       # travel the module will actually make; a reversed wheel is aligned too
         return float(np.clip((L.gate_e1 - emax) / (L.gate_e1 - L.gate_e0), L.gate_min, 1.0))
 
-    def apply(self, tw, dt):
-        """rate-limited twist -> steer/drive controls (writes d.ctrl).  Returns the steer targets."""
+    def apply(self, tw, dt, steer_tw=None):
+        """rate-limited twist -> steer/drive controls (writes d.ctrl).  Returns the steer targets.
+        steer_tw (whole-body tracking only; None = unchanged behaviour): the steers aim at the targets of this (ungated) twist while the wheels get
+        the speeds of `tw`; a module still more than gate_e0 from its target gets wheel speed 0.  Without it a gated twist below v_hold holds every
+        steer, so a module that must swing never does and the gate never lifts (measured 11-29, hpp_wb_smoke world 3)."""
         L = self.lim
         self._dt = dt
         th, qd = self.module_cmd(tw)
+        if steer_tw is not None:
+            th, _ = self.module_cmd(steer_tw)
+            far = np.abs(th - self.steer()) > L.gate_e0
+            qd = np.where(far, 0.0, qd)
         mx = L.steer_rate_max * dt                         # slew-limit the steer TARGET (ASSUMED rate)
         prev = self.th_cmd if self._have_cmd else self.steer()
         lim = np.pi - L.steer_margin

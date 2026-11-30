@@ -6,7 +6,8 @@ validation step of path parameter, the same samples its clearance stats were tak
 may leave the straight sample-to-sample line: `knot_dev` reports by how much (mid-knot), it is not checked here (the H7 checker sweeps the timed path).
 
 Limits (one source each):
-  arms     speed planners/closed_chain.vlim() (config.MANUAL, SPEC), accel closed_chain.QDD_MAX (ASSUMED, USER 11-17)
+  arms     speed planners/closed_chain.vlim() (config.MANUAL, SPEC), times planners/approach.JPATH_SPEED_FRAC (ASSUMED there) on the free-arm
+           parts G0-G2 (as the closed-chain planner's approach legs); accel closed_chain.QDD_MAX (ASSUMED, USER 11-17)
   base     base_limits = (v_max, a_max, w_max, alpha_max) of the speed level, from the caller's backend (`backend.levels()[level]`, =
            robots/yor_base/swerve.LEVELS, ASSUMED there; planners/ may not import robots/yor_base): x and y each <= v_max / sqrt(2) and
            a_max / sqrt(2) (MODEL: the box inside the disc |v| <= v_max, |a| <= a_max), yaw <= w_max, alpha_max
@@ -23,10 +24,12 @@ import dataclasses
 import numpy as np
 
 from world_model.v2.core.types import DT, SIDES, PlanRefused, Segment
+from world_model.v2.planners import approach as AP
 from world_model.v2.planners import closed_chain as CC
 
 PART_MODE = dict(G0="approach", G1="pregrasp", G2="grasp", P1="lift", P2="carry", P3="place")
 CARRY_PARTS = ("P1", "P2", "P3")
+FREE_PARTS = ("G0", "G1", "G2")
 ORDER = ("G0", "G1", "G2", "P1", "P2", "P3")
 LIFT_TOL_M = 1e-9            # MODEL: the server locks the lift joints by equal bounds; any motion above rounding is a bug
 KNOT_EPS = 1e-9              # knots closer than this (config distance) are merged
@@ -54,17 +57,17 @@ class TimedPart:
     summary: dict
 
 
-def limits(base_limits, a_plan=None, carry=False, level=None):
-    """base_limits = (v_max, a_max, w_max, alpha_max) -> (vel (n,), acc (n,), tags) of the y vector of time_part."""
+def limits(base_limits, a_plan=None, carry=False, level=None, free=False):
+    """base_limits = (v_max, a_max, w_max, alpha_max) -> (vel (n,), acc (n,), tags) of the y vector of time_part.  free: a free-arm part (G0-G2)."""
     v_b, a_b, w_b, al_b = (float(x) for x in base_limits)
-    v_arm, a_arm = CC.vlim(), float(CC.QDD_MAX)
+    v_arm, a_arm = CC.vlim() * (AP.JPATH_SPEED_FRAC if free else 1.0), float(CC.QDD_MAX)
     vel = np.r_[np.full(2, v_b / np.sqrt(2.0)), w_b, v_arm, v_arm]
     acc = np.r_[np.full(2, a_b / np.sqrt(2.0)), al_b, np.full(14, a_arm)]
     if carry:
         vel = np.r_[vel, np.full(3, CC.BIG_VEL)]
         acc = np.r_[acc, np.full(3, float(a_plan) if a_plan is not None else CC.BIG_VEL)]
     tags = dict(level=level, base_limits=[v_b, a_b, w_b, al_b], base="backend.levels() (= swerve.LEVELS, ASSUMED there); per-axis box v/sqrt2, a/sqrt2 (MODEL)",
-                arm_v="closed_chain.vlim (config.MANUAL, SPEC)", arm_a=f"closed_chain.QDD_MAX={CC.QDD_MAX} (ASSUMED, USER 11-17)",
+                arm_v="closed_chain.vlim (config.MANUAL, SPEC)" + (f" x approach.JPATH_SPEED_FRAC={AP.JPATH_SPEED_FRAC} (ASSUMED there)" if free else ""), arm_a=f"closed_chain.QDD_MAX={CC.QDD_MAX} (ASSUMED, USER 11-17)",
                 crate_a=None if not carry else (f"a_plan={a_plan}" if a_plan is not None else "none (a_plan not given)"),
                 ramp=f"closed_chain.RAMP_T_S={CC.RAMP_T_S} (ASSUMED, USER 11-17)")
     return vel, acc, tags
@@ -93,7 +96,7 @@ def time_part(part, name, base_limits, a_plan=None, level=None):
     import toppra.constraint as tc
     carry = name in CARRY_PARTS
     Y, lift = _knots(part, name)
-    vel, acc, tags = limits(base_limits, a_plan, carry, level)
+    vel, acc, tags = limits(base_limits, a_plan, carry, level, free=name in FREE_PARTS)
     nd = Y.shape[1]
     if len(Y) < 2:                                                     # a still part (e.g. G0 when the start pose is the grasp base pose)
         z = np.zeros((1, nd))

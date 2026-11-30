@@ -85,7 +85,8 @@ def _path_stop(ep, t, dur):
 def run_phases(ep, phases, branch=None):
     """phases: ("move", delta, T) both claws | ("to", key, T) both claws back to stored pose `key` | ("hold", T) | ("stop", T)
     | ("weld", on) | ("retreat", r, T) | ("track", seg) | ("retrace", segs[, a]) | ("advance", segs[, a]) | ("jretreat", where) | ("base_move", ref) | ("base_stop", max_s)
-    | ("program", spec) | ("transfer", rec) | ("jpath", {side: (n+1, 7) joint waypoints at the control period}, T) | ("claw", frac, T).  branch(ep, t_rel) -> called every 0.25 s inside a move (snapshot hooks)."""
+    | ("program", spec) | ("transfer", rec) | ("jpath", {side: (n+1, 7) joint waypoints at the control period}, T) | ("claw", frac, T)
+    | ("wb_track", refs, T) (H5: refs = planners/hpp_plan.wb_refs: base (n+1, 3) SE2 + base_d, left / right (n+1, 7), at the control period).  branch(ep, t_rel) -> called every 0.25 s inside a move (snapshot hooks)."""
     DT = CR.DT
     for ph in phases:
         t = ep.k * DT
@@ -133,6 +134,19 @@ def run_phases(ep, phases, branch=None):
                 if getattr(ep, "base", "") == "swerve":         # retreat is outward in the ROBOT frame (a turned base: not world y); fixed base unchanged
                     d_ = ep.body_delta(d_)
                 ep._add_path(s, t, t + dur, d_)
+        elif ph[0] == "wb_track":                               # H5 (HPP planner): both arms' planned joint refs and the base's SE2 ref at once (planners/hpp_plan.wb_refs)
+            refs, dur = ph[1], float(ph[2])
+            n_ = int(round(dur / DT))
+            if n_ >= 1:
+                for s in SIDES:
+                    ep._add_joint_path(s, t, t + dur, refs[s])
+                ep.base_track_start(refs)
+                for i in range(n_):
+                    if branch is not None and i > 0 and i % int(0.25 / DT) == 0:
+                        branch(ep, i * DT)
+                    ep._step()
+                ep.base_track_stop()
+            continue
         elif ph[0] == "track":                                  # closed_chain plan: the planned joint trajectory of segment ph[1] (no continuation IK)
             pc = ep.cc.segment(ph[1])
             dur = pc.n * DT
