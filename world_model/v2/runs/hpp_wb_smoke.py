@@ -35,6 +35,50 @@ def load_solution(d):
     raise FileNotFoundError(f"no complete solution under {d}")
 
 
+def _video_recorder(ep, a):
+    """wrap ep._step so every 1/fps s of sim time one frame is rendered from the room4 cameras named in a.video_cams (fixed lab cameras of
+    perception/carry/plan_images, side by side).  Returns a finisher that writes the mp4 and returns dict(path, frames, fps, cams, size)."""
+    import imageio
+    import mujoco
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.perception.carry import plan_images as PI
+    w, h = (int(v) for v in a.video_size.lower().split("x"))
+    m = ep.m
+    m.vis.global_.offwidth, m.vis.global_.offheight = max(w, m.vis.global_.offwidth), max(h, m.vis.global_.offheight)
+    mujoco.mj_forward(m, ep.d)
+    cams = {c["label"]: PI._look_free_camera(c["pos"], c["look_at"]) for c in PI.room4_cameras(m, ep.d, ep.world)}
+    labels = [c.strip() for c in a.video_cams.split(",") if c.strip()]
+    r = mujoco.Renderer(m, h, w)
+    every = max(1, int(round(1.0 / (a.video_fps * CR.DT))))
+    pathlib.Path(a.video).parent.mkdir(parents=True, exist_ok=True)
+    wr = imageio.get_writer(a.video, fps=a.video_fps, codec="libx264", quality=7, macro_block_size=8)
+    n = [0]
+    step0 = ep._step
+
+    def grab():
+        imgs = []
+        for lab in labels:
+            r.update_scene(ep.d, camera=cams[lab])
+            imgs.append(r.render().copy())
+        wr.append_data(np.concatenate(imgs, axis=1))
+        n[0] += 1
+
+    def step():
+        step0()
+        if ep.k % every == 0:
+            grab()
+
+    ep._step = step
+    grab()
+
+    def finish():
+        ep._step = step0
+        wr.close()
+        r.close()
+        return dict(path=str(a.video), frames=n[0], fps=a.video_fps, cams=labels, size=[w, h], every_steps=every)
+    return finish
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--world", type=int, default=3)
@@ -43,6 +87,10 @@ def main(argv=None):
     ap.add_argument("--level", default="L1")
     ap.add_argument("--a-plan", type=float, default=1.0)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--video", default=None, help="mp4 path: render the run from room cameras (CPU rendering: run with MUJOCO_GL unset / osmesa)")
+    ap.add_argument("--video-fps", type=int, default=30)
+    ap.add_argument("--video-size", default="960x540", help="per camera, WxH")
+    ap.add_argument("--video-cams", default="room_left,room_right", help="room4 camera labels (room_front, room_left, room_back, room_right), side by side")
     ap.add_argument("--recheck", type=int, default=1, help="1: the timed path's coal recheck (USER 2026-11-29 'yes to 1'); its verdict is printed, the sim runs anyway")
     a = ap.parse_args(argv)
     from world_model.v2.backends import base_sweep as BSW
@@ -70,6 +118,7 @@ def main(argv=None):
         print(f"recheck {rc}", flush=True)
     ep = CR.CarryEpisode(w, base="swerve", goal_support="bookcase_l1", start="free", hold_q=AP.tucked_q(), claw_open=CR.HOLD_FINGER)
     out = dict(world=a.world, solution=src, level=a.level, a_plan=a.a_plan, parts={}, recheck=rc)
+    vid = _video_recorder(ep, a) if a.video else None
     p0 = ep.sb.pose()
     print(f"start base pose {np.round(p0, 4).tolist()} vs planned {np.round(parts[[n for n in HP.ORDER if n in parts][0]]['q'][0, :3], 4).tolist()}", flush=True)
     for sg in segs:
@@ -101,6 +150,9 @@ def main(argv=None):
               f"{b['yaw_err_deg']['max']:.2f} deg; arm |q - q_cmd| max (every 0.25 s) {rec['arm_err_rad_max_sampled']}; first viol {ep.track['viol']}"
               if b else f"{part}: T {sg.t1:.2f} s (still)", flush=True)
     ep.run_phases([("hold", 0.5)])
+    if vid is not None:
+        out["video"] = vid()
+        print(f"video {out['video']}", flush=True)
     ok, why = ep.in_R()
     out.update(in_R=ok, R_fail=why, viol=ep.track["viol"], viol_all=ep.track["viol_all"])
     print(f"end: in_R {ok} {why}; first viol {ep.track['viol']}; viol kinds {sorted(ep.track['viol_all'])}", flush=True)
