@@ -46,7 +46,9 @@ Check it:
   fixed crate the server uses `core.Problem`, `core.BiRRTPlanner` and `core.RandomShortcut`.
 - HPP's full grasp graph (free, pre-grasp, grasp states) found no path from free arms to both claws on the crate in 120 s (11-28, world 3).
   The server's grasp mode plans the reach to the pre-grasp pose as a free-arm part and solves the last 4 cm leg as a straight Cartesian line
-  (damped least squares on each arm).
+  (damped least squares on each arm); when the straight leg fails, the leg is planned from a solved pre-grasp config (bent leg).
+- Base poses at the grasp and the shelf: `build_problem(..., base_solve="free")` (default) solves the base with the arms from
+  `BASE_GUESS` guesses around the crate; `base_solve="locked"` gives the 11-28 behaviour (base drawn near the nominal pose and held).
 - The adapter's cache key (`hpp_planner.content_key`) covers the problem files, the bytes of `server.py` (it imports no
   repo module) and the HPP env's package versions (`hpp_planner.env_versions`, from its conda-meta).
 

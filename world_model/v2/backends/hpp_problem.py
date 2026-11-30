@@ -15,7 +15,11 @@ from the planning POINT world).  Claw fingers / gripper bodies vs the crate are 
 
 Grasp mode (grasp=True; USER 2026-11-28 "ofc for 2 and 3": HPP plans the grasp): the robot starts with free arms (start_arms, the caller's;
 the runs pass planners/approach.TUCKED_Q) and the crate on the counter; parts G0 drive, G1 reach, G2 leg come before P1 (planners/hpp/server.py),
-the grasp base pose is drawn in GRASP_BASE_REGION around the start pose, the handles are hpp_scene.tab_handles (no hold solve).  Truth backend only.
+the handles are hpp_scene.tab_handles (no hold solve).  Truth backend only.
+
+Base poses at the two ends (base_solve, default "free", USER 2026-11-29 "yes build it, both ends"): the grasp base pose and the J2 / G base pose come
+out of a projection that moves the base WITH the arms, started from base_guesses (BASE_GUESS: around the crate, guess 0 = the nominal pose).
+base_solve "locked" (USER 2026-11-28): drawn in GRASP_BASE_REGION / GOAL_BASE_REGION around the nominal pose and held while the arms are projected.
 
 Tags: each number below says its tag (ASSUMED = chosen by us, not approved; USER 2026-11-28 = approved 11-28, ledger row "HPP numbers approved"); each is carried in problem.json "assumptions".
 """
@@ -54,6 +58,10 @@ GRASP_BASE_REGION = dict(dx_m=(-0.15, 0.15), dy_m=(-0.15, 0.15), dyaw_deg=(-15.0
 # the 11-20 grasp-alternatives grid (runs/carry/grasp_search GRID_D 0.05 m, GRID_YAW 5 deg; ASSUMED there), cells inside GRASP_BASE_REGION
 GRASP_GRID_STEP = dict(dxy_m=0.05, dyaw_deg=5.0)
 LEG_STEP_M = 0.002                  # USER 2026-11-28: Cartesian step of the grasp leg (JP -> JG) [m]
+# USER 2026-11-29 "yes build it, both ends" (backward base solve): base guesses within radius_m of the crate, facing it within +-dyaw_deg of the
+# nominal pose's bearing, n per end (guess 0 = the nominal pose).  Each guess is the START of a projection that moves the base and both arms.
+BASE_GUESS = dict(radius_m=1.0, dyaw_deg=45.0, n=60)
+BASE_SOLVES = ("free", "locked")    # free: base and arms solved together from each guess (USER 2026-11-29); locked: the 11-28 behaviour
 ASSUMPTIONS = dict(
     BUDGET_S="USER 2026-11-28 planning time cap per part [s]", SHORTCUT_S="ASSUMED shortcut time cap per part [s]",
     SAMPLING="USER 2026-11-28 junction sampling numbers (lift_extra_m, arm_noise_rad, tries, random_arm_tries, project_*)",
@@ -62,12 +70,35 @@ ASSUMPTIONS = dict(
     GRASP_BASE_REGION="USER 2026-11-28 region of the grasp base pose around the start pose (dx, dy [m] in its frame, dyaw [deg])",
     GRASP_GRID_STEP="ASSUMED (USER 2026-11-29) base grid of the hold-solver seeds (the 11-20 grid steps, cells inside GRASP_BASE_REGION)",
     LEG_STEP_M="USER 2026-11-28 Cartesian step of the grasp leg [m]",
+    BASE_GUESS="USER 2026-11-29 ('yes build it, both ends'): base guesses of the backward solve (radius around the crate [m], yaw window "
+               "around the nominal bearing [deg], count per end); per guess sampling.tries_per_base arm starts (USER 2026-11-28)",
+    base_solve="free = the base pose comes out of the grasp / goal projection (base + arms, USER 2026-11-29); locked = drawn in the "
+               "GRASP / GOAL_BASE_REGION and held during the projection (USER 2026-11-28)",
     pregrasp_m="USER 11-27: hpp_export.CLAW_CLEARANCE_M + hpp_scene.HANDLE_CLEARANCE_M (the HPP pre-grasp offset)",
     own_tab_min_m="ASSUMED (USER 11-03 example): nyu_gripper.GRASP_CLEARANCE_M; the leg needs min(it, the gap at JG) claw vs its own tab "
                   "(planners/approach.py rule)",
     GOAL_BASE_REGION="USER 2026-11-28 region of the J2 / G base pose around the route-end pose (dx, dy [m] in its frame, dyaw [deg])",
     J1_crate="J1: crate pose = start pose raised by (m_move + a draw of lift_extra_m); J2: goal pose pulled back by goal.insert_m along the goal "
              "heading and raised the same way (ASSUMED shape of the junction)")
+
+
+def base_guesses(nominal_pose, crate_xy, rng, n=None, radius_m=None, dyaw_deg=None):
+    """the base guesses of the backward solve -> [[x, y, yaw]] (world, the base_pose convention of the export).  Guess 0 = nominal_pose exactly; the
+    others uniform over the disc of radius_m around crate_xy (area-uniform), each facing the crate as the nominal pose does (bearing of the crate
+    in the nominal pose's frame) +- dyaw_deg (uniform).  No assumption on which base axis the arms face."""
+    n = int(BASE_GUESS["n"] if n is None else n)
+    R = float(BASE_GUESS["radius_m"] if radius_m is None else radius_m)
+    dw = np.deg2rad(float(BASE_GUESS["dyaw_deg"] if dyaw_deg is None else dyaw_deg))
+    x0, y0, w0 = (float(v) for v in nominal_pose)
+    cx, cy = (float(v) for v in crate_xy[:2])
+    bearing0 = np.arctan2(cy - y0, cx - x0) - w0
+    out = [[x0, y0, w0]]
+    for _ in range(n - 1):
+        r, phi = R * np.sqrt(rng.uniform()), rng.uniform(0.0, 2.0 * np.pi)
+        px, py = cx + r * np.cos(phi), cy + r * np.sin(phi)
+        yaw = np.arctan2(cy - py, cx - px) - bearing0 + rng.uniform(-dw, dw)
+        out.append([float(px), float(py), float(np.arctan2(np.sin(yaw), np.cos(yaw)))])
+    return out
 
 
 def _grid_cells(region, step):
@@ -123,7 +154,7 @@ def _margins(backend, task, level):
 
 
 def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task="box_bookcase", grow_mode="swept", robot_convex=True,
-                  goal_region=True, grasp=False, start_arms=None, seed_arms=None, hold_cells=None):
+                  goal_region=True, grasp=False, start_arms=None, seed_arms=None, hold_cells=None, base_solve="free"):
     """write the exports and <out_dir>/problem.json -> the path of problem.json.  `backend`: backends/base_sweep (truth: world = a sim world) or
     backends/geom_world (set: world = a GeomWorld).  budget: {part: seconds} overriding BUDGET_S.
     grow_mode "swept" (default; one coal Box per obstacle with swept-sphere radius = the margin) or "exact" (23 pieces per box); both are the
@@ -131,7 +162,11 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
     Convex (the same vertices; the MuJoCo collision meshes are convex hulls).  goal_region: True = GOAL_BASE_REGION, False = J2 and G at the
     route-end pose (the 11-27 behaviour), or a region dict.  grasp: grasp mode (module doc); start_arms = {side: (7,)} the free arms at the
     start; seed_arms = {side: (7,)} a hold pose used only as the projection guess of JG (None: random and start-arm guesses); hold_cells =
-    grasp_cells(world) (the hold-solver seeds: the server tries each cell's base pose with its hold as the guess, before its random draws)."""
+    grasp_cells(world) (the hold-solver seeds: the server tries each cell's base pose with its hold as the guess, before its random draws).
+    base_solve "free" (USER 2026-11-29): the grasp and goal base poses come out of the projection from base_guesses (grasp.base_guesses around the
+    start crate, nominal = the start pose; goal.base_guesses around the goal crate, nominal = the route-end pose); "locked": the 11-28 draws."""
+    if base_solve not in BASE_SOLVES:
+        raise ValueError(f"base_solve must be one of {BASE_SOLVES}")
     out = pathlib.Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     m_still, m_move, mtags, lv = _margins(backend, task, level)
@@ -188,7 +223,9 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
         margins=dict(still=m_still, move=m_move, tags=mtags),
         validation_step_m=VALIDATION_STEP_M,
         budget_s={**BUDGET_S, **{k: float(v) for k, v in (budget or {}).items()}}, shortcut_s=SHORTCUT_S,
-        sampling=SAMPLING, assumptions=ASSUMPTIONS)
+        sampling=SAMPLING, assumptions=ASSUMPTIONS, base_solve=base_solve, base_guess=BASE_GUESS)
+    if base_solve == "free":
+        prob["goal"]["base_guesses"] = base_guesses(prob["goal"]["base_pose"], prob["goal_crate_pose"], np.random.default_rng(int(seed) * 1000 + 12_000))
     if grasp:
         from world_model.v2.backends.carry import nyu_hold as NH
         from world_model.v2.robots.nero_arm import nyu_gripper as NG
@@ -216,6 +253,8 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
                              own_tab_min_m=float(NG.GRASP_CLEARANCE_M), leg_step_m=LEG_STEP_M,
                              tabs={k: next(h for h, n in names.items() if n == f"tab_{k}") for k in ("left", "right")},
                              hold_seeds=seeds, hold_cells_tried=int(hold_cells[1]) if hold_cells else 0, grid_step=GRASP_GRID_STEP)
+        if base_solve == "free":
+            prob["grasp"]["base_guesses"] = base_guesses(prob["start_base_pose"], prob["crate_pose"], np.random.default_rng(int(seed) * 1000 + 11_000))
     p = out / "problem.json"
     p.write_text(json.dumps(prob, indent=1, sort_keys=True))
     return str(p)

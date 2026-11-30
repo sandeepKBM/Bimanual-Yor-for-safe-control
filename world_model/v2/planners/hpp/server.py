@@ -11,8 +11,10 @@ crate from t = 0; closed chain; lift_1 = lift_2 locked at the start value):
   P1 lift   base LOCKED at the start pose, scene "still" (obstacles grown by m_still)           start -> J1
   P2 carry  base free, scene "move" (grown by m_move)                                            J1 -> J2
   P3 place  base LOCKED at J2's base pose, scene "still"                                         J2 -> G
-J2 and G share one base pose: with goal.base_region (USER 2026-11-28) it is drawn in that region around the route-end pose (first draw = the pose
-itself; per draw J2 then G, sampling.tries_per_base tries each, up to sampling.base_draws draws); without it, the route-end pose.
+J2 and G share one base pose.  base_solve "free" (USER 2026-11-29, backward solve): per guess of goal.base_guesses (guess 0 = the route-end pose),
+G is projected with the base free (base + arms onto the grasp constraints, crate at the goal pose), its base pose is kept, and J2 is projected
+at that base, locked; when that fails, J2 with the base free and G at J2's base (sampling.tries_per_base tries each).  base_solve "locked": the base is drawn in goal.base_region (USER 2026-11-28) around
+the route-end pose and held (J2 then G per draw); without a region, the route-end pose.
 J1, J2, G are drawn by projecting random configs onto the state constraints + the locked joints (base, crate pose, lift) and keeping the valid ones
 (sampling numbers: problem.json "sampling", USER 2026-11-28).  Each part: ManipulationPlanner (BiRRT without a graph) -> GraphRandomShortcut
 (RandomShortcut) -> validation with
@@ -31,8 +33,10 @@ and the crate rests on the counter; three parts come before P1:
   G1 reach  base LOCKED at B, scene "still", crate LOCKED (body grown by m_still, tabs not grown)  JB -> JP (both claws at the pre-grasp pose)
   G2 leg    the straight Cartesian leg of each claw along its approach, JP -> JG (both claws on the tabs), solved by damped least squares (no planner)
   P1 lift   base LOCKED at B (not the start pose); P2, P3 as above.
-B: first the hold-solver seeds (grasp.hold_seeds: grid cells with a hold pose, nearest first, the hold as the projection guess), then draws in
-grasp.base_region around the start base pose (first draw = the start pose); per candidate JG (projection), the leg, JB and J1 must exist.
+B: first the hold-solver seeds (grasp.hold_seeds: grid cells with a hold pose, nearest first, the hold as the projection guess), then
+base_solve "free" (USER 2026-11-29): the guesses grasp.base_guesses (guess 0 = the start pose), each the START of a JG projection that moves the
+base with the arms (B = JG's base); "locked": draws in grasp.base_region around the start pose, held.  Per candidate JG, the leg, JB and J1 (at B,
+base locked) must exist.
 The crate start pose is first projected onto its contact surface (the free state's placement; CONTACT_LIFT_M of hpp_scene): it moves by ~1 mm.
 Pair rules of G1 / G2 (as planners/approach.py): robot vs the crate body >= m_still (grown copy), claw vs its own tab >= min(grasp.own_tab_min_m,
 the gap at JG), every other robot geom vs a tab >= m_still; the planner checks tabs at 0 margin and the sampled stats judge the rest.
@@ -223,13 +227,15 @@ class Ctx:
         c = list(np.asarray(c, float))
         return np.array((self.lock_base or []) + c + (self.crate_lock or []), float)
 
-    def projector(self, base_q, crate_pose, lock_crate=True):
+    def projector(self, base_q, crate_pose, lock_crate=True, lock_base=True):
+        """lock_base=False (backward solve, USER 2026-11-29): the planar root moves with the arms; base_q is then only the start of the projection."""
         cp = core.ConfigProjector(self.d, "cp", float(self.P["sampling"]["project_error"]), int(self.P["sampling"]["project_max_iter"]))
         for c in self.cons:
             cp.add(c, 0)
         if lock_crate:
             cp.add(LockedJoint(self.d, "crate/root_joint", np.array(crate_pose, float)), 0)
-        cp.add(LockedJoint(self.d, "robot/root_joint", np.array(base_q, float)), 0)
+        if lock_base:
+            cp.add(LockedJoint(self.d, "robot/root_joint", np.array(base_q, float)), 0)
         return cp
 
     def chain_error(self, q):
@@ -239,6 +245,17 @@ class Ctx:
     def valid(self, q):
         ok, rep = self.p.isConfigValid(self.cq(q))
         return bool(ok), str(rep)
+
+
+def q_pose(q):
+    """the base pose (x, y, yaw) of a full q (planar root x, y, cos, sin)."""
+    return [float(q[0]), float(q[1]), float(np.arctan2(q[3], q[2]))]
+
+
+def _shift(guess, pose):
+    """|solved - guess|: (xy [m], yaw [deg])."""
+    return [round(float(np.hypot(pose[0] - guess[0], pose[1] - guess[1])), 4),
+            round(float(np.rad2deg(abs(np.arctan2(np.sin(pose[2] - guess[2]), np.cos(pose[2] - guess[2]))))), 2)]
 
 
 def base_q(pose):
@@ -259,10 +276,12 @@ def T_to_pose7(T):
 
 
 # ------------------------------------------------------------------------------------------------ junction sampling
-def sample_junction(P, ctx, kind, k, bq=None, tries=None, guess_q=None):
+def sample_junction(P, ctx, kind, k, bq=None, tries=None, guess_q=None, free_base=False):
     """J1 | J2 | G -> (q, info) or (None, info).  The crate pose (J1: the start pose raised; J2: the goal pose pulled back and raised; G: the goal
     pose), the base (default J1: start base; J2, G: goal base; `bq` overrides it) and the lift are LOCKED; the arms are projected onto the two grasp
-    constraints from a random guess.  tries: default sampling.tries.  guess_q: a full q whose arms are the guess (try 0 exactly, then + noise)."""
+    constraints from a random guess.  tries: default sampling.tries.  guess_q: a full q whose arms are the guess (try 0 exactly, then + noise).
+    free_base (backward solve, USER 2026-11-29): bq is only the start; the base moves with the arms in the projection and info["base_q"] is the
+    solved base (q[:4])."""
     S = P["sampling"]
     rng = np.random.default_rng(int(P["seed"]) * 1000 + k)
     seed(P, k)
@@ -301,7 +320,7 @@ def sample_junction(P, ctx, kind, k, bq=None, tries=None, guess_q=None):
                 continue
             q[i] = rng.uniform(max(lo[i], -3.0), min(hi[i], 3.0)) if rand_arms else q0[i] + rng.normal(0.0, float(S["arm_noise_rad"]))
             q[i] = float(np.clip(q[i], lo[i], hi[i]))
-        if not ctx.projector(bq, pose).apply(q):
+        if not ctx.projector(bq, pose, lock_base=not free_base).apply(q):
             fails["project"] += 1
             continue
         if ctx.chain_error(q) > 1e-3:
@@ -312,7 +331,8 @@ def sample_junction(P, ctx, kind, k, bq=None, tries=None, guess_q=None):
             fails["invalid"] += 1
             first_invalid = first_invalid or rep[:160]
             continue
-        return q, dict(tries=t + 1, fails=fails, crate_pose=[float(v) for v in q[-7:]], base_q=[float(v) for v in bq])
+        return q, dict(tries=t + 1, fails=fails, crate_pose=[float(v) for v in q[-7:]], base_q=[float(v) for v in (q[:4] if free_base else bq)],
+                       **({"guess_base_q": [float(v) for v in bq]} if free_base else {}))
     return None, dict(tries=n_tries, fails=fails, first_invalid=first_invalid, base_q=[float(v) for v in bq])
 
 
@@ -336,7 +356,9 @@ def sample_goal_pair(P, ctx2, ctxg, k):
     """J2 and G at ONE base pose drawn in goal.base_region around the route-end pose (USER 2026-11-28 "ofc for 2 and 3"): per base draw, J2 is
     projected in the move scene (ctx2) and G in the still scene (ctxg, base not locked by its bounds; the projector locks it).  The first draw is the
     nominal pose.  -> (J2, G, info) or (None, None, info)."""
-    S, R = P["sampling"], P["goal"]["base_region"]
+    S, R = P["sampling"], P["goal"].get("base_region")
+    if P.get("base_solve") == "free":
+        return sample_goal_pair_free(P, ctx2, ctxg, k)
     rng = np.random.default_rng(int(P["seed"]) * 1000 + 7000 + k)
     draws = []
     for b, off in enumerate(draw_offsets(R, int(S["base_draws"]), rng)):
@@ -354,12 +376,42 @@ def sample_goal_pair(P, ctx2, ctxg, k):
     return None, None, dict(n_draws=len(draws), draws=_brief(draws))
 
 
+def sample_goal_pair_free(P, ctx2, ctxg, k):
+    """backward solve at the shelf end (USER 2026-11-29 "yes build it, both ends"): per guess in goal.base_guesses, G first (crate locked at the
+    goal pose, base and arms projected together in the still scene) -> its base pose bg; then J2 at bg (base LOCKED, crate pulled back and raised,
+    move scene), with G's arms as the guess; when that fails, the other order (J2 free, then G at J2's base).  -> (J2, G, info) or (None, None, info)."""
+    S = P["sampling"]
+    n_t = int(S["tries_per_base"])
+    draws = []
+    for b, guess in enumerate(P["goal"]["base_guesses"]):
+        rec = dict(draw=b, guess=[float(v) for v in guess])
+        # order 1: G free -> J2 at G's base.  order 2 (when order 1 fails): J2 free -> G at J2's base.  Both junctions must share one base
+        # (P3 locks it); fixing the base from G alone can leave J2 out of reach (drawn world 9, 11-29: J2 failed at G's base in 58 of 60 guesses).
+        for order, (k1, c1, s1, k2, c2, s2) in enumerate((("G", ctxg, 20_000, "J2", ctx2, 10_000), ("J2", ctx2, 50_000, "G", ctxg, 60_000))):
+            q1, i1 = sample_junction(P, c1, k1, s1 + b, bq=base_q(guess), tries=n_t, free_base=True)
+            rec[f"o{order}_{k1}"] = i1
+            if q1 is None:
+                continue
+            pose = q_pose(q1)
+            q2, i2 = sample_junction(P, c2, k2, s2 + b, bq=[float(v) for v in q1[:4]], tries=n_t, guess_q=q1)
+            rec[f"o{order}_{k2}"] = i2
+            if q2 is None:
+                continue
+            j2, g = (q2, q1) if k1 == "G" else (q1, q2)
+            rec.update(base_pose=pose, shift_m_deg=_shift(guess, pose), order=["G first", "J2 first"][order])
+            draws.append(rec)
+            return j2, g, dict(base_solve="free", base_pose=pose, guess=rec["guess"], shift_m_deg=rec["shift_m_deg"], order=rec["order"], draw=b,
+                               n_draws=b + 1, draws=_brief(draws))
+        draws.append(rec)
+    return None, None, dict(base_solve="free", n_draws=len(draws), draws=_brief(draws))
+
+
 def _brief(draws):
     """the draw records without the long fields (each J2 / G info keeps tries, fails, the first invalid report)."""
     out = []
     for r in draws:
-        o = dict(draw=r["draw"], offset=r["offset"])
-        for kk in ("J2", "G"):
+        o = dict(draw=r["draw"], **{k_: r[k_] for k_ in ("offset", "guess", "base_pose", "shift_m_deg", "order") if k_ in r})
+        for kk in ("J2", "G", "o0_G", "o0_J2", "o1_J2", "o1_G"):
             if kk in r:
                 o[kk] = {a: r[kk][a] for a in ("tries", "fails", "first_invalid") if a in r[kk]}
         out.append(o)
@@ -733,18 +785,26 @@ def sample_grasp(P, ctx2, cpp, k):
     ctx_drive = Ctx(P, "move", None, None, "Gd", graph="free", crate_lock=cpp, crate_swept=sw_move, keep_claw_crate=True)
     rng = np.random.default_rng(int(P["seed"]) * 1000 + 9000 + k)
     # the hold-solver seeds first (USER 2026-11-28 "yes to 1": each cell's base pose with its hold as the guess), then the random draws
+    free = P.get("base_solve") == "free"
     cand = [(c["base_pose"], c["seed_q"], "hold", c["offset"]) for c in G.get("hold_seeds", [])]
-    for off in draw_offsets(G["base_region"], int(S["base_draws"]), rng):
-        cand.append((offset_pose(P["start_base_pose"], off), None, "random", [float(off[0]), float(off[1]), float(np.rad2deg(off[2]))]))
+    if free:                                                           # backward solve (USER 2026-11-29): each guess starts a base + arm projection
+        cand += [([float(v) for v in g_], None, "guess", None) for g_ in G["base_guesses"]]
+    else:
+        for off in draw_offsets(G["base_region"], int(S["base_draws"]), rng):
+            cand.append((offset_pose(P["start_base_pose"], off), None, "random", [float(off[0]), float(off[1]), float(np.rad2deg(off[2]))]))
     draws = []
     for b, (B, gq, src, offr) in enumerate(cand):
         bq = base_q(B)
         rec = dict(draw=b, source=src, offset=offr)
         draws.append(rec)
-        jg, ig = sample_junction(P, ctx_lift, "JG", 30_000 + b, bq=bq, tries=int(S["tries_per_base"]), guess_q=gq)
+        jg, ig = sample_junction(P, ctx_lift, "JG", 30_000 + b, bq=bq, tries=int(S["tries_per_base"]), guess_q=gq, free_base=free)
         rec["JG"] = {a: ig[a] for a in ("tries", "fails", "first_invalid") if a in ig}
         if jg is None:
             continue
+        if free:                                                       # the base pose came out of the projection: everything after uses it
+            guess, B = B, q_pose(jg)
+            bq = [float(v) for v in jg[:4]]
+            rec.update(guess=[float(v) for v in guess], base_pose=B, shift_m_deg=_shift(guess, B))
         jg[-7:] = cpp
         ok, rp = ctx_reach.valid(jg)
         if not ok:
@@ -784,8 +844,10 @@ def sample_grasp(P, ctx2, cpp, k):
         gap = st.clearance([ctx_reach.cq(jg)])["tab_own"][0]
         return dict(B=B, JG=jg, legs=legs, leg_info=il, bent=bent, JB=jb, J1=j1, own_tab_gap_m=float(gap)), dict(base_pose=B, offset=rec["offset"], draw=b, bent_leg=bent,
                                                                                       source=src, n_hold_seeds=len(G.get("hold_seeds", [])),
+                                                                                      base_solve="free" if free else "locked",
+                                                                                      shift_m_deg=rec.get("shift_m_deg"),
                                                                                       n_draws=b + 1, draws=draws[-5:], own_tab_gap_m=float(gap))
-    return None, dict(n_draws=len(draws), n_hold_seeds=len(G.get("hold_seeds", [])), draws=draws)
+    return None, dict(n_draws=len(draws), n_hold_seeds=len(G.get("hold_seeds", [])), draws=draws, base_solve="free" if free else "locked")
 
 
 OUTP = None
@@ -874,7 +936,7 @@ def main():
                     sol["junctions"][kind] = dict(from_file=jfile)
                     if kind == "J2" and "G" in given:
                         J["G"] = np.array(given["G"], float)
-                elif kind == "J2" and region is not None:
+                elif kind == "J2" and (region is not None or P.get("base_solve") == "free"):
                     ctxg = Ctx(P, "still", None, "goal", "P3g")
                     q, g, info = sample_goal_pair(P, ctx2, ctxg, k)
                     sol["junctions"]["J2"] = info

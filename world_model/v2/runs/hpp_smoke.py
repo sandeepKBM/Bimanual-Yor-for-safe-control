@@ -26,6 +26,9 @@ def main(argv=None):
     ap.add_argument("--world", type=int, default=0)
     ap.add_argument("--nominal", type=int, default=1)
     ap.add_argument("--hold-procs", type=int, default=1, help="grasp mode: processes for the hold-solver grid (size from the idle cores)")
+    ap.add_argument("--base-solve", default="free", choices=["free", "locked"],
+                    help="free (USER 2026-11-29): grasp / goal base poses solved with the arms from guesses; locked: the 11-28 draws")
+    ap.add_argument("--hold-grid", type=int, default=-1, help="grasp mode: 1 = hold-solver grid seeds, 0 = none, -1 = auto (locked: on, free: off)")
     ap.add_argument("--grasp", type=int, default=0, help="1 = HPP plans the grasp (free arms at approach.TUCKED_Q; parts G0, G1, G2 first)")
     a = ap.parse_args(argv)
     from world_model.v2.backends import base_sweep as BSW
@@ -45,11 +48,13 @@ def main(argv=None):
         except NH.GraspUnreachable:
             seed_arms = BSW.hold_q(behind_world("box_bookcase", 0, nominal=True)[1])
             print("no hold pose at the start base: the projection guess of JG is the NOMINAL world's hold", flush=True)
-        t1 = time.time()
-        cells = HPR.grasp_cells(w, procs=a.hold_procs)
-        print(f"hold-solver grid: {len(cells[0])} of {cells[1]} cells have a hold ({time.time() - t1:.1f} s)", flush=True)
+        cells = None
+        if a.hold_grid == 1 or (a.hold_grid == -1 and a.base_solve == "locked"):
+            t1 = time.time()
+            cells = HPR.grasp_cells(w, procs=a.hold_procs)
+            print(f"hold-solver grid: {len(cells[0])} of {cells[1]} cells have a hold ({time.time() - t1:.1f} s)", flush=True)
         kw = dict(grasp=True, start_arms=AP.TUCKED_Q, seed_arms=seed_arms, hold_cells=cells)
-    pj = HPR.build_problem(a.out, w, BSW, seed=a.seed, budget=budget, **kw)
+    pj = HPR.build_problem(a.out, w, BSW, seed=a.seed, budget=budget, base_solve=a.base_solve, **kw)
     P = json.loads(pathlib.Path(pj).read_text())
     mg, tg = P["margins"], P["margins"]["tags"]
     print(f"problem built in {time.time() - t0:.1f} s: {pj}\n  margins: still {mg['still'] * 1e3:.1f} mm ({tg['m_still'][:60]}), "
