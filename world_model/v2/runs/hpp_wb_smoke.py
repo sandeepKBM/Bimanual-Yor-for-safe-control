@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+import os
 import pathlib
 
 import numpy as np
@@ -42,6 +43,7 @@ def main(argv=None):
     ap.add_argument("--level", default="L1")
     ap.add_argument("--a-plan", type=float, default=1.0)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--recheck", type=int, default=1, help="1: the timed path's coal recheck (USER 2026-11-29 'yes to 1'); its verdict is printed, the sim runs anyway")
     a = ap.parse_args(argv)
     from world_model.v2.backends import base_sweep as BSW
     from world_model.v2.backends.carry import carry as CR
@@ -52,8 +54,22 @@ def main(argv=None):
     parts, src = load_solution(a.solution_dir)
     print(f"solution {src}", flush=True)
     segs, summ = HP.segments(parts, BSW.levels()[a.level], a_plan=a.a_plan, level=a.level)
+    rc = None
+    if a.recheck:
+        from world_model.v2.core.types import PlanRefused
+        from world_model.v2.planners import hpp_planner as HPL
+        d = pathlib.Path(a.solution_dir)
+        P = json.loads((d / "problem.json").read_text())
+        rj = pathlib.Path(a.out).with_suffix(".recheck.json") if a.out else pathlib.Path(os.environ.get("TMPDIR", ".")) / "hpp_wb_recheck.json"
+        try:
+            res = HPL.recheck(d / "problem.json", src, HP.recheck_rows(segs, P["mapping"]), rj)
+            rc = dict(ok=True, parts={n: dict(ok=v["ok"], n=v["stats"]["n_samples"], min_grown=v["stats"]["min_grown_pair_real_clearance_m"])
+                                      for n, v in res["parts"].items()})
+        except PlanRefused as e:
+            rc = dict(ok=False, reason=e.info.get("reason"), detail=str(e)[:600])
+        print(f"recheck {rc}", flush=True)
     ep = CR.CarryEpisode(w, base="swerve", goal_support="bookcase_l1", start="free", hold_q=AP.tucked_q(), claw_open=CR.HOLD_FINGER)
-    out = dict(world=a.world, solution=src, level=a.level, a_plan=a.a_plan, parts={})
+    out = dict(world=a.world, solution=src, level=a.level, a_plan=a.a_plan, parts={}, recheck=rc)
     p0 = ep.sb.pose()
     print(f"start base pose {np.round(p0, 4).tolist()} vs planned {np.round(parts[[n for n in HP.ORDER if n in parts][0]]['q'][0, :3], 4).tolist()}", flush=True)
     for sg in segs:

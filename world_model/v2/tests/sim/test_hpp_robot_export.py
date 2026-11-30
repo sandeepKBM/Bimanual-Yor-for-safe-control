@@ -28,8 +28,8 @@ from world_model.v2.envs.table_behind.worlds import behind_world
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.robots.nero_arm import gripper as G
 
-POS_TOL, ROT_TOL = 1e-6, 1e-6     # ASSUMED pass thresholds (m, rad)
-DIST_TOL, DIST_NEAR = 1e-3, 0.2   # ASSUMED (m)
+POS_TOL, ROT_TOL = 1e-6, 1e-6     # ASSUMED (USER 2026-11-29) pass thresholds (m, rad)
+DIST_TOL, DIST_NEAR = 1e-3, 0.2   # ASSUMED (USER 2026-11-29) (m)
 N_FK, N_DIST = 1000, 200
 
 

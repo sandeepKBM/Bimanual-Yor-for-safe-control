@@ -82,6 +82,36 @@ def _path_stop(ep, t, dur):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ phases
+def _clock_step(refs, tau, r, r_goal, T, dt=None):
+    """one control step of the wb_track path clock -> (tau', r').  The reference is y(tau) with tau' = tau + r' dt, so its acceleration is
+    rdot * y_d(tau) + r^2 * y_dd(tau).  rdot moves r toward r_goal (the base's alignment gate, in [gate_min, 1]) as fast as keeps every
+    coordinate within its planned limit |.| <= lim_a (the plan's own TOPP-RA limits, no new number); r <= 1 keeps the speeds within lim_v.
+    If no rdot fits (the plan sits at a limit), r is held."""
+    dt = CR.DT if dt is None else dt
+    yd, ydd, a = refs["y_d"], refs["y_dd"], refs["lim_a"]
+    x = min(max(tau / dt, 0.0), len(yd) - 1.0)
+    k = min(int(x), len(yd) - 2) if len(yd) > 1 else 0
+    w = x - k if len(yd) > 1 else 0.0
+    v = (1 - w) * yd[k] + w * yd[min(k + 1, len(yd) - 1)]
+    acc = (1 - w) * ydd[k] + w * ydd[min(k + 1, len(yd) - 1)]
+    def bounds(rr):
+        lo, hi = -np.inf, np.inf
+        for vi, ai, li in zip(v, acc, a):
+            if abs(vi) < 1e-9:
+                continue
+            b1, b2 = (-li - rr * rr * ai) / vi, (li - rr * rr * ai) / vi
+            lo, hi = max(lo, min(b1, b2)), min(hi, max(b1, b2))
+        return lo, hi
+    rd, r2 = 0.0, r
+    for _ in range(3):                                   # the r^2 term at both ends of the step (r and the new r)
+        lo, hi = bounds(r)
+        lo2, hi2 = bounds(r2)
+        lo, hi = max(lo, lo2), min(hi, hi2)
+        rd = 0.0 if lo > hi else float(np.clip((r_goal - r) / dt, lo, hi))
+        r2 = float(np.clip(r + rd * dt, 0.0, 1.0))
+    return min(tau + r2 * dt, T), r2
+
+
 def run_phases(ep, phases, branch=None):
     """phases: ("move", delta, T) both claws | ("to", key, T) both claws back to stored pose `key` | ("hold", T) | ("stop", T)
     | ("weld", on) | ("retreat", r, T) | ("track", seg) | ("retrace", segs[, a]) | ("advance", segs[, a]) | ("jretreat", where) | ("base_move", ref) | ("base_stop", max_s)
@@ -141,11 +171,26 @@ def run_phases(ep, phases, branch=None):
                 for s in SIDES:
                     ep._add_joint_path(s, t, t + dur, refs[s])
                 ep.base_track_start(refs)
-                for i in range(n_):
+                # path clock (USER 2026-11-29 "yes to ... 8"): tau runs at rate r <= 1 that follows the base's alignment gate, so arms and base slow
+                # together while a wheel module swings; the path shape is unchanged.  Without y_d / lim_a in refs, r stays 1 (plain time).
+                tau, r, i = 0.0, 1.0, 0
+                clocked = "lim_a" in refs
+                cap = int(np.ceil(n_ / max(float(ep.driver.sb.lim.gate_min), 1e-3))) + n_       # r follows the gate, which never falls below gate_min
+                ep.wb_clock(t, dur, tau, r)
+                while tau < dur - 1e-12 and i < cap:
+                    if clocked:
+                        tau, r = _clock_step(refs, tau, r, ep.driver.track_gate(), dur)
+                    else:
+                        tau = min(tau + DT, dur)
+                    if not ep.wb_clock(t, dur, tau, r, update=True):    # a stop / backup trimmed the plan: the clock is gone
+                        break
                     if branch is not None and i > 0 and i % int(0.25 / DT) == 0:
                         branch(ep, i * DT)
                     ep._step()
-                ep.base_track_stop()
+                    i += 1
+                ep.wb_clock(None, None, None, None)
+                rec = ep.base_track_stop()
+                rec.update(clock_T_s=dur, wall_T_s=i * DT, clock_capped=bool(i >= cap))
             continue
         elif ph[0] == "track":                                  # closed_chain plan: the planned joint trajectory of segment ph[1] (no continuation IK)
             pc = ep.cc.segment(ph[1])

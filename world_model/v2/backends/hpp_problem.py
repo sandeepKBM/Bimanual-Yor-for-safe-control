@@ -35,7 +35,7 @@ from world_model.v2.core.types import PlanRefused
 BASE_LEVEL_DEFAULT = "L1"
 PART_NAMES = ("P1", "P2", "P3")
 BUDGET_S = dict(P1=120.0, P2=300.0, P3=120.0, G0=120.0, G1=120.0)   # USER 2026-11-28: planning time cap per part [s] (user cap 300 s per solve)
-SHORTCUT_S = 20.0                                   # ASSUMED: time cap of the random-shortcut pass per part [s]
+SHORTCUT_S = 20.0                                   # ASSUMED (USER 2026-11-29): time cap of the random-shortcut pass per part [s]
 VALIDATION_STEP_M = 0.005                           # the validation step (runbook: DiscretizedCollisionAndJointBound(device, 0.005))
 SAMPLING = dict(                                    # USER 2026-11-28: how the junction configs J1, J2 and the goal G are drawn in the server
     lift_extra_m=(0.005, 0.05),      # the crate of J1 / J2 is raised by (the part margin + a draw from this range) over the start / goal rest height
@@ -60,7 +60,7 @@ ASSUMPTIONS = dict(
     G_J2_base="J2 and G share one base pose: the route-end pose base_sweep.required_end_pose(world) (MODEL) moved by an offset drawn in "
               "GOAL_BASE_REGION (USER 2026-11-28); P3 locks it",
     GRASP_BASE_REGION="USER 2026-11-28 region of the grasp base pose around the start pose (dx, dy [m] in its frame, dyaw [deg])",
-    GRASP_GRID_STEP="ASSUMED base grid of the hold-solver seeds (the 11-20 grid steps, cells inside GRASP_BASE_REGION)",
+    GRASP_GRID_STEP="ASSUMED (USER 2026-11-29) base grid of the hold-solver seeds (the 11-20 grid steps, cells inside GRASP_BASE_REGION)",
     LEG_STEP_M="USER 2026-11-28 Cartesian step of the grasp leg [m]",
     pregrasp_m="USER 11-27: hpp_export.CLAW_CLEARANCE_M + hpp_scene.HANDLE_CLEARANCE_M (the HPP pre-grasp offset)",
     own_tab_min_m="ASSUMED (USER 11-03 example): nyu_gripper.GRASP_CLEARANCE_M; the leg needs min(it, the gap at JG) claw vs its own tab "

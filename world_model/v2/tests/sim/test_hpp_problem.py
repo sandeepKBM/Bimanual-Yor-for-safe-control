@@ -26,9 +26,9 @@ from world_model.v2.backends import hpp_scene as HS
 from world_model.v2.core.types import PlanRefused
 from world_model.v2.envs.table_behind.worlds import behind_world
 
-TOL_GROWTH = 1e-6                 # ASSUMED (the task's bound)
-TOL_RESID_M = 1e-3                # ASSUMED (the task's bound)
-SHORT_BUDGET_S = 20.0             # ASSUMED: P1 of the nominal world solves in ~3 s; a refusal is also accepted
+TOL_GROWTH = 1e-6                 # ASSUMED (USER 2026-11-29)
+TOL_RESID_M = 1e-3                # ASSUMED (USER 2026-11-29)
+SHORT_BUDGET_S = 20.0             # ASSUMED (USER 2026-11-29): P1 of the nominal world solves in ~3 s; a refusal is also accepted
 
 
 def _shape(pc):

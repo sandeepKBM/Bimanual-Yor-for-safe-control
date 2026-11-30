@@ -39,10 +39,10 @@ from world_model.v2.backends import hpp_scene as HS
 from world_model.v2.backends import base_sweep as BSW
 from world_model.v2.envs.table_behind.worlds import behind_world
 
-GROW_M = 0.003                    # ASSUMED test value (see the module doc)
-TOL_HANDLE_POS, TOL_HANDLE_ROT = 1e-6, 1e-6          # ASSUMED
-TOL_BOX = 1e-9                                       # ASSUMED
-TOL_RESID = 1e-4                                     # ASSUMED (the task's bound)
+GROW_M = 0.003                    # ASSUMED (USER 2026-11-29) test value (see the module doc)
+TOL_HANDLE_POS, TOL_HANDLE_ROT = 1e-6, 1e-6          # ASSUMED (USER 2026-11-29)
+TOL_BOX = 1e-9                                       # ASSUMED (USER 2026-11-29)
+TOL_RESID = 1e-4                                     # ASSUMED (USER 2026-11-29)
 CHECK = str(pathlib.Path(__file__).resolve().parents[2] / "planners/hpp/load_scene_check.py")
 
 

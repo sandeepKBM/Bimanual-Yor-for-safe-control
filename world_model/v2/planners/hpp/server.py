@@ -58,6 +58,7 @@ GR = ["robot/left_claw", "robot/right_claw"]
 HD = ["crate/tab_left", "crate/tab_right"]
 LIBC = ctypes.CDLL(None)
 LEG_DLS_LAMBDA = 1e-3           # damping of the leg's least-squares steps (numerics, no bound)
+LEG_IK_ITERS = 200              # least-squares iterations per arm and start (numerics, as the straight leg's per-step loop)
 STATS_TOL_M = 1e-5               # USER 2026-11-28: the coal solver band of the 11-28 equivalence gate (BAND_M); a sampled clearance
                                  # this far below its need still passes
 CLASSES = ("grown", "real", "floor", "robot_crate", "self", "crate_grown", "tab_own", "tab_other")
@@ -113,6 +114,9 @@ class Ctx:
         the claw vs crate pairs are checked (the grasp parts; otherwise removed, the weld).  anchor=False: a locked base is held by equal joint
         bounds and the q stays full (equiv_check only: it judges fixed configs and never samples)."""
         F = P["files"]
+        self.spec = dict(env=env, lock_base=None if lock_base is None else [float(v) for v in lock_base], rest_support=rest_support, part=part,
+                         graph=graph, crate_lock=None if crate_lock is None else [float(v) for v in crate_lock],
+                         crate_swept={k: float(v) for k, v in (crate_swept or {}).items()}, keep_claw_crate=bool(keep_claw_crate), anchor=bool(anchor))
         self.P, self.env, self.part = P, env, part
         E = P["envs"][env]
         d = self.d = Device(f"scene_{part}")
@@ -481,11 +485,14 @@ class Stats:
 
 
 # ------------------------------------------------------------------------------------------------ one part
-def judge(out, name, cl, need):
-    """the sampled stats verdict: every class with a pair needs its distance (tolerance STATS_TOL_M); raises Refused(stats_violation)."""
+def judge(out, name, cl, need, ctx=None):
+    """the sampled stats verdict: every class with a pair needs its distance (tolerance STATS_TOL_M); raises Refused(stats_violation).
+    ctx: the part's context; its constructor arguments are stored (ctx_spec) so --recheck rebuilds the same scene."""
     bad = {c: cl[c][:2] for c, m in need.items() if cl[c][1] is not None and cl[c][0] < m - STATS_TOL_M}
     out["stats"]["ok"] = not bad
     out["stats"]["need_m"] = need
+    if ctx is not None:
+        out["ctx_spec"] = ctx.spec
     if bad:
         raise Refused("stats_violation", name, f"sampled coal clearance below its need (tol {STATS_TOL_M} m): {bad}", solve_s=out.get("solve_s"))
 
@@ -566,7 +573,7 @@ def plan_part(P, name, ctx, qi, qg, k, extra_need=None):
     # validation can pass a penetrating config.  The sampled coal distances judge the path here: grown pairs need the margin, the rest no penetration.
     need = dict(grown=out["margin_m"], real=0.0, floor=0.0, robot_crate=0.0, self=0.0, crate_grown=out["margin_m"], tab_own=0.0, tab_other=0.0)
     need.update(extra_need or {})
-    judge(out, name, cl, need)
+    judge(out, name, cl, need, ctx)
     return out
 
 
@@ -620,6 +627,54 @@ def grasp_leg(P, ctx, qg):
     return legs[::-1], dict(n_steps=n, max_err=worst)
 
 
+def pregrasp_q(P, ctx, ctx_valid, qg, rng, tries):
+    """bent leg (USER 2026-11-29 "yes to 2"): a config with each claw at its pregrasp pose (pregrasp_m back along grasp.approach[side] from its pose
+    at JG, orientation held), by damped least squares on each arm's 7 joints (joint limits held) from `tries` starts: JG's arms first, then
+    uniform draws in the joint limits.  The path JP -> JG is then planned (plan_part), not a straight line.  ctx: kinematics on the FULL q (no
+    anchors, as grasp_leg); ctx_valid: the scene the config must be valid in.  -> (q, info) or (None, info)."""
+    G = P["grasp"]
+    m, dat = ctx.d.model(), ctx.d.data()
+    lo, hi = np.array(m.lowerPositionLimit), np.array(m.upperPositionLimit)
+    qg = np.array(qg, float)
+    tgt, idx = {}, {}
+    for s in ("left", "right"):
+        gr, T = claw_pose(ctx, qg, s)
+        tgt[s] = (gr, pinocchio.SE3(T.rotation, T.translation - float(G["pregrasp_m"]) * np.array(G["approach"][s], float)))
+        jids = [m.getJointId(f"robot/{s}_arm_joint{i + 1}") for i in range(7)]
+        idx[s] = ([m.joints[j].idx_v for j in jids], [m.joints[j].idx_q for j in jids])
+    fails = []
+    for t in range(int(tries)):
+        q = qg.copy()
+        if t > 0:
+            for s in ("left", "right"):
+                qi = idx[s][1]
+                q[qi] = rng.uniform(lo[qi], hi[qi])
+        err = {}
+        for s in ("left", "right"):
+            gr, T1 = tgt[s]
+            vi, qi = idx[s]
+            for _ in range(LEG_IK_ITERS):
+                pinocchio.computeJointJacobians(m, dat, q)
+                Tc = dat.oMi[gr.getParentJointId()] * gr.localPosition
+                e = pinocchio.log6(Tc.inverse() * T1).vector
+                err[s] = float(np.linalg.norm(e))
+                if err[s] < 1e-8:
+                    break
+                Jj = pinocchio.getJointJacobian(m, dat, gr.getParentJointId(), pinocchio.ReferenceFrame.LOCAL)
+                J = (gr.localPosition.inverse().action @ Jj)[:, vi]
+                dq = J.T @ np.linalg.solve(J @ J.T + LEG_DLS_LAMBDA ** 2 * np.eye(6), e)
+                q[qi] = np.clip(q[qi] + dq, lo[qi], hi[qi])
+        if max(err.values()) > 1e-6:
+            fails.append(dict(t=t, err=round(max(err.values()), 9)))
+            continue
+        ok, rp = ctx_valid.valid(q)
+        if not ok:
+            fails.append(dict(t=t, invalid=rp[:120]))
+            continue
+        return q, dict(tries=t + 1, fails=fails[-5:])
+    return None, dict(tries=int(tries), fails=fails[-5:])
+
+
 def leg_part(P, name, ctx, legs, need):
     """a part given as configs (the grasp leg; or [q, q] when the part's ends coincide): every config and every midpoint valid in ctx, the sampled
     stats judged with `need`."""
@@ -644,7 +699,7 @@ def leg_part(P, name, ctx, legs, need):
     cl = st.clearance(Q)
     out["stats"] = stats_block(st, cl, Q)
     out["wall_s"] = time.time() - t0
-    judge(out, name, cl, need)
+    judge(out, name, cl, need, ctx)
     return out
 
 
@@ -697,13 +752,20 @@ def sample_grasp(P, ctx2, cpp, k):
             continue
         legs, il = grasp_leg(P, ctx_lift, jg)                              # kinematics on the full q (no anchors in ctx_lift)
         rec["leg"] = il
-        if legs is None:
-            rec["fail"] = "no leg"
-            continue
-        bad = next((i for i, q in enumerate(legs) if not ctx_reach.valid(q)[0]), None)
-        if bad is not None:
-            rec["fail"] = f"leg config {bad} invalid: {ctx_reach.valid(legs[bad])[1][:160]}"
-            continue
+        bent = False
+        why = "no leg" if legs is None else None
+        if legs is not None:
+            bad = next((i for i, q in enumerate(legs) if not ctx_reach.valid(q)[0]), None)
+            if bad is not None:
+                why = f"leg config {bad} invalid: {ctx_reach.valid(legs[bad])[1][:160]}"
+        if why is not None:                                                # USER 2026-11-29 "yes to 2": the leg may bend (G2 planned)
+            jp, ip = pregrasp_q(P, ctx_lift, ctx_reach, jg, rng, int(S["tries_per_base"]))
+            rec["bent_leg"] = dict(straight_fail=why, **ip)
+            if jp is None:
+                rec["fail"] = f"{why}; no pregrasp config for a bent leg"
+                continue
+            legs, bent = [jp, jg], True
+            il = dict(bent=True, straight_fail=why, pregrasp_tries=ip["tries"])
         jb = jg.copy()
         for side in ("left", "right"):
             for i, j in enumerate(P["mapping"][side]):
@@ -720,7 +782,7 @@ def sample_grasp(P, ctx2, cpp, k):
             continue
         st = Stats(ctx_reach)
         gap = st.clearance([ctx_reach.cq(jg)])["tab_own"][0]
-        return dict(B=B, JG=jg, legs=legs, leg_info=il, JB=jb, J1=j1, own_tab_gap_m=float(gap)), dict(base_pose=B, offset=rec["offset"], draw=b,
+        return dict(B=B, JG=jg, legs=legs, leg_info=il, bent=bent, JB=jb, J1=j1, own_tab_gap_m=float(gap)), dict(base_pose=B, offset=rec["offset"], draw=b, bent_leg=bent,
                                                                                       source=src, n_hold_seeds=len(G.get("hold_seeds", [])),
                                                                                       n_draws=b + 1, draws=draws[-5:], own_tab_gap_m=float(gap))
     return None, dict(n_draws=len(draws), n_hold_seeds=len(G.get("hold_seeds", [])), draws=draws)
@@ -742,12 +804,36 @@ def _arg(a, flag, default=None):
     return a[a.index(flag) + 1] if flag in a else default
 
 
+def recheck(P, sol, timed, outp):
+    """--recheck (USER 2026-11-29 "yes to 1"): the TIMED path (planners/hpp_plan, every control period, FULL q) of each part, judged by the same
+    coal stats and the same needs as the planned path, in a scene rebuilt from the part's ctx_spec.  Writes {part: stats + ok + bad}; a part
+    without ctx_spec / need is reported as not checked (ok None)."""
+    res = dict(parts={}, stats_tol_m=STATS_TOL_M)
+    for name, Q in timed.items():
+        pt = sol.get("parts", {}).get(name) or {}
+        spec, need = pt.get("ctx_spec"), (pt.get("stats") or {}).get("need_m")
+        if spec is None or need is None:
+            res["parts"][name] = dict(ok=None, why="solution has no ctx_spec / need_m for this part (planned before 11-29)")
+            continue
+        ctx = Ctx(P, **spec)
+        Qc = np.array([ctx.cq(np.asarray(q, float)) for q in Q])
+        st = Stats(ctx)
+        cl = st.clearance(Qc)
+        bad = {c: cl[c][:2] for c, m in need.items() if cl[c][1] is not None and cl[c][0] < m - STATS_TOL_M}
+        res["parts"][name] = dict(ok=not bad, bad=bad, need_m=need, stats=stats_block(st, cl, Qc))
+    res["ok"] = all(v["ok"] for v in res["parts"].values())
+    _write_sol(res, outp)
+
+
 def main():
     global OUTP
     a = sys.argv
     P = json.load(open(a[1]))
     outp = a[2]
     OUTP = outp
+    if "--recheck" in a:
+        recheck(P, json.load(open(_arg(a, "--solution"))), json.load(open(_arg(a, "--recheck"))), outp)
+        return
     grasp_mode = P.get("mode") == "grasp"
     parts = _arg(a, "--parts", "G0,G1,G2,P1,P2,P3" if grasp_mode else "P1,P2,P3").split(",")
     if "--seed" in a:
@@ -826,7 +912,13 @@ def main():
                 if "G1" in parts:
                     sol["parts"]["G1"] = plan_part(P, "G1", c1, GJ["JB"], GJ["legs"][0], 5, extra_need=need_reach)
                     _write_sol(sol, outp)
-                if "G2" in parts:
+                if "G2" in parts and GJ["bent"]:                            # bent leg (USER 2026-11-29 "yes to 2"): planned JP -> JG, budget = G1's
+                    P["budget_s"].setdefault("G2", P["budget_s"]["G1"])
+                    sol["parts"]["G2"] = plan_part(P, "G2", c1, GJ["legs"][0], GJ["JG"], 6, extra_need=need_reach)
+                    sol["parts"]["G2"]["budget_tag"] = "the G1 budget (USER 2026-11-28)"
+                    sol["parts"]["G2"]["leg"] = GJ["leg_info"]
+                    _write_sol(sol, outp)
+                elif "G2" in parts:
                     sol["parts"]["G2"] = leg_part(P, "G2", c1, GJ["legs"], dict(grown=float(P["margins"]["still"]), real=0.0, floor=0.0,
                                                   robot_crate=0.0, self=0.0, crate_grown=float(P["margins"]["still"]), **need_reach))
                     sol["parts"]["G2"]["leg"] = GJ["leg_info"]                  # n_steps, max_err (the DLS residual, log6 norm)

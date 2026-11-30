@@ -168,6 +168,44 @@ def run_workers(problem_json, timeout_s, hpp_python, parts, workers, wait_all=Fa
     return win, outs, sols
 
 
+def timed_full_q(Y, full_q, mp):
+    """the executed reference Y (n, 17) [x, y, yaw, left 7, right 7] -> FULL HPP rows: a copy of full_q (n, nq_full: the spline of the planned FULL q
+    at the same path parameter, for the crate freeflyer and the lift) with x, y, cos yaw, sin yaw and both arms overwritten from Y, and the crate
+    quaternion renormalised.  Inverse of _to_mujoco_order on the robot entries."""
+    Q = np.array(full_q, float)
+    Y = np.asarray(Y, float)
+    Q[:, mp["x"]], Q[:, mp["y"]] = Y[:, 0], Y[:, 1]
+    Q[:, mp["cos"]], Q[:, mp["sin"]] = np.cos(Y[:, 2]), np.sin(Y[:, 2])
+    Q[:, mp["left"]], Q[:, mp["right"]] = Y[:, 3:10], Y[:, 10:17]
+    qn = np.linalg.norm(Q[:, -4:], axis=1, keepdims=True)
+    Q[:, -4:] = Q[:, -4:] / np.where(qn > 0, qn, 1.0)
+    return Q
+
+
+def recheck(problem_json, solution_json, timed, out_json, timeout_s=600.0, hpp_python=HPP_PYTHON):
+    """USER 2026-11-29 "yes to 1": the timed path of each part (timed = {part: (n, nq) FULL HPP rows}, every control period) judged by the
+    server's coal stats with the same needs as the planned path (server.py --recheck).  -> the recheck dict; PlanRefused("hpp_timed_clearance")
+    when a part's sampled clearance is below its need, ("hpp_error") when the check could not run or a part could not be checked."""
+    tj = pathlib.Path(out_json).with_suffix(".timed.json")
+    tj.write_text(json.dumps({k: np.asarray(v, float).tolist() for k, v in timed.items()}))
+    cmd = [hpp_python, str(SERVER), str(problem_json), str(out_json), "--recheck", str(tj), "--solution", str(solution_json)]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s, env=_env())
+    except subprocess.TimeoutExpired:
+        raise PlanRefused(f"hpp: recheck timeout after {timeout_s} s", reason="hpp_error", part="", detail="recheck timeout")
+    if not pathlib.Path(out_json).exists():
+        raise PlanRefused("hpp: recheck wrote no file", reason="hpp_error", part="", detail=(r.stderr or r.stdout)[-1500:])
+    res = json.loads(pathlib.Path(out_json).read_text())
+    unk = [n for n, v in res["parts"].items() if v["ok"] is None]
+    if unk:
+        raise PlanRefused(f"hpp: timed path not checked for {unk}", reason="hpp_error", part=unk[0], detail=res["parts"][unk[0]].get("why", ""))
+    bad = {n: v["bad"] for n, v in res["parts"].items() if not v["ok"]}
+    if bad:
+        n0 = next(iter(bad))
+        raise PlanRefused(f"hpp: timed path below its clearance need: {bad}", reason="hpp_timed_clearance", part=n0, detail=json.dumps(bad)[:1500])
+    return res
+
+
 def run(problem_json, timeout_s=None, cache_dir=None, hpp_python=HPP_PYTHON, parts=None, workers=1):
     t0 = time.time()
     problem_json = pathlib.Path(problem_json).resolve()

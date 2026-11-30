@@ -605,7 +605,7 @@ class CarryEpisode(CT.Episode):
                     ctl=copy.deepcopy(self.ctl, {id(self.m): self.m}), k=self.k, paths={s: list(v) for s, v in self.paths.items()},
                     track=copy.deepcopy(self.track), acc=copy.deepcopy(self._acc), vprev=copy.deepcopy(self._vprev),
                     e_int=copy.deepcopy(self.e_int), wc=self.wc.state(), active_piece=getattr(self, "_active_piece", None), ow_support=getattr(self, "_ow_support", frozenset()),     # 11-17: the closed_chain piece being tracked (path stop)
-                    logs=self._logs_state(), grasped=self.grasped, world_plan=self.world_plan, world=self.world, q0=self.q0,          # 11-20 B4
+                    logs=self._logs_state(), clock=copy.copy(getattr(self, "_clock", None)), grasped=self.grasped, world_plan=self.world_plan, world=self.world, q0=self.q0,          # 11-20 B4
                     **({} if self.base != "swerve" else dict(base=self.driver.state(), bmon=self.bmon.state())))
 
     _LOGS = ("stop_log", "path_log", "base_stop_log", "base_log")
@@ -621,6 +621,7 @@ class CarryEpisode(CT.Episode):
         self.wc.sync(self.d, sn.get("wc"))
         self.ctl = copy.deepcopy(sn["ctl"], {id(self.m): self.m})
         self.k, self.paths = sn["k"], {s: list(v) for s, v in sn["paths"].items()}
+        self._clock = copy.copy(sn.get("clock"))
         self.track = copy.deepcopy(sn["track"])
         self._acc, self._vprev = copy.deepcopy(sn["acc"]), copy.deepcopy(sn["vprev"])
         self.e_int = copy.deepcopy(sn["e_int"])
@@ -682,6 +683,22 @@ class CarryEpisode(CT.Episode):
             tr["path_unreachable"] = tr.get("path_unreachable", 0) + 1
         self.path_log.append(dict(side=s, t0=round(float(t0), 3), err_last=float(err), err_max=e_max, margin_min=mg_min))
         return float(err)
+
+    def wb_clock(self, t0, T, tau, r, update=False):
+        """H5 path clock of a wb_track phase (executor.run_phases): the joint path registered over [t0, t0 + T] is read at t0 + tau, with tau running at
+        rate r from now on (_cmd).  t0 None = clock off.  update=True returns False when the clock was cleared meanwhile (_trim: a stop or backup)."""
+        if update and getattr(self, "_clock", None) is None:
+            return False
+        self._clock = None if t0 is None else dict(t0=float(t0), T=float(T), tau=float(tau), r=float(r), t_now=self.k * DT)
+        if t0 is not None and self.base == "swerve":
+            self.driver.track_clock(tau, r)
+        return True
+
+    def _cmd(self, s, t):
+        c = getattr(self, "_clock", None)
+        if c is not None and t >= c["t0"]:
+            t = c["t0"] + min(max(c["tau"] + c["r"] * (t - c["t_now"]), 0.0), c["T"])
+        return super()._cmd(s, t)
 
     def _add_joint_path(self, s, t0, t1, wp, margin=None, err=0.0):
         """11-05 (closed_chain): append PLANNED joint references wp ((n+1), 7) at the control period over [t0, t1]; no IK.  `margin` / `err` = the plan's smallest
@@ -1000,6 +1017,7 @@ class CarryEpisode(CT.Episode):
         """cut the planned path at time t (a stop / backup replaces the rest of the plan): keep finished moves, freeze the
         command at its value at t."""
         q = self._cmd(s, t)
+        self._clock = None                                             # a trimmed wb_track plan has no path clock any more
         self.paths[s] = [p for p in self.paths[s] if p[1] <= t] + [(t - 1e-9, t, [q.copy(), q.copy()])]
 
     # ---------------- swerve base (table-behind tasks) ----------------

@@ -33,8 +33,8 @@ FREE_PARTS = ("G0", "G1", "G2")
 ORDER = ("G0", "G1", "G2", "P1", "P2", "P3")
 LIFT_TOL_M = 1e-9            # MODEL: the server locks the lift joints by equal bounds; any motion above rounding is a bug
 KNOT_EPS = 1e-9              # knots closer than this (config distance) are merged
-RATIO_TOL = 1e-3             # ASSUMED: a sampled speed / accel may exceed its limit by this fraction (numerics of the DT sampling)
-TIGHTEN_ITERS = 8            # ASSUMED: at most this many re-timings with tightened limits, then PlanRefused("toppra_limits")
+RATIO_TOL = 1e-3             # ASSUMED (USER 2026-11-29): a sampled speed / accel may exceed its limit by this fraction (numerics of the DT sampling)
+TIGHTEN_ITERS = 8            # ASSUMED (USER 2026-11-29): at most this many re-timings with tightened limits, then PlanRefused("toppra_limits")
 
 
 @dataclasses.dataclass
@@ -55,6 +55,7 @@ class TimedPart:
     crate: np.ndarray | None  # (n+1, 3) on the carry parts
     crate_dd: np.ndarray | None
     summary: dict
+    full_q: np.ndarray | None = None   # (n+1, nq_full) the planned FULL HPP q at the same path parameter (spline; for the timed recheck)
 
 
 def limits(base_limits, a_plan=None, carry=False, level=None, free=False):
@@ -86,7 +87,8 @@ def _knots(part, name):
         Y = np.hstack([Y, np.asarray(part["hpp_q"], float)[:, -7:-4]])
     ds = np.linalg.norm(np.diff(Y[:, :17], axis=0), axis=1)
     keep = np.r_[True, ds > KNOT_EPS]
-    return Y[keep], float(q[0, 3])
+    H = np.asarray(part["hpp_q"], float) if "hpp_q" in part else None
+    return Y[keep], float(q[0, 3]), (None if H is None or H.ndim != 2 or len(H) != len(q) else H[keep])
 
 
 def time_part(part, name, base_limits, a_plan=None, level=None):
@@ -95,7 +97,7 @@ def time_part(part, name, base_limits, a_plan=None, level=None):
     import toppra.algorithm as alg
     import toppra.constraint as tc
     carry = name in CARRY_PARTS
-    Y, lift = _knots(part, name)
+    Y, lift, H = _knots(part, name)
     vel, acc, tags = limits(base_limits, a_plan, carry, level, free=name in FREE_PARTS)
     nd = Y.shape[1]
     if len(Y) < 2:                                                     # a still part (e.g. G0 when the start pose is the grasp base pose)
@@ -105,8 +107,11 @@ def time_part(part, name, base_limits, a_plan=None, level=None):
     s /= s[-1]
     if len(s) < 3:
         Y = np.vstack([Y[0], 0.5 * (Y[0] + Y[-1]), Y[-1]])
+        H = None if H is None else np.vstack([H[0], 0.5 * (H[0] + H[-1]), H[-1]])
         s = np.array([0.0, 0.5, 1.0])
     path = ta.SplineInterpolator(s, Y)
+    hpath = None if H is None else ta.SplineInterpolator(s, H)
+    s_of_t = {}
     grid = np.unique(np.r_[np.linspace(0.0, 1.0, CC.N_GRID), s, 0.5 * (s[1:] + s[:-1])])   # every knot and mid-knot: the spline bends at the knots
 
     def solve(v_eff, a_eff):
@@ -120,7 +125,9 @@ def time_part(part, name, base_limits, a_plan=None, level=None):
             n = max(int(np.ceil(T / DT - 1e-9)), 1)
             ts = np.minimum(np.arange(n + 1) * DT, T)
             sv, vv, uv = (np.interp(ts, ramp["t"], ramp[k]) for k in ("s", "v", "u"))
+            s_of_t["s"] = sv
             return T, ts, path(sv), path(sv, 1) * vv[:, None], path(sv, 2) * (vv ** 2)[:, None] + path(sv, 1) * uv[:, None]
+        s_of_t.pop("s", None)                                          # no ramp: s(t) is not kept (no FULL q for the recheck)
         T = float(jc.duration)
         n = max(int(np.ceil(T / DT - 1e-9)), 1)
         ts = np.minimum(np.arange(n + 1) * DT, T)
@@ -147,19 +154,34 @@ def time_part(part, name, base_limits, a_plan=None, level=None):
     if carry:
         knot_dev["crate_m"] = float(np.linalg.norm(dev[:, 17:20], axis=1).max())
     summ = dict(T=round(T, 4), n_knots=int(len(s)), knot_dev=knot_dev, ratio_v_max=round(ratio_v, 4), ratio_a_max=round(ratio_a, 4), tightenings=it,
-                limits=tags)
-    return _pack(name, T, ts, y, yd, ydd, lift, carry, summ)
+                limits=tags, lim_v=[float(x) for x in vel], lim_a=[float(x) for x in acc])
+    full = None if hpath is None or "s" not in s_of_t else hpath(s_of_t["s"])
+    return _pack(name, T, ts, y, yd, ydd, lift, carry, summ, full)
 
 
-def _pack(name, T, ts, y, yd, ydd, lift, carry, summ):
-    return TimedPart(name=name, T=float(T), t=np.asarray(ts, float), base=y[:, :3], base_d=yd[:, :3], lift=float(lift),
+def _pack(name, T, ts, y, yd, ydd, lift, carry, summ, full=None):
+    return TimedPart(full_q=full, name=name, T=float(T), t=np.asarray(ts, float), base=y[:, :3], base_d=yd[:, :3], lift=float(lift),
                      left=y[:, 3:10], right=y[:, 10:17], left_d=yd[:, 3:10], right_d=yd[:, 10:17], left_dd=ydd[:, 3:10], right_dd=ydd[:, 10:17],
                      crate=y[:, 17:20] if carry else None, crate_dd=ydd[:, 17:20] if carry else None, summary=summ)
 
 
 def wb_refs(tp):
     """the payload of the ("wb_track", refs, T) phase."""
-    return dict(t=tp.t, base=tp.base, base_d=tp.base_d, lift=tp.lift, left=tp.left, right=tp.right, left_d=tp.left_d, right_d=tp.right_d)
+    """y = [base x, y, yaw, left 7, right 7 (, crate xyz on carry parts)] with y_d, y_dd at DT and its true limits lim_v / lim_a: the executor's path clock
+    (executor._clock_step) keeps |y_dd| of the slowed reference within lim_a."""
+    out = dict(t=tp.t, base=tp.base, base_d=tp.base_d, lift=tp.lift, left=tp.left, right=tp.right, left_d=tp.left_d, right_d=tp.right_d)
+    if "lim_v" in tp.summary:
+        cols = [tp.base, tp.left, tp.right] + ([tp.crate] if tp.crate is not None else [])
+        y = np.hstack(cols)
+        yd = np.gradient(y, DT, axis=0) if len(y) > 1 else np.zeros_like(y)
+        yd[:, 0:3], yd[:, 3:10], yd[:, 10:17] = tp.base_d, tp.left_d, tp.right_d
+        ydd = np.gradient(yd, DT, axis=0) if len(y) > 1 else np.zeros_like(y)
+        ydd[:, 3:10], ydd[:, 10:17] = tp.left_dd, tp.right_dd
+        if tp.crate_dd is not None:
+            ydd[:, 17:20] = tp.crate_dd
+        n = y.shape[1]
+        out.update(y_d=yd, y_dd=ydd, lim_v=np.asarray(tp.summary["lim_v"][:n]), lim_a=np.asarray(tp.summary["lim_a"][:n]))
+    return out
 
 
 def _q_ref(tp):
@@ -184,6 +206,22 @@ def segments(sol, base_limits, a_plan=None, level=None):
         tp = time_part(sol[n], n, base_limits, a_plan, level)
         summ[n] = tp.summary
         out.append(Segment(mode=PART_MODE[n], t0=0.0, t1=tp.T, q_ref=_q_ref(tp), weld=dict(welded if n in CARRY_PARTS else free),
-                           meta=dict(part=n, planner="hpp", phases=[("wb_track", wb_refs(tp), tp.T)], timing=tp.summary)))
+                           meta=dict(part=n, planner="hpp", phases=[("wb_track", wb_refs(tp), tp.T)], timing=tp.summary, full_q=tp.full_q)))
     out.append(Segment(mode="release", t0=0.0, t1=0.0, weld=dict(free), meta=dict(part="release", planner="hpp")))
     return out, summ
+
+
+def recheck_rows(segs, mapping):
+    """the timed reference of every timed part of `segs` as FULL HPP rows (planners/hpp_planner.timed_full_q) -> {part: (n, nq_full)}, the input of
+    planners/hpp_planner.recheck (USER 2026-11-29 "yes to 1").  A part without full_q (no hpp_q, or no ramp) raises ValueError: never skipped."""
+    from world_model.v2.planners import hpp_planner as HPL
+    out = {}
+    for sg in segs:
+        ph = sg.meta.get("phases")
+        if not ph or ph[0][0] != "wb_track" or ph[0][2] <= 0:
+            continue
+        refs, fq = ph[0][1], sg.meta.get("full_q")
+        if fq is None:
+            raise ValueError(f"{sg.meta['part']}: no FULL q for the timed recheck")
+        out[sg.meta["part"]] = HPL.timed_full_q(np.hstack([refs["base"], refs["left"], refs["right"]]), fq, mapping)
+    return out

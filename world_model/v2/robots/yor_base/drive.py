@@ -29,6 +29,13 @@ DT = 0.005                 # = carry.DT (checked by the base tests)
 GAP_S = 0.5                # ASSUMED s: rest after each route segment (G0 smoke)
 END_SETTLE_S = 0.5         # ASSUMED s: extra hold after the last rest gap (G0 smoke ran route + 0.5 s)
 BRANCH_PERIOD_S = 0.25     # same as the arm moves
+def _trk_copy(tr):
+    """copy of the tracking state (lists copied, the PathFollower shallow-copied as for routes: it holds the SwerveBase, never deep-copy it)."""
+    if tr is None:
+        return None
+    return {k: (list(v) if isinstance(v, list) else copy.copy(v) if k == "lim" else v) for k, v in tr.items()}
+
+
 TRACK_STILL = 1e-9         # MODEL: a tracked base reference whose pose spread is below this stands still (moving() False: the load may rest on its support)
 PRE_STEER_MAX_S = 1.0      # ASSUMED s (USER 11-17 "wait for wheels"): the base stands STILL (twist 0) while the steer modules swing to +-90 deg before a "shift"; the shift starts when every module is within the swerve gate's
                            # gate_e0 (0.30 rad, existing ASSUMED) of that direction; after PRE_STEER_MAX_S without it the shift and the rest of the route are ABORTED and reported (flag shift_misaligned), never driven misaligned
@@ -172,8 +179,18 @@ class BaseDriver(CT.BaseDriver):
 
     def _track_twist(self):
         tr, sb, L = self.trk, self.sb, self.sb.lim
-        k = min(tr["k"], len(tr["base"]) - 1)
-        ref, ff = tr["base"][k], tr["base_d"][k] if tr["k"] < len(tr["base"]) else np.zeros(3)
+        if "tau" in tr:                                                # path clock (executor wb_track): the reference at tau, feed-forward scaled by r
+            x = min(tr["tau"] / DT, len(tr["base"]) - 1.0)
+            k = min(int(x), len(tr["base"]) - 2) if len(tr["base"]) > 1 else 0
+            w = x - k if len(tr["base"]) > 1 else 0.0
+            k1 = min(k + 1, len(tr["base"]) - 1)
+            ref = (1 - w) * tr["base"][k] + w * tr["base"][k1]
+            ref[2] = tr["base"][k][2] + w * float(SW._wrap(tr["base"][k1][2] - tr["base"][k][2]))
+            ff = tr["r"] * ((1 - w) * tr["base_d"][k] + w * tr["base_d"][k1])
+            tr["r_log"].append(tr["r"])
+        else:
+            k = min(tr["k"], len(tr["base"]) - 1)
+            ref, ff = tr["base"][k], tr["base_d"][k] if tr["k"] < len(tr["base"]) else np.zeros(3)
         p = sb.pose()
         e = ref[:2] - p[:2]
         ey = float(SW._wrap(ref[2] - p[2]))
@@ -193,6 +210,17 @@ class BaseDriver(CT.BaseDriver):
         tr["k"] += 1
         return tr["lim"]._limit(tw * g, DT), tw
 
+    def track_clock(self, tau, r):
+        """the executor's path clock for the next step (tau [s] along the reference, rate r)."""
+        if self.trk is not None:
+            self.trk["tau"], self.trk["r"] = float(tau), float(r)
+            self.trk.setdefault("r_log", [])
+
+    def track_gate(self):
+        """the alignment gate of the last tracking step (1 before the first)."""
+        tr = self.trk
+        return float(tr["gate"][-1]) if tr is not None and tr["gate"] else 1.0
+
     def stop_track(self):
         """end tracking -> record dict(n, pos_err p50 / p95 / max [m], yaw_err ... [deg], start, end, end_ref)."""
         tr, self.trk = self.trk, None
@@ -202,7 +230,9 @@ class BaseDriver(CT.BaseDriver):
         every = max(1, int(round(0.1 / DT)))                           # the error series every 0.1 s (diagnosis)
         return dict(kind="wb_track", level=tr["level"], n=len(tr["e_pos"]), pos_err_m=st(ep_), yaw_err_deg=st(ey), start=tr["p0"], moves=tr["moves"],
                     gate_min=float(g.min()), gate_frac_below_1=float((g < 1.0 - 1e-9).mean()), gate_drop=tr.get("gate_drop"),
-                    series=dict(dt_s=every * DT, pos_err_m=ep_[::every].tolist(), yaw_err_deg=ey[::every].tolist(), gate=g[::every].tolist()),
+                    clock_r_min=float(min(tr.get("r_log") or [1.0])),
+                    series=dict(dt_s=every * DT, pos_err_m=ep_[::every].tolist(), yaw_err_deg=ey[::every].tolist(), gate=g[::every].tolist(),
+                                r=list((tr.get("r_log") or [])[::every])),
                     end=self.sb.pose().tolist(), end_ref=tr["base"][-1].tolist(), slip_peak_mps=float(self.slip_peak))
 
     def __call__(self, ep):
@@ -250,6 +280,7 @@ class BaseDriver(CT.BaseDriver):
                     nom=(list(self.nom_t0), list(self.nom_t1), self._nom_end, self.T_nom, self.T_max), timeouts=list(self.timeouts), aborted_index=self.aborted_index,
                     acc_peak={k: list(v) for k, v in self.acc_peak.items()}, vh=[v.copy() for v in self._vh],
                     pf=None if self.pf is None else copy.copy(self.pf), last=None if self.last is None else copy.copy(self.last),
+                    trk=_trk_copy(getattr(self, "trk", None)),
                     sb=dict(th_cmd=sb.th_cmd.copy(), have_cmd=sb._have_cmd, sgn=sb._sgn.copy(), n_rev=sb.n_reversal, wi=sb._wi.copy(), yaw_off=sb.yaw_off,
                             v=sb._v.copy(), yaw_nom=sb.yaw_nom, lim=sb.lim))
 
@@ -261,6 +292,7 @@ class BaseDriver(CT.BaseDriver):
         if "nom" in s:
             (self.nom_t0, self.nom_t1, self._nom_end, self.T_nom, self.T_max), self.timeouts, self.aborted_index = (list(s["nom"][0]), list(s["nom"][1]), *s["nom"][2:]), list(s["timeouts"]), s["aborted_index"]
         self.pf = None if s["pf"] is None else copy.copy(s["pf"])
+        self.trk = _trk_copy(s.get("trk"))
         self.last = None if s["last"] is None else copy.copy(s["last"])
         b, sb = s["sb"], self.sb
         sb.th_cmd, sb._have_cmd, sb._sgn, sb.n_reversal, sb._wi = b["th_cmd"].copy(), b["have_cmd"], b["sgn"].copy(), b["n_rev"], b["wi"].copy()
