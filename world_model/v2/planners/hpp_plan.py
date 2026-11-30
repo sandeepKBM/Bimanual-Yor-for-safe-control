@@ -1,0 +1,186 @@
+"""planners/hpp_plan.py -- H4: an HPP solution (planners/hpp_planner.run) -> timed whole-body pieces and core.types Segments.  SIMULATION ONLY.
+
+Per part: rest-to-rest TOPP-RA over y = [base x, base y, base yaw (unwrapped), 14 arm joints (left 1..7, right 1..7)], plus the crate position
+(the crate entries of the part's FULL HPP q) on the carry parts P1, P2, P3.  The knots are the server's waypoints: samples of the planned path every
+validation step of path parameter, the same samples its clearance stats were taken on.  The spline passes through every knot; between knots it
+may leave the straight sample-to-sample line: `knot_dev` reports by how much (mid-knot), it is not checked here (the H7 checker sweeps the timed path).
+
+Limits (one source each):
+  arms     speed planners/closed_chain.vlim() (config.MANUAL, SPEC), accel closed_chain.QDD_MAX (ASSUMED, USER 11-17)
+  base     base_limits = (v_max, a_max, w_max, alpha_max) of the speed level, from the caller's backend (`backend.levels()[level]`, =
+           robots/yor_base/swerve.LEVELS, ASSUMED there; planners/ may not import robots/yor_base): x and y each <= v_max / sqrt(2) and
+           a_max / sqrt(2) (MODEL: the box inside the disc |v| <= v_max, |a| <= a_max), yaw <= w_max, alpha_max
+  crate    each axis of its acceleration <= a_plan on the carry parts (as closed_chain; the caller passes a_plan), no speed limit
+  ramp     closed_chain._ramp_profile with RAMP_T_S (ASSUMED, USER 11-17): the same jerk-limited ramps as the closed-chain planner
+The lift is held still by every HPP part (the server locks it): a part whose lift moves more than LIFT_TOL_M is refused.
+
+time_part(part, name, base_limits, a_plan, level) -> TimedPart;  segments(sol, base_limits, a_plan, level) -> list of Segment (mode, weld, meta["phases"] = [("wb_track", refs, T)]).
+"""
+from __future__ import annotations
+
+import dataclasses
+
+import numpy as np
+
+from world_model.v2.core.types import DT, SIDES, PlanRefused, Segment
+from world_model.v2.planners import closed_chain as CC
+
+PART_MODE = dict(G0="approach", G1="pregrasp", G2="grasp", P1="lift", P2="carry", P3="place")
+CARRY_PARTS = ("P1", "P2", "P3")
+ORDER = ("G0", "G1", "G2", "P1", "P2", "P3")
+LIFT_TOL_M = 1e-9            # MODEL: the server locks the lift joints by equal bounds; any motion above rounding is a bug
+KNOT_EPS = 1e-9              # knots closer than this (config distance) are merged
+RATIO_TOL = 1e-3             # ASSUMED: a sampled speed / accel may exceed its limit by this fraction (numerics of the DT sampling)
+TIGHTEN_ITERS = 8            # ASSUMED: at most this many re-timings with tightened limits, then PlanRefused("toppra_limits")
+
+
+@dataclasses.dataclass
+class TimedPart:
+    """arrays at the control period DT (n + 1 rows, t = k * DT, the last row at T)."""
+    name: str
+    T: float
+    t: np.ndarray
+    base: np.ndarray          # (n+1, 3) x, y, yaw
+    base_d: np.ndarray
+    lift: float
+    left: np.ndarray          # (n+1, 7)
+    right: np.ndarray
+    left_d: np.ndarray
+    right_d: np.ndarray
+    left_dd: np.ndarray
+    right_dd: np.ndarray
+    crate: np.ndarray | None  # (n+1, 3) on the carry parts
+    crate_dd: np.ndarray | None
+    summary: dict
+
+
+def limits(base_limits, a_plan=None, carry=False, level=None):
+    """base_limits = (v_max, a_max, w_max, alpha_max) -> (vel (n,), acc (n,), tags) of the y vector of time_part."""
+    v_b, a_b, w_b, al_b = (float(x) for x in base_limits)
+    v_arm, a_arm = CC.vlim(), float(CC.QDD_MAX)
+    vel = np.r_[np.full(2, v_b / np.sqrt(2.0)), w_b, v_arm, v_arm]
+    acc = np.r_[np.full(2, a_b / np.sqrt(2.0)), al_b, np.full(14, a_arm)]
+    if carry:
+        vel = np.r_[vel, np.full(3, CC.BIG_VEL)]
+        acc = np.r_[acc, np.full(3, float(a_plan) if a_plan is not None else CC.BIG_VEL)]
+    tags = dict(level=level, base_limits=[v_b, a_b, w_b, al_b], base="backend.levels() (= swerve.LEVELS, ASSUMED there); per-axis box v/sqrt2, a/sqrt2 (MODEL)",
+                arm_v="closed_chain.vlim (config.MANUAL, SPEC)", arm_a=f"closed_chain.QDD_MAX={CC.QDD_MAX} (ASSUMED, USER 11-17)",
+                crate_a=None if not carry else (f"a_plan={a_plan}" if a_plan is not None else "none (a_plan not given)"),
+                ramp=f"closed_chain.RAMP_T_S={CC.RAMP_T_S} (ASSUMED, USER 11-17)")
+    return vel, acc, tags
+
+
+def _knots(part, name):
+    q = np.asarray(part["q"], float)
+    if q.ndim != 2 or q.shape[1] != 18:
+        raise ValueError(f"{name}: q must be (n, 18), got {q.shape}")
+    if np.ptp(q[:, 3]) > LIFT_TOL_M:
+        raise PlanRefused(f"hpp_plan: the lift moves in {name} ({np.ptp(q[:, 3]):.2e} m)", reason="hpp_lift_moved", part=name)
+    base = q[:, :3].copy()
+    base[:, 2] = np.unwrap(base[:, 2])
+    Y = np.hstack([base, q[:, 4:18]])
+    if name in CARRY_PARTS:
+        Y = np.hstack([Y, np.asarray(part["hpp_q"], float)[:, -7:-4]])
+    ds = np.linalg.norm(np.diff(Y[:, :17], axis=0), axis=1)
+    keep = np.r_[True, ds > KNOT_EPS]
+    return Y[keep], float(q[0, 3])
+
+
+def time_part(part, name, base_limits, a_plan=None, level=None):
+    """one HPP part -> TimedPart (rest to rest).  PlanRefused(reason="toppra") when TOPP-RA finds no parametrization."""
+    import toppra as ta
+    import toppra.algorithm as alg
+    import toppra.constraint as tc
+    carry = name in CARRY_PARTS
+    Y, lift = _knots(part, name)
+    vel, acc, tags = limits(base_limits, a_plan, carry, level)
+    nd = Y.shape[1]
+    if len(Y) < 2:                                                     # a still part (e.g. G0 when the start pose is the grasp base pose)
+        z = np.zeros((1, nd))
+        return _pack(name, 0.0, np.zeros(1), Y[:1], z, z, lift, carry, dict(T=0.0, n_knots=int(len(Y)), knot_dev={}, limits=tags, still=True))
+    s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(Y[:, :17], axis=0), axis=1))]
+    s /= s[-1]
+    if len(s) < 3:
+        Y = np.vstack([Y[0], 0.5 * (Y[0] + Y[-1]), Y[-1]])
+        s = np.array([0.0, 0.5, 1.0])
+    path = ta.SplineInterpolator(s, Y)
+    grid = np.unique(np.r_[np.linspace(0.0, 1.0, CC.N_GRID), s, 0.5 * (s[1:] + s[:-1])])   # every knot and mid-knot: the spline bends at the knots
+
+    def solve(v_eff, a_eff):
+        cons = [tc.JointVelocityConstraint(np.vstack([-v_eff, v_eff]).T), tc.JointAccelerationConstraint(np.vstack([-a_eff, a_eff]).T)]
+        jc = alg.TOPPRA(cons, path, gridpoints=grid, parametrizer="ParametrizeConstAccel").compute_trajectory(0, 0)
+        if jc is None:
+            raise PlanRefused(f"hpp_plan: TOPP-RA found no feasible time parametrization of {name}", reason="toppra", part=name)
+        if CC.RAMP_T_S > 0 and jc.duration > 0:
+            ramp = CC._ramp_profile(jc, CC.RAMP_T_S)
+            T = float(ramp["T"])
+            n = max(int(np.ceil(T / DT - 1e-9)), 1)
+            ts = np.minimum(np.arange(n + 1) * DT, T)
+            sv, vv, uv = (np.interp(ts, ramp["t"], ramp[k]) for k in ("s", "v", "u"))
+            return T, ts, path(sv), path(sv, 1) * vv[:, None], path(sv, 2) * (vv ** 2)[:, None] + path(sv, 1) * uv[:, None]
+        T = float(jc.duration)
+        n = max(int(np.ceil(T / DT - 1e-9)), 1)
+        ts = np.minimum(np.arange(n + 1) * DT, T)
+        return T, ts, jc(ts, 0), jc(ts, 1), jc(ts, 2)
+
+    # the ramp (box-filtered path acceleration) keeps the limits only approximately on curved paths (closed_chain._ramp_profile doc): the limits
+    # given to TOPP-RA are tightened by the measured excess until the ramped profile holds the TRUE limits at every DT sample (RATIO_TOL)
+    v_eff, a_eff, it = vel.copy(), acc.copy(), 0
+    while True:
+        T, ts, y, yd, ydd = solve(v_eff, a_eff)
+        ratio_v, ratio_a = float(np.max(np.abs(yd) / vel)), float(np.max(np.abs(ydd) / acc))
+        if (ratio_v <= 1.0 + RATIO_TOL and ratio_a <= 1.0 + RATIO_TOL) or it >= TIGHTEN_ITERS:
+            break
+        it += 1
+        v_eff = v_eff / max(1.0, ratio_v * 1.005)
+        a_eff = a_eff / max(1.0, ratio_a * 1.01)
+    if ratio_v > 1.0 + RATIO_TOL or ratio_a > 1.0 + RATIO_TOL:
+        raise PlanRefused(f"hpp_plan: {name} exceeds its limits after {it} tightenings (speed x{ratio_v:.3f}, accel x{ratio_a:.3f})",
+                          reason="toppra_limits", part=name)
+    mid = path(0.5 * (s[1:] + s[:-1]))                                 # mid-knot: spline vs the straight sample-to-sample line
+    lin = 0.5 * (Y[1:] + Y[:-1])
+    dev = np.abs(mid - lin)
+    knot_dev = dict(base_xy_m=float(np.linalg.norm(dev[:, :2], axis=1).max()), yaw_rad=float(dev[:, 2].max()), arm_rad=float(dev[:, 3:17].max()))
+    if carry:
+        knot_dev["crate_m"] = float(np.linalg.norm(dev[:, 17:20], axis=1).max())
+    summ = dict(T=round(T, 4), n_knots=int(len(s)), knot_dev=knot_dev, ratio_v_max=round(ratio_v, 4), ratio_a_max=round(ratio_a, 4), tightenings=it,
+                limits=tags)
+    return _pack(name, T, ts, y, yd, ydd, lift, carry, summ)
+
+
+def _pack(name, T, ts, y, yd, ydd, lift, carry, summ):
+    return TimedPart(name=name, T=float(T), t=np.asarray(ts, float), base=y[:, :3], base_d=yd[:, :3], lift=float(lift),
+                     left=y[:, 3:10], right=y[:, 10:17], left_d=yd[:, 3:10], right_d=yd[:, 10:17], left_dd=ydd[:, 3:10], right_dd=ydd[:, 10:17],
+                     crate=y[:, 17:20] if carry else None, crate_dd=ydd[:, 17:20] if carry else None, summary=summ)
+
+
+def wb_refs(tp):
+    """the payload of the ("wb_track", refs, T) phase."""
+    return dict(t=tp.t, base=tp.base, base_d=tp.base_d, lift=tp.lift, left=tp.left, right=tp.right, left_d=tp.left_d, right_d=tp.right_d)
+
+
+def _q_ref(tp):
+    def f(t):
+        k = int(np.clip(round(float(t) / DT), 0, len(tp.t) - 1))
+        return {s: (getattr(tp, s)[k], getattr(tp, f"{s}_d")[k], getattr(tp, f"{s}_dd")[k]) for s in SIDES}
+    return f
+
+
+def segments(sol, base_limits, a_plan=None, level=None):
+    """an HPP solution {part: part dict} -> (list of Segment, {part: summary}).  Parts in ORDER that the solution holds; a "grasp"-mode
+    solution (G0..G2 present) gets a zero-length weld-on segment between G2 and P1; every solution ends with a zero-length release segment."""
+    names = [n for n in ORDER if n in sol]
+    if not names:
+        raise ValueError("hpp_plan.segments: no parts in the solution")
+    out, summ = [], {}
+    welded = {s: True for s in SIDES}
+    free = {s: False for s in SIDES}
+    for n in names:
+        if n == "P1" and "G2" in names:
+            out.append(Segment(mode="grasp", t0=0.0, t1=0.0, weld=dict(welded), meta=dict(part="weld_on", planner="hpp")))
+        tp = time_part(sol[n], n, base_limits, a_plan, level)
+        summ[n] = tp.summary
+        out.append(Segment(mode=PART_MODE[n], t0=0.0, t1=tp.T, q_ref=_q_ref(tp), weld=dict(welded if n in CARRY_PARTS else free),
+                           meta=dict(part=n, planner="hpp", phases=[("wb_track", wb_refs(tp), tp.T)], timing=tp.summary)))
+    out.append(Segment(mode="release", t0=0.0, t1=0.0, weld=dict(free), meta=dict(part="release", planner="hpp")))
+    return out, summ
