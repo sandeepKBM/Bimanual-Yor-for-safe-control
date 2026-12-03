@@ -36,7 +36,10 @@ class Row:
 
 
 def bound_margin(value: float, b: Bound) -> float:
-    """distance of `value` inside the interval [b.lo, b.hi] (negative = outside); +-inf ends do not bind."""
+    """distance of `value` inside the interval [b.lo, b.hi] (negative = outside); +-inf ends do not bind.  A NaN value is no
+    measurement: -inf (outside), never +inf."""
+    if math.isnan(value):
+        return -math.inf
     m = math.inf
     if math.isfinite(b.lo):
         m = min(m, value - b.lo)

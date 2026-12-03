@@ -7,11 +7,12 @@ import pytest
 
 from world_model.v2.backends.carry import carry as CR
 from world_model.v2.core import registry as RG
+from world_model.v2.core import results as RS
 from world_model.v2.planners import hpp_plan as HP
 
 BASE_LIMITS = (0.5, 0.5, 1.0, 1.0)          # test value: (v_max, a_max, w_max, alpha_max) of a speed level
 SEG_KEYS = ("phases", "backup_phases", "accel")
-REAL = pathlib.Path("/common/users/ss5772/bimanual_data/results/hpp_grasp_2026-11-28/dbg4_w3")
+REAL = pathlib.Path(RS.HPP_GRASP_SOLUTION_W3)
 
 
 def _part(n=5, dbase=0.1, darm=0.1, carry=False):
@@ -94,3 +95,11 @@ def test_carry_paths_refuse_hpp_instead_of_falling_back():
     assert CR.carry_planner("closed_chain") == "closed_chain" and CR.carry_planner("scripted") == "scripted"
     with pytest.raises(ValueError, match="not run by the carry episode"):
         CR.carry_planner("hpp")
+
+
+def test_probe_refuses_hpp_instead_of_scripted():
+    """the probe's rest envelope used to build a scripted envelope for any planner but closed_chain (fallback audit 12-03, B1)."""
+    import pytest
+    from world_model.v2.backends.carry import probe as P
+    with pytest.raises(ValueError, match="not run by the carry episode"):
+        P._rest_envelope("box", "hpp")

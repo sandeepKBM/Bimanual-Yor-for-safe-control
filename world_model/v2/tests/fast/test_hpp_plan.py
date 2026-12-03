@@ -84,7 +84,7 @@ def test_grasp_mode_segments():
     for s in segs:
         if s.meta["part"] in HP.ORDER:
             (kind, refs, T), = s.meta["phases"]
-            assert kind == "wb_track" and T == pytest.approx(s.t1) and refs["base"].shape[1] == 3 and refs["left"].shape[1] == 7
+            assert kind == "wb_track" and T == pytest.approx(s.t1 - s.t0) and refs["base"].shape[1] == 3 and refs["left"].shape[1] == 7
             q = s.q_ref(T)
             assert set(q) == {"left", "right"} and len(q["left"]) == 3
     assert set(summ) == set(HP.ORDER)

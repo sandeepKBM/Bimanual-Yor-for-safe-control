@@ -245,10 +245,10 @@ def covers(covered, route) -> str:
     try:
         if len(route) > int(covered["n_segments_max"]):
             return f"{len(route)} segments > measured max {covered['n_segments_max']}"
-        for k, v in route:
-            if k in ("line", "shift") and abs(float(v)) > float(covered["line_m_max"]) + 1e-12:
+        for k, v in route:                                  # `not (x <= max)`: a NaN value or max is refused, never passed
+            if k in ("line", "shift") and not abs(float(v)) <= float(covered["line_m_max"]) + 1e-12:
                 return f"|line| {abs(float(v)):g} m > measured max {covered['line_m_max']} m"
-            if k == "turn" and abs(float(v)) > float(covered["turn_deg_max"]) + 1e-12:
+            if k == "turn" and not abs(float(v)) <= float(covered["turn_deg_max"]) + 1e-12:
                 return f"|turn| {abs(float(v)):g} deg > measured max {covered['turn_deg_max']} deg"
     except (KeyError, TypeError, ValueError):
         return "covered malformed"
