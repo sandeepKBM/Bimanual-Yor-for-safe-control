@@ -18,10 +18,6 @@ CLEARANCE_MIN = 0.005    # ASSUMED, same as pan CLAMP clear
 _DMAX = 0.10
 
 
-# MODEL (measured on the model, safety-math review 2026-12-03): the early return compares hull-point MEANS but ra, rb are radii about the geom
-# ORIGIN, so it is sound only while the two hulls' mean-to-origin offsets sum to <= HULL_MEAN_PAD.  Largest offset today 0.0491 m (arm_link2_col);
-# world, load and cup hulls 0.  An arm-arm pair (0.098 m) would break it; tests/fast/test_sweep_cutoff.py guards the offsets.
-HULL_MEAN_PAD = 0.05      # m
 
 def _robot_side(m, g):
     n = m.body(m.geom_bodyid[g]).name or ""
@@ -125,7 +121,7 @@ def _dist(m, d, a, b, dmax=_DMAX):
     Pb, rb = _hull_pts(m, b)
     Wa = Pa @ d.geom_xmat[a].reshape(3, 3).T + d.geom_xpos[a]
     Wb = Pb @ d.geom_xmat[b].reshape(3, 3).T + d.geom_xpos[b]
-    if np.linalg.norm(Wa.mean(0) - Wb.mean(0)) > ra + rb + dmax + HULL_MEAN_PAD:
+    if np.linalg.norm(d.geom_xpos[a] - d.geom_xpos[b]) > ra + rb + dmax:      # each hull lies within its radius of its geom ORIGIN: exact lower bound
         return dmax
     dist = _gjk(Wa, Wb)
     if dist > 2e-5:

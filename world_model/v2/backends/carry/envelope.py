@@ -260,10 +260,12 @@ class Envelope:
             for pi in V:
                 for acc in self.accel_corners(a):
                     val, det = self.u(wp, pi, acc, mode)
-                    if val > best[0]:
+                    if val > best[0] or val != val:
                         best = (val, dict(wp=wp, m=round(float(pi[0]), 4),
                                           c=(pi[1:4] / pi[0]).round(4).tolist() if pi[0] > 0 else None,
                                           a=acc.round(3).tolist(), **det))
+        if best[0] != best[0]:                     # a NaN utilisation is no measurement: +inf, so every consumer (u <= limit, m_max, a_max) refuses
+            return (float("inf"), dict(best[1] or {}, nonfinite=True))
         return best
 
     def m_max(self, contents: OB.Contents, wps, a=0.0, mode="two", m_cap=6.0, tol=1e-3, limit=1.0):

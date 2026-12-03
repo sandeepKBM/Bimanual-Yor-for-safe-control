@@ -110,7 +110,13 @@ def support_row(task, spec, contents, world, disp=None):
         be = BR.default_backend()
         sup = be.supports(world)[td.goal_support]
         dest = np.array([*be.goal(world)["goal_xy"], o_ref[2]], float)
-        yaw = float(be.support_geo(world, td.goal_support)["obj_yaw"])     # the object's world yaw at the goal (start yaw + base turn)
+        geo = be.support_geo(world, td.goal_support)                     # the ORIENTED goal support (bookcase yaw) and the object's goal yaw
+        from world_model.v2.checks import support as SUP
+        r = SUP.support_row(td, dest[:2], sup["x"], sup["y"], spec.empty_mass, spec.empty_com, contents, geo=geo)
+        # the yawed support is checked as its own rectangle (its axis-aligned bounding box overstated the margin: safety-math review 2026-12-03)
+        return dict(ok=bool(r.ok), margin_m=None if r.margin is None else round(float(r.margin), 4), worst=r.worst, support=sup, oriented_geo=geo,
+                    guarantee="proof under MODEL (checks/support.support_row on the oriented support; rigid object on a flat support: at rest iff "
+                              "the total COM is over the contact rectangle; placement at the nominal destination, placement error NOT covered)")
     else:
         yaw = float(getattr(world, "obj_yaw", 0.0) or 0.0)
         tops = SC.support_tops(world)
@@ -136,7 +142,7 @@ def support_row(task, spec, contents, world, disp=None):
         marg = min(c[0] - sup["x"][0], sup["x"][1] - c[0], c[1] - sup["y"][0], sup["y"][1] - c[1], hx - abs(off[0]), hy - abs(off[1]))
         if disc is not None:    # COM over (disc ∩ support top).  The test ||M (c - dest)|| <= disc M is convex in pi, so its worst case over the contents polytope is at a vertex: exact
             marg = min(marg, disc - float(np.linalg.norm(c - dest[:2])))
-        if marg < worst:
+        if marg < worst or marg != marg:
             worst, worst_v = marg, dict(m=round(float(pi[0]), 3), c=(pi[1:4] / max(pi[0], 1e-9)).round(4).tolist())
     return dict(ok=bool(worst >= 0.0), margin_m=round(float(worst), 4), worst=worst_v, support=sup, region=[[x0, x1], [y0, y1]],
                 **({} if disc is None else dict(disc=dict(centre=[round(float(v), 4) for v in dest[:2]], radius=round(float(disc), 4)))),

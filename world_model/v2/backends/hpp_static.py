@@ -47,6 +47,8 @@ def quat_R(q):
     """rotation matrix of a quaternion (x, y, z, w)."""
     x, y, z, w = (float(v) for v in q)
     n = np.sqrt(x * x + y * y + z * z + w * w)
+    if not (np.isfinite(n) and n > 1e-9):
+        raise ValueError(f"quat_R: quaternion {tuple(q)} has norm {n} (not a rotation)")
     x, y, z, w = x / n, y / n, z / n, w / n
     return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],

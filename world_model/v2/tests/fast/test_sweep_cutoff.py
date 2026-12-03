@@ -45,15 +45,24 @@ def test_capped_pair_cannot_flip_ok():
         assert cut - lm - pm >= clr + BSW.CUTOFF_PAD - 1e-12
 
 
-@pytest.mark.parametrize("task", ["box_behind", "tray6_behind"])
-def test_hull_mean_offsets_within_pad(task):
-    """clearance._dist's early return is sound only while (robot or load hull mean offset) + (load or world hull mean offset) <= HULL_MEAN_PAD
-    (safety-math review 2026-12-03; the sweep forms robot-vs-world, robot-vs-load and load-vs-world pairs, never arm-vs-arm)."""
-    m = BSW._episode(BSW.world_default(task)).m
-    base_root = m.body_rootid[m.body("base").id]
-    valid = lambda g: bool(m.geom_contype[g] | m.geom_conaffinity[g]) and m.geom_type[g] in (
-        mujoco.mjtGeom.mjGEOM_MESH, mujoco.mjtGeom.mjGEOM_BOX, mujoco.mjtGeom.mjGEOM_CYLINDER)
-    off = lambda g: float(np.linalg.norm(CL._hull_pts(m, g)[0].mean(0)))
-    robot = [off(g) for g in range(m.ngeom) if valid(g) and m.body_rootid[m.geom_bodyid[g]] == base_root]
-    other = [off(g) for g in range(m.ngeom) if valid(g) and m.body_rootid[m.geom_bodyid[g]] != base_root and m.geom(g).name != "floor"]
-    assert max(robot) + max(other) <= CL.HULL_MEAN_PAD, (max(robot), max(other))
+def test_early_return_is_a_lower_bound_for_arm_pairs():
+    """clearance._dist skips GJK only when |origin_a - origin_b| - ra - rb > dmax (each hull lies within its radius of its geom origin); arm-vs-arm
+    pairs, whose hull means sit up to 0.098 m off their origins, get the true distance (safety-math review 2026-12-03)."""
+    m = BSW._episode(BSW.world_default("box_behind")).m
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    names = [m.geom(g).name for g in range(m.ngeom)]
+    L = [g for g, n in enumerate(names) if n.startswith("left_arm_link") and n.endswith("_col")]
+    R = [g for g, n in enumerate(names) if n.startswith("right_arm_link") and n.endswith("_col")]
+    assert L and R
+    for a in L:
+        for b in R:
+            Pa, _ = CL._hull_pts(m, a)
+            Pb, _ = CL._hull_pts(m, b)
+            true = CL._gjk(Pa @ d.geom_xmat[a].reshape(3, 3).T + d.geom_xpos[a], Pb @ d.geom_xmat[b].reshape(3, 3).T + d.geom_xpos[b])
+            for dmax in (0.05, 0.10, 0.20):
+                got = CL._dist(m, d, a, b, dmax)
+                if true < dmax:                                      # the unsafe direction: reporting more than the true distance under the cap
+                    assert got <= true + 1e-6, (names[a], names[b], dmax, got, true)
+                else:
+                    assert got == pytest.approx(dmax), (names[a], names[b], dmax, got, true)

@@ -187,7 +187,7 @@ def torque_row(env: BaseLoads, contents, accs: dict, name="base_torque") -> Row:
                     j = int(np.argmax(r_t))
                     u_t, u_f = float(r_t[j]), float(fz / env.F_cap)
                     u = max(u_t, u_f)
-                    if u > best:
+                    if u > best or u != u:
                         info = dict(kind=kind, arm=arm, binding="torque" if u_t >= u_f else "claw_Fz", joint=j + 1, u_tau=round(u_t, 4),
                                     u_Fz=round(u_f, 4), contents_m=round(vert[0], 3), contents_com_obj=np.round(vert[1], 4).tolist())
                         if kind == "line":
@@ -258,7 +258,7 @@ def claw_dynamic_row(env: ClawLoads, contents, accs: dict, name="claw_dynamic") 
                     G_ = np.array([s_[arm] - f0 for s_ in st], float)
                     fz = abs(f0 + G_[2] * al + G_[3] * w2) if kind == "turn" else abs(f0) + acc.a_lin * float(np.hypot(G_[0], G_[1]))
                     fz += spr
-                    if fz > best:
+                    if fz > best or fz != fz:
                         info = dict(kind=kind, arm=arm, Fz_N=round(fz, 3), Fz_static_N=round(abs(f0), 3), F_cap_N=round(float(env.F_cap), 3), contents_m=round(vert[0], 3), contents_com_obj=np.round(vert[1], 4).tolist())
                         if kind == "turn":
                             info.update(alpha=al, w2=round(w2, 4), spread_N=round(spr, 3))
@@ -341,7 +341,7 @@ def open_content_base_row(mug: MugGeom, corners, accs: dict, name="base_open_con
         ratio = a_h / G                                         # f_z = g: no vertical acceleration (flat floor)
         for term, l in lim.items():
             mg = (l - ratio) * G
-            if mg < worst:
+            if mg < worst or mg != mg:
                 worst, wv = float(mg), dict(kind=kind, term=term, a_xy=round(a_h, 4), ratio=round(ratio, 4), limit=round(l, 4), corner=ci,
                                             limits={k: round(v, 4) for k, v in lim.items()})
     ok = bool(worst >= 0.0)

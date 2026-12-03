@@ -75,7 +75,7 @@ def support_row(t: TaskDef, dest_xy, sup_x, sup_y, empty_mass, empty_com, conten
         marg = min(_dist(planes, c)) if oriented else min(c[0] - x0, x1 - c[0], c[1] - y0, y1 - c[1])
         if disc is not None:
             marg = min(marg, disc - float(np.linalg.norm(c - dest)))
-        if marg < worst:
+        if marg < worst or marg != marg:
             worst, worst_v = float(marg), dict(m=round(float(pi[0]), 3), c=(pi[1:4] / max(pi[0], 1e-9)).round(4).tolist())
     if oriented:                                # region = the AABB of the contact polygon's bounding half-planes is not defined: report the object rectangle's and the support's AABB intersection
         x0, x1 = max(dest[0] - hx, sup_x[0]), min(dest[0] + hx, sup_x[1])
@@ -187,7 +187,7 @@ def _support_row_set(t, dest, sup_x, sup_y, empty_mass, empty_com, contents, geo
         m_sup = rect_margin(dest + _rot(obj_yaw) @ off - sup_c, e_sup + arc, hs, sup_yaw, float(b["sup_yaw_hw"]))
         m_obj = rect_margin(off, (0.0, 0.0), (hx, hy), 0.0, 0.0)                            # COM and footprint turn together: yaw-free in the object frame
         marg = min(m_sup, m_obj)
-        if marg < worst:
+        if marg < worst or marg != marg:
             worst, worst_v = float(marg), dict(m=round(float(pi[0]), 3), c=(pi[1:4] / max(pi[0], 1e-9)).round(4).tolist(), face="support" if m_sup <= m_obj else "object")
     x0, x1 = max(dest[0] - hx, sup_x[0]), min(dest[0] + hx, sup_x[1])
     y0, y1 = max(dest[1] - hy, sup_y[0]), min(dest[1] + hy, sup_y[1])

@@ -117,3 +117,20 @@ def test_carry_cert_support_row_turns_offset():
         c = np.asarray(be_goal, float) + _rot(g["obj_yaw"]) @ off
         want = min(want, c[0] - sup["x"][0], sup["x"][1] - c[0], c[1] - sup["y"][0], sup["y"][1] - c[1], hx - abs(off[0]), hy - abs(off[1]))
     assert r["margin_m"] == round(float(want), 4), (r["margin_m"], want)
+
+
+def test_carry_cert_yawed_bookcase_is_oriented():
+    """safety-math review 2026-12-03: at bc_yaw = 0.15 the axis-aligned box of the shelf gave 0.0095 m; the exact (oriented) margin is 0.008169 m."""
+    import dataclasses
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import probe as PR
+    from world_model.v2.backends import base_route as BR
+    w = dataclasses.replace(CC.world_default("box_bookcase"), bookcase=True, bc_yaw=0.15)
+    spec = PR.interval_spec("box", *PR.prior_contents("box"), world=w)
+    r = CC.support_row("box_bookcase", spec, spec.contents, w)
+    t = TK.task("box_bookcase")
+    be = BR.default_backend()
+    sup = be.supports(w)[t.goal_support]
+    r2 = SUP.support_row(t, np.array(be.goal(w)["goal_xy"]), sup["x"], sup["y"], spec.empty_mass, spec.empty_com, spec.contents,
+                         geo=be.support_geo(w, t.goal_support))
+    assert abs(r["margin_m"] - round(r2.margin, 4)) < 1e-9 and abs(r2.margin - 0.008169) < 5e-6, (r["margin_m"], r2.margin)

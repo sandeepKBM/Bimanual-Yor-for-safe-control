@@ -94,7 +94,7 @@ def zmp_margin(m, p, poly: Polygon, kind: str, acc: Accel):
         else:
             raise ValueError(kind)
         for mg, info in cases:
-            if mg < best:
+            if mg < best or mg != mg:
                 best, arg = float(mg), dict(info, edge=n.astype(int).tolist(), com_xy=c[:2].round(4).tolist(), com_z=round(float(c[2]), 4), M=round(M, 3))
     return best, arg
 
@@ -111,7 +111,7 @@ def tip_row(model: MassModel, contents, polys: dict, accs: dict, name="base_tip"
             p = np.vstack([model.p, pc])
             for kind, poly in polys.items():
                 mg, info = zmp_margin(m, p, poly, kind, accs[kind])
-                if mg < worst:
+                if mg < worst or mg != mg:
                     worst, wv = mg, dict(info, kind=kind, contents_m=round(float(mm), 3), contents_com_obj=np.round(v, 4).tolist())
     ok = bool(worst >= 0.0)
     srcs = {k: dict(a_lin=a.a_lin, alpha=a.alpha, w=a.w, source=a.source, src=a.src) for k, a in accs.items()}
