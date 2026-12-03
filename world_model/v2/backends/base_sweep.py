@@ -46,7 +46,7 @@ from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core import tasks as TK
 
 DMAX = 0.10               # m: smallest distance cut-off (= clearance._DMAX); a sweep raises it with cutoff() when its threshold needs more
-CUTOFF_PAD = 0.01         # m, MODEL: how far above the threshold (plus margins) the cut-off sits
+CUTOFF_PAD = 0.01         # m, ASSUMED (a chosen pad; any value > 0 keeps the cut-off above the threshold): how far above the threshold (plus margins) the cut-off sits
 _EP = {}                  # world repr -> CarryEpisode (built once, ~6 s)
 
 
@@ -199,7 +199,7 @@ def support_geo(world, goal_support):
     g = goal(world)
     ob = object_box(world)
     return dict(sup_yaw=float(sup.get("yaw", 0.0)), sup_centre=sup.get("centre"), sup_half=sup.get("half"),
-                obj_yaw=float((ob["yaw"] + (g["heading"] - start_pose(world)[2]) + np.pi / 2) % np.pi - np.pi / 2),      # a rectangle is symmetric under pi: folded to [-pi/2, pi/2)
+                obj_yaw=float((ob["yaw"] + (g["heading"] - start_pose(world)[2]) + np.pi) % (2 * np.pi) - np.pi),      # wrapped to [-pi, pi), NOT folded mod pi: the COM offset turns with it
                 footprint=(2 * ob["half"][0], 2 * ob["half"][1]) if hasattr(world, "box_outer") else None)
 
 

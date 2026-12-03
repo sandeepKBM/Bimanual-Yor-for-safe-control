@@ -82,8 +82,9 @@ def reach_row(fk_miss_pos, fk_miss_rot, tol_pos, tol_rot, t=None, name="reach"):
     ok = bool(m[k] >= 0.0)
     worst = dict(index=k, t=None if t is None else float(np.asarray(t)[k]), pos_miss=float(p[k]), rot_miss=float(r[k]), pos_max=float(p.max()), rot_max=float(r.max()),
                  tol_pos=float(tol_pos), tol_rot=float(tol_rot))
-    return Row(name, ok=ok, margin=float(m[k]), unit="1 - miss/tol", guarantee="proof" if ok else "refuted", worst=worst, n=int(len(p)),
-               assumptions=dict(tol_pos=dict(v=tol_pos, tag="ASSUMED (carry.PATH_IK_TOL)"), tol_rot=dict(v=tol_rot, tag="ASSUMED"), fk="MODEL (MuJoCo FK of the plan model)"),
+    return Row(name, ok=ok, margin=float(m[k]), unit="1 - miss/tol", guarantee="sampled" if ok else "refuted", worst=worst, n=int(len(p)),
+               assumptions=dict(tol_pos=dict(v=tol_pos, tag="ASSUMED (carry.PATH_IK_TOL)"), tol_rot=dict(v=tol_rot, tag="ASSUMED"), fk="MODEL (MuJoCo FK of the plan model)",
+                            n_samples=int(len(p)), sampling="checked at the path samples only; between samples NOT covered (USER 2026-12-02: sampled)"),
                why="" if ok else f"FK miss {p[k]:.2e} m / {r[k]:.2e} rad at sample {k} exceeds {tol_pos:.1e} / {tol_rot:.1e}")
 
 
@@ -106,7 +107,8 @@ def closed_chain_row(T_obj_from_left, T_obj_from_right, eps_pos=EPS_CC_POS, eps_
     ok = bool(m[k] >= 0.0)
     worst = dict(index=k, t=None if t is None else float(np.asarray(t)[k]), dpos=float(dp[k]), drot=float(dr[k]), dpos_max=float(dp.max()), drot_max=float(dr.max()),
                  eps_pos=eps_pos, eps_rot=eps_rot)
-    return Row(name, ok=ok, margin=float(m[k]), unit="1 - err/eps", guarantee="proof" if ok else "refuted", worst=worst, n=int(len(dp)),
+    return Row(name, ok=ok, margin=float(m[k]), unit="1 - err/eps", guarantee="sampled" if ok else "refuted", worst=worst, n=int(len(dp)),
                assumptions=dict(eps_pos=dict(v=eps_pos, tag="ASSUMED (A1)"), eps_rot=dict(v=eps_rot, tag="ASSUMED (A1)"),
-                                note="rigid weld: a mismatch becomes internal force (11-03: 39.6 N on the scripted box path)"),
+                                note="rigid weld: a mismatch becomes internal force (11-03: 39.6 N on the scripted box path)",
+                                n_samples=int(len(dp)), sampling="checked at the path samples only; between samples NOT covered (USER 2026-12-02: sampled)"),
                why="" if ok else f"arms disagree on the object pose by {dp[k]:.2e} m / {dr[k]:.2e} rad at sample {k}")

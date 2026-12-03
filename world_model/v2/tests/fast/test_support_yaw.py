@@ -77,3 +77,44 @@ def test_set_row_is_below_every_sampled_member():
             worst = min(worst, _member_margin(dp, off, hx, hy, oy, sc, b["sup_half_lo"], sy))
     assert r.margin <= worst + 1e-9, (r.margin, worst)
     assert worst - r.margin < 0.02                     # and not far below: the enclosure costs at most the chord terms
+
+
+def test_goal_yaw_not_folded_mod_pi():
+    """safety-math review 2026-12-03: support_geo folded the object yaw mod pi, so a turned-by-pi crate turned its COM offset by 0.
+    box_behind turns the base by pi: the goal yaw is +-pi, and a one-sided COM set lands on the other side."""
+    from world_model.v2.backends import base_sweep as BSW
+    from world_model.v2.core.worlds import objects as OB
+    t = TK.task("box_behind")
+    w = BSW.world_default("box_behind")
+    g = BSW.support_geo(w, t.goal_support)
+    turn = BSW.goal(w)["heading"] - BSW.start_pose(w)[2] + BSW.object_box(w)["yaw"]
+    assert abs(math.remainder(g["obj_yaw"] - turn, 2 * math.pi)) < 1e-9
+    spec = OB.boxed()
+    asym = Contents(0.5, 5.0, np.array([[0.07, 0.0, 0.05]]))
+    geo = dict(sup_yaw=0.0, sup_centre=(0.0, 0.0), sup_half=(0.20, 0.15), footprint=(0.20, 0.30), obj_yaw=math.pi)
+    r = SUP.support_row(t, np.array([-0.15, 0.0]), (-0.2, 0.2), (-0.15, 0.15), spec.empty_mass, spec.empty_com, asym, geo=geo)
+    m = 5.0
+    off_x = (spec.empty_mass * spec.empty_com[0] + m * 0.07) / (spec.empty_mass + m)
+    assert r.margin < 0 and abs(r.margin - min((-0.15 - off_x) + 0.20, 0.10 - abs(off_x))) < 1e-9, r.margin
+
+
+def test_carry_cert_support_row_turns_offset():
+    """carry_cert.support_row uses the same goal yaw as checks/support (it added the offset unturned)."""
+    from world_model.v2.backends import base_sweep as BSW
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.core.worlds import objects as OB
+    w = BSW.world_default("box_behind")
+    spec = OB.boxed()
+    asym = Contents(0.5, 5.0, np.array([[0.07, 0.0, 0.05]]))
+    r = CC.support_row("box_behind", spec, asym, w)
+    g = BSW.support_geo(w, TK.task("box_behind").goal_support)
+    assert r["obj_yaw"] == round(g["obj_yaw"], 6)
+    be_goal = BSW.goal(w)["goal_xy"]
+    sup = r["support"]
+    hx, hy = w.box_outer[0] / 2, w.box_outer[1] / 2
+    want = np.inf
+    for pi in asym.pi_vertices():                               # independent recompute: COM turned by the goal yaw
+        off = (spec.empty_mass * spec.empty_com[:2] + pi[1:3]) / (spec.empty_mass + pi[0])
+        c = np.asarray(be_goal, float) + _rot(g["obj_yaw"]) @ off
+        want = min(want, c[0] - sup["x"][0], sup["x"][1] - c[0], c[1] - sup["y"][0], sup["y"][1] - c[1], hx - abs(off[0]), hy - abs(off[1]))
+    assert r["margin_m"] == round(float(want), 4), (r["margin_m"], want)

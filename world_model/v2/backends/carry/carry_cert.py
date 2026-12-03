@@ -107,7 +107,9 @@ def support_row(task, spec, contents, world, disp=None):
         be = BR.default_backend()
         sup = be.supports(world)[td.goal_support]
         dest = np.array([*be.goal(world)["goal_xy"], o_ref[2]], float)
+        yaw = float(be.support_geo(world, td.goal_support)["obj_yaw"])     # the object's world yaw at the goal (start yaw + base turn)
     else:
+        yaw = float(getattr(world, "obj_yaw", 0.0) or 0.0)
         tops = SC.support_tops(world)
         sup = tops["shelf"] if plan_key(task) == "box" else tops["counter"]
         dest = o_ref + (sum(np.asarray(dl, float) for _, dl in CR.plan_moves(plan_key(task))) if disp is None else np.asarray(disp, float))
@@ -120,16 +122,20 @@ def support_row(task, spec, contents, world, disp=None):
         hx, hy = (OB.TRAY["lx"] / 2, OB.TRAY["ly"] / 2) if task.startswith("tray") else ((world.box_outer[0] / 2, world.box_outer[1] / 2) if hasattr(world, "box_outer") else (OB.BOX["lx"] / 2, OB.BOX["ly"] / 2))
     x0, x1 = max(dest[0] - hx, sup["x"][0]), min(dest[0] + hx, sup["x"][1])
     y0, y1 = max(dest[1] - hy, sup["y"][0]), min(dest[1] + hy, sup["y"][1])
+    R = np.array([[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]])
     worst, worst_v = np.inf, None
     for pi in contents.pi_vertices():
         M = spec.empty_mass + pi[0]
-        c = dest[:2] + (spec.empty_mass * spec.empty_com[:2] + pi[1:3]) / M
-        marg = min(c[0] - x0, x1 - c[0], c[1] - y0, y1 - c[1])
+        off = (spec.empty_mass * spec.empty_com[:2] + pi[1:3]) / M      # object frame: turns with the object (USER 2026-12-02 "rotate with the content's COM")
+        c = dest[:2] + R @ off
+        # contact = support top ∩ object footprint: the support faces in the world, the object faces in the object's own frame (= the old
+        # axis-aligned intersection at yaw 0)
+        marg = min(c[0] - sup["x"][0], sup["x"][1] - c[0], c[1] - sup["y"][0], sup["y"][1] - c[1], hx - abs(off[0]), hy - abs(off[1]))
         if disc is not None:    # COM over (disc ∩ support top).  The test ||M (c - dest)|| <= disc M is convex in pi, so its worst case over the contents polytope is at a vertex: exact
             marg = min(marg, disc - float(np.linalg.norm(c - dest[:2])))
         if marg < worst:
             worst, worst_v = marg, dict(m=round(float(pi[0]), 3), c=(pi[1:4] / max(pi[0], 1e-9)).round(4).tolist())
-    return dict(ok=bool(worst >= 0.0), margin_m=round(float(worst), 4), worst=worst_v, support=sup, region=[[x0, x1], [y0, y1]],
+    return dict(ok=bool(worst >= 0.0), margin_m=round(float(worst), 4), worst=worst_v, support=sup, region=[[x0, x1], [y0, y1]], obj_yaw=round(yaw, 6),
                 **({} if disc is None else dict(disc=dict(centre=[round(float(v), 4) for v in dest[:2]], radius=round(float(disc), 4)))),
                 guarantee="proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact "
                           "rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)")
