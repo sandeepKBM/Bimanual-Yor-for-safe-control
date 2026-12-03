@@ -136,12 +136,19 @@ def polygons(task: str = "box_behind") -> dict:
 @functools.lru_cache(maxsize=1)
 def card():
     """the BASE_ACCEL_CARD json (core/results.py): per command of core/base_box.CARD_GRID the joint achieved base acceleration peaks per segment kind."""
-    return read_card(R.BASE_ACCEL_CARD)
+    if R.BASE_ACCEL_CARD is None:
+        return {}
+    try:
+        c = read_card(R.BASE_ACCEL_CARD)
+    except (OSError, ValueError):
+        return {}
+    return c if isinstance(c, dict) else {}
 
 
 def card_commands() -> tuple:
-    """the commands of the card, sorted."""
-    return tuple(sorted(float(x) for x in card()["commands"]))
+    """the commands of the card, sorted; no card -> core/base_box.CARD_GRID (every row then MISSING: refuse)."""
+    c = card().get("commands") or {}
+    return tuple(sorted(float(x) for x in c)) if c else tuple(BX.CARD_GRID)
 
 
 def accels(cmd: float, source: str = "measured"):
@@ -194,7 +201,7 @@ def _unloaded_entry(cmd, arms, path=None):
 def accels_unloaded(cmd: float, arms: str, path=None):
     """MEASURED acceleration box of the UNLOADED base (arms = "tucked" | "pregrasp"; max over the card's runs and stops at command `cmd`) -> dict(line=Accel, turn=Accel) like accels(), or None when the card
     has no valid entry (no card path, missing file, arms / command absent, a_lin or alpha not finite and > 0): the caller's row is then MISSING, never a substitute.
-    An entry with a_lin, alpha and w gives both kinds the joint box (a_lin, alpha, w); an entry without w takes the turn's w = box_of(cmd).w (command)."""
+    Both kinds get the joint box (a_lin, alpha, w) (joint rows, USER 2026-12-03); an entry without w takes w = box_of(cmd).w, the commanded yaw-rate cap."""
     c, e = _unloaded_entry(cmd, arms, path)
     if e is None or e.get("valid", True) is False:      # an entry with errored / refused drives is no measurement
         return None
@@ -208,11 +215,10 @@ def accels_unloaded(cmd: float, arms: str, path=None):
         return None
     nm = Path(path or R.BASE_UNLOADED_CARD).name
     src = f"MEASURED {nm} arms={arms}: max over n={n} runs + {ns} stops ({c.get('filter', 'filter not stated')})"
-    if w is not None:
-        return dict(line=Accel(a_lin=a_lin, alpha=alpha, w=w, source="measured", src=src, n=n),
-                    turn=Accel(a_lin=a_lin, alpha=alpha, w=w, source="measured", src=src, n=n))
-    return dict(line=Accel(a_lin=a_lin, source="measured", src=src, n=n),
-                turn=Accel(alpha=alpha, w=BX.box_of(cmd).w, source="measured", src=src + "; w = command", n=n))
+    if w is None:
+        w, src = BX.box_of(cmd).w, src + "; w = command"
+    return dict(line=Accel(a_lin=a_lin, alpha=alpha, w=w, source="measured", src=src, n=n),
+                turn=Accel(a_lin=a_lin, alpha=alpha, w=w, source="measured", src=src, n=n))
 
 
 def pick_command(task: str, spec, cmds=None, source: str = "measured", world=None):

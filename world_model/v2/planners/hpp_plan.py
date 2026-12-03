@@ -63,12 +63,12 @@ def limits(base_limits, a_plan=None, carry=False, cmd=None, free=False):
     """base_limits = (v_max, a_max, w_max, alpha_max) -> (vel (n,), acc (n,), tags) of the y vector of time_part.  free: a free-arm part (G0-G2)."""
     v_b, a_b, w_b, al_b = (float(x) for x in base_limits)
     v_arm, a_arm = CC.vlim() * (AP.JPATH_SPEED_FRAC if free else 1.0), float(CC.QDD_MAX)
-    vel = np.r_[np.full(2, v_b / np.sqrt(2.0)), w_b, v_arm, v_arm]
-    acc = np.r_[np.full(2, a_b / np.sqrt(2.0)), al_b, np.full(14, a_arm)]
+    vel = np.r_[np.full(2, BX.INSCRIBED * v_b / np.sqrt(2.0)), w_b, v_arm, v_arm]          # per axis: |v_xy| <= INSCRIBED v, inside the MPC's 8-gon rows (review 12-03 step 5 U1)
+    acc = np.r_[np.full(2, BX.INSCRIBED * a_b / np.sqrt(2.0)), al_b, np.full(14, a_arm)]
     if carry:
         vel = np.r_[vel, np.full(3, CC.BIG_VEL)]
         acc = np.r_[acc, np.full(3, float(a_plan) if a_plan is not None else CC.BIG_VEL)]
-    tags = dict(base_cmd=cmd, base_limits=[v_b, a_b, w_b, al_b], base="core/base_box.box_of(cmd) (grid shape ASSUMED there); per-axis box v/sqrt2, a/sqrt2 (MODEL)",
+    tags = dict(base_cmd=cmd, base_limits=[v_b, a_b, w_b, al_b], base="core/base_box.box_of(cmd) (grid shape ASSUMED there); per-axis INSCRIBED v/sqrt2, INSCRIBED a/sqrt2: the reference norm stays inside the MPC's inscribed 8-gon (MODEL)",
                 arm_v="closed_chain.vlim (config.MANUAL, SPEC)" + (f" x approach.JPATH_SPEED_FRAC={AP.JPATH_SPEED_FRAC} (ASSUMED there)" if free else ""), arm_a=f"closed_chain.QDD_MAX={CC.QDD_MAX} (ASSUMED, USER 11-17)",
                 crate_a=None if not carry else (f"a_plan={a_plan}" if a_plan is not None else "none (a_plan not given)"),
                 ramp=f"closed_chain.RAMP_T_S={CC.RAMP_T_S} (ASSUMED, USER 11-17)")

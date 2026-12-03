@@ -187,7 +187,7 @@ def a_tip_box(model: MassModel, contents, polys: dict, w: float = 0.0, alpha: fl
 def pick_command(model: MassModel, contents, polys: dict, accs_by_cmd: dict):
     """(highest command whose tip row passes, {cmd: Row}); commands in increasing order of accs_by_cmd.  None = no command passes -> refuse.
     A command whose accs is None has no measured box: its row is MISSING (never ok, never a substitute).
-    The row is monotone in the command when every acceleration bound grows with it (it does for the command boxes and, as measured, for the card)."""
+    Each command is checked against its own box, so the pick is sound also when the card's peaks are not monotone in the command (they need not be)."""
     rows, best = {}, None
     for x, accs in accs_by_cmd.items():
         rows[x] = missing("base_tip", f"no acceleration box at command {x:g}") if accs is None else tip_row(model, contents, polys, accs)

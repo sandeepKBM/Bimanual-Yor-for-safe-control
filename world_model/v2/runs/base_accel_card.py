@@ -6,7 +6,7 @@
 One unit = (task, load, command x): the G0 loaded route of runs/base_smoke.py (envs/table_behind/base_episode.run_loaded, unchanged: retreat,
 turn 180 deg, advance) driven by controllers/base_mpc.MPCFollower at the command box
     v = x, a = x, w = min(2x, 1.57), alpha = min(2x, 1.57)        (ASSUMED grid shape: the L1-L3 ratios, capped at the YOR yaw caps)
-The swerve Limits take the same four numbers (sb.lim; gate, servo and steer values unchanged).  Each unit writes RUN_DIR/units/<id>.json atomically;
+The box goes to the driver (run_loaded(world, box)); the swerve Limits (gate, servo, steer values) are unchanged.  Each unit writes RUN_DIR/units/<id>.json atomically;
 a finished unit is skipped on resume.  Per unit: achieved peak |a_xy| and |alpha| (the G0Monitor 0.05 s window over the base-centre velocity),
 commanded peaks, segment end errors, timeouts, MPC fallbacks, the G0 flags, the top peaks with their phase, and per segment kind the
 peaks that act together (G0Monitor base_acc_joint: max |a_xy|, |alpha|, |w|; for the joint rows, USER 2026-12-03).
@@ -32,8 +32,6 @@ def units():
 
 
 def run_unit(uid, task, kind, x):
-    import dataclasses
-    import numpy as np
     from world_model.v2.controllers import base_mpc as BM
     from world_model.v2.envs.table_behind import base_episode as BE
     from world_model.v2.envs.table_behind.worlds import heaviest_seed, task_world
@@ -43,17 +41,9 @@ def run_unit(uid, task, kind, x):
     w = task_world(task, None if kind == "light" else heaviest_seed(task=task)[1])
     logs, orig = [], BE.make_ep
 
-    class Log(PD.StepLog):
-        def __call__(self, ep):
-            first = self.drv is None
-            super().__call__(ep)
-            if first and self.drv is not None:
-                sb = self.drv.sb
-                sb.lim = dataclasses.replace(sb.lim, v_max=box.v, a_max=box.a, w_max=box.w, alpha_max=box.alpha)
-
     def make_ep(*a, **k):
         ep = orig(*a, **k)
-        lg = Log(ep, box)
+        lg = PD.StepLog(ep)
         ep.step_hooks.append(lg)
         logs.append(lg)
         return ep

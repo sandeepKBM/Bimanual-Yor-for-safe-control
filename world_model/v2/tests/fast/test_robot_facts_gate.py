@@ -31,7 +31,8 @@ def _fresh(name):
         m = mujoco.MjModel.from_xml_path(str(REPO / "assets_nero" / "nero_arm_nyugrip.xml"))
         return [round(float(x), 7) for x in m.jnt_range[m.joint(f"joint{i}").id]]
     if name == "base_measured_peak_accel_by_cmd":
-        card = json.load(open(_mod(f).BASE_ACCEL_CARD))["commands"]
+        p = _mod(f).BASE_ACCEL_CARD
+        card = {} if p is None else json.load(open(p))["commands"]
         return {k: dict(n=v["n"], **{kind: dict(a_lin_m_s2=j["a_lin"], alpha_rad_s2=j["alpha"], w_rad_s=j["w"]) for kind, j in v["joint"].items()})
                 for k, v in card.items() if v.get("usable")}
     if name == "base_command_box":

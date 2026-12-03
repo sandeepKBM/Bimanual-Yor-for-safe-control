@@ -545,6 +545,8 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=None, card_path=
     if len(wp.base) != 1:
         _refuse(f"{task}: a base plan needs exactly one base_move (found {len(wp.base)})", reason="base_plan")
     after, route, cmd = wp.base[0]
+    if cmd is None:
+        _refuse(f"{task}: the base_move has no base command (no admission; there is no default command)", reason="base_cmd")
     route = tuple(route)
     errs = check_ranges(route)
     if errs:
@@ -604,6 +606,8 @@ def check_pre(world, wp, backend=None, q_arm=None, margin_m=None, claw_frac=1.0,
     (reason "base_sweep_pre").  -> info dict."""
     be = backend or default_backend()
     route, cmd, arms = wp.pre_base[0]
+    if cmd is None:
+        _refuse("pre-grasp base_move has no base command (no admission; there is no default command)", reason="base_cmd")
     route = tuple(route)
     errs = check_ranges(route)
     if errs:

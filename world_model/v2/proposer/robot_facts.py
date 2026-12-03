@@ -99,6 +99,8 @@ BASE_COMMAND_BOX_RULE = (            # MODEL: the admission's procedure (backend
 
 def _base_card():
     from world_model.v2.core import results as RS
+    if RS.BASE_ACCEL_CARD is None:
+        return {}                                                        # not measured: no peaks to state
     return json.loads(pathlib.Path(RS.BASE_ACCEL_CARD).read_text())["commands"]
 
 
