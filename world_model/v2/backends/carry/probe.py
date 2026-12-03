@@ -39,6 +39,7 @@ import re
 import mujoco
 import numpy as np
 
+from world_model.v2.core import results as RS
 from world_model.v2.core import tasks as TK
 
 from world_model.v2.backends.carry import carry as CR
@@ -81,7 +82,7 @@ FF_T_HOLD = float(os.environ.get("PL_FF_T_HOLD", T_HOLD_POSLIFT))   # ASSUMED (n
 _RESULTS = pathlib.Path(__file__).resolve().parents[2] / "nero" / "results"
 JUMP_FILE = _RESULTS / "probe_jump_2026-11-12" / "JUMP.json"       # MEASURED per-task max per-rung load jump of the height ladder (kstep_calib_2026-11-09, n=20/task); not a bound
 NEW_CALIB = {"poslift_ff": _RESULTS / "probe_calib_poslift_ff_2026-11-12" / "CALIB.json",          # poslift_ff: not copied into the repo (run copy under bimanual_data/contents/probe_fix_2026-11-12/)
-             "claw_guard": _RESULTS / "probe_calib_claw_guard_2026-12-03" / "CALIB.json"}   # repo copy (README next to it), MEASURED n=20/task: box, tray2, tray4, tray6, pot (USER 2026-12-03)
+             "claw_guard": pathlib.Path(RS.PROBE_CALIB_CLAW_GUARD)}   # MEASURED n=20/task: box, tray2, tray4, tray6, pot (USER 2026-12-03); README next to it
 PL_ENV = ("PL_DZ", "PL_Z_MAX", "PL_FREE_TOL", "PL_T_HOLD", "PL_DZ_MIN", "PL_DM_FINE", "PL_FF_FREE_RATIO", "PL_FF_T_HOLD", "PL_CLAW_CALIB", "PL_JUMP_FILE")   # every env override the probe reads
 
 
@@ -872,7 +873,7 @@ def _claw_calib(task):
 
 def calib_step_k_claw():
     """K_STEP_CLAW [kg/mm] that sizes the height step of a CALIBRATION run only (the run measures the real value; a probe of a task never uses this).
-    The pooled 11-12 value (MEASURED, box / pot / tray6) - set PL_CLAW_CALIB to use another file."""
+    The pooled value of the calibration file (MEASURED, max over every calibrated task) - set PL_CLAW_CALIB to use another file."""
     c = json.loads(_claw_calib_file().read_text())
     return float(c["CLAW"]["K_STEP_CLAW"]["value"])
 
@@ -1052,7 +1053,7 @@ def method_of(pr):
 
 def default_calib(method=None):
     """CALIB.json of the method's eps (the eps must match the method): poslift -> the repo copy; ladder -> the 11-03 file; poslift_ff / claw_guard ->
-    NEW_CALIB (the repo copy of the PROBE_FIX_RUN.md calibration; absent until that run is done and copied)."""
+    NEW_CALIB (claw_guard: RS.PROBE_CALIB_CLAW_GUARD)."""
     m = PROBE_METHOD if method is None else method
     if m == "poslift":
         return str(POSLIFT_CALIB)

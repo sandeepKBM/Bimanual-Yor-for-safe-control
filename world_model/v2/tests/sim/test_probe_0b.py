@@ -115,7 +115,7 @@ def test_claw_helpers():
 
 def test_claw_guard_admissible_and_headroom_on_synthetic_reads(monkeypatch):
     monkeypatch.setattr(PR, "rung_tau_u", lambda task, L, world=None: 0.1)
-    monkeypatch.setattr(PR, "l_tau_admit_max", lambda task, world=None: 30.0)
+    monkeypatch.setattr(PR, "l_tau_admit_max", lambda task, hi=30.0, world=None: 30.0)
     pr = object.__new__(PR.ClawGuardProbe)
     pr.task, pr.eps_lo, pr.eps_claw, pr.cap_kg, pr.M_lo = "box", 0.08, 0.08, 2.55, 3.4
     pr._last_sides = dict(L=dict(left=1.7, right=1.75), nb=dict(left=0.04, right=0.04), truth=dict(left=0, right=0))

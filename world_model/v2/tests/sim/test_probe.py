@@ -127,10 +127,11 @@ def test_free_needs_flat_travel_not_flat_rungs():
 
 
 def test_default_method_is_claw_guard():
-    """USER 11-13: claw_guard is the default probe method (env BIMANUAL_PROBE unset); its calibration is the repo copy."""
+    """USER 11-13: claw_guard is the default probe method (env BIMANUAL_PROBE unset); its calibration is RS.PROBE_CALIB_CLAW_GUARD."""
     import os
+    from world_model.v2.core import results as RS
     from world_model.v2.core.config import config, is_set
     if is_set("probe") and config().probe:
         pytest.skip("BIMANUAL_PROBE is set in this environment")
     assert PR.PROBE_METHOD == "claw_guard"
-    assert PR.default_calib().endswith("probe_calib_claw_guard_2026-12-03/CALIB.json") and os.path.exists(PR.default_calib())
+    assert PR.default_calib() == RS.PROBE_CALIB_CLAW_GUARD and os.path.exists(PR.default_calib())
