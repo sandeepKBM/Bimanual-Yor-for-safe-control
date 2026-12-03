@@ -8,6 +8,15 @@ The episode starts as HPP planned it: arms at approach.TUCKED_Q, claws at the ho
 at, backends/hpp_export.py), crate on the counter, welds off.  At the weld-on segment the grasp closes at the planned grasp arms (ep.set_hold).
 Prints per part: duration, base tracking error (p50 / p95 / max over the steps), arm tracking error (commanded vs measured joints, max), the first
 violation of the episode, and in_R at the end.  A smoke: one world, no pass rule.
+
+--probe 1 (USER 2026-11-30 "yes add the probe to HPP runs", decision rule "Yes, static rows"): after the weld-on, with the crate still on the counter,
+the probe (backends/carry/probe.make_probe, method PROBE_METHOD, its MEASURED calibration) weighs it, its rest-pose rows on the planned grasp arms
+(backends/hpp_static.rest_envelope).  Decision as runs/probe_run: a probe that ends "free" gives the interval; the static rows on the HPP plan's own
+samples (backends/hpp_static.admit) admit it or refuse.  Admit: payload feedforward = the interval centre, lift / carry / place re-timed with the crate
+acceleration a_plan = min(--a-plan, a_admit / sqrt 2) (MODEL: a per-axis world-frame bound gives at most sqrt 2 times it on a rotated robot-frame axis;
+a_admit is a robot-frame per-axis box).  Otherwise refuse: ease off, let go in place, back away.  The episode starts with payload guess 0 (m_hat = 0,
+as the probe's calibration runs).  The re-timed path is the same curve (the spline of the part is fixed; only s(t) changes), so the recheck holds.
+--contents-kg X: the world with its hidden contents mass replaced (geometry and contents position as drawn).
 """
 from __future__ import annotations
 
@@ -33,6 +42,68 @@ def load_solution(d):
             return {n: {**{k: v for k, v in p.items() if k != "waypoints"}, "q": HPL._to_mujoco_order(np.asarray(p["waypoints"], float), P["mapping"]),
                         "hpp_q": np.asarray(p["waypoints"], float)} for n, p in sol["parts"].items()}, f
     raise FileNotFoundError(f"no complete solution under {d}")
+
+
+def _probe(ep, a, w, seed, parts, segs):
+    """weigh the crate (it is on the counter, both welds on) and decide.  -> dict(decision "admit" | "refuse", why, Theta, c_admit_max, admission, a_plan,
+    segs (the re-timed segments when admitted), ...).  Refuse: the feedforward ramps to 0, the welds open, the claws back away."""
+    from world_model.v2.backends import base_sweep as BSW
+    from world_model.v2.backends import hpp_static as HS
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.backends.carry import probe as PR
+    from world_model.v2.core import tasks as TK
+    from world_model.v2.planners import hpp_plan as HP
+    task = "box_bookcase"
+    bt = TK.fixed_task(task)
+    cal = PR.load_calib(PR.default_calib(PR.PROBE_METHOD), PR.PROBE_METHOD)["eps"]
+    eps_lo, eps_free = float(cal["EPS_LO"]), float(cal["EPS_FREE"])
+    fq = {sg.meta["part"]: sg.meta.get("full_q") for sg in segs if sg.meta.get("full_q") is not None}
+    crate_rest, crate_end = np.asarray(fq["P1"][0][-7:], float), np.asarray(fq["P3"][-1][-7:], float)
+    jg = parts["G2"]["q"][-1]
+    ps, be = HS.path_samples({n: parts[n]["q"] for n in ("P1", "P2", "P3")}, w, crate_rest, crate_end, float(jg[2]))
+    e = PR.empty_mass(bt)
+    c_lo0, c_hi0 = PR.prior_contents(bt)
+    cm = HS.c_admit_max(task, w, ps, be)
+    rest = HS.rest_envelope(w, jg, be.R0, PR.interval_spec(bt, c_lo0, c_hi0))
+    out = dict(method=PR.PROBE_METHOD, eps=dict(EPS_LO=eps_lo, EPS_FREE=eps_free, src=PR.default_calib(PR.PROBE_METHOD)), c_admit_max=cm,
+               M_true=PR.true_mass(ep), rule="static rows on the HPP samples (backends/hpp_static), quasi-static; base yaw / crate angular acceleration not covered",
+               samples=dict(n_per_part=HS.N_PER_PART, keys=len(ps.offs)), crate_R0_yaw_deg=round(float(np.degrees(np.arctan2(be.R0[1, 0], be.R0[0, 0]))), 3))
+    with PR.rest_pose(rest, tag=f"hpp:{a.world}:nominal={a.nominal}:{src_tag(a)}:{np.asarray(jg, float).round(9).tobytes().hex()[:16]}"):
+        pr = PR.make_probe(ep, bt, eps_lo, eps_free, rng=np.random.default_rng(seed), noise=True, adaptive=True)
+        st0 = HS.admit(task, w, c_lo0, c_hi0, ps, be)
+        if not st0["action"].startswith("refuse"):
+            why = "no_probe_needed"
+            pr.M_lo, pr.M_hi = e + c_lo0, e + c_hi0
+        else:
+            why = pr.run(M_stop=None if cm is None else e + cm)
+    c_lo, c_hi = pr.M_lo - e, pr.M_hi - e
+    out.update(why=why, Theta=[round(pr.M_lo, 4), round(pr.M_hi, 4)], theta_sound=bool(pr.M_lo - 1e-9 <= out["M_true"] <= pr.M_hi + 1e-9),
+               rungs=len(pr.rungs), rung_records=CR._jsonable(pr.rungs), probe_track=dict(pr.track), guard_events=list(getattr(pr, "guard_events", [])), probe_viol=ep.track["viol"],
+               u_read_max=round(float(getattr(pr, "u_read_max", 0.0)), 4))
+    st = HS.admit(task, w, c_lo, c_hi, ps, be) if why in ("free", "no_probe_needed") else None
+    out["admission"] = None if st is None else dict(action=st["action"], a_admit=st["a_admit"], u_nom=st["u_nom"], contents=[round(c_lo, 4), round(c_hi, 4)])
+    print(f"probe: {why}, Theta {out['Theta']} kg (true {out['M_true']:.3f}), c_admit_max {cm}, admission {out['admission']}", flush=True)
+    if st is None or st["a_admit"] is None:
+        pr._ramp(0.0, 0.5)
+        ep.run_phases([("hold", 0.3), ("weld", False), ("retreat", CR.RETREAT, 0.8), ("hold", 0.5)])   # the plain let-go retreat: ep.retreat_phase() asks closed_chain
+        out.update(decision="refuse", segs=None)
+        return out
+    ep.set_belief(0.5 * (c_lo + c_hi))
+    m_nom = ep.m_nom
+    ep.ctl.mass = pr.m_ff
+    pr._ramp(m_nom, 0.3)
+    ep.run_phases([("hold", 0.4)])
+    ep.ctl.mass = m_nom
+    a_new = min(float(a.a_plan), float(st["a_admit"]) / np.sqrt(2.0))
+    new, summ = HP.segments(parts, BSW.levels()[a.level], a_plan=a_new, level=a.level)
+    assert [s.meta["part"] for s in new] == [s.meta["part"] for s in segs], "re-timed segments differ in order"
+    out.update(decision="admit", a_plan=a_new, segs=new, timing={k: v for k, v in summ.items()})
+    print(f"admitted: payload feedforward {m_nom:.3f} kg, crate a_plan {a_new:.3f} m/s^2", flush=True)
+    return out
+
+
+def src_tag(a):
+    return pathlib.Path(a.solution_dir).name
 
 
 def _video_recorder(ep, a):
@@ -91,6 +162,8 @@ def main(argv=None):
     ap.add_argument("--video-fps", type=int, default=30)
     ap.add_argument("--video-size", default="960x540", help="per camera, WxH")
     ap.add_argument("--video-cams", default="room_left,room_right", help="room4 camera labels (room_front, room_left, room_back, room_right), side by side")
+    ap.add_argument("--probe", type=int, default=0, help="1 = weigh the crate after the grasp and admit / refuse on the static rows (USER 2026-11-30)")
+    ap.add_argument("--contents-kg", type=float, default=None, help="replace the world's hidden contents mass [kg]")
     ap.add_argument("--recheck", type=int, default=1, help="1: the timed path's coal recheck (USER 2026-11-29 'yes to 1'); its verdict is printed, the sim runs anyway")
     a = ap.parse_args(argv)
     from world_model.v2.backends import base_sweep as BSW
@@ -98,7 +171,10 @@ def main(argv=None):
     from world_model.v2.envs.table_behind.worlds import behind_world
     from world_model.v2.planners import approach as AP
     from world_model.v2.planners import hpp_plan as HP
-    _, w = behind_world("box_bookcase", a.world, nominal=bool(a.nominal))
+    seed, w = behind_world("box_bookcase", a.world, nominal=bool(a.nominal))
+    if a.contents_kg is not None:
+        from dataclasses import replace
+        w = replace(w, contents_kg=float(a.contents_kg))
     parts, src = load_solution(a.solution_dir)
     print(f"solution {src}", flush=True)
     segs, summ = HP.segments(parts, BSW.levels()[a.level], a_plan=a.a_plan, level=a.level)
@@ -116,17 +192,30 @@ def main(argv=None):
         except PlanRefused as e:
             rc = dict(ok=False, reason=e.info.get("reason"), detail=str(e)[:600])
         print(f"recheck {rc}", flush=True)
-    ep = CR.CarryEpisode(w, base="swerve", goal_support="bookcase_l1", start="free", hold_q=AP.tucked_q(), claw_open=CR.HOLD_FINGER)
-    out = dict(world=a.world, solution=src, level=a.level, a_plan=a.a_plan, parts={}, recheck=rc)
+    kw = dict(m_hat=0.0) if a.probe else {}
+    ep = CR.CarryEpisode(w, base="swerve", goal_support="bookcase_l1", start="free", hold_q=AP.tucked_q(), claw_open=CR.HOLD_FINGER, **kw)
+    out = dict(world=a.world, solution=src, level=a.level, a_plan=a.a_plan, parts={}, recheck=rc, contents_kg=float(w.contents_kg))
     vid = _video_recorder(ep, a) if a.video else None
     p0 = ep.sb.pose()
     print(f"start base pose {np.round(p0, 4).tolist()} vs planned {np.round(parts[[n for n in HP.ORDER if n in parts][0]]['q'][0, :3], 4).tolist()}", flush=True)
-    for sg in segs:
+    i_seg = -1
+    while i_seg + 1 < len(segs):
+        i_seg += 1
+        sg = segs[i_seg]
         part = sg.meta["part"]
         if part == "weld_on":
             jg = parts["G2"]["q"][-1]
             ep.set_hold({"left": jg[4:11], "right": jg[11:18]})
             print("weld on", flush=True)
+            if a.probe:
+                pres = _probe(ep, a, w, seed, parts, segs)
+                out["probe"] = {k: v for k, v in pres.items() if k not in ("segs", "timing")}
+                if pres["decision"] != "admit":
+                    ok, why = ep.in_R()
+                    out["probe"]["refuse_end_in_R"] = [ok, why]
+                    print(f"refused after the probe: in_R {ok} {why}", flush=True)
+                    break
+                segs, summ = pres["segs"], pres["timing"]
             continue
         if part == "release":
             ep.run_phases([("weld", False)])
