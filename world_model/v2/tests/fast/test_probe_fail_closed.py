@@ -170,3 +170,23 @@ def test_claw_summary_is_per_task_and_pooled():
     assert s["per_task"]["box"]["K_STEP_CLAW"]["value"] == pytest.approx(1.0)
     assert s["per_task"]["tray6"]["K_STEP_CLAW"]["value"] == pytest.approx(3.0)
     assert s["K_STEP_CLAW"]["value"] == pytest.approx(3.0) and s["per_task"]["tray6"]["EPS_CLAW"]["value"] == pytest.approx(0.03)
+
+
+def test_box_spec_refuses_world_without_box_outer():
+    """a drawn world without box_outer gets no nominal crate (fallback audit 2026-12-03 F26); world None keeps the nominal crate."""
+    import types
+    import pytest
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import probe as P
+    with pytest.raises(ValueError, match="box_outer"):
+        CC.cell_spec("box", (0.5, 1.0), types.SimpleNamespace())
+    with pytest.raises(ValueError, match="box_outer"):
+        P.interval_spec("box", 0.5, 1.0, world=types.SimpleNamespace())
+    assert P.interval_spec("box", 0.5, 1.0) is not None
+
+
+def test_new_method_assumptions_refuses_other_methods():
+    import pytest
+    from world_model.v2.backends.carry import probe as P
+    with pytest.raises(ValueError):
+        P._new_method_assumptions("ladder")

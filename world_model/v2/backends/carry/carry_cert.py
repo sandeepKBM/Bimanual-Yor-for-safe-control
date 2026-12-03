@@ -76,7 +76,9 @@ def cell_spec(task, cell, world=None):
         h_fill = SC.CUP_BOT + hi / (SC.WATER * np.pi * SC.CUP_RIN ** 2)          # fullest fill of the cell (scenes.py geometry)
         sp.open_limits = [OB.OpenLimit("cup_spill", OB.cup_spill_limit(D, H, h_fill), "a_max = g 2 (H - h) / D, fullest fill of the cell")]
         return sp
-    sp = OB.boxed(*cell, outer=getattr(world, "box_outer", None))
+    if world is not None and getattr(world, "box_outer", None) is None:
+        raise ValueError(f"task {task!r}: world {type(world).__name__} has no box_outer (the box spec needs the drawn crate; no nominal stand-in)")
+    sp = OB.boxed(*cell, outer=None if world is None else world.box_outer)      # world None = the nominal crate (task default scene)
     return sp
 
 

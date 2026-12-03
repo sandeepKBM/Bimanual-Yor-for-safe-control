@@ -144,7 +144,9 @@ def interval_spec(task, c_lo, c_hi, com=None, world=None):
     if task == "pot":
         return SC.pot_spec(c_lo, c_hi)                       # solid puck: no spill row; the loose-lid slide limit (mu_lid_min g) is the open-content row
     if not task.startswith("tray"):
-        return OB.boxed(c_lo, c_hi, com=com, outer=getattr(world, "box_outer", None))      # world: the run world's drawn crate (contents prism / empty COM)
+        if world is not None and getattr(world, "box_outer", None) is None:
+            raise ValueError(f"interval_spec({task!r}): world {type(world).__name__} has no box_outer (no nominal stand-in for a drawn world)")
+        return OB.boxed(c_lo, c_hi, com=com, outer=None if world is None else world.box_outer)      # world: the run world's drawn crate; None = nominal
     n = n_cups(task)
     sp = OB.coffee_tray(n)
     sp.contents = OB.Contents(c_lo, c_hi, sp.contents.P, dict(sp.contents.labels, m=f"probe interval {c_lo:.3f}..{c_hi:.3f} kg"))
@@ -1009,7 +1011,7 @@ def _new_method_assumptions(method):
                  FF_T_HOLD=f"{FF_T_HOLD} s ASSUMED (needs approval): hold per finish rung (= poslift hold, reused)",
                  T_RAMP=f"{T_RAMP} s design (Probe.rung)", O_MAX=f"{O_MAX} kg ASSUMED (11-03 ladder, Probe.admissible)",
                  ff_precheck="MODEL quasi-static: a feed-forward step dm adds <= dm to the arms' load while the object rests on the counter; ramp transient MEASURED in calibration only")
-    else:
+    elif method == "claw_guard":
         f = _claw_calib_file()
         c = json.loads(f.read_text()) if f.exists() else {}
         tasks = sorted(t for t in TK.TASKS if _claw_entry(c, t, f) is not None)
@@ -1021,6 +1023,8 @@ def _new_method_assumptions(method):
                  tasks_without_entry="refused (ValueError); no pooled, eps_lo or total-K_STEP stand-in",
                  torque_rows="MODEL: joint-torque rows kept at the worst COM (rung_tau_u)",
                  split="MODEL lever rule on the per-claw reads; interval from EPS_CLAW + per-claw noise bound (ASSUMED TAU_NOISE); the arms' load split, not the COM")
+    else:
+        raise ValueError(f"_new_method_assumptions: no assumptions text for method {method!r}")
     return a
 
 
