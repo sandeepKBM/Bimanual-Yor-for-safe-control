@@ -65,6 +65,12 @@ after the first 0.5 s of the segment; baseline 0.0100 rad/s; `runs/base_peak_dia
 - Wheel-floor contact: tyre friction 0.5 / 2 gives 0.0046 / 0.0125; wheel contact solref 0.05 s (softer) gives 0.0020 but raises the G0 peaks
   (1.06 m/s^2, 2.67 rad/s^2); solref 0.005 gives the baseline numbers exactly (probably the model's own value; not checked); drive servo kv
   0.5 / 3 gives 0.0086 / 0.0061.
-Reading: a stick-slip of the wheels scrubbing on the floor, strongest after the turn, where the modules end with slightly different steer angles
-(means -0.002 .. 0.007 rad). Its size depends on the contact parameters of the YOR model (friction, solref), which are not measured on the real
-base. Open: whether to keep it in the card as measured, low-pass the card, or change the wheel contact model (a departure from the YOR model).
+Cause: the wheel collision shape. Each YOR tyre collides as its convex hull, a 72-facet prism (rim radius ripple 0.045 mm; the support function's
+dominant harmonic is 72 per revolution). The oscillation frequency follows the wheel speed at 72 per revolution: 52 Hz at 4.5 rad/s, 42 Hz at
+3.2 rad/s, 22 Hz at 1.85 rad/s in the turn (box light, 0.5 s windows of the logged series). Tyre friction, contact stiffness and the drive servo only
+change its size (above).
+Change (USER 2026-12-03 "Change wheel contact"): the swerve scene collides each tyre as a round cylinder fitted to the mesh (radius = the hull's
+circumradius about the axle, contact parameters copied; `backends/scenes/base_geometry.wheel_cylinders`, `backends/scenes/base_scene.round_wheels`,
+`WHEEL = "cylinder"`; "mesh" = the YOR model as shipped). One run (box light, command x = 0.25, MPC), round / mesh: 35-70 Hz yaw-rate std after the
+turn 0.0002 / 0.0072 rad/s, in the turn 0.0016 / 0.0027 rad/s; achieved peak |a_xy| 0.39 / 0.52 m/s^2, |alpha| 1.21 / 1.33 rad/s^2 (the angular peak
+sits in the turn, not in the oscillation); route end error 9.4 / 8.4 mm; no timeouts, no flags. Example, n = 1.

@@ -118,18 +118,25 @@ class SwerveBase:
         m, d = self.m, self.d
         out = []
         for i, h in enumerate(self.hub):
-            g = [g for g in range(m.ngeom) if m.geom_bodyid[g] == h and m.geom_contype[g] | m.geom_conaffinity[g]][0]
+            g = self._hub_mesh(h)
             me = m.geom_dataid[g]
             vs = m.mesh_vert[m.mesh_vertadr[me]:m.mesh_vertadr[me] + m.mesh_vertnum[me]]
             w = vs @ d.geom_xmat[g].reshape(3, 3).T + d.geom_xpos[g]
             out.append((w.min(0) + w.max(0)) / 2.0)
         return np.array(out)
 
+    def _hub_mesh(self, h):
+        """the hub's collision MESH geom (named *_collision; the YOR wheel geometry): with round tyres it no longer collides (backends/scenes/base_scene.round_wheels),
+        it still gives the tyre centre and radius."""
+        m = self.m
+        gs = [g for g in range(m.ngeom) if m.geom_bodyid[g] == h and m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH]
+        return next((g for g in gs if (m.geom(g).name or "").endswith("_collision")), gs[0])
+
     def _wheel_radius(self):
         m, d = self.m, self.d
         out = []
         for h, n in zip(self.hub, MODULES):
-            g = [g for g in range(m.ngeom) if m.geom_bodyid[g] == h and m.geom_contype[g] | m.geom_conaffinity[g]][0]
+            g = self._hub_mesh(h)
             me = m.geom_dataid[g]
             vs = m.mesh_vert[m.mesh_vertadr[me]:m.mesh_vertadr[me] + m.mesh_vertnum[me]]
             w = vs @ d.geom_xmat[g].reshape(3, 3).T + d.geom_xpos[g]

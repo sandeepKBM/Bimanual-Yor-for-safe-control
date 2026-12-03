@@ -100,10 +100,28 @@ def _add_bookcase(spec, world, floor_z):
     return g
 
 
-def build_spec(world, second_table=True, base="swerve", retreat=RETREAT_M, advance=ADVANCE_M):
+WHEEL = "cylinder"        # USER 2026-12-03 "Change wheel contact": the tyres collide as round cylinders (base_geometry.wheel_cylinders); "mesh" = the YOR model as shipped
+
+
+def round_wheels(spec):
+    """each hub's collision mesh stops colliding (kept for its mass and for the geometry the swerve code reads) and a round cylinder with the
+    mesh's contact parameters collides instead (base_geometry.wheel_cylinders, MODEL; massless: the hub's mass and inertia are unchanged)."""
+    from world_model.v2.backends.scenes.base_geometry import wheel_cylinders
+    for hub, w in wheel_cylinders().items():
+        g = spec.geom(w["geom"])
+        g.contype, g.conaffinity = 0, 0
+        spec.body(hub).add_geom(name=w["geom"] + "_round", type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[w["radius"], w["half_length"], 0.0],
+                                pos=w["pos"], quat=w["quat"], mass=0.0, contype=w["contype"], conaffinity=w["conaffinity"], condim=w["condim"],
+                                priority=w["priority"], friction=w["friction"], solref=w["solref"], solimp=w["solimp"], solmix=w["solmix"],
+                                margin=w["margin"], gap=w["gap"], group=w["group"], rgba=[0.2, 0.2, 0.2, 0.0])
+
+
+def build_spec(world, second_table=True, base="swerve", retreat=RETREAT_M, advance=ADVANCE_M, wheel=None):
     """-> MjSpec: contents scene `world` on the swerve base (+ the mirrored second table/counter).  base="fixed" = same scene on the fixed-base variant.
+    wheel: the tyre collision shape of the swerve base, "cylinder" | "mesh" (None = WHEEL).
     A BoxWorld(bookcase=True) gets the bookcase instead of the second table (no counter2)."""
     c = world
+    wheel = WHEEL if wheel is None else wheel
     if is_bookcase(world):
         second_table = False
     if base == "swerve":
@@ -111,6 +129,10 @@ def build_spec(world, second_table=True, base="swerve", retreat=RETREAT_M, advan
             spec = _ORIG_BUILD(world)
         ctr, fz = base_geometry()
         spec.geom("floor").pos = [0, 0, fz]                 # MODEL: lowest wheel vertex at the XML pose
+        if wheel == "cylinder":
+            round_wheels(spec)
+        elif wheel != "mesh":
+            raise ValueError(f"wheel {wheel!r}: 'cylinder' | 'mesh'")
     else:
         spec = _ORIG_BUILD(world)
         ctr, _ = base_geometry()
