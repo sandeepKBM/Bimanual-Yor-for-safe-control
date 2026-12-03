@@ -108,7 +108,6 @@ def test_carry_cert_support_row_turns_offset():
     asym = Contents(0.5, 5.0, np.array([[0.07, 0.0, 0.05]]))
     r = CC.support_row("box_behind", spec, asym, w)
     g = BSW.support_geo(w, TK.task("box_behind").goal_support)
-    assert r["obj_yaw"] == round(g["obj_yaw"], 6)
     be_goal = BSW.goal(w)["goal_xy"]
     sup = r["support"]
     hx, hy = w.box_outer[0] / 2, w.box_outer[1] / 2

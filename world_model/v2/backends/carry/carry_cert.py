@@ -135,7 +135,7 @@ def support_row(task, spec, contents, world, disp=None):
             marg = min(marg, disc - float(np.linalg.norm(c - dest[:2])))
         if marg < worst:
             worst, worst_v = marg, dict(m=round(float(pi[0]), 3), c=(pi[1:4] / max(pi[0], 1e-9)).round(4).tolist())
-    return dict(ok=bool(worst >= 0.0), margin_m=round(float(worst), 4), worst=worst_v, support=sup, region=[[x0, x1], [y0, y1]], obj_yaw=round(yaw, 6),
+    return dict(ok=bool(worst >= 0.0), margin_m=round(float(worst), 4), worst=worst_v, support=sup, region=[[x0, x1], [y0, y1]],
                 **({} if disc is None else dict(disc=dict(centre=[round(float(v), 4) for v in dest[:2]], radius=round(float(disc), 4)))),
                 guarantee="proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact "
                           "rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)")
