@@ -31,7 +31,8 @@ def _calib_job(args, method=None):
         w = P._world(task, seed)
         ep = P._episode(w)
         M = P.true_mass(ep)
-        pr = P.make_probe(ep, task, eps_lo=0.0, eps_free=0.0, noise=False, method=method)
+        extra = dict(k_step_claw=P.calib_step_k_claw()) if (method or P.PROBE_METHOD) == "claw_guard" else {}   # sizes the calibration height step only; the run measures K_STEP_CLAW
+        pr = P.make_probe(ep, task, eps_lo=0.0, eps_free=0.0, noise=False, method=method, **extra)
         pr.M_lo = P.empty_mass(task)                          # calibration: start soft from the empty object, ignore the stop rule
         why = pr.run(M_stop=None)
         free = [r for r in pr.rungs if r["free"]]
@@ -68,6 +69,44 @@ def calibrate_summary(rows):
     eps = dict(EPS_FREE=round(max(fr_all), 4) if fr_all else None, EPS_LO=round(max(max(on_all), 0.0), 4) if on_all else None,
                label="MEASURED: max over n calibration worlds (noise-free reads; the ASSUMED torque-noise bound is added per read)")
     return dict(per_task=out, eps=eps)
+
+
+def claw_summary(rows, tol=0.05):
+    """claw_guard CLAW values from the per-rung records (rec["claw"]: per-claw read L, noise bound, sim-truth load): per task and pooled over the rows.
+    EPS_CLAW = max |per-claw read - sim-truth claw load| over rungs and both claws; K_STEP_CLAW = max per-claw dL_s/dz over height rungs with L < M_true - tol [kg/mm];
+    JUMP_CLAW = max per-claw per-rung load increase.  Each: value, n, label.  Max over n worlds, not a bound.  A task with no value in a field has no entry."""
+    def one(rs):
+        res, rate, jump = [], [], []
+        for r in rs:
+            prev = None
+            for k in r.get("rungs", []):
+                c = k.get("claw")
+                if not c:
+                    prev = None
+                    continue
+                for s in ("left", "right"):
+                    res.append(c["L"][s] - c["truth"][s])
+                if prev is not None and k.get("dz_mm"):
+                    for s in ("left", "right"):
+                        d = c["L"][s] - prev["L"][s]
+                        jump.append(d)
+                        if k["L"] < r["M_true"] - tol:
+                            rate.append(d / k["dz_mm"])
+                prev = c
+        out = {}
+        if res:
+            out["EPS_CLAW"] = dict(value=round(float(np.max(np.abs(res))), 4), n=len(res), n_worlds=len(rs),
+                                   label="MEASURED: max |per-claw read - sim-truth claw load| over all rungs and both claws (noise-free reads; the ASSUMED torque-noise bound is added per read)")
+        if rate:
+            out["K_STEP_CLAW"] = dict(value=round(max(rate), 4), n=len(rate), n_worlds=len(rs), unit="kg/mm",
+                                      label=f"MEASURED: max per-claw dL_s/dz over height rungs with L < M_true - {tol}")
+        if jump:
+            out["JUMP_CLAW"] = dict(value=round(max(jump), 4), n=len(jump), n_worlds=len(rs), label="MEASURED: max per-claw per-rung load increase, height rungs")
+        return out
+    ok = [r for r in rows if "error" not in r and r.get("rungs")]
+    pooled = one(ok)
+    pooled["per_task"] = {t: one([r for r in ok if r["task"] == t]) for t in sorted({r["task"] for r in ok})}
+    return pooled
 
 
 def _e2e_job(args, method=None, adaptive=True):
@@ -209,7 +248,6 @@ def main(argv=None):
                     help="plan the static admission uses and the carry executes (default: env BIMANUAL_PLANNER, else scripted = legacy PLANS)")
     a = ap.parse_args(argv)
     if a.planner is not None:
-        import os
         os.environ["BIMANUAL_PLANNER"] = a.planner                  # inherited by the spawned workers
     if a.method is not None:
         P.set_method(a.method)
@@ -226,6 +264,8 @@ def main(argv=None):
     if a.cmd == "calibrate":
         rows = _pool_run(functools.partial(_calib_job, method=P.PROBE_METHOD), [(t, i) for t in tasks for i in range(a.n)], a.procs, out / "calib.jsonl")
         s = calibrate_summary(rows)
+        if P.PROBE_METHOD == "claw_guard":
+            s["CLAW"] = claw_summary(rows)
         s.update(method=P.PROBE_METHOD, date=time.strftime("%Y-%m-%d"), assumptions=P.ASSUMPTIONS, n_per_task=a.n, wall_s=round(time.time() - t0))
         (out / "CALIB.json").write_text(json.dumps(s, indent=1, default=float))
         print(json.dumps(s, indent=1, default=float))

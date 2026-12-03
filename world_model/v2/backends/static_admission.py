@@ -17,7 +17,7 @@ from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core import tasks as TK
 from world_model.v2.checks import admit as AD
 
-ROW_GUAR = ("proof under MODEL (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), "
+ROW_GUAR = ("sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), "
             f"admit u <= {E.U_ADMIT} MODEL, USER 11-09)")      # carry_cert.static_cell's row_guar for T_cap=None
 SUPPORT_GUAR = ("proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact "
                 "rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)")   # carry_cert.support_row's text

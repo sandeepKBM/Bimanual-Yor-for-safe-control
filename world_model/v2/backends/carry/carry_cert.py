@@ -4,7 +4,7 @@ The robot's belief about the hidden contents is a CELL: a contents-mass interval
   tray{n}   n mugs visible (ASSUMED), fill per mug in [0, 0.125] or [0.125, 0.25] kg, mugs anywhere inside the rim
   box       contents mass in [0.5, 1.0], [1.0, 1.5], ..., [4.5, 5.0] kg, COM anywhere in the interior
 Per cell:
-  1. STATIC rows, proof under MODEL (exact corner checks over the cell's contents vertices x the acceleration box):
+  1. STATIC rows (exact under MODEL at each path sample; corner checks over the cell's contents vertices x the acceleration box; guarantee `sampled`):
        torque_payload        ARM-SIDE envelope u* (joint torque vs 16 Nm, arm vertical load vs 3 kg - gripper) of the COMMANDED
                              lever split (carry.LeverCtl) at path samples of every move, <= U_ADMIT
        support_dest          the total COM over the destination support (object footprint x support top) for every vertex
@@ -220,7 +220,7 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
     u_nom, det_nom = env.worst(cont, keys, E.A_NOM, "two_lever")
     u_one, det_one = env.worst(cont, keys, E.A_NOM, "one")          # reported only (one-arm carry not built)
     row_name = "torque_payload"
-    row_guar = (f"proof under MODEL (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, "
+    row_guar = (f"sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, "
                 + "no claw rows (user 11-02)"
                 + f", admit u <= {E.U_ADMIT} MODEL, USER 11-09)")
     if u_nom <= E.U_ADMIT and E.A_NOM <= a_open:

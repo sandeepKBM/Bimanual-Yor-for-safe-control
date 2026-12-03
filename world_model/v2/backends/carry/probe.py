@@ -81,7 +81,14 @@ FF_T_HOLD = float(os.environ.get("PL_FF_T_HOLD", T_HOLD_POSLIFT))   # ASSUMED (n
 _RESULTS = pathlib.Path(__file__).resolve().parents[2] / "nero" / "results"
 JUMP_FILE = _RESULTS / "probe_jump_2026-11-12" / "JUMP.json"       # MEASURED per-task max per-rung load jump of the height ladder (kstep_calib_2026-11-09, n=20/task); not a bound
 NEW_CALIB = {"poslift_ff": _RESULTS / "probe_calib_poslift_ff_2026-11-12" / "CALIB.json",          # poslift_ff: not copied into the repo (run copy under bimanual_data/contents/probe_fix_2026-11-12/)
-             "claw_guard": _RESULTS / "probe_calib_claw_guard_2026-11-12" / "CALIB.json"}   # repo copy (README next to it), MEASURED n=20/task
+             "claw_guard": _RESULTS / "probe_calib_claw_guard_2026-11-12" / "CALIB.json"}   # repo copy (README next to it), MEASURED n=20/task, box / pot / tray6 only
+CLAW_GUARD_CALIB_1203 = pathlib.Path("/common/users/ss5772/bimanual_data/contents/probe_calib_claw_guard_2026-12-03/CALIB.json")   # MEASURED n=20/task, every probe task (probe_run calibrate, 12-03 run); NEW_CALIB["claw_guard"] moves here when that run is checked
+PL_ENV = ("PL_DZ", "PL_Z_MAX", "PL_FREE_TOL", "PL_T_HOLD", "PL_DZ_MIN", "PL_DM_FINE", "PL_FF_FREE_RATIO", "PL_FF_T_HOLD", "PL_CLAW_CALIB", "PL_JUMP_FILE")   # every env override the probe reads
+
+
+def pl_overrides():
+    """{PL_* name: value} of the env overrides set in this process (ASSUMED values replaced by hand, or a read-only file override); {} when none."""
+    return {k: os.environ[k] for k in PL_ENV if os.environ.get(k)}
 
 
 # ------------------------------------------------------------------------------------------------- specs and static verdicts
@@ -94,20 +101,34 @@ def n_cups(task):
     return int(m.group(1)) if m else int(task[4:])
 
 
+def _taskdef(task):
+    try:
+        return TK.task(task)
+    except KeyError as e:
+        raise ValueError(f"probe: unknown task {task!r} (core/tasks.py TASKS has no such row)") from e
+
+
 def empty_mass(task):
-    if task == "pot":
-        return SC.pot_empty_props()[0]                      # MODEL: pot + lid (geom volume x PLA density)
-    return OB.TRAY["mass"] if task.startswith("tray") else OB.BOX["mass"]
+    """empty-object mass [kg]: core/tasks.py TaskDef.empty_mass (the one copy); the pot's (MODEL: pot + lid, geom volume x PLA density) comes from the scene.
+    An unknown task raises."""
+    t = _taskdef(task)
+    if t.empty_mass is None:
+        if task == "pot":
+            return SC.pot_empty_props()[0]
+        raise ValueError(f"probe.empty_mass: task {task!r} has no empty mass in core/tasks.py and no scene source")
+    return float(t.empty_mass)
 
 
 def prior_contents(task):
-    """contents mass interval of the full prior (tray: mugs + fill; box: the block)."""
-    if task == "pot":
-        return SC.POT_CONTENTS_KG
-    if task.startswith("tray"):
-        n = n_cups(task)
-        return n * OB.CUP["empty"], n * (OB.CUP["empty"] + OB.CUP["fill_max_kg"])
-    return OB.BOX_CONTENTS_KG
+    """contents mass interval (lo, hi) [kg] of the full prior: core/tasks.py TaskDef.prior (the one copy).  Tray with mugs: n_cups x (empty mug + fill per mug);
+    other tasks: the TaskDef prior as is.  An unknown task raises."""
+    t = _taskdef(task)
+    if t.prior is None:
+        raise ValueError(f"probe.prior_contents: task {task!r} has no prior in core/tasks.py")
+    lo, hi = TK.prior_box(task)
+    if t.n_cups:
+        return t.n_cups * (OB.CUP["empty"] + lo), t.n_cups * (OB.CUP["empty"] + hi)
+    return lo, hi
 
 
 def interval_spec(task, c_lo, c_hi, com=None, world=None):
@@ -468,12 +489,17 @@ class PosLiftProbe(Probe):
             self.summary = dict(adaptive=self.adaptive, n_rungs=len(self.rungs), min_dz_mm=min(dzs) if dzs else None, z_used_mm=round(1e3 * zc, 4),
                                 probe_time_s=self.probe_time_s, k_step=self.k_step, dz_min_mm=1e3 * self.dz_min)
             self.summary.update(self._summary_extra())
+            if pl_overrides():
+                self.summary["pl_overrides"] = pl_overrides()          # ASSUMED values / files replaced by env in this process
         return why
 
     # ---- hooks (Stage 0b, 11-12).  The poslift versions below are the expressions the loop used before (bit-identical).
     def _headroom(self, prev_L, last_nb):
         """load [kg] the next height step may add before the guard row: total load at the worst COM (MODEL l_admit_max) minus read + eps + noise bound."""
-        return l_admit_max(self.task, world=getattr(getattr(self, "ep", None), "world", None)) - (prev_L + self.eps_lo + last_nb)
+        lm = l_admit_max(self.task, world=getattr(getattr(self, "ep", None), "world", None))
+        if lm is None:                                       # no admitted load limit: no headroom (the probe stops, rung_not_admissible)
+            return _NO_HEADROOM
+        return lm - (prev_L + self.eps_lo + last_nb)
 
     def _switch(self, headroom):
         """poslift: never (the dz < DZ_MIN rule alone stops the height ladder)."""
@@ -491,6 +517,13 @@ class PosLiftProbe(Probe):
 
     def _summary_extra(self):
         return {}
+
+
+_NO_HEADROOM = -1.0     # kg: headroom reported when l_admit_max / l_tau_admit_max is None (not admitted); any negative value stops the ladder
+
+
+def _round_or_none(x):
+    return None if x is None else round(x, 4)
 
 
 def adaptive_dz(headroom, k_step, dz_max=None):
@@ -521,20 +554,36 @@ def _wk(world):
     return None if world is None else NH._hold_key(world)
 
 
+L_ADMIT_WHY = {}          # (fn name, task, world key) -> reason string when l_admit_max / l_tau_admit_max returned None
+L_ADMIT_CAP = {}          # same key -> the search cap hi when the None was "u(hi) <= U_ADMIT" (the row PASSES up to hi; it is not a limit); absent when the empty object fails
+
+
+def _bisect_admit(fn, name, task, lo, hi, world):
+    """largest load in [lo, hi] with fn(L) <= U_ADMIT (fn nondecreasing in L).  None, with the reason in L_ADMIT_WHY, when the empty object already fails
+    or the search top passes (no limit found below the cap: not admitted)."""
+    k = (name, task, _wk(world))
+    if fn(lo) > E.U_ADMIT:
+        L_ADMIT_WHY[k] = f"{name}: u(empty mass {lo:.4g} kg) > U_ADMIT {E.U_ADMIT}: the empty object is not admitted"
+        L_ADMIT_CAP.pop(k, None)
+        return None
+    if fn(hi) <= E.U_ADMIT:
+        L_ADMIT_WHY[k] = f"{name}: u({hi:g} kg, the search cap) <= U_ADMIT {E.U_ADMIT}: no load limit found below the cap, not admitted"
+        L_ADMIT_CAP[k] = hi
+        return None
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if fn(mid) <= E.U_ADMIT else (lo, mid)
+    L_ADMIT_WHY.pop(k, None)
+    L_ADMIT_CAP.pop(k, None)
+    return lo
+
+
 def l_admit_max(task, hi=30.0, world=None):
-    """largest total load L [kg] with rung_torque_u(task, L) <= U_ADMIT (worst COM; bisection, u is nondecreasing in L): MODEL.  Cached per task."""
+    """largest total load L [kg] with rung_torque_u(task, L) <= U_ADMIT (worst COM; bisection, u is nondecreasing in L): MODEL.  Cached per task.
+    None (reason in L_ADMIT_WHY[("l_admit_max", task, key)]) when the empty object fails or the cap `hi` passes: the caller treats None as not admitted."""
     k = (task, _wk(world))
     if k not in _L_ADMIT:
-        lo = empty_mass(task)
-        if rung_torque_u(task, hi, world) <= E.U_ADMIT:
-            _L_ADMIT[k] = hi
-        elif rung_torque_u(task, lo, world) > E.U_ADMIT:
-            _L_ADMIT[k] = lo
-        else:
-            for _ in range(40):
-                mid = 0.5 * (lo + hi)
-                lo, hi = (mid, hi) if rung_torque_u(task, mid, world) <= E.U_ADMIT else (lo, mid)
-            _L_ADMIT[k] = lo
+        _L_ADMIT[k] = _bisect_admit(lambda L: rung_torque_u(task, L, world), "l_admit_max", task, empty_mass(task), hi, world)
     return _L_ADMIT[k]
 
 
@@ -698,21 +747,23 @@ def rung_tau_u(task, L, world=None):
 _L_TAU = {}
 
 
+def tau_row_passes_to(task, world=None, hi=30.0):
+    """total load [kg] up to which the joint-torque row rung_tau_u passes, for the claw_guard headroom: l_tau_admit_max when it found a limit, the search cap `hi`
+    when u(hi) <= U_ADMIT (MODEL: u is nondecreasing in L, so the row passes at every load up to hi; the claw payload row binds first), None when the empty
+    object fails the row (not admitted)."""
+    lt = l_tau_admit_max(task, hi=hi, world=world)
+    if lt is not None:
+        return lt
+    return L_ADMIT_CAP.get(("l_tau_admit_max", _base_key(task), _wk(world)))
+
+
 def l_tau_admit_max(task, hi=30.0, world=None):
-    """largest total load with rung_tau_u <= U_ADMIT (bisection; MODEL).  Cached."""
+    """largest total load with rung_tau_u <= U_ADMIT (bisection; MODEL).  Cached.  None (reason in L_ADMIT_WHY) when the empty object fails or the cap
+    `hi` passes: the caller treats None as not admitted."""
     tk = _base_key(task)
     k = (tk, _wk(world))
     if k not in _L_TAU:
-        lo = empty_mass(tk)
-        if rung_tau_u(tk, hi, world) <= E.U_ADMIT:
-            _L_TAU[k] = hi
-        elif rung_tau_u(tk, lo, world) > E.U_ADMIT:
-            _L_TAU[k] = lo
-        else:
-            for _ in range(40):
-                mid = 0.5 * (lo + hi)
-                lo, hi = (mid, hi) if rung_tau_u(tk, mid, world) <= E.U_ADMIT else (lo, mid)
-            _L_TAU[k] = lo
+        _L_TAU[k] = _bisect_admit(lambda L: rung_tau_u(tk, L, world), "l_tau_admit_max", tk, empty_mass(tk), hi, world)
     return _L_TAU[k]
 
 
@@ -776,13 +827,46 @@ def claw_load_truth(ep, s):
     return fz / G
 
 
-def _claw_calib():
-    """MEASURED per-claw values of the claw_guard calibration (EPS_CLAW, K_STEP_CLAW), {} when the file is absent.  Env PL_CLAW_CALIB: read-only override."""
-    f = pathlib.Path(os.environ.get("PL_CLAW_CALIB") or NEW_CALIB["claw_guard"])
+def _claw_calib_file():
+    return pathlib.Path(os.environ.get("PL_CLAW_CALIB") or NEW_CALIB["claw_guard"])      # PL_CLAW_CALIB: read-only override (reported by pl_overrides)
+
+
+def _claw_entry(c, task, f):
+    """{EPS_CLAW, K_STEP_CLAW: (value, source)} of `task` in the loaded claw_guard CALIB dict `c`, or None.  A per-task entry (CLAW.per_task[task]) is used as is.
+    A file written before per-task values (CLAW has only pooled values) counts for the tasks it was calibrated on (its top-level per_task keys, n > 0):
+    the pooled max over those tasks includes `task`.  Nothing else counts: no transfer to a task that was not calibrated."""
+    cl = c.get("CLAW") or {}
+    pt = (cl.get("per_task") or {}).get(task)
+    if pt is not None:
+        src, ent = f"MEASURED {f} per_task[{task}]", pt
+    elif "per_task" not in cl and (c.get("per_task") or {}).get(task, {}).get("n", 0) > 0:
+        src, ent = f"MEASURED {f} pooled max over the calibrated tasks {sorted(c['per_task'])} (includes {task})", cl
+    else:
+        return None
+    if not all(k in ent and ent[k] for k in ("EPS_CLAW", "K_STEP_CLAW")):
+        return None
+    return {k: (float(ent[k]["value"]), f"{src} n={ent[k].get('n')}") for k in ("EPS_CLAW", "K_STEP_CLAW")}
+
+
+def _claw_calib(task):
+    """MEASURED per-claw values {EPS_CLAW, K_STEP_CLAW: (value, source)} of the claw_guard calibration for `task`.  Fails closed: no file, or no entry for
+    the task, raises ValueError naming the task and the file (no pooled / eps_lo / total-K_STEP stand-in).  Env PL_CLAW_CALIB: read-only file override."""
+    f = _claw_calib_file()
+    tk = _base_key(task)                                     # a base task is probed on its fixed-base task's world ("box_behind" -> "box"): same object, same hidden parameters
     if not f.exists():
-        return {}
-    c = json.loads(f.read_text()).get("CLAW", {})
-    return {k: (float(c[k]["value"]), f"MEASURED {f} ({c[k].get('label', '')[:80]})") for k in ("EPS_CLAW", "K_STEP_CLAW") if k in c}
+        raise ValueError(f"claw_guard: calibration file {f} is missing; task {task!r} is refused (run probe_run calibrate --method claw_guard)")
+    ent = _claw_entry(json.loads(f.read_text()), tk, f)
+    if ent is None:
+        raise ValueError(f"claw_guard: task {task!r} (calibrated as {tk!r}) has no EPS_CLAW / K_STEP_CLAW in the calibration file {f}; refused "
+                         f"(calibrate it: probe_run calibrate --method claw_guard --tasks {tk})")
+    return ent
+
+
+def calib_step_k_claw():
+    """K_STEP_CLAW [kg/mm] that sizes the height step of a CALIBRATION run only (the run measures the real value; a probe of a task never uses this).
+    The pooled 11-12 value (MEASURED, box / pot / tray6) - set PL_CLAW_CALIB to use another file."""
+    c = json.loads(_claw_calib_file().read_text())
+    return float(c["CLAW"]["K_STEP_CLAW"]["value"])
 
 
 class ClawGuardProbe(PosLiftProbe):
@@ -792,29 +876,26 @@ class ClawGuardProbe(PosLiftProbe):
       guard     u_read = max(max_s L_s / cap, u_tau(L)) > U_ADMIT -> load_guard (u_tau = joint-torque rows at the worst COM, kept from today's row)
       headroom  min(min_s cap - (L_s + EPS_CLAW + nb_s), l_tau_admit_max - (L + eps_lo + nb)); step dz = min(DZ, headroom / K_STEP_CLAW); stop when dz < DZ_MIN
       admissible (top of each rung) after the first read: max_s (L_s + EPS_CLAW + nb_s) / cap and u_tau(M_lo) <= U_ADMIT, overshoot <= O_MAX; before it: today's row
-    EPS_CLAW: the claw_guard CALIB's MEASURED per-claw read residual; without that file the total-load eps_lo stands in (ASSUMED); 0 when eps_lo = 0 (calibration).
-    K_STEP_CLAW: MEASURED per-claw max dL_s/dz (claw_guard CALIB); without it the pooled total K_STEP (transfer ASSUMED).
+    EPS_CLAW: the claw_guard CALIB's MEASURED per-claw read residual of this task; 0 when eps_lo = 0 (calibration).
+    K_STEP_CLAW: MEASURED per-claw max dL_s/dz of this task (claw_guard CALIB).  A task without an entry raises ValueError (no stand-in).
     Per rung (rec["claw"]) and in the summary: the per-claw reads, noise bounds, sim-truth per-claw loads (claw_wrench; DIAGNOSTIC, never a decision input)
     and split_position (the arms' load position along the claw axis + its interval).  The checker does not use the split yet."""
     method = "claw_guard"
 
     def __init__(self, *a, eps_claw=None, k_step_claw=None, **k):
         super().__init__(*a, **k)
-        cal = _claw_calib()
+        calibrating = self.eps_lo == 0.0
+        cal = None if (eps_claw is not None and k_step_claw is not None) or (calibrating and k_step_claw is not None) else _claw_calib(self.task)   # raises: no entry
         if eps_claw is not None:
             self.eps_claw, self.eps_claw_src = float(eps_claw), "argument"
-        elif self.eps_lo == 0.0:
+        elif calibrating:
             self.eps_claw, self.eps_claw_src = 0.0, "0 (eps_lo = 0: calibration run)"
-        elif "EPS_CLAW" in cal:
-            self.eps_claw, self.eps_claw_src = cal["EPS_CLAW"]
         else:
-            self.eps_claw, self.eps_claw_src = self.eps_lo, "ASSUMED = eps_lo (total-load residual; per-claw residual not yet MEASURED)"
+            self.eps_claw, self.eps_claw_src = cal["EPS_CLAW"]
         if k_step_claw is not None:
             self.k_step, self.k_step_src = float(k_step_claw), "argument"
-        elif "K_STEP_CLAW" in cal:
-            self.k_step, self.k_step_src = cal["K_STEP_CLAW"]
         else:
-            self.k_step_src = "pooled total K_STEP (CALIB of poslift); transfer to the per-claw load ASSUMED"
+            self.k_step, self.k_step_src = cal["K_STEP_CLAW"]
         self.cap_kg = claw_cap_kg(self.task, getattr(getattr(self, "ep", None), "world", None))
         self._buf, self._last_sides, self._last_u, self._last_h = [], None, None, None
         self._truth_now = {s: 0.0 for s in CR.SIDES}
@@ -861,7 +942,8 @@ class ClawGuardProbe(PosLiftProbe):
     def _headroom(self, prev_L, last_nb):
         sd = self._last_sides
         h_c = claw_headroom(sd["L"], sd["nb"], self.eps_claw, self.cap_kg)
-        h_t = l_tau_admit_max(self.task, world=getattr(getattr(self, "ep", None), "world", None)) - (prev_L + self.eps_lo + last_nb)
+        lt = tau_row_passes_to(self.task, getattr(getattr(self, "ep", None), "world", None))
+        h_t = _NO_HEADROOM if lt is None else lt - (prev_L + self.eps_lo + last_nb)
         self._last_h = (h_c, h_t)
         return min(h_c, h_t)
 
@@ -907,13 +989,13 @@ class ClawGuardProbe(PosLiftProbe):
     def _summary_extra(self):
         last = self.rungs[-1].get("claw") if self.rungs else None
         return dict(claw=dict(cap_kg=round(self.cap_kg, 4), eps_claw=self.eps_claw, eps_claw_src=self.eps_claw_src, k_step=self.k_step,
-                              k_step_src=getattr(self, "k_step_src", None), l_tau_admit_max=round(l_tau_admit_max(self.task, world=getattr(getattr(self, "ep", None), "world", None)), 4),
+                              k_step_src=getattr(self, "k_step_src", None), l_tau_admit_max=_round_or_none(tau_row_passes_to(self.task, getattr(getattr(self, "ep", None), "world", None))),
                               split_last=None if last is None else last["split"], split_last_free=bool(self.rungs and self.rungs[-1]["free"]),
                               com_truth_offset_m=self._com_truth_offset()))
 
 
 def _new_method_assumptions(method):
-    a = method_assumptions("poslift")
+    a = _method_assumptions("poslift")
     a["probe_method"] = method
     a["U_ADMIT"] = f"{E.U_ADMIT} MODEL (rated limits, USER 11-09)"
     if method == "poslift_ff":
@@ -928,23 +1010,28 @@ def _new_method_assumptions(method):
                  T_RAMP=f"{T_RAMP} s design (Probe.rung)", O_MAX=f"{O_MAX} kg ASSUMED (11-03 ladder, Probe.admissible)",
                  ff_precheck="MODEL quasi-static: a feed-forward step dm adds <= dm to the arms' load while the object rests on the counter; ramp transient MEASURED in calibration only")
     else:
-        cal = _claw_calib()
+        f = _claw_calib_file()
+        c = json.loads(f.read_text()) if f.exists() else {}
+        tasks = sorted(t for t in TK.TASKS if _claw_entry(c, t, f) is not None)
+        per = {t: _claw_entry(c, t, f) for t in tasks}
         a.update(claw_cap="MODEL: per-claw F_cap / g of the static rows ((3 kg NERO payload rating, MEASURED-spec) - gripper mass)",
-                 EPS_CLAW=(f"{cal['EPS_CLAW'][0]} kg {cal['EPS_CLAW'][1]}" if "EPS_CLAW" in cal else "ASSUMED = eps_lo until the claw_guard calibration MEASURES the per-claw read residual"),
-                 K_STEP_CLAW=(f"{cal['K_STEP_CLAW'][0]} kg/mm {cal['K_STEP_CLAW'][1]}" if "K_STEP_CLAW" in cal else "pooled total K_STEP; transfer to per-claw ASSUMED until MEASURED"),
+                 claw_calib_file=str(f),
+                 EPS_CLAW=({t: f"{e['EPS_CLAW'][0]} kg {e['EPS_CLAW'][1]}" for t, e in per.items()} or f"no entry in {f}: every task is refused"),
+                 K_STEP_CLAW=({t: f"{e['K_STEP_CLAW'][0]} kg/mm {e['K_STEP_CLAW'][1]}" for t, e in per.items()} or f"no entry in {f}: every task is refused"),
+                 tasks_without_entry="refused (ValueError); no pooled, eps_lo or total-K_STEP stand-in",
                  torque_rows="MODEL: joint-torque rows kept at the worst COM (rung_tau_u)",
                  split="MODEL lever rule on the per-claw reads; interval from EPS_CLAW + per-claw noise bound (ASSUMED TAU_NOISE); the arms' load split, not the COM")
     return a
 
 
-def make_probe(ep, task, eps_lo, eps_free, rng=None, noise=True, method=None, adaptive=True):
+def make_probe(ep, task, eps_lo, eps_free, rng=None, noise=True, method=None, adaptive=True, **extra):
     """the one place a Probe is built.  method None -> PROBE_METHOD (env BIMANUAL_PROBE, default "claw_guard" since 11-13).  method="ladder" (programmatic only, not in METHODS) returns the module's
     `Probe` (looked up now, so probe_liftoff, which patches P.Probe, and probe_al keep working)."""
     method = PROBE_METHOD if method is None else method
     if method not in METHODS + _PROGRAMMATIC:
         raise ValueError(f"probe method {method!r} not in {METHODS}")
     cls = {"poslift": PosLiftProbe, "poslift_ff": PosLiftFFProbe, "claw_guard": ClawGuardProbe}.get(method) or Probe
-    pr = cls(ep, task, eps_lo, eps_free, rng=rng, noise=noise, **(dict(adaptive=adaptive) if method != "ladder" else {}))
+    pr = cls(ep, task, eps_lo, eps_free, rng=rng, noise=noise, **(dict(adaptive=adaptive) if method != "ladder" else {}), **extra)
     pr.method = method
     return pr
 
@@ -971,6 +1058,14 @@ def _k_step_note():
 
 
 def method_assumptions(method=None):
+    a = _method_assumptions(method)
+    ov = pl_overrides()
+    if ov:
+        a["PL_env_overrides"] = f"{ov}: ASSUMED values / files replaced by env in this process (the values above are the overridden ones)"
+    return a
+
+
+def _method_assumptions(method=None):
     method = PROBE_METHOD if method is None else method
     if method in ("poslift_ff", "claw_guard"):
         return _new_method_assumptions(method)

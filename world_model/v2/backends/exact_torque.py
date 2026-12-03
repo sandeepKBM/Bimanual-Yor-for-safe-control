@@ -256,10 +256,11 @@ def _evaluate(plan, contents_box, pieces, split, zero_motion, empty_mass, empty_
 
 
 def _grip_mass(m):
+    """mass [kg] of the gripper subtree (payload rating minus this is the arm's load limit).  A model without the body raises: a 0 kg gripper would admit more load."""
     try:
         return float(m.body_subtreemass[m.body("left_arm_gripper_base").id])
-    except Exception:
-        return 0.0
+    except Exception as e:
+        raise ValueError("exact_torque._grip_mass: body 'left_arm_gripper_base' not found in the MuJoCo model; refusing to take the gripper mass as 0 kg") from e
 
 
 # ----------------------------------------------------------------------------------------------------------------------- public API
