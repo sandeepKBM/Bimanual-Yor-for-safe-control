@@ -292,7 +292,8 @@ def bound_inverses(task: str, spec, world=None) -> dict:
     """{label: f(w, alpha) -> {line, alpha, w}}: the closed-form inverses of every base row of `task` on spec.contents, over the same vertex sets the rows use
     (crate-size vertices for torque / claw / open content; size vertices x the crate-pose COM corners for the tip, as base_tip_model.pick_level)."""
     sv = CS.size_vertices(world) if CS.is_set_world(world) else [("nominal", world)]
-    out = {}
+    shifts = OB.com_shifts(CS.com_offset_hw(world)) if CS.is_set_world(world) else [("c0", np.zeros(3))]     # crate-pose COM corners of the SET world
+    out = {}                                                                                                   # (as base_tip_model.pick_level; review 12-03 U1)
     for lab, w in sv:
         env = envelope(task) if w is None else BaseEnvelope(task, w)
         c0 = CS.contents_at(spec.contents, w) if w is not None else spec.contents
@@ -302,7 +303,6 @@ def bound_inverses(task: str, spec, world=None) -> dict:
             mg, cor = mug_geom(task), mug_corners(task, "tray", w)
             out[f"base_open_content|{lab}"] = functools.partial(lambda g, k, w_, al: BM.a_open_content_base(g, k, w=w_, alpha=al), mg, cor)
         mm0 = BT.mass_model(task, w)
-        shifts = OB.com_shifts(CS.com_offset_hw(w)) if CS.is_set_world(world) else [("c0", np.zeros(3))]
         for cl, sh in shifts:
             cont = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels))
             mm = BT.shift_mass_model(mm0, sh) if np.any(sh) else mm0

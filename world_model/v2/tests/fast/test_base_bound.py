@@ -67,3 +67,25 @@ def test_rows_report_uncapped_bounds():
     loose = {"r": lambda w, al: dict(line=3.0, alpha=5.0, w=4.0)}
     b = BB.bound(loose, CAP)
     assert b.a_lin == CAP.a and b.rows["line"] == 3.0 and b.rows["w_hi"] == 4.0 and b.rows["alpha_at_w"] == 5.0
+
+
+def test_bound_inverses_take_the_com_corners_of_the_set_world(monkeypatch):
+    """review 12-03 U1: the crate-pose COM corners come from the SET world (a size vertex has no COM box of its own), x every size vertex."""
+    import numpy as np
+    from world_model.v2.backends import base_envelope as BE
+    setw = object()
+    verts = [("small", object()), ("large", object())]
+    monkeypatch.setattr(BE.CS, "is_set_world", lambda w: w is setw)
+    monkeypatch.setattr(BE.CS, "size_vertices", lambda w: verts)
+    monkeypatch.setattr(BE.CS, "com_offset_hw", lambda w: np.array([0.01, 0.02, 0.0]) if w is setw else np.zeros(3))
+    monkeypatch.setattr(BE.CS, "contents_at", lambda c, w: c)
+    monkeypatch.setattr(BE, "BaseEnvelope", lambda task, w: None)
+    monkeypatch.setattr(BE.BT, "mass_model", lambda task, w: None)
+    monkeypatch.setattr(BE.BT, "shift_mass_model", lambda mm, sh: None)
+    monkeypatch.setattr(BE.BT, "polygons", lambda task: {})
+    monkeypatch.setattr(BE.TK, "task", lambda t: type("T", (), dict(kind="box"))())
+    c = BE.OB.Contents(0.5, 1.0, np.zeros((1, 3)), {})
+    spec = type("S", (), dict(contents=c))()
+    labs = [k for k in BE.bound_inverses("box_behind", spec, setw) if k.startswith("base_tip|")]
+    n_corner = len(BE.OB.com_shifts(np.array([0.01, 0.02, 0.0])))
+    assert n_corner > 1 and len(labs) == len(verts) * n_corner

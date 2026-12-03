@@ -93,3 +93,45 @@ def test_trap_profile():
     T, f = M.trap(-0.6, 0.5, 0.5)
     assert f(0.0) == (0.0, 0.0) and f(T)[0] == pytest.approx(-0.6) and abs(f(T)[1]) < 1e-12
     assert max(abs(f(t)[1]) for t in np.linspace(0, T, 200)) <= 0.5 + 1e-12
+
+
+def test_rate_limit_keeps_the_commanded_acceleration_in_the_box():
+    """review 12-03 G2: a gate that drops the speed to 5 % in one step is spread over steps at the box deceleration."""
+    rng = np.random.default_rng(3)
+    for _ in range(200):
+        v_old = rng.uniform(-1, 1, 3)
+        v_new = v_old * rng.uniform(0.0, 1.0)
+        v = M.rate_limit(v_new, v_old, BOX)
+        d = (v - v_old) / M.DT
+        assert math.hypot(d[0], d[1]) <= BOX.a * (1 + 1e-9) and abs(d[2]) <= BOX.alpha * (1 + 1e-9)
+
+
+def test_clip_to_box():
+    a = M.clip_to_box(np.array([3.0, 4.0, -9.0]), BOX)
+    assert math.isclose(math.hypot(a[0], a[1]), BOX.a) and a[2] == -BOX.alpha
+    b = np.array([0.1, 0.0, 0.1])
+    assert np.array_equal(M.clip_to_box(b, BOX), b)
+
+
+class _SB:
+    """the SwerveBase attributes MPCFollower reads."""
+    def __init__(self, v, have):
+        self._v, self._have_cmd, self.yaw_nom = np.asarray(v, float), have, None
+        self.lim = type("L", (), dict(gate_e1=0.0))()
+
+    def pose(self):
+        return np.zeros(3)
+
+
+def test_follower_starts_from_zero_after_stop():
+    """review 12-03 G3: SwerveBase.stop() clears _have_cmd but keeps _v; the follower does not start from that stale command."""
+    assert np.array_equal(M.MPCFollower(_SB([0.4, 0.0, 0.2], False), BOX).vcmd, np.zeros(3))
+    assert np.allclose(M.MPCFollower(_SB([0.4, 0.0, 0.2], True), BOX).vcmd, [0.4, 0.0, 0.2])
+
+
+def test_line_reference_inside_the_polygon():
+    """review 12-03: the line reference peaks at cos(pi/K) v and cos(pi/K) a (inside the 8-gon rows in any direction)."""
+    f = M.MPCFollower(_SB([0, 0, 0], False), BOX)
+    T = f.drive_line(2.0, 0.3)
+    vs = [abs(f.f(t)[1]) for t in np.linspace(0, T, 400)]
+    assert max(vs) <= M.INSCRIBED * BOX.v * (1 + 1e-9)

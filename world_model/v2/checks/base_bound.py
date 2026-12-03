@@ -40,7 +40,7 @@ class BaseBound:
     v: float
     binding: dict = field(default_factory=dict)
     why: str = ""
-    guarantee: str = "proof"
+    guarantee: str = "proof (rows at this COMMAND box, each under its MODEL, line and turn segments separately); not an admission: the rows need the ACHIEVED acceleration (the card)"
     assumptions: dict = field(default_factory=dict)
     rows: dict = field(default_factory=dict)       # the UNCAPPED row bounds: line, w_hi (alpha = 0), alpha at the chosen w.  The rows limit the ACHIEVED
                                                    # acceleration (the card's peaks are compared with these); the caps limit only the command.

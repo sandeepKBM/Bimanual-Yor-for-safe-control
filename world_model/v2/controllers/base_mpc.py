@@ -32,6 +32,7 @@ DT = 0.005          # s: control period (= carry.DT, the arm FL-MPC rate); uncha
 DT_P = 0.05         # s ASSUMED: knot spacing of the plan
 N = 10              # ASSUMED: knots (horizon N * DT_P = 0.5 s)
 K = 8               # MODEL: sides of the inscribed polygon of the planar norm rows (conservative by 1 - cos(pi / 8) = 7.6 %)
+INSCRIBED = math.cos(math.pi / K)   # MODEL: radius of the disc inside the 8-gon (the planar reference stays in it)
 Q_P = 100.0         # ASSUMED weights (sim tuning 2026-12-03, docs/status/base_peak_diag_2026-12-03.md: Q_P 4 ended 25-37 mm short on a servo model and timed out
 Q_V = 20.0          # in sim; 100 / 20 / R_D 5 ended within 1.4 mm with a 0.3 s lag, static friction at 0.05 m/s, or neither)
 Q_YAW = 100.0
@@ -128,7 +129,7 @@ class BaseMPC:
             a0 = self.brake(v0)
             info = dict(fallback=True)
         else:
-            a0 = np.array([x[0], x[N], x[2 * N]])
+            a0 = clip_to_box(np.array([x[0], x[N], x[2 * N]]), b)      # an inexact OSQP result never leaves the box (review 12-03 U6)
             info = dict(fallback=False)
         self.a_prev = a0
         return a0, info
@@ -147,6 +148,22 @@ class BaseMPC:
         vw = np.asarray(v0, float) + dt * np.asarray(a0, float)
         c, s = math.cos(p0[2]), math.sin(p0[2])
         return vw, np.array([c * vw[0] + s * vw[1], -s * vw[0] + c * vw[1], float(vw[2])])
+
+
+def clip_to_box(a0, box):
+    """|a_xy| <= box.a (the disc the rows bound; the 8-gon is inside it), |alpha| <= box.alpha."""
+    a0 = np.asarray(a0, float).copy()
+    n = math.hypot(a0[0], a0[1])
+    if n > box.a:
+        a0[:2] *= box.a / n
+    a0[2] = min(max(a0[2], -box.alpha), box.alpha)
+    return a0
+
+
+def rate_limit(v_new, v_old, box, dt=DT):
+    """the sent command changes by at most box.a dt (planar norm) and box.alpha dt (yaw rate) per step: the commanded acceleration stays in the box
+    also when the steer-alignment gate lowers the speed (review 12-03 G2)."""
+    return np.asarray(v_old, float) + clip_to_box((np.asarray(v_new, float) - np.asarray(v_old, float)) / dt, box) * dt
 
 
 def trap(dist, vmax, amax):
@@ -176,19 +193,6 @@ def trap(dist, vmax, amax):
 
 
 # ---- the route follower on the swerve base (same interface as robots/yor_base/swerve.PathFollower) ----------------------------------------------
-def measured_velocity(sb):
-    """(vx, vy, w) world velocity of the module-pivot centre (the point SwerveBase.pose() reads): v_origin + w x (c - origin) of the base body (sim truth)."""
-    import mujoco
-    m, d = sb.m, sb.d
-    b = m.body("base").id
-    res = np.zeros(6)
-    mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, b, res, 0)
-    w, v = res[:3], res[3:]
-    c = np.array([*sb.pose()[:2], d.xpos[b][2]])
-    vc = v + np.cross(w, c - d.xpos[b])
-    return np.array([vc[0], vc[1], w[2]])
-
-
 class MPCFollower:
     """turn_in_place(dyaw) / drive_line(dist, heading_rel) / hold on the goal, tracked by BaseMPC from the measured state.  The reference is the trapezoid
     of the command box (feasible for the box).  End test and wall cap as PathFollower (YOR MOVE_TO tolerance, T + SEG_TIMEOUT_S)."""
@@ -197,9 +201,9 @@ class MPCFollower:
         self.sb, self.box = sb, box
         self.mpc = BaseMPC(box)
         self.kind, self.wall, self.timed_out, self.t, self.T = None, 0.0, False, 0.0, 0.0
-        y = float(sb.pose()[2])                                     # v0: the last sent body twist (continuous across segments), in the world frame
-        c, s = math.cos(y), math.sin(y)
-        b = np.asarray(sb._v, float)
+        y = float(sb.pose()[2])                                     # v0: the last sent body twist (continuous across segments), in the world frame;
+        c, s = math.cos(y), math.sin(y)                             # zero after SwerveBase.stop() (it clears _have_cmd but keeps _v: review 12-03 G3)
+        b = np.asarray(sb._v, float) if sb._have_cmd else np.zeros(3)
         self.vcmd = np.array([c * b[0] - s * b[1], s * b[0] + c * b[1], b[2]])
 
     def _start(self, p):
@@ -212,7 +216,7 @@ class MPCFollower:
     def turn_in_place(self, dyaw):
         p = self._start(self.sb.pose())
         self.kind, self.p0 = "turn", p
-        self.T, self.f = trap(dyaw, self.box.w, self.box.alpha)
+        self.T, self.f = trap(dyaw, self.box.w, self.box.alpha)                  # yaw rows are boxes: the reference is inside them
         self.t = 0.0
         self.goal = p.copy(); self.goal[2] = p[2] + dyaw
         self.sb.yaw_nom = float(self.goal[2])
@@ -222,7 +226,7 @@ class MPCFollower:
         p = self._start(self.sb.pose())
         self.kind, self.p0 = "line", p
         self.dir = np.array([math.cos(p[2] + rel_heading), math.sin(p[2] + rel_heading)])
-        self.T, self.f = trap(dist, self.box.v, self.box.a)
+        self.T, self.f = trap(dist, INSCRIBED * self.box.v, INSCRIBED * self.box.a)   # inside the 8-gon rows in every direction (review 12-03)
         self.t = 0.0
         self.goal = p.copy(); self.goal[:2] = p[:2] + dist * self.dir
         return self.T
@@ -244,8 +248,10 @@ class MPCFollower:
         p0 = sb.pose()
         a0, info = self.mpc.plan(p0, self.vcmd, rp, rv)
         vw, tw = BaseMPC.twist_command(p0, self.vcmd, a0)
-        g = sb.align_gate(tw) if sb.lim.gate_e1 > 0 else 1.0       # steer alignment: the speed is reduced while a module swings (only lowers the speed)
-        self.vcmd, tw = vw * g, tw * g
+        g = sb.align_gate(tw) if sb.lim.gate_e1 > 0 else 1.0       # steer alignment: the speed is reduced while a module swings (only lowers the speed),
+        vw = rate_limit(vw * g, self.vcmd, self.box)               # at most at the box deceleration
+        c, s_ = math.cos(p0[2]), math.sin(p0[2])
+        self.vcmd, tw = vw, np.array([c * vw[0] + s_ * vw[1], -s_ * vw[0] + c * vw[1], vw[2]])
         sb._v = tw.copy()                                          # the commanded twist (recorded by the monitors)
         return tw
 
