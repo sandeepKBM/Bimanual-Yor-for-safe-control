@@ -5,7 +5,7 @@
 BASE_END_ERROR_V2_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_v2_2026-11-24/CARD_end_error.json"
 
 # the restructure golden store runs/goldens.py checks against by default (OSMesa; README.txt there names the commit, and per smoke the cause and ruling of each change).
-GOLDEN_STORE = "/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-11-29_kind"
+GOLDEN_STORE = "/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-12-03_fix"
 
 # a cached real HPP grasp solution (problem.json + solution.json, read-only): tests/fast/test_hpp_registered.py turns it into segments.
 HPP_GRASP_SOLUTION_W3 = "/common/users/ss5772/bimanual_data/results/hpp_grasp_2026-11-28/dbg4_w3"
