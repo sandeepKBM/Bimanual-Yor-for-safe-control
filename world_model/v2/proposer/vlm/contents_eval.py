@@ -65,6 +65,7 @@ VIEWS = {   # MuJoCo free camera (lookat, distance, azimuth, elevation); the obj
 TASKS = ("tray2", "tray4", "tray6", "box")
 # ASSUMED full-prior boxes (carry_cert cells): per-mug fill kg, box contents kg
 from world_model.v2.core import tasks as _TK
+from world_model.v2.core.reply_json import last_json
 PRIOR_FILL, PRIOR_BOX = _TK.prior_box("tray2"), _TK.prior_box("box")      # one copy: stack/tasks.py (11-09)
 
 
@@ -132,24 +133,8 @@ def cmd_render(a):
 
 # ------------------------------------------------------------------ parsing
 def parse_last_json(text, finish=None):
-    """last JSON object in text; None if the reply was cut at the token cap (finish == 'length') or holds no object."""
-    if finish == "length" or not text:
-        return None
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
-    text = text.rsplit("</think>", 1)[-1]
-    dec, best, i = json.JSONDecoder(), None, 0
-    while True:
-        j = text.find("{", i)
-        if j < 0:
-            break
-        try:
-            o, k = dec.raw_decode(text, j)
-            if isinstance(o, dict):
-                best = o
-            i = k
-        except ValueError:
-            i = j + 1
-    return best
+    """last top-level JSON object in text; None if the reply was cut at the token cap (finish == 'length' or an unclosed object) or holds no object."""
+    return last_json(text, finish)
 
 
 def _iv(x):

@@ -42,6 +42,7 @@ import math
 from dataclasses import dataclass, field
 
 from world_model.v2.core.types import SkillCall
+from world_model.v2.core.reply_json import CUT, last_json_or_reason
 from world_model.v2.core.tasks import BASE_TASKS, GRASP_TASKS  # noqa: F401  (S.BASE_TASKS / S.GRASP_TASKS; per-task facts live in stack/tasks.py)
 
 V2_KEYS = ("phenomena", "probes", "steps", "recoveries", "fallback")           # schema v2 (11-09): the model names phenomena and probes, no number about the contents
@@ -234,25 +235,14 @@ class TaskPlan:
 
 # ---- parsing -------------------------------------------------------------------------------------------------------------------------
 def parse_reply(text):
-    """the LAST top-level JSON object in the reply text (AGENTS.md: reasoning replies may contain earlier objects).  No repair: a reply without a decodable
-    JSON object raises PlanRejected('parse')."""
+    """the LAST top-level JSON object in the reply text (AGENTS.md: reasoning replies may contain earlier objects).  No repair: a reply without a
+    decodable JSON object raises PlanRejected('parse'); so does a reply cut at the token cap (no answer)."""
     if not isinstance(text, str) or not text.strip():
         raise PlanRejected("parse", "empty reply")
-    dec, i, last = json.JSONDecoder(), 0, None
-    while i < len(text):
-        if text[i] == "{":
-            try:
-                obj, end = dec.raw_decode(text, i)
-                if isinstance(obj, dict):
-                    last = obj
-                i = end
-                continue
-            except ValueError:
-                pass
-        i += 1
-    if last is None:
-        raise PlanRejected("parse", "no JSON object in the reply")
-    return last
+    obj, why = last_json_or_reason(text)
+    if obj is None:
+        raise PlanRejected("parse", "reply cut at the token cap (no answer)" if why == CUT else "no JSON object in the reply")
+    return obj
 
 
 # ---- validation --------------------------------------------------------------------------------------------------------------------

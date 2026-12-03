@@ -86,7 +86,8 @@ def run_one(proc, model, r, key="qwen3.5-9b"):
     L = calls[0]["input_ids"].shape[1]
     nnew = [int((g != pad).sum()) for g in gens]
     texts = tok.batch_decode(gens, skip_special_tokens=True)
-    return dict(id=r["id"], texts=texts, n_prompt_tokens=int(L), n_new_tokens=nnew, seconds=round(dt, 3),
+    finish = ["length" if k >= gk["max_new_tokens"] else "stop" for k in nnew]   # one entry per text; "length" = cut at the token cap
+    return dict(id=r["id"], texts=texts, finish=finish, n_prompt_tokens=int(L), n_new_tokens=nnew, seconds=round(dt, 3),
                 peak_vram_gb=round(torch.cuda.max_memory_allocated() / 2**30, 2))
 
 

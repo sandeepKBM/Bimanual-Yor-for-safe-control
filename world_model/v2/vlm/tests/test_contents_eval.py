@@ -6,7 +6,8 @@ from world_model.v2.proposer.vlm import contents_eval as CE
 def test_last_json_and_truncation():
     assert CE.parse_last_json('a {"x":1} b {"x":2}')["x"] == 2
     assert CE.parse_last_json('<think>{"x":9}</think>{"x":3}')["x"] == 3
-    assert CE.parse_last_json('{"x":1} {"x": [1,', None)["x"] == 1          # trailing fragment ignored
+    assert CE.parse_last_json('{"x":1} {"x": [1,', None) is None            # cut inside an object = no answer
+    assert CE.parse_last_json('{"total_mass_kg": 1.2, "parts": {"cup": {"m": [1, 2]}}, "p_cover": ') is None
     assert CE.parse_last_json('{"x":1}', "length") is None                  # cut at the cap = no answer
     assert CE.parse_last_json("no json") is None
 

@@ -21,6 +21,7 @@ import numpy as np
 REPO = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO))
 from world_model.v2.core import ir  # noqa: E402
+from world_model.v2.core.reply_json import last_json  # noqa: E402
 from world_model.v2.core.ir import Entity, Pose, Point, BoxShape, prism_xy  # noqa: E402
 from world_model.v2.backends.tray_rep.sets.tray_spec import TRAY_SPEC_FULL  # noqa: E402
 
@@ -82,26 +83,10 @@ def states(kind):
     return out
 
 
-def extract_json(text: str):
+def extract_json(text: str, finish=None):
     """LAST top-level JSON object in text (after stripping <think> blocks; repo rule 'parsers take the LAST JSON object': reasoning models
-    emit drafts first; 11-03 item 12d, was the first); None if absent / unparsable.  Same scan as contents_eval.parse_last_json."""
-    if not text:
-        return None
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
-    text = text.rsplit("</think>", 1)[-1]
-    dec, best, i = json.JSONDecoder(), None, 0
-    while True:
-        j = text.find("{", i)
-        if j < 0:
-            break
-        try:
-            o, k = dec.raw_decode(text, j)
-            if isinstance(o, dict):
-                best = o
-            i = k
-        except ValueError:
-            i = j + 1
-    return best
+    emit drafts first); None if absent, unparsable or cut at the token cap.  Same scan as contents_eval.parse_last_json."""
+    return last_json(text, finish)
 
 
 def atoms(d, out=None):

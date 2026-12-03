@@ -158,7 +158,8 @@ def test_extract_json_takes_the_last_object():
     from world_model.v2.proposer.vlm.spec_eval import extract_json
     assert extract_json('draft {"a": 1} final {"a": 2}') == {"a": 2}
     assert extract_json('<think>{"a": 0}</think>```json\n{"a": 3, "n": {"b": [1]}}\n```') == {"a": 3, "n": {"b": [1]}}
-    assert extract_json('{"a": 1} then a broken {"a": ') == {"a": 1}
+    assert extract_json('{"a": 1} then a broken {"a": ') is None          # cut inside an object = no answer
+    assert extract_json('{"a": 1}', finish="length") is None
     assert extract_json("nothing") is None and extract_json("") is None
 
 

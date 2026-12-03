@@ -34,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from world_model.v2.checks.house.pick import assign as A
 from world_model.v2.core.config import config
+from world_model.v2.core.reply_json import last_json
 
 SYSTEM = ("You plan grasps for a mobile manipulator with TWO 6-DoF arms (left, right), each with a parallel-jaw gripper. You see the robot's head-camera image with ONE object "
           "boxed. Decide whether ONE arm or BOTH arms should pick it up. Facts: the usable jaw opening is {open_cm:.0f} cm; one arm can lift roughly {pay:.2f} kg safely; two hands "
@@ -72,37 +73,19 @@ def mock_pick_rules(policy="default"):
     return [(r"Boxed object", pick)]
 
 
-def _json_objects(text):
-    """top-level balanced {...} substrings, last first."""
-    out, depth, start = [], 0, None
-    for i, ch in enumerate(text):
-        if ch == "{":
-            if depth == 0:
-                start = i
-            depth += 1
-        elif ch == "}" and depth:
-            depth -= 1
-            if depth == 0:
-                out.append(text[start:i + 1])
-    return out[::-1]
+def _repair(text):
+    return re.sub(r",\s*}", "}", text.replace("'", '"'))
 
 
 def parse_vlm_plan(text):
-    """defensive JSON parse -> dict(arms, arm, grasp, mass_kg (= range hi), mass_range, contents, fragile, handle, why) or None."""
+    """defensive JSON parse -> dict(arms, arm, grasp, mass_kg (= range hi), mass_range, contents, fragile, handle, why) or None.
+    Only the LAST top-level object counts (a reasoning model's answer comes after its reasoning); a cut reply is no answer."""
     if not text:
         return None
-    j = None
-    for cand in _json_objects(text):           # LAST complete object first: a reasoning model's answer comes after its reasoning
-        for t in (cand, re.sub(r",\s*}", "}", cand.replace("'", '"'))):
-            try:
-                j = json.loads(t)
-                break
-            except Exception:      # noqa: BLE001
-                pass
-        if isinstance(j, dict) and ("arms" in j or "arm" in j):
-            break
-        j = None
+    j = last_json(text)
     if j is None:
+        j = last_json(_repair(text))       # single quotes / trailing commas
+    if j is None or not ("arms" in j or "arm" in j):
         return None
     try:
         arms = int(j.get("arms"))

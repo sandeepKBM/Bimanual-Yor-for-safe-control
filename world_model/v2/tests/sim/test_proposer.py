@@ -68,6 +68,9 @@ def test_parse_takes_last_json_and_never_repairs():
         with pytest.raises(S.PlanRejected) as e:
             S.parse_reply(t)
         assert e.value.stage == "parse"
+    with pytest.raises(S.PlanRejected) as e:                                  # cut reply: no inner dict is returned
+        S.parse_reply('{"total_mass_kg": 1.2, "parts": {"cup": {"m": [1, 2]}}, "p_cover": ')
+    assert e.value.stage == "parse" and "cut at the token cap" in e.value.reasons[0]
     with pytest.raises(S.PlanRejected):                                       # truncated reply: only an inner fragment decodes; it cannot pass the schema
         S.validate_reply("{\"belief\": {\"contents_kg\": [0, 5]}, \"steps\": [ lift", "box")
 
