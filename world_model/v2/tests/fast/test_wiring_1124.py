@@ -129,7 +129,7 @@ def test_c_admit_max_cache_keys_backend_and_config(monkeypatch):
     n1 = len(calls)
     P.c_admit_max("box")
     assert len(calls) == n1                                                         # same backend + config: cached
-    monkeypatch.setenv("BIMANUAL_TAU_MIT16", "1")
+    monkeypatch.setenv("BIMANUAL_PLANNER", "scripted")                 # a live config field the admission depends on
     P.c_admit_max("box")
     assert len(calls) > n1                                                          # config changed: recomputed
     n2 = len(calls)
@@ -146,7 +146,7 @@ def test_behind_cmax_default_cache_keys_config(monkeypatch):
     BJ.c_admit_max("box_bookcase", None)
     BJ.c_admit_max("box_bookcase", None)
     assert len(calls) == 1
-    monkeypatch.setenv("BIMANUAL_TAU_MIT16", "1")
+    monkeypatch.setenv("BIMANUAL_PLANNER", "scripted")                 # a live config field the admission depends on
     BJ.c_admit_max("box_bookcase", None)
     assert len(calls) == 2
 
