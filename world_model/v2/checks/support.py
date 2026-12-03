@@ -1,7 +1,8 @@
 """checks/support.py -- the total COM must stay over the contact shape on the destination support (static, proof under MODEL).  SIMULATION ONLY.
 
 The object's contact shape comes from TaskDef.shape: Rect(lx, ly) (box, tray) or Disc(r) (pot, pan: bottom disc, MODEL r = pan_radius + pan_wall_t).
-For every vertex pi = (m, m c) of the contents set the total COM is  c_tot = dest + (M_empty com_empty + m c)_xy / (M_empty + m),  M = M_empty + m.
+For every vertex pi = (m, m c) of the contents set the total COM is  c_tot = dest + R(obj_yaw) (M_empty com_empty + m c)_xy / (M_empty + m),  M = M_empty + m;
+com_empty and c are in the object frame, so the offset turns with the object (R(obj_yaw); obj_yaw = 0 when the geometry gives none).
 Rect:  c_tot inside (rect around dest) intersected with the support top.
 Disc:  also || c_tot - dest || <= r (the test is convex in pi, so its worst case over the contents polytope is at a vertex: exact).
 Guarantee: proof under MODEL (rigid object on a flat support, at rest iff the total COM is over the contact shape).  The placement error is NOT covered.
@@ -15,7 +16,8 @@ The margin is then the minimum over EVERY member of the box: the 4 faces of the 
 (lower size, yaw +- hw).  For a face with unit normal n(theta) the worst case over |e| <= hw and theta in the yaw interval is  max_theta ( |n(theta).d| + |n_x| ex + |n_y| ey )  -- a
 piecewise sinusoid in theta whose pieces are separated at multiples of pi/2, so its maximum over the interval is at an end, at a multiple of pi/2, or at the peak of one of the
 8 sign pieces (angle of the vector (+-dx +- ex, +-dy +- ey)): all of them are evaluated (rect_margin).  So the yaw "remainder" beyond the two interval-end corners is computed
-exactly, not bounded: remainder bound = 0 under the MODEL (the contents' COM offset is not rotated with the object yaw: the row's own convention, unchanged).
+exactly for the support's yaw.  The object's yaw turns the COM offset: R(yaw) off over yaw0 +- obj_yaw_hw lies within 2|off| sin(obj_yaw_hw / 2) of R(yaw0) off (the chord of the
+arc), added to the support-face centre error per axis (an enclosure: conservative).  Against the object's own faces the offset is yaw-free (both turn together).
 Guarantee: proof under MODEL over every member of the box (the box itself is `sampled`: max over n of the noise study).
 """
 from __future__ import annotations
@@ -62,10 +64,11 @@ def support_row(t: TaskDef, dest_xy, sup_x, sup_y, empty_mass, empty_com, conten
         x0, x1 = max(dest[0] - hx, sup_x[0]), min(dest[0] + hx, sup_x[1])
         y0, y1 = max(dest[1] - hy, sup_y[0]), min(dest[1] + hy, sup_y[1])
     com_e = np.asarray(empty_com, float)
+    R_obj = _rot(float(geo.get("obj_yaw", 0.0)) if geo else 0.0)
     worst, worst_v = np.inf, None
     for pi in contents.pi_vertices():
         M = empty_mass + pi[0]
-        c = dest + (empty_mass * com_e[:2] + pi[1:3]) / M
+        c = dest + R_obj @ ((empty_mass * com_e[:2] + pi[1:3]) / M)          # the COM offset is in the object frame: it turns with the object (USER 2026-12-02)
         marg = min(_dist(planes, c)) if oriented else min(c[0] - x0, x1 - c[0], c[1] - y0, y1 - c[1])
         if disc is not None:
             marg = min(marg, disc - float(np.linalg.norm(c - dest)))
@@ -164,12 +167,14 @@ def _support_row_set(t, dest, sup_x, sup_y, empty_mass, empty_com, contents, geo
     sup_yaw, obj_yaw = float(geo.get("sup_yaw", 0.0)), float(geo.get("obj_yaw", 0.0))
     e_sup = np.asarray(b["obj_pos_hw"], float) + np.asarray(b["sup_centre_hw"], float)        # the landing point and the support centre both move: one box of the summed half-widths
     com_e = np.asarray(empty_com, float)
+    yhw = float(b["obj_yaw_hw"])
     worst, worst_v = np.inf, None
     for pi in contents.pi_vertices():
         M = empty_mass + pi[0]
-        off = (empty_mass * com_e[:2] + pi[1:3]) / M                                        # c_tot - dest (the row's own convention: not rotated with the object)
-        m_sup = rect_margin(dest + off - sup_c, e_sup, hs, sup_yaw, float(b["sup_yaw_hw"]))
-        m_obj = rect_margin(off, (0.0, 0.0), (hx, hy), obj_yaw, float(b["obj_yaw_hw"]))
+        off = (empty_mass * com_e[:2] + pi[1:3]) / M                                        # c_tot - dest in the OBJECT frame
+        arc = 2.0 * float(np.linalg.norm(off)) * math.sin(yhw / 2.0)                        # MODEL: R(yaw) off over yaw0 +- yhw stays within this of R(yaw0) off, per axis
+        m_sup = rect_margin(dest + _rot(obj_yaw) @ off - sup_c, e_sup + arc, hs, sup_yaw, float(b["sup_yaw_hw"]))
+        m_obj = rect_margin(off, (0.0, 0.0), (hx, hy), 0.0, 0.0)                            # COM and footprint turn together: yaw-free in the object frame
         marg = min(m_sup, m_obj)
         if marg < worst:
             worst, worst_v = float(marg), dict(m=round(float(pi[0]), 3), c=(pi[1:4] / max(pi[0], 1e-9)).round(4).tolist(), face="support" if m_sup <= m_obj else "object")
@@ -179,9 +184,14 @@ def _support_row_set(t, dest, sup_x, sup_y, empty_mass, empty_com, contents, geo
     asm = dict(model=GUARANTEE + "; margin = the minimum over EVERY member of the measured geometry box (support centre / yaw / lower size, object position / yaw / lower footprint)",
                dest_xy=[float(dest[0]), float(dest[1])], bounds={k: (list(map(float, b[k])) if not isinstance(b[k], (int, float)) else float(b[k])) for k in _BKEYS},
                bounds_tag="MEASURED half-widths (max over n of the noise study, no safety factor) from the geometry set; the box is `sampled`, this row is a proof under MODEL over it",
-               yaw_remainder="0: the interior extremum over the yaw interval is evaluated exactly (face_worst)")
+               yaw_remainder="support yaw: 0, the interior extremum is evaluated exactly (face_worst); object yaw: the COM offset arc is enclosed by its chord 2|off| sin(obj_yaw_hw/2) per axis (conservative)")
     return Row("support_dest", bool(worst >= 0.0), margin=worst, unit="m", guarantee="proof", worst=dict(worst_v or {}, **reg), assumptions=asm,
                why="" if worst >= 0.0 else f"total COM leaves the contact shape by {-worst:.4f} m for some member of the geometry set (contents m={worst_v['m']} kg, {worst_v['face']} face)")
+
+
+def _rot(yaw):
+    c, s_ = math.cos(yaw), math.sin(yaw)
+    return np.array([[c, -s_], [s_, c]])
 
 
 def _missing_row(miss):
