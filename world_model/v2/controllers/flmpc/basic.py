@@ -17,7 +17,7 @@ Kept limits (the only constraints):
 Infeasible QP (torque or speed rows cannot be met, e.g. gravity bias alone beyond the actuator limit) = what a motor does: solve the unconstrained
 tracking problem (solver bound only) and SATURATE the torque at the actuator limit; those steps are counted (n_sat_steps = infeasible QP steps,
 n_tau_clipped = steps where the saturation actually changed the torque).  `n_speed_binding_steps` = feasible steps on which a speed row is active.
-`last_fallback` is always 0 and no fallback is ever called.
+`last_fallback` is 1 on a saturated (infeasible-QP) step and 0 otherwise, so a caller's n_fallback counts those steps; no other fallback is called.
 
 `mpc_fl.FLMPC` is untouched (teleop, Sept cup demo, latent_hj, house keep the full FL-MPC); this is a subclass that overrides step().
 """
@@ -170,7 +170,7 @@ class FLMPCBasic(FLMPC):
                 x = x2
             self.n_speed_resolves += 1
         self.last_feasible = bool(feasible)
-        self.last_fallback = 0
+        self.last_fallback = 0 if feasible else 1
         if not feasible:
             x = solve_box_qp(H, f, lower, upper)          # unconstrained tracking (acceleration box only); torque saturated below
             self.n_sat_steps += 1

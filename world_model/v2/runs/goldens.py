@@ -125,9 +125,15 @@ def smoke_run3_mock(world=0):
     from world_model.v2.runs.carry import run3_geo as R3
     base = Path(tempfile.mkdtemp(prefix="goldens_run3_", dir=os.environ.get("TMPDIR") or None))
     SUBST.insert(0, (str(base), "<tmp>"))
+    env0 = dict(os.environ)                                    # the smoke sets a temp plan cache (and whatever the run sets): restored below so a later smoke in this process does not read it
     os.environ["BIMANUAL_PLAN_CACHE"] = str(base / "plancache")
     out = base / "run"
-    R3.main(["--worlds", str(world), "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out)])
+    try:
+        R3.main(["--worlds", str(world), "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out)])
+    finally:
+        for k in set(os.environ) - set(env0):
+            del os.environ[k]
+        os.environ.update(env0)
     rec = json.loads((out / "worlds" / f"w{world:02d}.json").read_text())
     return rec, {"out_dir"}
 

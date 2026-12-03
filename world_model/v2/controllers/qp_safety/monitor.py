@@ -36,6 +36,7 @@ class StepMonitor:
 
     def reset(self):
         self.n_calls = 0
+        self.n_record_errors = 0           # bookkeeping exceptions (swallowed so control is never broken); stats undercount by this many steps
         self.n_not_ok = 0
         self.fallbacks = {}
         self.n_with_rows = 0
@@ -54,8 +55,8 @@ class StepMonitor:
             out = inner(*args, **kw)
             try:
                 mon._record(out, kw.get("table_rows"))
-            except Exception:          # bookkeeping must never break control
-                pass
+            except Exception:          # bookkeeping must never break control; counted
+                mon.n_record_errors += 1
             return out
 
         fl.step = step
@@ -89,7 +90,7 @@ class StepMonitor:
 
     def summary(self):
         vh = np.asarray(self.v_hist) if self.v_hist else np.zeros(0)
-        return dict(impl=self.impl, n_calls=self.n_calls, n_not_ok=self.n_not_ok, fallbacks=dict(self.fallbacks),
+        return dict(impl=self.impl, n_calls=self.n_calls, n_not_ok=self.n_not_ok, n_record_errors=self.n_record_errors, fallbacks=dict(self.fallbacks),
                     n_calls_with_table_rows=self.n_with_rows, n_rows_violated=self.n_rows_violated,
                     n_rows_violated_while_ok=self.n_rows_violated_while_ok,
                     max_row_violation=(float(self.max_v) if np.isfinite(self.max_v) else None),
@@ -121,7 +122,7 @@ class QPRecorder:
             try:
                 cls._record(out, lower, upper, a_ineq, b_ineq)
             except Exception:
-                pass
+                cls.stats["n_record_errors"] += 1
             return out
 
         wrapped._qp_recorder = True
@@ -137,7 +138,7 @@ class QPRecorder:
 
     @classmethod
     def reset(cls):
-        cls.stats = dict(n_solves=0, n_feasible_flag=0, n_violated=0, n_violated_while_feasible=0,
+        cls.stats = dict(n_solves=0, n_feasible_flag=0, n_violated=0, n_violated_while_feasible=0, n_record_errors=0,
                          max_row_violation=0.0, max_row_violation_normalised=0.0, max_box_violation=0.0, viol=[])
 
     @classmethod

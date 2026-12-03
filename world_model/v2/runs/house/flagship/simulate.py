@@ -208,7 +208,9 @@ def run_side(shield_on, seed=0, max_s=330.0, perception="off", out=OUT, tag=None
                 walker=walker_used)
     np.savez_compressed(out / f"run_{tag}.npz", **{f"s_{a}": v for a, v in S.items()}, **R)
     summ = summarize(S, meta, sim)
-    summ["flmpc_impl"] = config().flmpc_impl
+    from world_model.v2.controllers.qp_safety.impl import impl_record
+    summ["flmpc_impl"] = impl_record(getattr(getattr(sim, "ctl", None), "fl", None))["impl"]      # the implementation that ran (py | rt), resolved
+    summ["flmpc_impl_configured"] = config().flmpc_impl
     if place_guard is not None:
         summ["place_guard"] = place_guard.summary()
     if arm_zono_rows:

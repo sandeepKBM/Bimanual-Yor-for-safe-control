@@ -109,8 +109,8 @@ def default_rules():
 class CachedVLM(Backend):
     """response cache + audit log around any backend (see module docstring).  mode: 'rw' (default) | 'ro' (a miss raises KeyError: replays must be offline)."""
 
-    def __init__(self, inner: Backend, cache_dir, mode="rw"):
-        self.inner, self.dir, self.mode = inner, Path(cache_dir), mode
+    def __init__(self, inner: Backend, cache_dir, mode="rw", allow_legacy=False):
+        self.inner, self.dir, self.mode, self.allow_legacy = inner, Path(cache_dir), mode, bool(allow_legacy)
         self.dir.mkdir(parents=True, exist_ok=True)
         self.name = "cached(" + inner.name + ")"
         self.model = inner.model
@@ -118,6 +118,7 @@ class CachedVLM(Backend):
         self.trace = []                    # per call: dict(key, cached, seconds, wall_s) for latency reports
 
     def key(self, text, images, system, max_new_tokens, temperature, n):
+        """request hash (unchanged, so stored requests replay; the model is in it, the offline replay backend has another name); the reasoning level is checked on the hit (ask)."""
         h = hashlib.sha256()
         h.update(json.dumps(dict(t=text, s=system, m=max_new_tokens, T=temperature, n=n, model=self.inner.model, imgs=[_file_hash(p) for p in images]), sort_keys=True).encode())
         return h.hexdigest()[:24]
@@ -131,6 +132,9 @@ class CachedVLM(Backend):
             if rr is not None and cur is not None and rr != cur:
                 # the key does not hash the reasoning level (kept so old caches replay); a record made at another level is NOT this request
                 raise KeyError(f"cache record {k} was made with reasoning={rr!r}, this request asks reasoning={cur!r}")
+            if rr is None and cur is not None and not self.allow_legacy:
+                # a record without a reasoning level (before 11-09) cannot show it answers this request's level: refused unless the caller opts in
+                raise KeyError(f"cache record {k} has no reasoning level, this request asks reasoning={cur!r} (allow_legacy=True replays it)")
             self.n_hit += 1
             out = dict(texts=d["response"]["texts"], seconds=d["response"].get("seconds", 0.0), wall_s=0.0, cached=True, backend=self.name,
                        **({"fallback_reason": d["fallback_reason"]} if d.get("fallback_reason") else {}),
@@ -143,7 +147,7 @@ class CachedVLM(Backend):
         t0 = time.time()
         o = self.inner.ask(text, images=images, system=system, max_new_tokens=max_new_tokens, temperature=temperature, n=n)
         self.n_miss += 1
-        rec = dict(key=k, model=self.inner.model, backend=self.inner.name, reasoning=getattr(self.inner, "reasoning", None), t_unix=time.time(),
+        rec = dict(key=k, model=self.inner.model, backend=getattr(self.inner, "name", type(self.inner).__name__), reasoning=getattr(self.inner, "reasoning", None), t_unix=time.time(),
                    request=dict(text=text, system=system, max_new_tokens=max_new_tokens, temperature=temperature, n=n, image_hashes=[_file_hash(p) for p in images],
                                 image_names=[Path(p).name for p in images]),
                    response=dict(texts=o["texts"], seconds=o.get("seconds"), wall_s=o.get("wall_s", time.time() - t0)),

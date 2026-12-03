@@ -286,14 +286,26 @@ class CarryEpisode(CT.Episode):
         self.planner = carry_planner(planner)                 # "closed_chain" (default) | "scripted"
         self.wp = wp                                            # 11-05 opt-in: closed_chain.WaypointPlan written by the proposer (stack/proposer/compile.py); None = the default plan
         if wp is not None:
-            self.planner = "closed_chain"                       # a waypoint plan is planned by the closed-chain planner only
+            if planner == "scripted":
+                raise ValueError("planner='scripted' with a waypoint plan: a waypoint plan is planned by closed_chain only (pass planner=None or 'closed_chain')")
+            self.planner = "closed_chain"                       # a waypoint plan (planner None / closed_chain) is planned by the closed-chain planner only
         self.cc = None                                          # closed_chain plan being executed (set by the planner / executor)
         # 11-03 item 6: PHYS_DEFAULT -> config.carry_physics() (fric_comp=True + stiff weld);
         # an explicit None / False / value is honoured as before.
         cp = C.carry_physics()
         fric_comp = cp["fric_comp"] if isinstance(fric_comp, str) and fric_comp == PHYS_DEFAULT else fric_comp
         weld_solref = cp["weld_solref"] if isinstance(weld_solref, str) and weld_solref == PHYS_DEFAULT else weld_solref
-        self.world, self.task = world, ("tray" if isinstance(world, SC.TrayWorld) else ("pot" if isinstance(world, SC.PotWorld) else "box"))
+        if isinstance(world, SC.TrayWorld):
+            kind = "tray"
+        elif isinstance(world, SC.PotWorld):
+            kind = "pot"
+        elif isinstance(world, SC.BoxWorld):
+            kind = "box"
+        else:
+            raise ValueError(f"world {type(world).__name__} is neither a tray, pot nor box world: the carry has no object for it")
+        if kind == "box" and getattr(world, "box_outer", None) is None:
+            raise ValueError("box world without box_outer: the crate size is required (no default crate)")
+        self.world, self.task = world, kind
         self.a_plan, self.strict_claw = float(a_plan), bool(strict_claw)
         if base == "swerve":
             from world_model.v2.backends.scenes import base_scene as BS            # late: base.scene imports contents.scenes (not carry)
@@ -340,7 +352,7 @@ class CarryEpisode(CT.Episode):
                 self.weld(s, True)
         self.truth0 = SC.object_truth(m, d)
         self.z0 = float(d.xpos[self.obj][2])                   # resting height on the counter
-        self.spec_obj = OB.coffee_tray(world.n_cups) if self.task == "tray" else (SC.pot_spec(world=world) if self.task == "pot" else OB.boxed(outer=getattr(world, "box_outer", None)))
+        self.spec_obj = OB.coffee_tray(world.n_cups) if self.task == "tray" else (SC.pot_spec(world=world) if self.task == "pot" else OB.boxed(outer=world.box_outer))
         cont = self.spec_obj.contents
         self.m_hat = 0.5 * (cont.m_lo + cont.m_hi) if m_hat is None else float(m_hat)
         self.m_nom = float(self.truth0["empty_mass"] + self.m_hat)

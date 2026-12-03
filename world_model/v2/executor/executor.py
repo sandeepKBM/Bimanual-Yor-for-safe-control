@@ -643,7 +643,7 @@ def _run_family(ep, sg, rt, branch_list, bk, fam, label_end=True):
 def _lookahead_record(ep, rt, plan, certs, pix, th_new, rec, handles):
     """D1 look-ahead (11-20), RECORD ONLY: after Theta is recomputed at a boundary, check every later non-release step's admission on th_new (cover.lookahead).
     Appends to rec["lookahead"]; logs _event(kind="future_uncovered", step=j) for the first uncovered step; with handles["escalate"] and rt["where"] != "family" calls
-    handles["escalate"].notify("future_uncovered", t_sim, ctx).  Never changes the run: any error is recorded, not raised.  -> the lookahead list ([] on error)."""
+    handles["escalate"].notify("future_uncovered", t_sim, ctx).  Never changes the run: an error is recorded (rec n_lookahead_errors) and the next non-release step is treated as uncovered.  -> the lookahead list."""
     from world_model.v2.checks import cover as COV
     from world_model.v2.checks.theta import Admission
     t_sim = float(ep.k) * CR.DT
@@ -655,10 +655,16 @@ def _lookahead_record(ep, rt, plan, certs, pix, th_new, rec, handles):
             c = (certs or {}).get(j)
             adms[j] = Admission.from_json(c["admission"]) if (c is not None and c.get("admitted") and c.get("admission") is not None) else None
         la = COV.lookahead(th_new, adms, pix + 1)
-    except Exception as e:
-        rec.setdefault("lookahead", []).append(dict(from_step=pix, t_sim=t_sim, error=repr(e), steps=[]))
-        return []
-    rec.setdefault("lookahead", []).append(dict(from_step=pix, t_sim=t_sim, steps=la))
+    except Exception as e:                                     # a crashed look-ahead is not "nothing uncovered": the next non-release step counts as uncovered (the same path as a checked uncovered step)
+        nxt = next((j for j in range(pix + 1, len(plan.segments)) if plan.segments[j].mode != "release"), None)
+        if nxt is None:
+            rec.setdefault("lookahead", []).append(dict(from_step=pix, t_sim=t_sim, error=repr(e), steps=[]))
+            return []
+        la = [dict(step=int(nxt), t=None, status="uncovered", recovery=None, why=f"look-ahead raised {e!r}: treated as uncovered")]
+        rec.setdefault("lookahead", []).append(dict(from_step=pix, t_sim=t_sim, error=repr(e), steps=la))
+        rec["n_lookahead_errors"] = int(rec.get("n_lookahead_errors", 0)) + 1
+    else:
+        rec.setdefault("lookahead", []).append(dict(from_step=pix, t_sim=t_sim, steps=la))
     bad = next((x for x in la if x["status"] == "uncovered"), None)
     if bad is None:
         return la

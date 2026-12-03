@@ -34,6 +34,11 @@ def default_impl() -> str:
     return v
 
 
+def impl_record(fl=None) -> dict:
+    """The FL-MPC implementation that runs, for a result record: `impl` = the instance's own (`fl.impl`) when given, else the resolved default; `configured` = the raw setting (None = unset)."""
+    return dict(impl=(str(fl.impl) if fl is not None and getattr(fl, "impl", None) else default_impl()), configured=config().flmpc_impl)
+
+
 def make_flmpc(model, impl: str | None = None, **kw):
     """FLMPC ('py') or RTFLMPC ('rt') with the same kwargs. The instance gets `.impl`."""
     _paths()
