@@ -19,36 +19,52 @@ CT = Contents(0.5, 3.0, np.array([[0.03, -0.02, 0.05], [-0.03, 0.02, 0.10]]))
 
 def _inverses():
     env, claw = Fake(), FakeClaw()
-    return {"base_tip": lambda w, al: T.a_tip_box(MM, CT, {"line": POLY, "turn": POLY}, w=w, alpha=al),
-            "base_torque": lambda w, al: BM.a_torque(env, C, w=w, alpha=al),
-            "claw_dynamic": lambda w, al: BM.a_claw_dynamic(claw, C, w=w, alpha=al)}
+    return {"base_tip": lambda w, al, a=0.0: T.a_tip_box(MM, CT, {"line": POLY, "turn": POLY}, w=w, alpha=al, a_lin=a),
+            "base_torque": lambda w, al, a=0.0: BM.a_torque(env, C, w=w, alpha=al, a_lin=a),
+            "claw_dynamic": lambda w, al, a=0.0: BM.a_claw_dynamic(claw, C, w=w, alpha=al, a_lin=a)}
 
 
 def _rows(box):
     env, claw = Fake(), FakeClaw()
-    accs = {"line": Accel(a_lin=box[0]), "turn": Accel(alpha=box[1], w=box[2])}
+    acc = Accel(a_lin=box[0], alpha=box[1], w=box[2])                 # JOINT (USER 2026-12-03): the MPC commands all three at once, in either kind
+    accs = {"line": acc, "turn": acc}
     return [T.tip_row(MM, CT, {"line": POLY, "turn": POLY}, accs), BM.torque_row(env, C, accs), BM.claw_dynamic_row(claw, C, accs)]
 
 
 def test_box_passes_every_row_and_is_tight():
-    b = BB.bound(_inverses(), CAP)
-    assert b.ok, b.why
-    assert all(r.ok for r in _rows((b.a_lin, b.alpha, b.w)))
-    if b.binding["line"] != "cap":
-        assert not all(r.ok for r in _rows((1.01 * b.a_lin, b.alpha, b.w)))
-    if b.binding["alpha"] != "cap":
-        assert not all(r.ok for r in _rows((b.a_lin, 1.01 * b.alpha, b.w)))
+    for cap in (CAP, BB.Caps(v=100.0, a=100.0, w=100.0, alpha=100.0)):       # the review's case: rows (not caps) set the box
+        b = BB.bound(_inverses(), cap)
+        assert b.ok, b.why
+        assert all(r.ok for r in _rows((b.a_lin, b.alpha, b.w)))
+        if b.assumptions["joint_scale"]["value"] < 1.0:                      # the common factor is the largest jointly admissible one
+            assert not all(r.ok for r in _rows((1.01 * b.a_lin, 1.01 * b.alpha, 1.01 * b.w)))
+
+
+def test_nan_inputs_and_planar_edge_cases():
+    """review 12-03 joint U2 / U3: a NaN co-acting input gives NaN entries; planar_accel_max refuses NaN and takes the line term with no corners."""
+    env = Fake()
+    for kw in (dict(a_lin=float("nan")), dict(alpha=float("nan")), dict(w=float("nan"))):
+        e = BM.a_torque(env, C, **kw)
+        assert all(x != x for x in e.values()), kw
+        e = T.a_tip_box(MM, CT, {"line": POLY, "turn": POLY}, **kw)
+        assert all(x != x for x in e.values()), kw
+    mug = BM.MugGeom(D=0.08, H=0.095, fill_h_max=0.085, mu=0.5, zc_max=0.0475)
+    assert not BM.open_content_base_row(mug, np.array([[0.3, 0.4]]), {"turn": Accel(a_lin=float("nan"), alpha=0.5)}).ok
+    assert not BM.open_content_base_row(mug, np.zeros((0, 2)), {"turn": Accel(a_lin=50.0, alpha=0.5)}).ok
+    import pytest
+    with pytest.raises(ValueError):
+        Accel(a_lin=-1.0)
 
 
 def test_caps_bind_when_rows_are_loose():
-    loose = {"r": lambda w, al: dict(line=math.inf, alpha=math.inf, w=math.inf)}
+    loose = {"r": lambda w, al, a=0.0: dict(line=math.inf, alpha=math.inf, w=math.inf)}
     b = BB.bound(loose, CAP)
     assert b.ok and b.a_lin == CAP.a and b.alpha == CAP.alpha and b.v == CAP.v and b.w <= CAP.w
 
 
 def test_refused_row_and_nan_and_empty():
-    assert not BB.bound({"r": lambda w, al: dict(line=-math.inf, alpha=1.0, w=1.0)}, CAP).ok
-    assert not BB.bound({"r": lambda w, al: dict(line=float("nan"), alpha=1.0, w=1.0)}, CAP).ok
+    assert not BB.bound({"r": lambda w, al, a=0.0: dict(line=-math.inf, alpha=1.0, w=1.0)}, CAP).ok
+    assert not BB.bound({"r": lambda w, al, a=0.0: dict(line=float("nan"), alpha=1.0, w=1.0)}, CAP).ok
     e = BB.bound({}, CAP)
     assert not e.ok and e.guarantee == "missing"
 
@@ -64,7 +80,7 @@ def test_turn_choice_is_admissible_on_a_grid():
 
 
 def test_rows_report_uncapped_bounds():
-    loose = {"r": lambda w, al: dict(line=3.0, alpha=5.0, w=4.0)}
+    loose = {"r": lambda w, al, a=0.0: dict(line=3.0, alpha=5.0, w=4.0)}
     b = BB.bound(loose, CAP)
     assert b.a_lin == CAP.a and b.rows["line"] == 3.0 and b.rows["w_hi"] == 4.0 and b.rows["alpha_at_w"] == 5.0
 

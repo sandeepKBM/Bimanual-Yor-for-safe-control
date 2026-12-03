@@ -63,7 +63,7 @@ def bound(inverses: dict, cap: Caps, turn_rad: float = math.pi) -> BaseBound:
                model="each inverse is exact under its row's MODEL at that row's vertex set (base_motion / base_tip)")
     if not inverses:
         return BaseBound(False, 0.0, 0.0, 0.0, 0.0, why="no row inverses given (a missing row is no bound)", guarantee="missing", assumptions=asm)
-    z = {k: f(0.0, 0.0) for k, f in inverses.items()}
+    z = {k: f(0.0, 0.0, 0.0) for k, f in inverses.items()}
     for k, b in z.items():
         for comp in ("line", "alpha", "w"):
             if _bad(float(b[comp])):
@@ -84,7 +84,7 @@ def bound(inverses: dict, cap: Caps, turn_rad: float = math.pi) -> BaseBound:
             w = w_hi * i / N_W
             al, b_al = cap.alpha, "cap"
             for k, f in inverses.items():
-                x = float(f(w, 0.0)["alpha"])
+                x = float(f(w, 0.0, 0.0)["alpha"])
                 if x != x:
                     return BaseBound(False, 0.0, 0.0, 0.0, 0.0, binding=dict(alpha=k), why=f"{k}: alpha bound NaN at w={w}", assumptions=asm)
                 if x < al:
@@ -93,8 +93,26 @@ def bound(inverses: dict, cap: Caps, turn_rad: float = math.pi) -> BaseBound:
             if T < best[0]:
                 best = (T, w, al, b_al)
     T, w, al, b_al = best
+    # JOINT (USER 2026-12-03; review 12-03 joint U1): the MPC commands |a_xy|, |alpha| and |w| at once.  Shrink the three by one common factor s (ASSUMED
+    # rule: uniform scale) until every inverse admits them together: line(w, alpha) >= a_lin and alpha(w, a_lin) >= alpha and w(alpha, a_lin) >= w.
+    def joint_ok(sc):
+        for f in inverses.values():
+            e = f(sc * w, sc * al, sc * a_lin)
+            if not (float(e["line"]) >= sc * a_lin and float(e["alpha"]) >= sc * al and float(e["w"]) >= sc * w):
+                return False
+        return True
+    scale = 1.0
+    if a_lin > 0.0 and w > 0.0 and al > 0.0 and not joint_ok(1.0):
+        lo, hi = 0.0, 1.0
+        for _ in range(60):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if joint_ok(mid) else (lo, mid)
+        scale = lo
+        a_lin, w, al = scale * a_lin, scale * w, scale * al
+        T = _turn_time(turn_rad, w, al)
+    asm["joint_scale"] = dict(value=scale, rule="the separate-kind box times one common factor, the largest that every row admits jointly (ASSUMED rule)")
     ok = a_lin > 0.0 and w > 0.0 and al > 0.0 and math.isfinite(T)
     why = "" if ok else f"no admissible box: a_lin {a_lin:.4g} ({b_lin}), w_hi {w_hi:.4g} ({b_w}), alpha {al:.4g} ({b_al})"
-    r_al = min(float(f(w, 0.0)["alpha"]) for f in inverses.values()) if w > 0.0 else -math.inf
+    r_al = min(float(f(w, 0.0, 0.0)["alpha"]) for f in inverses.values()) if w > 0.0 else -math.inf
     return BaseBound(bool(ok), float(a_lin), float(al), float(w), float(cap.v), binding=dict(line=b_lin, w=b_w, alpha=b_al), why=why,
                      assumptions=dict(asm, turn_time_s=T), rows=dict(line=r_lin, w_hi=r_w, alpha_at_w=r_al))

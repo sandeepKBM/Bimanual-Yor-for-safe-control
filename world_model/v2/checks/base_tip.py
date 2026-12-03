@@ -7,8 +7,9 @@ frame B (origin = rotation centre on the floor, x forward, z up); the arms hold,
         = c_xy - (S_z a_b + alpha z x S_zr - w^2 S_zr) / (M g),  S_z = sum m_i z_i,  S_zr = sum m_i z_i r_i
 A shift (internal, 11-17: executor's sideways correction after a base stop) is NOT covered here: the line polygon assumes steer 0 and a shift runs with the steers at 90 deg, so tip_row returns MISSING for
 a route with a shift (its lateral acceleration is a line's |a_b| <= a, but the polygon is not modelled).  The planned route (proposer: line | turn) never contains one; the base_stop continuation is checked by the swept-clearance rows only.
-Segment kinds (route R1):  line: |a_b| <= a (any direction: worst per edge in closed form), alpha = w = 0;
-                           turn: a_b = 0 (centre held), alpha in [-alpha_max, alpha_max], w^2 in [0, w_max^2] (4 corners, affine).
+Segment kinds (route R1), each on its own contact polygon, each with a JOINT box (USER 2026-12-03): |a_b| <= a_lin (any direction: worst per
+edge in closed form), alpha in [-alpha, alpha], w^2 in [0, w^2] (4 corners, affine), all at once.  The planned line has alpha = w = 0 and the turn
+a_b = 0; the measured boxes of the card carry what the base does in each kind.
 Contents: the ObjectSpec contents set (masses {m_lo, m_hi} x COM polytope vertices, object frame).  M * margin is affine in m and multilinear
 in the COM coordinates over a prism, so the SIGN of the margin is exact at those vertices (the reported margin value is the minimum over them).
 Guarantee: the ZMP test is exact under MODEL (rigid bodies as point masses at their COMs (the bodies' own rotational inertia is left out), flat level floor,
@@ -48,13 +49,18 @@ class Polygon:
 
 @dataclass
 class Accel:
-    """acceleration box of one level for one segment kind."""
-    a_lin: float = 0.0          # m/s^2, bound on |a_b| (line)
-    alpha: float = 0.0          # rad/s^2 (turn)
-    w: float = 0.0              # rad/s (turn)
+    """acceleration box of one segment kind; all three components act at once (joint rows, USER 2026-12-03)."""
+    a_lin: float = 0.0          # m/s^2, bound on |a_b|
+    alpha: float = 0.0          # rad/s^2, bound on |alpha|
+    w: float = 0.0              # rad/s, bound on |w|
     source: str = "command"     # "command" | "measured"
     src: str = ""
     n: int | None = None        # measured: number of runs behind the max
+
+    def __post_init__(self):
+        for k in ("a_lin", "alpha", "w"):
+            if float(getattr(self, k)) < 0.0:
+                raise ValueError(f"Accel.{k} < 0: {getattr(self, k)} (a box component is a magnitude; review 12-03)")
 
 
 @dataclass
@@ -139,8 +145,11 @@ def a_tip_box(model: MassModel, contents, polys: dict, w: float = 0.0, alpha: fl
              alpha: A = (base M g - w^2 max(0, n.Szr)) / |n.(z x Szr)|       w: x = (base M g - A |n.(z x Szr)|) / n.Szr when n.Szr > 0 (else +inf)
     The margin is affine in (A, x) at each vertex, so the pass set is an interval [0, bound] in each component.  -inf: the row refuses at zero (base < 0);
     +inf: unbounded.  Bounds are shrunk by base_motion.BACKOFF (relative) so the row passes at the returned value.  The "alpha" and "w" entries are
-    NOT jointly admissible: fix one component, read the other at that value.  A `shift` kind is not modelled: ValueError (tip_row gives MISSING)."""
-    from world_model.v2.checks.base_motion import BACKOFF
+    NOT jointly admissible: fix one component, read the other at that value.  Each entry is read with the given co-acting components (joint rows): line
+    on the "line" polygons at (w, alpha), alpha / w on the "turn" polygons with |a_b| = a_lin.  NaN input -> NaN entries.  A `shift` kind is not modelled: ValueError (tip_row gives MISSING)."""
+    from world_model.v2.checks.base_motion import BACKOFF, BACKOFF_ABS, NAN3, _nan_inputs
+    if _nan_inputs(w, alpha, a_lin):
+        return dict(NAN3)
     if "shift" in polys:
         raise ValueError("a_tip_box: a shift piece has no wheel contact polygon model (tip_row gives MISSING)")
     w2, A0, a0 = float(w) ** 2, abs(float(alpha)), abs(float(a_lin))       # JOINT (USER 2026-12-03): the other components act at the same time
@@ -169,7 +178,7 @@ def a_tip_box(model: MassModel, contents, polys: dict, w: float = 0.0, alpha: fl
                         raise ValueError(kind)
 
     def shrink(x):
-        return x if not np.isfinite(x) else max(0.0, x * (1.0 - BACKOFF))
+        return x if not np.isfinite(x) else max(0.0, x * (1.0 - BACKOFF) - BACKOFF_ABS)
 
     return dict(line=shrink(out["line"]), alpha=shrink(out["alpha"]),
                 w=-np.inf if out["w2"] == -np.inf else (np.inf if out["w2"] == np.inf else float(np.sqrt(shrink(out["w2"])))))

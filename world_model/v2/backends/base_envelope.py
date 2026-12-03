@@ -289,7 +289,7 @@ def yor_caps():
 
 
 def bound_inverses(task: str, spec, world=None) -> dict:
-    """{label: f(w, alpha) -> {line, alpha, w}}: the closed-form inverses of every base row of `task` on spec.contents, over the same vertex sets the rows use
+    """{label: f(w, alpha, a_lin=0) -> {line, alpha, w}} (joint entries): the closed-form inverses of every base row of `task` on spec.contents, over the same vertex sets the rows use
     (crate-size vertices for torque / claw / open content; size vertices x the crate-pose COM corners for the tip, as base_tip_model.pick_level)."""
     sv = CS.size_vertices(world) if CS.is_set_world(world) else [("nominal", world)]
     shifts = OB.com_shifts(CS.com_offset_hw(world)) if CS.is_set_world(world) else [("c0", np.zeros(3))]     # crate-pose COM corners of the SET world
@@ -297,16 +297,16 @@ def bound_inverses(task: str, spec, world=None) -> dict:
     for lab, w in sv:
         env = envelope(task) if w is None else BaseEnvelope(task, w)
         c0 = CS.contents_at(spec.contents, w) if w is not None else spec.contents
-        out[f"base_torque|{lab}"] = functools.partial(lambda e, c, w_, al: BM.a_torque(e, c, w=w_, alpha=al), env, c0)
-        out[f"claw_dynamic|{lab}"] = functools.partial(lambda e, c, w_, al: BM.a_claw_dynamic(e, c, w=w_, alpha=al), env, c0)
+        out[f"base_torque|{lab}"] = functools.partial(lambda e, c, w_, al, a_=0.0: BM.a_torque(e, c, w=w_, alpha=al, a_lin=a_), env, c0)
+        out[f"claw_dynamic|{lab}"] = functools.partial(lambda e, c, w_, al, a_=0.0: BM.a_claw_dynamic(e, c, w=w_, alpha=al, a_lin=a_), env, c0)
         if TK.task(task).kind == "tray":
             mg, cor = mug_geom(task), mug_corners(task, "tray", w)
-            out[f"base_open_content|{lab}"] = functools.partial(lambda g, k, w_, al: BM.a_open_content_base(g, k, w=w_, alpha=al), mg, cor)
+            out[f"base_open_content|{lab}"] = functools.partial(lambda g, k, w_, al, a_=0.0: BM.a_open_content_base(g, k, w=w_, alpha=al, a_lin=a_), mg, cor)
         mm0 = BT.mass_model(task, w)
         for cl, sh in shifts:
             cont = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels))
             mm = BT.shift_mass_model(mm0, sh) if np.any(sh) else mm0
-            out[f"base_tip|{lab}|{cl}"] = functools.partial(lambda m_, c, p, w_, al: BTIP.a_tip_box(m_, c, p, w=w_, alpha=al), mm, cont, BT.polygons(task))
+            out[f"base_tip|{lab}|{cl}"] = functools.partial(lambda m_, c, p, w_, al, a_=0.0: BTIP.a_tip_box(m_, c, p, w=w_, alpha=al, a_lin=a_), mm, cont, BT.polygons(task))
     return out
 
 

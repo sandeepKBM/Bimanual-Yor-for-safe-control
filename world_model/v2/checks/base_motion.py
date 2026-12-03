@@ -2,7 +2,8 @@
 
 Base kinematics (as checks/base_tip): the arms hold their joints, so every point at r (horizontal, from the rotation centre) moves with the base:
     a(r) = a_b + alpha z x r - w^2 r          (flat floor, no vertical acceleration; Coriolis = 0 because the arms hold)
-Segment kinds of route R1 (same Accel boxes as base_tip):  line: |a_b| <= a (disc), alpha = w = 0;  turn: a_b = 0, alpha in +-alpha_max, w^2 in [0, w_max^2].
+Segment kinds of route R1 (same Accel boxes as base_tip), each a JOINT box (USER 2026-12-03): |a_b| <= a_lin (disc), alpha in +-alpha, w^2 in [0, w^2],
+all at once (line: the max over the disc adds a_lin |G_xy| exactly; the alpha / w^2 corners are exact).
 Acceleration source: Accel.source "measured" (achieved peaks of the base card, max over n) -> row guarantee "sampled"; "command" (the level caps; the
 card contradicts that premise) -> "proof" of the model only: reported, never used to admit (as base_tip).
 
@@ -150,8 +151,20 @@ def _spread_affine(fn, vert):
 BACKOFF = 1e-9      # MODEL (numerical back-off): returned bounds are shrunk by this relative amount so the row PASSES at the returned value (the exact edge can sit a few ulps on the refusing side)
 
 
+BACKOFF_ABS = 1e-9  # MODEL (numerical back-off, absolute, in the bound's unit): when the co-acting components use up almost all the margin the bound is tiny and the
+                    # relative back-off is below the rounding of the row (review 12-03 joint U4)
+
+
 def _bo(x):
-    return float(x) * (1.0 - BACKOFF) if (np.isfinite(x) and x > 0.0) else float(x)
+    return max(0.0, float(x) * (1.0 - BACKOFF) - BACKOFF_ABS) if (np.isfinite(x) and x > 0.0) else float(x)
+
+
+def _nan_inputs(*xs):
+    """an inverse with a NaN co-acting input returns NaN entries (the caller refuses NaN; min() and comparisons would drop it: review 12-03 joint U3)."""
+    return any(x != x for x in map(float, xs))
+
+
+NAN3 = dict(line=float("nan"), alpha=float("nan"), w=float("nan"))
 
 
 def _w_from_w2(x):
@@ -224,6 +237,8 @@ def a_torque(env: BaseLoads, contents, w: float = 0.0, alpha: float = 0.0, a_lin
     Returned bounds carry the numerical back-off BACKOFF (MODEL, relative 1e-9) so the row passes at the value.  Fixed w / alpha enter by magnitude.
     base_envelope.torque_row / claw_row take the worst over the crate-size vertices (CS.size_vertices): a caller takes the min of these inverses over the same vertex set.
     """
+    if _nan_inputs(w, alpha, a_lin):
+        return dict(NAN3)
     w, alpha, a_lin = abs(float(w)), abs(float(alpha)), abs(float(a_lin))   # fixed components enter by magnitude (|alpha|, w^2, |a_b| in the row)
     lim = U_ADMIT * np.asarray(env.tau_lim, float)
     Lf = U_ADMIT * float(env.F_cap)
@@ -292,6 +307,8 @@ def a_claw_dynamic(env: ClawLoads, contents, w: float = 0.0, alpha: float = 0.0,
     Returned bounds carry the numerical back-off BACKOFF (MODEL, relative 1e-9) so the row passes at the value.  Fixed w / alpha enter by magnitude.
     base_envelope.torque_row / claw_row take the worst over the crate-size vertices (CS.size_vertices): a caller takes the min of these inverses over the same vertex set.
     """
+    if _nan_inputs(w, alpha, a_lin):
+        return dict(NAN3)
     w, alpha, a_lin = abs(float(w)), abs(float(alpha)), abs(float(a_lin))   # fixed components enter by magnitude
     L = float(env.F_cap)
     out = dict(line=np.inf, alpha=np.inf, w2=np.inf)
@@ -332,9 +349,11 @@ def planar_accel_max(corners, kind: str, acc: Accel):
     JOINT (USER 2026-12-03): |a_b + alpha z x r - w^2 r| <= a_lin + |r| sqrt(alpha^2 + w^4), attained when a_b points along the turn term (exact)."""
     if kind not in ("line", "turn"):
         raise ValueError(kind)
-    corners = np.asarray(corners, float)
-    if not (acc.alpha or acc.w):
-        return float(acc.a_lin), 0
+    corners = np.asarray(corners, float).reshape(-1, 2)
+    if any(x != x for x in (acc.a_lin, acc.alpha, acc.w)) or np.isnan(corners).any():
+        return float("nan"), 0                                  # NaN refuses (the row's margin is NaN -> ok False; review 12-03 joint U2)
+    if not (acc.alpha or acc.w) or len(corners) == 0:
+        return float(acc.a_lin), 0                              # no turn term, or no positions: the line term alone
     best, arg = -1.0, 0
     for i, r in enumerate(corners):
         for al in (-acc.alpha, acc.alpha):
@@ -378,6 +397,8 @@ def a_open_content_base(mug: MugGeom, corners, w: float = 0.0, alpha: float = 0.
     Returned bounds carry the numerical back-off BACKOFF (MODEL, relative 1e-9) so the row passes at the value.  Fixed w / alpha enter by magnitude.
     base_envelope.torque_row / claw_row take the worst over the crate-size vertices (CS.size_vertices): a caller takes the min of these inverses over the same vertex set.
     """
+    if _nan_inputs(w, alpha, a_lin):
+        return dict(NAN3)
     w, alpha, a_lin = abs(float(w)), abs(float(alpha)), abs(float(a_lin))
     A_lim = G * min(ratio_limits(mug).values())
     if A_lim < 0.0:
