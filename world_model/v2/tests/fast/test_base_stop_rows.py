@@ -7,15 +7,16 @@ import pytest
 from world_model.v2.checks import base_stop as BS
 from world_model.v2.checks import fixability as FX
 from world_model.v2.backends import base_route as BR
+from world_model.v2.core import base_box as BX
 
-L2 = (0.5, 0.5, 1.0, 1.0)                       # (v, a, w, alpha) of level L2 (base_sweep.levels)
+BOX = BX.box_of(0.5)                              # the command box at command 0.5 (v = a = 0.5, w = alpha = 1.0)
 ROUTE = (("line", -0.5), ("turn", 180.0), ("line", 1.0), ("line", 0.3))      # Codex run-2 reply 3
 GAP = 0.5
 P0 = (0.0, -0.2095, 0.0)
 
 
-def _segs(route=ROUTE, caps=L2):
-    return BS.segment_table(route, caps, GAP)
+def _segs(route=ROUTE, box=BOX):
+    return BS.segment_table(route, box, GAP)
 
 
 def _times(segs, dt=0.25):
@@ -25,13 +26,13 @@ def _times(segs, dt=0.25):
 
 def test_trapezoid_ends_and_triangle():
     for D, vm, am in ((1.0, 0.5, 0.5), (0.1, 0.5, 0.5), (math.pi, 1.0, 1.0)):
-        T = BS._trap_T(D, vm, am)
+        T = BX.trap(D, vm, am)[0]
         s0, v0 = BS.trap_state(0.0, D, vm, am)
         s1, v1 = BS.trap_state(T, D, vm, am)
         assert s0 == 0.0 and v0 == 0.0 and abs(s1 - D) < 1e-9 and abs(v1) < 1e-9
         vp = max(BS.trap_state(T * k / 200, D, vm, am)[1] for k in range(201))
         assert vp <= vm + 1e-9
-    s, v = BS.trap_state(BS._trap_T(0.1, 0.5, 0.5) / 2, 0.1, 0.5, 0.5)          # triangle: peak at T/2 = sqrt(D a)
+    s, v = BS.trap_state(BX.trap(0.1, 0.5, 0.5)[0] / 2, 0.1, 0.5, 0.5)          # triangle: peak at T/2 = sqrt(D a)
     assert abs(v - math.sqrt(0.1 * 0.5)) < 1e-9 and abs(s - 0.05) < 1e-9
 
 

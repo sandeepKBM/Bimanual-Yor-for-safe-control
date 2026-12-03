@@ -50,11 +50,11 @@ def test_run_facts_follow_run_world(monkeypatch):
     assert got == [world]
 
 
-# ---- bug 2: the v1 behind path compiles at the level on the run's world
+# ---- bug 2: the v1 behind path compiles at the base command on the run's world
 def test_behind_v1_compile_gets_world():
     import inspect
     src = inspect.getsource(BJ)
-    assert 'PC.compile_plan(plan["plan_dict"], task, world=w, build=False, level=lvl)' in src
+    assert 'PC.compile_plan(plan["plan_dict"], task, world=w, build=False, cmd=cmd)' in src
 
 
 # ---- bug 3 / 4: tilt_measure cache key and planner env

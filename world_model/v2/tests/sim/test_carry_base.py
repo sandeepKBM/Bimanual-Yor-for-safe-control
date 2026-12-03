@@ -6,6 +6,7 @@ import pytest
 from world_model.v2.backends import contents_specs as CS
 from world_model.v2.backends.carry import carry as CR
 from world_model.v2.backends.scenes import contents as SC
+from world_model.v2.core import base_box as BX
 from world_model.v2.core import tasks as TK
 
 
@@ -13,7 +14,7 @@ def test_default_has_no_base():
     ep = CR.CarryEpisode(SC.TrayWorld(n_cups=2))
     assert ep.base == "" and ep.sb is None and ep.driver is None and ep.step_hooks == [] and ep.goal_support == ""
     with pytest.raises(ValueError):
-        ep.base_move(dict(route=[["line", -0.1]], level="L1"))
+        ep.base_move(dict(route=[["line", -0.1]], box=BX.as_dict(BX.box_of(0.25))))
 
 
 def test_constructor_rules():
@@ -34,7 +35,7 @@ def ep():
 
 def test_snapshot_restore_covers_the_base(ep):
     snaps = []
-    ep.run_phases([("base_move", dict(route=[["line", -0.1]], level="L2"))], branch=lambda e, t: snaps.append((t, e.snapshot())) if len(snaps) < 3 else None)
+    ep.run_phases([("base_move", dict(route=[["line", -0.1]], box=BX.as_dict(BX.box_of(0.5))))], branch=lambda e, t: snaps.append((t, e.snapshot())) if len(snaps) < 3 else None)
     assert len(snaps) >= 2
     t, sn = snaps[1]
     assert sn["base"]["active"] and sn["base"]["sb"]["yaw_nom"] is not None
@@ -51,7 +52,7 @@ def test_base_move_then_world_frame_place(ep):
     """lift 0.05 (done) -> R1 at L1 -> down 0.05 -> release (retreat outward in the ROBOT frame): the object lands on counter2 at the goal, no U."""
     ep.driver.active = False
     w = ep.world
-    r = ep.base_move(dict(route=[["line", -0.4], ["turn", 180.0], ["line", 0.5]], level="L1"))      # the previous test already moved 0.1 m back: total back 0.5, advance 0.5 = R1
+    r = ep.base_move(dict(route=[["line", -0.4], ["turn", 180.0], ["line", 0.5]], box=BX.as_dict(BX.box_of(0.25))))      # the previous test already moved 0.1 m back: total back 0.5, advance 0.5 = R1
     assert r["err_mm"] < 20.0 and abs(r["err_deg"]) < 2.0
     assert r["err_m"] == r["err_mm"] and r["seg_acc_peak"] and all(a["a_peak_mps2"] > 0 for a in r["seg_acc_peak"])      # 11-13 recording keys (err_mm holds metres)
     ep.mark_contents("x")

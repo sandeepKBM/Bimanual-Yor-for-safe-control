@@ -75,7 +75,7 @@ def test_contents_outside_B_reask_certified(tmp_path):
         assert reasks and reasks[0]["trigger"] == "T2", reasks                   # the omitted PH1 is refused on the whole prior -> Rule 2 T2 (charged on the plan budget)
     for r in rec["rows"]:
         assert r["guarantee"] in ("proof", "sampled", "refuted", "missing"), r
-    adm = [r for r in rec["rows"] if r["phase"] in ("static", "path", "rule1", "base_level") and r["ok"]]
+    adm = [r for r in rec["rows"] if r["phase"] in ("static", "path", "rule1", "base_cmd") and r["ok"]]
     assert all(r["guarantee"] in ("proof", "sampled") for r in adm)
     if rec["outcome"] == "delivered":
         assert any(r["phase"] == "static" for r in rec["rows"])

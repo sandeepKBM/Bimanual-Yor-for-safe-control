@@ -1,4 +1,4 @@
-"""nero/contents/behind_job.py -- OUR per-world job for the table-behind tasks (tray6_behind, box_behind): probe -> Theta -> static admission -> base level -> carry.  SIMULATION ONLY.
+"""nero/contents/behind_job.py -- OUR per-world job for the table-behind tasks (tray6_behind, box_behind): probe -> Theta -> static admission -> base command -> carry.  SIMULATION ONLY.
 Sibling of runs/probe_run._e2e_job (called from same_worlds._job for tasks whose TaskDef.base is set); the fixed-base job is NOT touched.
 
   world      nero/base/smoke.behind_world(task, i): the ONE world list of both methods (AgentChord's behind.run_world uses the same function).
@@ -7,9 +7,9 @@ Sibling of runs/probe_run._e2e_job (called from same_worlds._job for tasks whose
   Theta      the probe's contents interval [c_lo, c_hi] (as runs/probe_run._e2e_job).
   static     carry_cert.static_cell(task=*_behind, spec = interval_spec(base task, c_lo, c_hi), wp): arm rows on the planned path + the support row on counter2
              (carry_cert.support_row, base-task branch).  Refused -> let go in place (the plan's fallback).
-  base level adapters/base_envelope.pick_level: the highest of L1..L3 at which base_tip, base_torque and (tray) base_open_content ALL pass on Theta with the "measured"
-             acceleration box (guarantee: sampled, n of the base card); none -> refused (reason recorded).  Every row of every level is recorded.
-  carry      the proposer's plan compiled with that level (stack/proposer/compile.compile_plan(level=)) -> CarryEpisode.wp -> carry.run_segments (the closed-chain planner;
+  base command backends/base_envelope.pick_command: the highest card command at which base_tip, base_torque and (tray) base_open_content ALL pass on Theta with the "measured"
+             acceleration box (guarantee: sampled, n of the base card); none -> refused (reason recorded).  Every row of every command is recorded.
+  carry      the proposer's plan compiled with that command (proposer/compile.compile_plan(cmd=)) -> CarryEpisode.wp -> carry.run_segments (the closed-chain planner;
              its base_move runs through the executor phase ("base_move", ref)).
   outcome    adapters/outcome_carry.measure (stack.outcome: success = finished AND goal AND never in U AND at rest in R).  U includes the base flags (nero/base/monitors.py)
              and the per-claw payload row (same_worlds._init_worker wraps CarryEpisode with strict_claw=True).
@@ -34,7 +34,7 @@ from world_model.v2.proposer import schema as S
 from world_model.v2.proposer import compile as PC
 
 BASE_FLAGS = ("wheel_liftoff", "base_world_contact", "load_world_contact", "route_unfinished")      # nero/base/monitors.py + drive.py (as agentchord_probe.nero.behind)
-LEVELS = ("L1", "L2", "L3")
+CHECK_CMD = 0.25      # ASSUMED: the base command of a validation-only compile (the plan's geometry does not depend on the command); a driven route always uses the admitted command
 SOURCE = "measured"          # acceleration box of the base rows that ADMITS: the base card (MEASURED, sampled); "command" never admits (base_tip.py header)
 
 
@@ -87,7 +87,7 @@ def _row(r):
 
 
 def _rows_json(rows):
-    return {L: {k: _row(v) for k, v in rr.items()} for L, rr in rows.items()}
+    return {f"{L:g}": {k: _row(v) for k, v in rr.items()} for L, rr in rows.items()}
 
 
 def _first_viol(ep, probe_viol):
@@ -117,8 +117,8 @@ def _job_error(task, i, seed, e, ep=None):
 
 
 def behind_job(args, method=None, adaptive=True):
-    """args = (task, i, eps_lo, eps_free, plan).  task = tray6_behind | box_behind.  plan: dict(wp = the compiled WaypointPlan (any level), plan_dict = the proposer's accepted
-    plan (compile_plan recompiles it at the world's level), fallback, belief, outside_b, plan_id).  -> record dict (never raises)."""
+    """args = (task, i, eps_lo, eps_free, plan).  task = tray6_behind | box_behind.  plan: dict(wp = the compiled WaypointPlan (any command), plan_dict = the proposer's accepted
+    plan (compile_plan recompiles it at the world's command), fallback, belief, outside_b, plan_id).  -> record dict (never raises)."""
     task, i, eps_lo, eps_free, plan = args
     bt = base_task(task)
     t0 = time.time()
@@ -126,7 +126,7 @@ def behind_job(args, method=None, adaptive=True):
     try:
         seed, w = SM.behind_world(task, i)
         from world_model.v2.runs.carry import probe_select as PS
-        if PS.is_v2(plan):                                   # schema-v2 plan (11-09): the LLM's probes -> coverage -> Rule 1 + base level -> Rule 2 re-ask -> carry
+        if PS.is_v2(plan):                                   # schema-v2 plan (11-09): the LLM's probes -> coverage -> Rule 1 + base command -> Rule 2 re-ask -> carry
             return v2_job(task, i, seed, w, eps_lo, eps_free, plan, method, adaptive)
         wp0 = plan["wp"]
         ep = CR.CarryEpisode(w, m_hat=0.0, fric_comp=True, weld_solref=CC.WELD_STIFF, wp=wp0, base="swerve", goal_support=TK.task(task).goal_support)
@@ -137,7 +137,7 @@ def behind_job(args, method=None, adaptive=True):
         ep.mark_contents("start")
         c0 = P.prior_contents(bt)
         if not _static(task, *c0, w, wp0)["action"].startswith("refuse"):
-            why = "no_probe_needed"                          # verdict "carry" on all of Theta_0 (static rows only; the base level is picked below on Theta)
+            why = "no_probe_needed"                          # verdict "carry" on all of Theta_0 (static rows only; the base command is picked below on Theta)
             pr.M_lo, pr.M_hi = P.empty_mass(bt) + c0[0], P.empty_mass(bt) + c0[1]
         else:
             why = pr.run(M_stop=M_stop)
@@ -146,7 +146,7 @@ def behind_job(args, method=None, adaptive=True):
         sound = bool(pr.M_lo - 1e-9 <= M <= pr.M_hi + 1e-9)
         rec = dict(task=task, i=i, seed=seed, probe_method=P.method_of(pr), probe_assumptions=P.method_assumptions(P.method_of(pr)), M_true=M, why=why,
                    rungs=pr.rungs, Theta=[pr.M_lo, pr.M_hi], theta_sound=sound, peak_u=round(getattr(pr, "peak_u", 0.0), 4), probe_time_s=getattr(pr, "probe_time_s", None),
-                   probe_viol=probe_viol, probe_track=dict(pr.track), theta_world=CR._theta(w), base_level=None, base_rows=None,
+                   probe_viol=probe_viol, probe_track=dict(pr.track), theta_world=CR._theta(w), base_cmd=None, base_rows=None,
                    u_read_max=round(float(getattr(pr, "u_read_max", 0.0)), 4), guard_events=list(getattr(pr, "guard_events", [])), probe_summary=getattr(pr, "summary", None),
                    sim_abort=getattr(pr, "sim_abort", None), base_source=SOURCE)
         decision, wp = None, None
@@ -158,21 +158,21 @@ def behind_job(args, method=None, adaptive=True):
                 decision["refused_by"] = "static"
             if plan.get("belief"):                           # v1 Rule 2 removed with the v1 schema
                 raise ValueError("v1 plan with a belief B: the v1 proposer schema is retired (USER 11-19); send a schema-v2 plan")
-            if decision["a_admit"] is not None:              # base level: highest of L1..L3 with every base row passing on Theta
-                lvl, rows = BE.pick_level(task, P.interval_spec(bt, c_lo, c_hi, world=w), LEVELS, SOURCE, wp=wp0, world=w)
-                rec.update(base_level=lvl, base_rows=_rows_json(rows))
-                if lvl is None:
-                    decision = dict(decision, action="refuse (base level)", a_admit=None, refused_by="base_level",
+            if decision["a_admit"] is not None:              # base command: highest card command with every base row passing on Theta
+                cmd, rows = BE.pick_command(task, P.interval_spec(bt, c_lo, c_hi, world=w), None, SOURCE, wp=wp0, world=w)
+                rec.update(base_cmd=cmd, base_rows=_rows_json(rows))
+                if cmd is None:
+                    decision = dict(decision, action="refuse (base command)", a_admit=None, refused_by="base_cmd",
                                     why_base={L: [k + ": " + v.why for k, v in rr.items() if not v.ok] for L, rr in rows.items()})
                 else:
                     try:
-                        wp = (PC.compile_plan(plan["plan_dict"], task, world=w, build=False, level=lvl).wp if plan.get("plan_dict")
-                              else dataclasses.replace(wp0, base=tuple((a, r, lvl) for a, r, _ in wp0.base)))
+                        wp = (PC.compile_plan(plan["plan_dict"], task, world=w, build=False, cmd=cmd).wp if plan.get("plan_dict")
+                              else dataclasses.replace(wp0, base=tuple((a, r, cmd) for a, r, _ in wp0.base)))
                     except S.PlanRejected as e:
-                        decision = dict(decision, action="refuse (compile at level)", a_admit=None, refused_by="compile", why_compile=[e.stage, list(e.reasons)])
+                        decision = dict(decision, action="refuse (compile at command)", a_admit=None, refused_by="compile", why_compile=[e.stage, list(e.reasons)])
         rec["decision"] = decision
         if decision and decision["a_admit"] is not None:
-            ep.wp, ep.cc = wp, None                          # the carry runs the plan at the picked level (the geometry key ignores the level)
+            ep.wp, ep.cc = wp, None                          # the carry runs the plan at the picked command (the geometry key ignores the command)
             ep.set_belief(0.5 * (decision["contents"][0] + decision["contents"][1]), a_plan=decision["a_admit"])
             m_nom = ep.m_nom
             ep.ctl.mass = pr.m_ff
@@ -201,7 +201,7 @@ def behind_job(args, method=None, adaptive=True):
                                end_in_R=tuple(rec["carry"]["end_in_R"] if carried else rec["refuse_end_in_R"])))
         bl = getattr(ep, "base_log", [])
         fl = set(ep.bmon.flagged)
-        rec["base"] = dict(level=rec["base_level"], n_base_edges=len(bl), n_aborted=sum(1 for b in bl if b.get("aborted")),
+        rec["base"] = dict(base_cmd=rec["base_cmd"], n_base_edges=len(bl), n_aborted=sum(1 for b in bl if b.get("aborted")),
                            route_end_err_mm=[b.get("err_mm") for b in bl], route_end_err_m=[b.get("err_m") for b in bl],   # route_end_err_mm holds METRES (legacy name)
                             route_end_err_deg=[b.get("err_deg") for b in bl],
                            U_flags={k: (k in fl) for k in BASE_FLAGS}, first_viol=CR._jsonable(ep.track["viol"]), base_end_pose=[float(v) for v in ep.sb.pose()],
@@ -223,9 +223,9 @@ def true_com(ep):
 
 
 def v2_job(task, i, seed, w, eps_lo, eps_free, plan, method=None, adaptive=True, make_skills=None, ctx_extra=None, oracle_com=False, hooks=None):
-    """the schema-v2 per-world run for a table-behind task (probe_select.run_world with this module's static rows, base level pick and compile-at-level) + the base summary.
+    """the schema-v2 per-world run for a table-behind task (probe_select.run_world with this module's static rows, base command pick and compile-at-command) + the base summary.
     demo_runner extras (all default off = unchanged): ctx_extra = extra probe_select.Ctx fields (theta_mode, on_phase, dry, coverage_mode); oracle_com = the static rows and the base
-    level are computed with the TRUE contents COM point; hooks(ep) is called once the episode exists (phase wrapper)."""
+    command are computed with the TRUE contents COM point; hooks(ep) is called once the episode exists (phase wrapper)."""
     from world_model.v2.runs.carry import probe_select as PS
     bt = base_task(task)
     t0 = time.time()
@@ -238,10 +238,10 @@ def v2_job(task, i, seed, w, eps_lo, eps_free, plan, method=None, adaptive=True,
             hooks(ep)
         ctx = PS.Ctx(task=task, pt=bt, i=i, seed=seed, ep=ep, world=w, plan=plan, eps_lo=eps_lo, eps_free=eps_free,
                      static=lambda lo, hi, wp: _static(task, lo, hi, w, wp, com=com), cmax=lambda wp: c_admit_max(task, wp, world=w),
-                     check=lambda pl: PC.compile_plan(pl, task, world=w, level="L1"), method=method, adaptive=adaptive, behind=True,
-                     level=lambda lo, hi: BE.pick_level(task, P.interval_spec(bt, lo, hi, com=com, world=w), LEVELS, SOURCE, world=w),
-                     level_wp=lambda lo, hi, wp_: BE.pick_level(task, P.interval_spec(bt, lo, hi, com=com, world=w), LEVELS, SOURCE, wp=wp_, world=w),
-                     at_level=lambda pd, lvl: PC.compile_plan(pd, task, world=w, build=False, level=lvl).wp, rows_json=_rows_json, make_skills=make_skills,
+                     check=lambda pl: PC.compile_plan(pl, task, world=w, cmd=CHECK_CMD), method=method, adaptive=adaptive, behind=True,
+                     cmd=lambda lo, hi: BE.pick_command(task, P.interval_spec(bt, lo, hi, com=com, world=w), None, SOURCE, world=w),
+                     cmd_wp=lambda lo, hi, wp_: BE.pick_command(task, P.interval_spec(bt, lo, hi, com=com, world=w), None, SOURCE, wp=wp_, world=w),
+                     at_cmd=lambda pd, cmd: PC.compile_plan(pd, task, world=w, build=False, cmd=cmd).wp, rows_json=_rows_json, make_skills=make_skills,
                      **(ctx_extra or {}))
         rec_extra = dict(oracle_com=list(com)) if com is not None else {}
         rec = PS.run_world(ctx)
@@ -251,7 +251,7 @@ def v2_job(task, i, seed, w, eps_lo, eps_free, plan, method=None, adaptive=True,
         rec["base_source"] = SOURCE
         bl = getattr(ep, "base_log", [])
         fl = set(ep.bmon.flagged)
-        rec["base"] = dict(level=rec["base_level"], n_base_edges=len(bl), n_aborted=sum(1 for b in bl if b.get("aborted")),
+        rec["base"] = dict(base_cmd=rec["base_cmd"], n_base_edges=len(bl), n_aborted=sum(1 for b in bl if b.get("aborted")),
                            route_end_err_mm=[b.get("err_mm") for b in bl], route_end_err_m=[b.get("err_m") for b in bl],   # route_end_err_mm holds METRES (legacy name)
                             route_end_err_deg=[b.get("err_deg") for b in bl],
                            U_flags={k: (k in fl) for k in BASE_FLAGS}, first_viol=CR._jsonable(ep.track["viol"]), base_end_pose=[float(v) for v in ep.sb.pose()],

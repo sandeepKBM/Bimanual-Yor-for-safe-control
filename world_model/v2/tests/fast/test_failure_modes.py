@@ -349,7 +349,7 @@ def test_normalized_rows_path_rule1_base():
     prows = [dict(name="joint_pos", ok=True, margin=0.1, guarantee="proof"), dict(name="reach", ok=False, margin=-0.02, guarantee="proof"),
              dict(name="collision", ok=False, margin=None, guarantee="missing")]
     r1 = [dict(row="collision", step_index=3, distance_m=0.01, d_min_m=0.03)]
-    rs = PS.normalized_rows(prows=prows, rule1=r1, base_why={"L1": ["base_tip: too tall", "base_sweep: hits"], "L2": ["base_tip: again"]})
+    rs = PS.normalized_rows(prows=prows, rule1=r1, base_why={0.25: ["base_tip: too tall", "base_sweep: hits"], 0.5: ["base_tip: again"]})
     by = {(r["name"], r["step"]): r for r in rs}
     assert by[("joint_pos", None)]["ok"] is True and by[("joint_pos", None)]["margin"] >= 0
     assert by[("reach", None)]["ok"] is False and by[("reach", None)]["margin"] < 0

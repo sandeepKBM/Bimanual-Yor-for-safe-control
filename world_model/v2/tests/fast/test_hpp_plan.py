@@ -8,12 +8,13 @@
 import numpy as np
 import pytest
 
-from world_model.v2.backends import base_sweep as BSW
+from world_model.v2.core import base_box as BX
 from world_model.v2.core.types import PlanRefused
 from world_model.v2.planners import hpp_plan as HP
 
 A_PLAN = 1.0                 # test value [m/s^2]
-BASE = BSW.levels()["L1"]    # (v, a, w, alpha) of level L1 from the backend, as a caller passes it (planners/ may not import robots/yor_base)
+_BOX = BX.box_of(0.25)
+BASE = (_BOX.v, _BOX.a, _BOX.w, _BOX.alpha)    # (v, a, w, alpha) of the command-0.25 box, as a caller passes it
 
 
 def _part(n=200, corner=True, lift_move=0.0, crate=True):

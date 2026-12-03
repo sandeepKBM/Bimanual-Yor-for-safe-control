@@ -36,7 +36,7 @@ def _inp(pre_base):
 
 def _card(tmp_path, monkeypatch):
     p = tmp_path / "C.json"
-    p.write_text(json.dumps({"per": {"tucked/L1": dict(box=BOX, valid=True, U_kinds=[], n=10, covered=COV)}}))
+    p.write_text(json.dumps({"per": {"tucked/0.25": dict(box=BOX, valid=True, U_kinds=[], n=10, covered=COV)}}))
     monkeypatch.setattr(GR, "CARD", p)
 
 
@@ -49,7 +49,7 @@ def _chk(inp, be):
 def test_travel_sweep_at_every_corner(tmp_path, monkeypatch):
     _card(tmp_path, monkeypatch)
     be = Backend()
-    chk = _chk(_inp(((ROUTE, "L1", "tucked"),)), be)
+    chk = _chk(_inp(((ROUTE, 0.25, "tucked"),)), be)
     Q = {s: np.zeros((3, 7)) for s in SIDES}
     chk.path(Q, 1.0, "travel pose -> pre-grasp pose")
     want = {(1.0 + dx, 2.0 + dy, 0.5 + np.radians(yaw)) for dx, dy, yaw in GR.corners({k: tuple(v) for k, v in BOX.items()})}
@@ -73,7 +73,7 @@ def test_hold_scene_at_every_corner(tmp_path, monkeypatch):
             return (0.1, 0.2, ["a", "b"], clr)
 
     monkeypatch.setattr(AP, "_Pairs", Pairs)
-    chk = _chk(_inp(((ROUTE, "L1", "tucked"),)), Backend())
+    chk = _chk(_inp(((ROUTE, 0.25, "tucked"),)), Backend())
     Q = {s: np.zeros((3, 7)) for s in SIDES}
     chk.final_path(Q, 1.0, "final", hold_state=True)
     assert sorted(seen) == sorted(GR.corners({k: tuple(v) for k, v in BOX.items()})) and len(seen) == 9
@@ -90,5 +90,5 @@ def test_no_pre_base_is_nominal_only(monkeypatch):
 def test_card_missing_refuses_at_planning(tmp_path, monkeypatch):
     monkeypatch.setattr(GR, "CARD", tmp_path / "nope.json")
     with pytest.raises(AP.CCP.PlanRefused) as e:
-        _chk(_inp(((ROUTE, "L1", "tucked"),)), Backend())
+        _chk(_inp(((ROUTE, 0.25, "tucked"),)), Backend())
     assert e.value.info["reason"] == "missing_card"

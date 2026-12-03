@@ -13,7 +13,7 @@ Checks done here (MODEL = scene geometry, scenes.support_tops; ASSUMED = a numbe
   * every motion has length >= MIN_MOVE_M  [ASSUMED]
   * the plan ends on the task's goal support within GOAL_TOL_M (5 cm, USER 11-24 "5 cm incl. base error") of the goal xy  (prompt.task_spec); a base task adds its MEASURED base end-error
   * table-behind tasks (schema.BASE_TASKS, design 2026-11-09 section 2): lift -> optional move -> base_move -> optional move -> place(goal support) -> release.  base_move needs
-    the object >= CLEAR_M above counter 1 (no dragging), a `level` (caller: adapters.base_tip_model.pick_level; None -> rejected "no base level passes the tip row").
+    the object >= CLEAR_M above counter 1 (no dragging), a base command `cmd` (caller: backends.base_envelope.pick_command; None -> rejected "no base command passes the tip row").
     Arm numbers after the base move are WORLD translations; they are rotated into the base frame for the WaypointPlan (deltas are arm-space, base frame).  The goal check
     maps the object's base-frame position through the NOMINAL end pose of the route (sim truth end pose: no odometry error, ASSUMED A5); the goal check adds the MEASURED base end-error box of the loaded card entry (base_route.carry_end_error; USER 11-24).  The sweep / height / reach checks
     run in the planner (closed_chain.geometry_for -> base_route.check).
@@ -118,21 +118,21 @@ def _reject(reasons):
     raise S.PlanRejected("compile", reasons)
 
 
-def compile_plan(plan, task, world=None, build=True, level=None, level_pre=None):
+def compile_plan(plan, task, world=None, build=True, cmd=None, cmd_pre=None):
     """see _compile_plan.  11-20: a planner refusal that escapes the compile (closed_chain.PlanRefused, e.g. nyu_hold.GraspUnreachable: the default grasp of this world is unreachable) is a
     PlanRejected("planner") with the planner's reason and its evidence (JSON) in the reasons, never a raw exception."""
     try:
-        return _compile_plan(plan, task, world, build, level, level_pre)
+        return _compile_plan(plan, task, world, build, cmd, cmd_pre)
     except CCP.PlanRefused as e:
         ev = e.info.get("evidence")
         raise S.PlanRejected("planner", [str(e), f"reason={e.info.get('reason')}"] + ([] if ev is None else ["evidence=" + json.dumps(ev, default=str)[:1500]])) from e
 
 
-def _compile_plan(plan, task, world=None, build=True, level=None, level_pre=None):
+def _compile_plan(plan, task, world=None, build=True, cmd=None, cmd_pre=None):
     """plan: a status-ok plan dict (propose()) or a schema.TaskPlan.  -> CompiledPlan.
-    level_pre: the base speed level of the base_move BEFORE the grasp (grasp tasks; None = `level`).
-    level: the base speed level of a base_move step ("L1" ...), chosen by the caller (adapters.base_tip_model.pick_level(task, spec)); None with a base_move -> PlanRejected
-    ("planner": no base level passes the tip row).  Ignored for fixed-base plans."""
+    cmd_pre: the base command (float, an element of core/base_box.CARD_GRID) of the base_move BEFORE the grasp (grasp tasks; None = `cmd`).
+    cmd: the base command of a base_move step, chosen by the caller (backends.base_envelope.pick_command(task, spec)); None with a base_move -> PlanRejected
+    ("planner": no base command passes the tip row).  Ignored for fixed-base plans."""
     if PR.is_set_world(world) and task not in S.BASE_TASKS:       # G3 11-20: set mode is built for the base tasks only; no point fallback for the others
         _reject([f"set world: compile on a measured set is built for {S.BASE_TASKS} only (task {task!r})"])
     if isinstance(plan, dict):
@@ -145,7 +145,7 @@ def _compile_plan(plan, task, world=None, build=True, level=None, level_pre=None
         tp, pid = plan, S.plan_id(plan.to_dict())
     spec = PR.task_spec(task, world)
     if task in S.BASE_TASKS:
-        return _compile_behind(tp, task, world, build, level, pid, spec, level_pre)
+        return _compile_behind(tp, task, world, build, cmd, pid, spec, cmd_pre)
     CLR = clear_m(task)
     sup = spec["supports"]
     t0 = sup["counter"]["top"]                      # the object starts on the counter
@@ -202,7 +202,7 @@ def _compile_plan(plan, task, world=None, build=True, level=None, level_pre=None
     return cp
 
 
-def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
+def _compile_behind(tp, task, world, build, cmd, pid, spec, cmd_pre=None):
     be = BR.default_backend()
     w = world if world is not None else be.world_default(task)
     setm = PR.is_set_world(w)                                   # G3 11-20: set mode FAILS CLOSED: no point fallback for a support or a crate without set bounds
@@ -226,14 +226,14 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
         if steps_all and steps_all[0].call.skill == "base_move" and "arms" in steps_all[0].call.args:
             st, rc = steps_all[0], steps_all[0].recoveries
             route = BR.normalize_route(st.call.args["route"])
-            lp = level_pre or level
+            lp = cmd_pre or cmd
             if lp is None:
-                errs.append("step 0 base_move (before the grasp): no base level passes the tip row (level_pre=None); the planner cannot time the route")
-            pre_wp = ((route, str(lp), st.call.args["arms"]),)
+                errs.append("step 0 base_move (before the grasp): no base command passes the tip row (cmd_pre=None); the planner cannot time the route")
+            pre_wp = ((route, float(lp) if lp is not None else None, st.call.args["arms"]),)
             w_plan = CCP.planning_world_route(w, route, be)
             pre_steps.append(dict(index=0, name="s0_pre_base_move", skill="base_move", args=dict(route=[[k, v] for k, v in route], arms=st.call.args["arms"]), delta=[0.0, 0.0, 0.0],
                                   backup=rc[0].skill, why=st.why, alternatives=[dict(skill=r.skill, covers=r.covers) for r in rc], unexecuted=[dict(skill=r.skill, covers=r.covers) for r in rc[1:]],
-                                  base_end_pose=[float(x) for x in be.start_pose(w_plan)], level=lp, phase="pre_grasp"))
+                                  base_end_pose=[float(x) for x in be.start_pose(w_plan)], base_cmd=lp, phase="pre_grasp"))
             i0 = 1
         if i0 < len(steps_all) and steps_all[i0].call.skill == "grasp":
             st, rc = steps_all[i0], steps_all[i0].recoveries
@@ -255,19 +255,19 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
         rc = st.recoveries
         if sk == "base_move":
             route = BR.normalize_route(a["route"])
-            if level is None:
-                errs.append(f"step {i} base_move: no base level passes the tip row (level=None); the planner cannot time the route")
+            if cmd is None:
+                errs.append(f"step {i} base_move: no base command passes the tip row (cmd=None); the planner cannot time the route")
             if pos[2] < CLR - Z_EPS:
                 errs.append(f"step {i} base_move: the object is {pos[2]:.3f} m above counter 1; the base must not move with the object closer than {CLR} m (CLEAR_M) to the support (no dragging; lift first)")
             if bases:
                 errs.append(f"step {i} base_move: a second base_move (one per plan)")
             if not names:
                 errs.append(f"step {i} base_move: before any arm move (lift the object first)")
-            bases.append((len(names), route, str(level)))
+            bases.append((len(names), route, float(cmd) if cmd is not None else None))
             cur = BR.route_end(cur, route)
             steps.append(dict(index=i, name=f"s{i}_base_move", skill=sk, args=dict(route=[[k, v] for k, v in route]), delta=[0.0, 0.0, 0.0], backup=rc[0].skill, why=st.why,
                               alternatives=[dict(skill=r.skill, covers=r.covers) for r in rc], unexecuted=[dict(skill=r.skill, covers=r.covers) for r in rc[1:]],
-                              base_end_pose=[float(x) for x in cur], level=level))
+                              base_end_pose=[float(x) for x in cur], base_cmd=cmd))
             continue
         dyaw = cur[2] - yaw0                                    # body rotation since the start: world translations -> start-aligned base-frame translations
         if sk == "lift":
@@ -321,7 +321,7 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
         e_base, e_base_tag, e_base_src = BR.carry_end_error(bases[-1][2], task, tuple(bases[-1][1]))
         if e_base is None:
             errs.append("reason=missing_card")
-            errs.append(f"{task}: loaded base_move (level {bases[-1][2]}): base end-pose error for the goal check: {e_base_tag}")
+            errs.append(f"{task}: loaded base_move (base command {bases[-1][2]}): base end-pose error for the goal check: {e_base_tag}")
             e_base = 0.0
         else:
             goal.update(base_end_error_m=float(e_base), base_end_error_tag=e_base_tag, base_end_error_src=e_base_src)
@@ -334,8 +334,8 @@ def _compile_behind(tp, task, world, build, level, pid, spec, level_pre=None):
         errs.append(f"the plan ends at world xy ({end[0]:.3f}, {end[1]:.3f}), {goal['miss_m']:.3f} m from the goal ({spec['goal_xy'][0]}, {spec['goal_xy'][1]})"
                     + (f" (+{e_goal:.4f} m for the crate position set)" if e_goal > 0.0 else "") + (f" (+{e_base:.4f} m MEASURED base end-error)" if e_base > 0.0 else "") + f"; tolerance {spec['goal_tol_m']} m")
     if errs:
-        if level is None and bases:
-            raise S.PlanRejected("planner", [e for e in errs if "level" in e] + ["reason=base_level"] + [e for e in errs if "level" not in e])
+        if cmd is None and bases:
+            raise S.PlanRejected("planner", [e for e in errs if "base command" in e] + ["reason=base_level"] + [e for e in errs if "base command" not in e])
         _reject(errs)
     wp = CCP.WaypointPlan(tuple(names), tuple(deltas), tuple(backups), True, tuple(bases), grasp_wp, pre_wp)
     cp = CompiledPlan(task, wp, steps, tuple(r.skill for r in tp.fallback), tp.belief, goal, pid)

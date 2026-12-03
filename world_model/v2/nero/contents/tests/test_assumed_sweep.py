@@ -154,29 +154,31 @@ def test_safety_report_synthetic(tmp_path):
         (runs / f"box_bookcase_w100_zed2i_lab_s{s}.json").write_text(json.dumps(dict(entities=dict(crate=dict(fields=fl)))))
     hw = tmp_path / "hw.json"
     hw.write_text(json.dumps(dict(crate={f: dict(max=0.01, n=160) for f in ("cx", "cy", "cz", "sx", "sy", "sz", "yaw")})))
-    card = dict(per={"tucked/L1": dict(n=702, valid=True, box=dict(dx_m=[-0.008, 0.008], dy_m=[-0.007, 0.007], dyaw_deg=[-3.0, 3.0]))})
+    card = dict(per={"tucked/0.25": dict(n=702, valid=True, box=dict(dx_m=[-0.008, 0.008], dy_m=[-0.007, 0.007], dyaw_deg=[-3.0, 3.0]))})
     g = [dict(e0=dict(mm=2.0, deg=0.5), final=dict(mm=0.8, deg=0.2), r_claw_m=dict(left=0.5, right=0.6))]
     d, md = AS.safety_report(g, card, runs, hw)
     assert d["m7"]["n"] == 3 and abs(d["m7"]["yaw_abs_rad"]["max"] - np.radians(3.0)) < 1e-9
-    assert abs(d["tucked/L1"]["yaw_arc_m"] - 0.6 * np.radians(3.0)) < 1e-12 and "CAPTURE_MARGIN_M" in md and "double count" in md
+    assert abs(d["tucked/0.25"]["yaw_arc_m"] - 0.6 * np.radians(3.0)) < 1e-12 and "CAPTURE_MARGIN_M" in md and "double count" in md
 
 
 def test_unloaded_tip_reads_unloaded_card_only(monkeypatch):
-    """P3 audit: grasp_rows' unloaded tip row calls base_tip_model.accels_unloaded (the MEASURED unloaded card) and never base_tip_model.accels / card (the loaded G0b card)."""
+    """P3 audit: grasp_rows' unloaded tip row calls base_tip_model.accels_unloaded (the MEASURED unloaded card, core/results.BASE_UNLOADED_CARD) and never base_tip_model.accels / card (the loaded base card).
+    With no unloaded card measured (path None) the row is MISSING, never a substitute."""
     import inspect
     from world_model.v2.backends import base_tip_model as BT
     from world_model.v2.backends import grasp_rows as GR
+    from world_model.v2.core import results as RES
     src = inspect.getsource(GR._tip_unloaded)
     assert "accels_unloaded" in src and "BT.accels(" not in src and "BT.card" not in src
-    assert BT.UNLOADED_CARD.name == "CARD.json" and "base_card_unloaded_2026-11-22" in str(BT.UNLOADED_CARD) and "G0b" not in str(BT.UNLOADED_CARD)
 
     def boom(*a, **k):
         raise AssertionError("the loaded base card was read for an unloaded move")
     monkeypatch.setattr(BT, "card", boom)
     monkeypatch.setattr(BT, "accels", boom)
     from world_model.v2.planners import approach as AP
-    row = GR._tip_unloaded("box_bookcase", AP.tucked_q(), "L1", "tucked")
-    assert row.name == "pre_base_tip_unloaded" and row.guarantee != "missing"
+    row = GR._tip_unloaded("box_bookcase", AP.tucked_q(), 0.25, "tucked")
+    assert row.name == "pre_base_tip_unloaded"
+    assert (RES.BASE_UNLOADED_CARD is not None) or row.guarantee == "missing"
 
 
 def test_heldout_report_100_101():

@@ -63,18 +63,18 @@ def test_rule1_sampled_row_counts_errors_and_skips(monkeypatch):
 
 def test_end_card_aggregate_error_invalidates_key():
     L = (("line", 0.5),)
-    mk = lambda st, fam="C": dict(job_id=f"{fam}-{st}", family=fam, world=5, cell=[0, 0, 0], route=[list(s) for s in L], arms="tucked", level="L1", status=st,
+    mk = lambda st, fam="C": dict(job_id=f"{fam}-{st}", family=fam, world=5, cell=[0, 0, 0], route=[list(s) for s in L], arms="tucked", base_cmd=0.25, status=st,
                                   **(dict(err=dict(dx_m=0.001, dy_m=0.0, dyaw_deg=0.0, along_m=0.001, lat_m=0.0), U_kinds=[], a_lin_route=0.3, alpha_route=0.4, tilt_max_deg=0.1, wheels_off_max=0, stops=[]) if st == "ok" else {}))
     end, unl = E.aggregate([mk("ok"), mk("ok", "G")])
-    k = end["per"]["tucked/L1"]
+    k = end["per"]["tucked/0.25"]
     assert k["valid"] and k["counts"] == dict(n_total=2, n_error=0, n_refused=0)
     for bad in ("error", "sweep_refused", "approach_refused", "range_refused"):
         end, unl = E.aggregate([mk("ok"), mk("ok", "G"), mk(bad, "R")])
-        k = end["per"]["tucked/L1"]
+        k = end["per"]["tucked/0.25"]
         assert not k["valid"] and k["n"] == 2 and "box" in k                                  # margins stay reported
         assert k["counts"]["n_total"] == 3 and k["counts"]["n_error"] + k["counts"]["n_refused"] == 1
         assert end["n_valid_keys"] == 0 and "box" not in end
-        assert unl["arms"]["tucked"]["per_level"]["L1"]["valid"] is False
+        assert unl["arms"]["tucked"]["per_cmd"]["0.25"]["valid"] is False
 
 
 def test_card_readers_refuse_invalid_keys(tmp_path):
@@ -85,12 +85,12 @@ def test_card_readers_refuse_invalid_keys(tmp_path):
     BR._read_card.cache_clear() if hasattr(BR._read_card, "cache_clear") else None
     good = dict(path_dev=dict(dev_max_m=0.01, n=5), covered=dict(n_segments_max=4, line_m_max=1.0, turn_deg_max=90.0))
     card = tmp_path / "CARD_end_error.json"
-    card.write_text(json.dumps(dict(per={"free/L1": good, "pregrasp/L1": dict(good, valid=False, counts=dict(n_total=3, n_error=1, n_refused=0))})))
-    m_ok, _, _ = BR.pre_tracking_margin("free", "L1", card_path=card)
-    m_bad, why, _ = BR.pre_tracking_margin("pregrasp", "L1", card_path=card)
+    card.write_text(json.dumps(dict(per={"free/0.25": good, "pregrasp/0.25": dict(good, valid=False, counts=dict(n_total=3, n_error=1, n_refused=0))})))
+    m_ok, _, _ = BR.pre_tracking_margin("free", 0.25, card_path=card)
+    m_bad, why, _ = BR.pre_tracking_margin("pregrasp", 0.25, card_path=card)
     assert m_ok is not None and m_bad is None and why.startswith("missing_card") and "not valid" in why
     un = tmp_path / "unloaded.json"
     e = dict(a_lin=0.5, alpha=1.0, n=3, n_stops=0)
-    un.write_text(json.dumps(dict(arms=dict(tucked=dict(per_level=dict(L1=e)), pregrasp=dict(per_level=dict(L1=dict(e, valid=False)))))))
-    assert BTM.accels_unloaded("L1", "tucked", path=str(un)) is not None
-    assert BTM.accels_unloaded("L1", "pregrasp", path=str(un)) is None
+    un.write_text(json.dumps(dict(arms=dict(tucked=dict(per_cmd={"0.25": e}), pregrasp=dict(per_cmd={"0.25": dict(e, valid=False)})))))
+    assert BTM.accels_unloaded(0.25, "tucked", path=str(un)) is not None
+    assert BTM.accels_unloaded(0.25, "pregrasp", path=str(un)) is None

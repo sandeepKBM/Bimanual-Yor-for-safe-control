@@ -3,6 +3,7 @@ The cross-method world test needs the AgentChord venv (run with /data/local/ss57
 import pytest
 
 from world_model.v2.backends import base_envelope as BE
+from world_model.v2.backends import base_tip_model as BTM
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.runs.carry import same_worlds as SW
 from world_model.v2.backends.carry import probe as P
@@ -25,28 +26,27 @@ def test_one_world_list_for_both_methods(task):
         assert SM.behind_world(task, 0)[1].shelf is False
 
 
-def test_pick_level_refuses_on_the_nominal_tray():
-    """11-21: the nominal tray's default hold refuses (claw-vs-mug 5 mm), so the tray6_behind base-level pick cannot build its mass model."""
+def test_pick_command_refuses_on_the_nominal_tray():
+    """11-21: the nominal tray's default hold refuses (claw-vs-mug 5 mm), so the tray6_behind base-command pick cannot build its mass model."""
     from world_model.v2.backends.carry.nyu_hold import GraspUnreachable
     lo, hi = P.prior_contents("tray6")
     with pytest.raises(GraspUnreachable) as e:
-        BE.pick_level("tray6_behind", P.interval_spec("tray6", lo, lo))
+        BE.pick_command("tray6_behind", P.interval_spec("tray6", lo, lo))
     ev = e.value.evidence
     assert ev["category"] == "cup" and any("cup" in g for g in ev["pair"]) and ev["clear_best_m"] < 0.005
 
 
 @pytest.mark.parametrize("task,bt", [("box_behind", "box")])
-def test_pick_level_rows_and_monotone_in_mass(task, bt):
+def test_pick_command_rows_and_monotone_in_mass(task, bt):
     lo, hi = P.prior_contents(bt)
-    lv_lo, rows_lo = BE.pick_level(task, P.interval_spec(bt, lo, lo))
-    lv_hi, rows_hi = BE.pick_level(task, P.interval_spec(bt, hi, hi))
+    lv_lo, rows_lo = BE.pick_command(task, P.interval_spec(bt, lo, lo))
+    lv_hi, rows_hi = BE.pick_command(task, P.interval_spec(bt, hi, hi))
     for rows in (rows_lo, rows_hi):
-        assert set(rows) == {"L1", "L2", "L3"}
+        assert set(rows) == set(BTM.card_commands())
         names = {"base_tip", "base_torque", "claw_dynamic"} | ({"base_open_content"} if task.startswith("tray") else set())
         assert all(set(r) == names for r in rows.values())
         assert all(r.guarantee == "sampled" for rr in rows.values() for k, r in rr.items() if k in ("base_tip", "base_torque", "claw_dynamic"))     # measured card = sampled
-    order = {None: 0, "L1": 1, "L2": 2, "L3": 3}
-    assert order[lv_hi] <= order[lv_lo]                                  # a heavier contents set never gets a higher level
+    assert (lv_hi or 0.0) <= (lv_lo or 0.0)                              # a heavier contents set never gets a higher command
     best = lv_lo
     assert best is None or all(r.ok for r in rows_lo[best].values())
 
@@ -71,13 +71,13 @@ def test_plan_map_and_summary_columns(tmp_path):
     with pytest.raises(SystemExit):
         SW._plan_map("x=d1", ["x", "y"])
     import json
-    rec = lambda m, t, lv, ok: dict(task=t, method=m, i=0, any_U=False, outcome="carried", base_level=lv, theta_sound=True,
+    rec = lambda m, t, lv, ok: dict(task=t, method=m, i=0, any_U=False, outcome="carried", base_cmd=lv, theta_sound=True,
                                     result=dict(success=ok, unsafe=False, in_R=True, safe_success=ok, refused=False))
-    (tmp_path / "trials.jsonl").write_text("\n".join(json.dumps(r) for r in [rec("ours", "tray6_behind", "L2", True), rec("theirs", "tray6_behind", "L3", False),
+    (tmp_path / "trials.jsonl").write_text("\n".join(json.dumps(r) for r in [rec("ours", "tray6_behind", 0.5, True), rec("theirs", "tray6_behind", 1.0, False),
                                                                           rec("ours", "tray6_behind", None, False)]) + "\n")
     SW.summary(tmp_path)
     txt = (tmp_path / "SUMMARY.md").read_text()
-    assert "base level (count)" in txt and "{'L2': 1, 'none': 1}" in txt and "{'L3': 1}" in txt
+    assert "base command (count)" in txt and "{'0.5': 1, 'none': 1}" in txt and "{'1.0': 1}" in txt
     assert TK.task("tray6_behind").base
 
 

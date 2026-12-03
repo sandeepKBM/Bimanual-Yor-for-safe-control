@@ -5,7 +5,7 @@
 
 Smokes (cheapest existing calls, the arguments the tests use):
   carry      nero/contents/carry.py world_trial(SC.sample_tray_world(2, default_rng(3), fill_max=0.1), "t", branch_backups=False)   (test_carry.test_nominal_tray_carry_ends_in_R)
-  base_route envs/table_behind/base_episode.py run_loaded(worlds.behind_world("tray6_behind", 2, nominal=True)[1], base="swerve", turn=True)   (the loaded base smoke: line, turn pi, line; level L1)
+  base_route envs/table_behind/base_episode.py run_loaded(worlds.behind_world("tray6_behind", 2, nominal=True)[1], box_of(0.25), base="swerve", turn=True)   (the loaded base smoke: line, turn pi, line; base MPC)
   rows       nero/contents/carry_cert.py static_cell + support_row on tray2 and box, the middle cell, world P._world(task, P._seed("e2e", task, 1))   (stack/tests/golden/make_golden.py admission())
   run3_mock  nero/contents/run3_geo.py main(--worlds 0 --spec mock:geo:oracle --noise clean), the world-0 record
 Canonical form: floats rounded to 9 significant digits, sorted keys, dict keys as str; every excluded key is listed in "_excluded".
@@ -101,7 +101,8 @@ def smoke_base_route():
     from world_model.v2.envs.table_behind import base_episode as SM
     from world_model.v2.envs.table_behind import worlds as SMW
     _, w = SMW.behind_world("tray6_behind", 2, nominal=True)         # the fixed test scene (nominal geometry), world 2 of the e2e list
-    return SM.run_loaded(w, base="swerve", turn=True), set()
+    from world_model.v2.core import base_box as BX
+    return SM.run_loaded(w, BX.box_of(0.25), base="swerve", turn=True), set()
 
 
 def smoke_rows():

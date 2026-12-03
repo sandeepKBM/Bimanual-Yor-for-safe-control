@@ -16,6 +16,7 @@ import pathlib
 
 import pytest
 
+from world_model.v2.core import base_box as BX
 from world_model.v2.backends import base_sweep as BSW
 from world_model.v2.backends import hpp_problem as HPR
 from world_model.v2.envs.table_behind.worlds import behind_world
@@ -61,7 +62,8 @@ def test_recheck_refuses_a_bad_timed_path(wb_run, tmp_path):
     d = pathlib.Path(wb_run["_dir"])
     P = json.loads((d / "problem.json").read_text())
     parts, src = WS.load_solution(d)
-    segs, _ = HP.segments(parts, BSW.levels()["L1"], a_plan=1.0, level="L1")
+    _B = BX.box_of(0.25)
+    segs, _ = HP.segments(parts, (_B.v, _B.a, _B.w, _B.alpha), a_plan=1.0, cmd=0.25)
     rows = {k: v for k, v in HP.recheck_rows(segs, P["mapping"]).items() if k == "P2"}
     rows["P2"][:, -5] -= 0.3                                       # crate z (freeflyer x, y, z, quaternion: the last 7 entries)
     with pytest.raises(PlanRefused) as e:

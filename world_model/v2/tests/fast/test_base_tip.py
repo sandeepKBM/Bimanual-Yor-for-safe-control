@@ -34,11 +34,18 @@ def test_turn_centripetal_pushes_outward():
     assert T.tip_row(mm, none, {"turn": POLY}, {"turn": T.Accel(w=3.0)}).ok
 
 
-def test_contents_vertex_and_level_choice():
+def test_contents_vertex_and_command_choice():
     mm = _model(x=0.0, z=0.5, m=10.0)
     c = Contents(0.0, 10.0, np.array([[0.09, 0.0, 0.5], [-0.09, 0.0, 0.5]]))     # 10 kg at the front edge region is the worst vertex
-    best, rows = T.pick_level(mm, c, {"line": POLY}, {"L1": {"line": T.Accel(a_lin=0.1)}, "L2": {"line": T.Accel(a_lin=1.0)}})
+    best, rows = T.pick_command(mm, c, {"line": POLY}, {0.25: {"line": T.Accel(a_lin=0.1)}, 0.5: {"line": T.Accel(a_lin=1.0)}})
     # worst: m=10 at x=0.09: c_x 0.045, S_z/M = 0.5 -> a_tip = 0.055 g / 0.5 = 1.079
-    assert best == "L2" and rows["L2"].ok
-    best, rows = T.pick_level(mm, c, {"line": POLY}, {"L1": {"line": T.Accel(a_lin=1.2)}})
-    assert best is None and not rows["L1"].ok and rows["L1"].worst["contents_m"] == 10.0
+    assert best == 0.5 and rows[0.5].ok
+    best, rows = T.pick_command(mm, c, {"line": POLY}, {0.25: {"line": T.Accel(a_lin=1.2)}})
+    assert best is None and not rows[0.25].ok and rows[0.25].worst["contents_m"] == 10.0
+
+
+def test_command_without_a_box_is_missing():
+    mm = _model(x=0.0, z=0.5, m=10.0)
+    c = Contents(0.0, 10.0, np.array([[0.09, 0.0, 0.5]]))
+    best, rows = T.pick_command(mm, c, {"line": POLY}, {0.25: {"line": T.Accel(a_lin=0.1)}, 0.5: None})
+    assert best == 0.25 and not rows[0.5].ok and rows[0.5].guarantee == "missing"

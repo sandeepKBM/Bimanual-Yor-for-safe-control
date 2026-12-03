@@ -38,6 +38,8 @@ from world_model.v2.backends.carry import envelope as E
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.backends.carry import thresholds as THR
+from world_model.v2.core import base_box as BX
+from world_model.v2.core import results as RES
 from world_model.v2.core import tasks as TK
 from world_model.v2.core import types as TY
 from world_model.v2.core import registry as RG
@@ -589,7 +591,7 @@ class Ctx:
             return Row(nm, True, margin=None, unit="", guarantee="proof", worst=dict(why="no motion: the object rests on its start support at the start of the first step"),
                        assumptions=dict(model="start of step 0: nothing to recover from (the claws have not lifted yet)"))
         if plan.kind == "refuse":
-            return Row(nm, False, margin=None, unit="", guarantee="refuted", why=plan.note or "no acceleration level is admitted on this bin")
+            return Row(nm, False, margin=None, unit="", guarantee="refuted", why=plan.note or "no acceleration command is admitted on this bin")
         br = model.br(seg, t)
         if br.ahead is None and br.ext is not None and not br.ext.get("ok"):
             return Row(nm, False, margin=None, unit="", guarantee="refuted", worst=dict(t=float(t), excess_m=float(br.ext["excess"]), arm=br.ext.get("arm")),
@@ -1054,28 +1056,33 @@ def prior_cells(ctx: Ctx) -> TH.ThetaSet:
 
 
 # ----------------------------------------------------------------------------------------------------------------------- the base-stop recovery of a base_move step (11-16)
-BASE_STOP_CARD = pathlib.Path(__file__).resolve().parents[1] / "nero" / "results" / "base_stop_card_2026-11-16" / "CARD.json"      # MEASURED stop card (may not exist yet)
+BASE_STOP_CARD = RES.BASE_STOP_CARD      # MEASURED stop card (core/results.py); None = not measured: the card-dependent rows are MISSING
 
 
 def _finite_nonneg(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(float(x)) and float(x) >= 0.0
 
 
-def base_stop_card(path=None, level=None, card=None):
-    """the MEASURED base-stop card -> dict(extra_overshoot=dict(line=m, turn=rad), settle_s, extra_lateral_m | None, extra_yaw_rad | None, n, src, levels, plan, card_level) | None.
-    The card is a property of the base at a speed level, measured fresh (USER 11-17): scoped by LEVEL only, no task / plan match.
-    None (the card-dependent rows are MISSING, never a default) when: the file is missing / unreadable; `level` is not given or is not in card["levels"]; n_not_at_rest != 0 (a stop that did not come to rest); U_kinds is not empty (a U flag during a stop); or any value used is not finite and >= 0.
+def base_stop_card(path=None, cmd=None, card=None):
+    """the MEASURED base-stop card -> dict(extra_overshoot=dict(line=m, turn=rad), settle_s, extra_lateral_m | None, extra_yaw_rad | None, n, src, commands, plan, card_cmd) | None.
+    The card is a property of the base at a command of core/base_box.CARD_GRID, measured fresh (USER 11-17): scoped by COMMAND only, no task / plan match; per-command fields under card["per_cmd"][f"{cmd:g}"].
+    None (the card-dependent rows are MISSING, never a default) when: no card path is set (core/results.BASE_STOP_CARD is None) and no card is given; the file is missing / unreadable; `cmd` is not given or is not in card["commands"]; n_not_at_rest != 0 (a stop that did not come to rest); U_kinds is not empty (a U flag during a stop); or any value used is not finite and >= 0.
     extra_lateral_m / extra_yaw_rad (sideways and yaw drift during the stops, max over n) may be absent from an older card: they come back None and the rows that need them are MISSING."""
     try:
-        c = card if card is not None else read_card(path or BASE_STOP_CARD)
-        levels = [str(x) for x in (c.get("levels") or [])]
-        if level is None or str(level) not in levels:
+        if card is None:
+            if not (path or BASE_STOP_CARD):
+                return None
+            card = read_card(path or BASE_STOP_CARD)
+        c = card
+        commands = [x for x in (c.get("commands") or [])]
+        key = None if cmd is None else f"{float(cmd):g}"
+        if key is None or key not in [f"{float(x):g}" for x in commands]:
             return None
         plan = c.get("plan")
-        if isinstance(c.get("per_level"), dict):
-            if str(level) not in c["per_level"]:                  # 11-17 (USER "measure per level"): the level's own measured values
+        if isinstance(c.get("per_cmd"), dict):
+            if key not in c["per_cmd"]:                           # the command's own measured values
                 return None
-            c = dict(c, **c["per_level"][str(level)])
+            c = dict(c, **c["per_cmd"][key])
         if c.get("n_not_at_rest") != 0 or c.get("U_kinds") != []:
             return None
         vals = [c["extra_overshoot_m"], c["extra_overshoot_rad"], c["settle_s"]]
@@ -1084,18 +1091,18 @@ def base_stop_card(path=None, level=None, card=None):
             return None
         return dict(extra_overshoot=dict(line=float(vals[0]), turn=float(vals[1])), settle_s=float(vals[2]),
                     extra_lateral_m=None if drift[0] is None else float(drift[0]), extra_yaw_rad=None if drift[1] is None else float(drift[1]),
-                    n=c.get("n"), src=c.get("src"), levels=levels, plan=plan, card_level=str(level))
+                    n=c.get("n"), src=c.get("src"), commands=commands, plan=plan, card_cmd=float(cmd))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
-def unloaded_stop_card(level: str, arms: str, path=None):
-    """the unloaded stop fields of `arms` at `level` through base_stop_card (same validation as the loaded stop card) or None.  No row consumes it yet (pre-grasp stop row deferred)."""
+def unloaded_stop_card(cmd: float, arms: str, path=None):
+    """the unloaded stop fields of `arms` at command `cmd` through base_stop_card (same validation as the loaded stop card) or None.  No row consumes it yet (pre-grasp stop row deferred)."""
     from world_model.v2.backends import base_tip_model as BT
     c = BT.unloaded_card(path)
     try:
         a = c["arms"][arms]
-        return base_stop_card(card=dict(levels=a["levels"], per_level=a["per_level"], src=c.get("src"), n=sum(int(v.get("n_stops", 0)) for v in a["per_level"].values())), level=level)
+        return base_stop_card(card=dict(commands=a["commands"], per_cmd=a["per_cmd"], src=c.get("src"), n=sum(int(v.get("n_stops", 0)) for v in a["per_cmd"].values())), cmd=cmd)
     except (KeyError, TypeError, AttributeError, ValueError):
         return None
 
@@ -1119,24 +1126,26 @@ def _sweep_job(a):
         return BR.check_continuation(world, geo, prev, pose, rem, backend=BR.default_backend())
 
 
-def base_stop_record(ctx: Ctx, model: PathModel, theta_t: TH.ThetaSet, ix: int, skills=None, card=None, level=None) -> dict:
+def base_stop_record(ctx: Ctx, model: PathModel, theta_t: TH.ThetaSet, ix: int, skills=None, card=None, cmd=None) -> dict:
     """the Rule 1 record fields of the base_move step: program "base_stop_finish" (USER 11-17) = base_stop -> hold (pause; hold-torque row as a PREFIX row) -> FINISH THE PLANNED ROUTE
     (base_route.remaining_route from the LANDED pose = stop distance + MEASURED extra + MEASURED lateral / yaw drift, four corners) -> the plan's remaining arm steps -> landing on the goal
-    support (S = the support row at the goal on theta_t).  Checked at every branch time of the route (R1.branch_times over route_duration) plus each moving segment's decel start (analytic
-    worst case) on theta_t.  skills = the step's recovery list (None: the stored default, hold).  level = the base level actually run (None: the plan's level, else the default); the card must
-    cover it.  card = base_stop_card(level=, task=) (None: read the file; no usable card -> the rows that need it are MISSING).
+    support (S = the support row at the goal on theta_t).  Checked at every branch time of the route (R1.branch_times over base_route.route_horizon) plus each moving segment's decel start (analytic
+    worst case) on theta_t.  skills = the step's recovery list (None: the stored default, hold).  cmd = the base command actually run (None: the plan's command, else the default); the card must
+    cover it.  card = base_stop_card(cmd=) (None: read the file; no usable card -> the rows that need it are MISSING).
     base_stop.next_step is MISSING here; run_cell fills it from the later steps' records (link_base_next).  -> dict to merge into the step record."""
     from world_model.v2.backends import base_envelope as BE
     from world_model.v2.backends import base_route as BR
-    after, route, lv0 = ctx.wp.base[0]
+    after, route, cmd0 = ctx.wp.base[0]
     route = tuple(route)
-    lv = level or lv0 or ctx.CCP.BASE_LEVEL_DEFAULT
+    lv = cmd if cmd is not None else cmd0
+    if lv is None:
+        raise ValueError("base_stop_record: no base command (neither cmd nor the plan's base command): there is no default command")
     be = BR.default_backend()
-    caps = be.levels()[lv]
-    segs = BS.segment_table(route, caps, BR.GAP_S)
-    dur = BR.route_duration(route, lv, be.levels())
+    box = BX.box_of(lv)
+    segs = BS.segment_table(route, box, BR.GAP_S)
+    dur = BR.route_horizon(route, box)
     times = R1.branch_times(dur)
-    card = base_stop_card(level=lv) if card is None else card
+    card = base_stop_card(cmd=lv) if card is None else card
     extra = None if card is None else card["extra_overshoot"]
     drift = None                                       # (lateral m, yaw rad) MEASURED max over the card's n; None = not on the card
     drift_missing = False
@@ -1149,7 +1158,7 @@ def base_stop_record(ctx: Ctx, model: PathModel, theta_t: TH.ThetaSet, ix: int, 
     prev = model.names[after - 1]
     lo, hi = _hull(theta_t)
     spec = ctx.spec_for(lo, hi)
-    _, lvl_rows = BE.pick_level(ctx.task, spec, (lv,), "measured", world=ctx.world)
+    _, lvl_rows = BE.pick_command(ctx.task, spec, (lv,), "measured", world=ctx.world)
     p0 = be.start_pose(ctx.world)
     pert = (lambda pose: BS.drift_poses(pose, drift[0], drift[1])) if drift is not None else (lambda pose: [tuple(float(x) for x in pose)])
     can_sweep = extra is not None and not drift_missing
@@ -1209,7 +1218,7 @@ def base_stop_record(ctx: Ctx, model: PathModel, theta_t: TH.ThetaSet, ix: int, 
     rows.append(BS.landing_hold_row(ctx.torque_row(model, theta_t, model.static[prev][-1:], 0.0, "rest_payload")))          # PREFIX row: the hold at the pause (not S)
     results = run_results()
     if card is None:
-        rows.append(missing("base_stop.continuation", "no usable MEASURED stop card for this level / task (CARD.json missing, other level, not all stops at rest, or a U flag): the landed pose is not known"))
+        rows.append(missing("base_stop.continuation", "no usable MEASURED stop card for this command (no card, other command, not all stops at rest, or a U flag): the landed pose is not known"))
     elif drift_missing:
         rows.append(miss_drift("base_stop.continuation"))
     else:
@@ -1218,10 +1227,10 @@ def base_stop_record(ctx: Ctx, model: PathModel, theta_t: TH.ThetaSet, ix: int, 
     rows.append(BS.next_step_row(None))
     for r in rows:
         if card is not None and r.name in ("base_stop.in_route", "base_stop.at_rest", "base_stop.continuation"):
-            r.assumptions = dict(r.assumptions, card=dict(n=card["n"], src=card["src"], tag="MEASURED", levels=card["levels"], plan=card.get("plan")),
+            r.assumptions = dict(r.assumptions, card=dict(n=card["n"], src=card["src"], tag="MEASURED", commands=card["commands"], plan=card.get("plan")),
                                  drift=(None if drift is None else dict(lateral_m=drift[0], yaw_rad=drift[1], tag="MEASURED max over n; applied as a symmetric box, four corners swept (MODEL)")))
     rec = _base_rec(model, lv, times, rows, card, prev)
-    rec["card_level"] = None if card is None else card.get("card_level")
+    rec["card_cmd"] = None if card is None else card.get("card_cmd")
     return rec
 
 
@@ -1232,7 +1241,7 @@ def _base_rec(model, lv, times, rows, card, prev) -> dict:
     g = "refuted" if any((not r.ok) and r.guarantee != "missing" for r in rows) else min((r.guarantee for r in rows), key=ORDER.index)
     if g == "proof":
         g = "sampled"                       # a 0.25 s branch grid (ASSUMED): never a proof (checks/rule1.BRANCH_DT)
-    rec = dict(a_plan=model.a, base_level=lv, branch_times=times, programs=["base_stop_finish"], rows=(d if ok else bad), all_rows=d, guarantee=g,
+    rec = dict(a_plan=model.a, base_cmd=lv, box=BX.as_dict(BX.box_of(lv)), branch_times=times, programs=["base_stop_finish"], rows=(d if ok else bad), all_rows=d, guarantee=g,
                landings={"base_stop_finish": "set_down:goal"}, card=card, hold_pose_after=prev)
     if ok:
         asm = [dict(name="base_stop_card", value=card, tag="MEASURED", src=str(BASE_STOP_CARD)),
@@ -1262,16 +1271,16 @@ def link_base_next(res: list) -> None:
     rows = [BS.next_step_row(later) if x.name == "base_stop.next_step" else x for x in rows]
     for k in ("admitted", "executable", "program", "admission", "refusal"):
         r.pop(k, None)
-    r.update(_base_rec(type("M", (), {"a": r["a_plan"]})(), r["base_level"], r["branch_times"], rows, r["card"], r["hold_pose_after"]))
-    r["card_level"] = (r["card"] or {}).get("card_level")
+    r.update(_base_rec(type("M", (), {"a": r["a_plan"]})(), r["base_cmd"], r["branch_times"], rows, r["card"], r["hold_pose_after"]))
+    r["card_cmd"] = (r["card"] or {}).get("card_cmd")
     if r.get("out_file"):
         pathlib.Path(r["out_file"]).write_text(json.dumps(r, indent=1, default=float))
 
 
-def run_cell(task, cell, out: pathlib.Path, n_sampled=0, procs=1, planner=None, fallback=True, wp=None, a=None, level=None, tilt=None, world=None) -> list:
+def run_cell(task, cell, out: pathlib.Path, n_sampled=0, procs=1, planner=None, fallback=True, wp=None, a=None, cmd=None, tilt=None, world=None) -> list:
     """a=None: the steps are checked at the static admission's a_admit (as before).  a given (Part B, 11-16, the Z3 oracle passes the plan's a): the steps use ctx.model(a), provided
     the static admission admits at a (a <= a_admit + 1e-9); else every step is a refusal record (the oracle refuses such plans at stage b; run_cell stays self-consistent).
-    level (11-17): the base level actually run (probe_select passes the admitted level); None = the plan's own base level (ctx.wp.base[0]).  The base-stop rows use it (record base_level, card_level).
+    cmd (11-17): the base command actually run (probe_select passes the admitted command); None = the plan's own base command (ctx.wp.base[0]).  The base-stop rows use it (record base_cmd, card_cmd).
     tilt (11-17): the per-plan load tilt measurement (adapters/collision_rows.TiltSpec, tilt_from_table on tilt_measure.measure_plan); the recovery collision rows use its envelope.
     None = those rows are MISSING."""
     ctx = get_ctx(task, planner, wp, world)
@@ -1301,7 +1310,7 @@ def run_cell(task, cell, out: pathlib.Path, n_sampled=0, procs=1, planner=None, 
         elif seg in ("pre_base_move", "grasp"):                 # 11-20 B3: no Rule 1 row for these steps yet (series B5: grasp_rows / pre_records); fail closed
             rec.update(admitted=False, refusal=f"no Rule 1 row for the {seg} step yet (series B5)", rows=[], guarantee="none", refusal_tag="NOT_BUILT:grasp_rows")
         elif seg == "base_move":
-            rec.update(base_stop_record(ctx, model, theta_t, ix, level=level))
+            rec.update(base_stop_record(ctx, model, theta_t, ix, cmd=cmd))
         else:
             progs, fb = ctx.programs(model, seg, theta_t)
             times = R1.branch_times(model.T[seg])

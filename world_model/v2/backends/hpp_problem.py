@@ -6,8 +6,8 @@ The robot starts HOLDING the crate (the grasp is a rigid weld from t = 0): three
 lift_2 locked at the start value.
   P1 lift      base LOCKED at its start pose; obstacles grown by m_still = backend.CLEARANCE_MIN.  Start config -> J1.
   P2 carry     base and arms move together; obstacles grown by m_move = base_route.sweep_threshold(backend, card margin) (the ONE whole-route rule:
-               CLEARANCE_MIN + the MEASURED tracking margin of the card entry "loaded:<task>/<level>", level default = the planner's
-               BASE_LEVEL_DEFAULT; the route is not known, so card coverage is not judged).  J1 -> J2.  A missing card entry refuses (missing_card).
+               CLEARANCE_MIN + the MEASURED tracking margin of the card entry "loaded:<task>/<cmd:g>", the command is the caller's
+               (required, no default); the route is not known, so card coverage is not judged).  J1 -> J2.  A missing card entry refuses (missing_card).
   P3 place     base LOCKED at J2's base pose; margin m_still.  J2 -> G (the crate at the goal pose on the goal support).  J2 and G share one
                base pose drawn in GOAL_BASE_REGION around the route-end pose (USER 2026-11-28).
 Truth backend = backends/base_sweep; set backend = backends/geom_world (SET worlds: the obstacles are the grown scene, the crate and the handles come
@@ -33,10 +33,9 @@ import numpy as np
 from world_model.v2.backends import base_route as BR
 from world_model.v2.backends import hpp_export as HE
 from world_model.v2.backends import hpp_scene as HS
+from world_model.v2.core import base_box as BX
 from world_model.v2.core.types import PlanRefused
 
-# as planners/closed_chain.BASE_LEVEL_DEFAULT (ASSUMED there: the swerve's default speed level); the caller may pass `level`
-BASE_LEVEL_DEFAULT = "L1"
 PART_NAMES = ("P1", "P2", "P3")
 BUDGET_S = dict(P1=120.0, P2=300.0, P3=120.0, G0=120.0, G1=120.0)   # USER 2026-11-28: planning time cap per part [s] (user cap 300 s per solve)
 SHORTCUT_S = 20.0                                   # ASSUMED (USER 2026-11-29): time cap of the random-shortcut pass per part [s]
@@ -139,21 +138,23 @@ def grasp_cells(world, procs=1):
     return [(c, h) for c, h in out if h is not None], len(cells)
 
 
-def _margins(backend, task, level):
-    """-> (m_still, m_move, tags dict, level).  Fails closed: PlanRefused(reason='missing_card') when the card has no valid entry."""
+def _margins(backend, task, cmd):
+    """-> (m_still, m_move, tags dict, cmd).  Fails closed: PlanRefused(reason='missing_card') when the card has no valid entry."""
     clr = float(getattr(backend, "CLEARANCE_MIN", 0.005))
-    lv = level or BASE_LEVEL_DEFAULT
+    if cmd is None:
+        raise ValueError("hpp_problem: the base command cmd is required (no default command)")
+    lv = cmd
     m, tag, src = BR.carry_tracking_margin(lv, task, None)           # route not given: the card's family coverage is not judged (reported)
     if m is None:
         raise PlanRefused(f"hpp: {tag}", reason="missing_card", part="P2", detail=str(tag))
     thr, _ = BR.sweep_threshold(backend, m)
     tags = dict(m_still="ASSUMED backend.CLEARANCE_MIN (robots/nero_arm/clearance.py: 5 mm, the planner's clearance rule)",
                 m_move=f"base_route.sweep_threshold = CLEARANCE_MIN + card margin; {tag}; the route is not judged against the card family",
-                level=lv, card_margin_m=float(m), card_src=str(src))
+                base_cmd=lv, card_margin_m=float(m), card_src=str(src))
     return clr, float(thr), tags, lv
 
 
-def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task="box_bookcase", grow_mode="swept", robot_convex=True,
+def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_bookcase", grow_mode="swept", robot_convex=True,
                   goal_region=True, grasp=False, start_arms=None, seed_arms=None, hold_cells=None, base_solve="free"):
     """write the exports and <out_dir>/problem.json -> the path of problem.json.  `backend`: backends/base_sweep (truth: world = a sim world) or
     backends/geom_world (set: world = a GeomWorld).  budget: {part: seconds} overriding BUDGET_S.
@@ -169,7 +170,7 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
         raise ValueError(f"base_solve must be one of {BASE_SOLVES}")
     out = pathlib.Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    m_still, m_move, mtags, lv = _margins(backend, task, level)
+    m_still, m_move, mtags, lv = _margins(backend, task, cmd)
     is_set = hasattr(backend, "point_world")
     if grasp and (is_set or start_arms is None):
         raise ValueError("grasp mode needs the truth backend and start_arms")
@@ -203,7 +204,7 @@ def build_problem(out_dir, world, backend, level=None, seed=0, budget=None, task
                           real_links=[f"env/{ln}_0" for ln in e["real_link"].values()],
                           swept={f"env/{ln}_0": float(r) for ln, r in e.get("swept", {}).items()})
     prob = dict(
-        schema=1, task=task, backend="geom_world" if is_set else "base_sweep", seed=int(seed), level=lv,
+        schema=1, task=task, backend="geom_world" if is_set else "base_sweep", seed=int(seed), base_cmd=lv, box=BX.as_dict(BX.box_of(lv)),
         files=dict(robot_urdf=ex["robot"]["urdf"], robot_srdf=ex["robot"]["srdf"], crate_urdf=ex["crate"]["urdf"], crate_srdf=ex["crate"]["srdf"],
                    env_still_urdf=envs["still"]["urdf"], env_still_srdf=envs["still"]["srdf"], env_move_urdf=envs["move"]["urdf"],
                    env_move_srdf=envs["move"]["srdf"]),

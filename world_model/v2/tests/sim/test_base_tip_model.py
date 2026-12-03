@@ -41,22 +41,22 @@ def test_mass_model_matches_sim_truth():
 
 def test_measured_row_refuses_heavy_tray_hold_on_the_nominal_tray():
     """11-21: was 'G0b 11-09: heaviest tray6 world lifted the back axle at L2 (and tipped at L3), level at L1' (best == L1).  The default hold of the nominal tray refuses
-    (claw-vs-mug 5 mm), so pick_level cannot build the tray model; pinned as the refusal."""
+    (claw-vs-mug 5 mm), so pick_command cannot build the tray model; pinned as the refusal."""
     from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.backends.carry.nyu_hold import GraspUnreachable
     w = SM.task_world("tray6", SM.heaviest_seed(task="tray6")[1])
     with pytest.raises(GraspUnreachable) as e:
-        BT.pick_level("tray6_behind", type("S", (), {"contents": BT.true_contents("tray6_behind", w)})(), world=w)
+        BT.pick_command("tray6_behind", type("S", (), {"contents": BT.true_contents("tray6_behind", w)})(), world=w)
     _assert_cup_refusal(e.value)
 
 
-def test_measured_row_levels_for_the_heaviest_box():
+def test_measured_row_commands_for_the_heaviest_box():
     from world_model.v2.envs.table_behind import worlds as SM
     w = SM.task_world("box", SM.heaviest_seed(task="box")[1])
-    best, rows = BT.pick_level("box_behind", type("S", (), {"contents": BT.true_contents("box_behind", w)})(), world=w)
-    assert set(rows) == {"L1", "L2", "L3"} and (best is None or rows[best].ok)
-    assert rows["L1"].assumptions["accel"]["line"]["source"] == "measured"
-    assert rows["L1"].guarantee == "sampled" and rows["L1"].n == BT.card()["levels"]["L1"]["n"]        # max over n runs, not a bound (rules 6-7)
+    best, rows = BT.pick_command("box_behind", type("S", (), {"contents": BT.true_contents("box_behind", w)})(), world=w)
+    assert set(rows) == set(BT.card_commands()) and (best is None or rows[best].ok)
+    assert rows[0.25].assumptions["accel"]["line"]["source"] == "measured"
+    assert rows[0.25].guarantee == "sampled" and rows[0.25].n == BT.card()["commands"]["0.25"]["n"]        # max over n runs, not a bound (rules 6-7)
     assert "base_tip" in TK.task("box_behind").rows and "base_tip" not in TK.task("box").rows
 
 
@@ -64,27 +64,27 @@ def _unloaded_card(tmp_path, **over):
     import json
     e = dict(n=12, n_stops=5, a_lin=0.31, alpha=0.52, extra_overshoot_m=0.004, extra_overshoot_rad=0.002, settle_s=0.4, T_s_max=1.1, n_not_at_rest=0, extra_lateral_m=0.001, extra_yaw_rad=0.002, U_kinds=[])
     e.update(over)
-    c = dict(tag="MEASURED", filter="test filter", src="test", arms=dict(tucked=dict(levels=["L1"], per_level=dict(L1=e))))
+    c = dict(tag="MEASURED", filter="test filter", src="test", arms=dict(tucked=dict(commands=[0.25], per_cmd={"0.25": e})))
     p = tmp_path / "UNLOADED.json"
     p.write_text(json.dumps(c))
     return str(p)
 
 
 def test_accels_unloaded_reads_the_unloaded_card(tmp_path):
-    """E1 (11-20): the unloaded tip row reads the UNLOADED card per arms / level; no entry = None (the row is MISSING), never the loaded G0b card."""
+    """E1 (11-20): the unloaded tip row reads the UNLOADED card per arms / command; no entry = None (the row is MISSING), never the loaded card."""
     p = _unloaded_card(tmp_path)
-    acc = BT.accels_unloaded("L1", "tucked", p)
+    acc = BT.accels_unloaded(0.25, "tucked", p)
     assert acc["line"].a_lin == 0.31 and acc["turn"].alpha == 0.52 and acc["line"].source == "measured" and acc["line"].n == 12 and "5 stops" in acc["line"].src
-    assert acc["turn"].w == 0.5                                                   # w = the level's command (smoke.LEVELS)
-    assert BT.accels_unloaded("L2", "tucked", p) is None and BT.accels_unloaded("L1", "pregrasp", p) is None     # absent level / arms
-    assert BT.accels_unloaded("L1", "tucked", str(tmp_path / "nope.json")) is None
-    assert BT.accels_unloaded("L1", "tucked", _unloaded_card(tmp_path, a_lin=0.0)) is None and BT.accels_unloaded("L1", "tucked", _unloaded_card(tmp_path, alpha=float("nan"))) is None
+    assert acc["turn"].w == 0.5                                                   # w = the command box's w (core/base_box.box_of)
+    assert BT.accels_unloaded(0.5, "tucked", p) is None and BT.accels_unloaded(0.25, "pregrasp", p) is None     # absent command / arms
+    assert BT.accels_unloaded(0.25, "tucked", str(tmp_path / "nope.json")) is None
+    assert BT.accels_unloaded(0.25, "tucked", _unloaded_card(tmp_path, a_lin=0.0)) is None and BT.accels_unloaded(0.25, "tucked", _unloaded_card(tmp_path, alpha=float("nan"))) is None
     assert BT.unloaded_card(str(tmp_path / "nope.json")) is None
 
 
 def test_unloaded_stop_card_through_the_loaded_validator(tmp_path):
-    s = RC.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path))
-    assert s["extra_overshoot"] == dict(line=0.004, turn=0.002) and s["settle_s"] == 0.4 and s["extra_lateral_m"] == 0.001 and s["card_level"] == "L1"
-    assert RC.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path, n_not_at_rest=1)) is None            # a stop that did not come to rest
-    assert RC.unloaded_stop_card("L1", "tucked", _unloaded_card(tmp_path, U_kinds=["wheel_liftoff"])) is None
-    assert RC.unloaded_stop_card("L2", "tucked", _unloaded_card(tmp_path)) is None
+    s = RC.unloaded_stop_card(0.25, "tucked", _unloaded_card(tmp_path))
+    assert s["extra_overshoot"] == dict(line=0.004, turn=0.002) and s["settle_s"] == 0.4 and s["extra_lateral_m"] == 0.001 and s["card_cmd"] == 0.25
+    assert RC.unloaded_stop_card(0.25, "tucked", _unloaded_card(tmp_path, n_not_at_rest=1)) is None            # a stop that did not come to rest
+    assert RC.unloaded_stop_card(0.25, "tucked", _unloaded_card(tmp_path, U_kinds=["wheel_liftoff"])) is None
+    assert RC.unloaded_stop_card(0.5, "tucked", _unloaded_card(tmp_path)) is None

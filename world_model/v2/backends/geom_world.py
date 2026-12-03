@@ -557,10 +557,6 @@ def start_pose(world):
     return (float(c[0]) + dx, float(c[1]) + dy, float(SW.SwerveBase(ep.m, ep.d)._yaw0) + float(np.radians(dyaw)))
 
 
-def levels():
-    return BSW.levels()
-
-
 @_guard
 def hold_q(world, grasp=None):
     """claw hold pose of the carry at the POINT world (crate at its midpoint size), grasp = None | GraspSpec | dict as base_sweep.hold_q; a world with a base_dpose is solved from that base pose

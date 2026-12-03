@@ -52,7 +52,7 @@ GEO_VARIANTS = ("ok", "reading_outside_prior", "contents_outside_B", "invalid_al
 ORACLE_PREMOVE_BY_TASK = {"box_bookcase_v2": {}}                  # box_bookcase_v2: no pre-move table (none measured for its scene: empty = no pre-move), never box_bookcase's
 ORACLE_PREMOVE = {5: (0.0, 0.0, -5.0), 6: (0.0, -0.05, 0.0), 10: (0.0, 0.0, 10.0), 13: (0.0, -0.1, 0.0), 18: (0.0, -0.05, 0.0), 22: (0.0, -0.05, 0.0), 24: (0.0, 0.0, 15.0), 26: (0.0, 0.05, -10.0), 27: (0.0, 0.0, 5.0), 29: (0.0, 0.05, 0.0), 31: (0.0, 0.0, 5.0), 41: (0.0, 0.0, 5.0), 45: (0.0, -0.05, 10.0), 47: (0.0, -0.05, 5.0), 48: (0.0, -0.05, 0.0)}
 ORACLE_LIFT_EXTRA_M = 0.02    # ASSUMED (mock only): added to the truth planner's default lift dz so the base-move clearance row passes at the worst end of the measured set (world 2: needs > 0.037 m, default 0.030 m)
-ORACLE_PRE_ARMS = "tucked"    # only the tucked-arm end-error card is valid now (L1/L2; the pregrasp card is invalid: wheel_liftoff)
+ORACLE_PRE_ARMS = "tucked"    # only the tucked-arm end-error card is valid now (the pregrasp card is invalid: wheel_liftoff)
 
 # mock:geo:search (USER 11-23 "Search + review the 5 mm"): the oracle's plan family, searched by runs/carry/geom_loop._Run.search_phase on the run's own measured set (no request charged).
 # Every grid is ASSUMED (a search grid, not a bound).  A world the search does not admit is "no plan found in this family", not "no plan exists".

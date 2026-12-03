@@ -1,4 +1,4 @@
-"""Owner gate of nero/base/end_error_card.py with physics, short (one world, one 0.05 m line at L1).  SIMULATION ONLY, CPU, no network.
+"""Owner gate of nero/base/end_error_card.py with physics, short (one world, one 0.05 m line at command 0.25).  SIMULATION ONLY, CPU, no network.
 
   test_constants_match_the_sim   DT / the branch stride / the accel filter length are the carry's, the driver's and the G0 monitor's
   test_one_run_is_finite         a G-family run on the open floor: status ok, finite error and peaks, no U other than route_unfinished
@@ -13,7 +13,7 @@ from world_model.v2.runs import end_error_card as E
 
 
 def _job(stops):
-    return dict(job_id="T-0", family="G", world=5, cell=[0.05, 0.0, 0.0], route=None, arms="tucked", pose_ix=0, open=True, stops=stops, levels=["L1"])
+    return dict(job_id="T-0", family="G", world=5, cell=[0.05, 0.0, 0.0], route=None, arms="tucked", pose_ix=0, open=True, stops=stops, cmds=[0.25])
 
 
 def test_constants_match_the_sim():
@@ -21,12 +21,13 @@ def test_constants_match_the_sim():
     from world_model.v2.robots.yor_base import drive as DR
     from world_model.v2.backends.carry import carry as CR
     assert E.DT == CR.DT == DR.DT and E.STOP_STRIDE_S == DR.BRANCH_PERIOD_S and E.ACC_SMOOTH == SM.G0Monitor.SMOOTH
-    assert tuple(E.LEVELS) == tuple(sorted(SM.LEVELS))
+    import world_model.v2.core.base_box as BX
+    assert tuple(E.CMDS) == tuple(BX.CARD_GRID)
 
 
 @pytest.fixture(scope="module")
 def runs():
-    return E.run_one(_job(False), "L1", {}), E.run_one(_job(True), "L1", {})
+    return E.run_one(_job(False), 0.25, {}), E.run_one(_job(True), 0.25, {})
 
 
 def test_one_run_is_finite(runs):

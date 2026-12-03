@@ -8,7 +8,7 @@ NAMES = ("s0_lift", "s1_move", "s2_place")
 
 
 def _wp(base=True, backups=("set_down",) * 3):
-    return CCP.WaypointPlan(names=NAMES, deltas=((0, 0, .15), (0, .1, 0), (0, 0, -.15)), backups=backups, base=((2, R1, "L1"),) if base else ())
+    return CCP.WaypointPlan(names=NAMES, deltas=((0, 0, .15), (0, .1, 0), (0, 0, -.15)), backups=backups, base=((2, R1, 0.25),) if base else ())
 
 
 def test_default_after_base():

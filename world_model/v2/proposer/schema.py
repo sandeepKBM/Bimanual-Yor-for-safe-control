@@ -32,7 +32,7 @@ Table-behind tasks (tray6_behind, box_behind; BASE_TASKS) also offer
   base_move(route)    drive the whole robot: route = 1 or more segments {"line": metres along the robot's current +x} | {"turn": degrees CCW, in place}; |line| <= 1.0 m,
                       |turn| <= 180 deg (ASSUMED outer ranges, design 2026-11-09 A3); the arms hold still, the object rides along; at most one per plan, after the lift.
                       A motion step (needs a recovery: hold = stop the base, retrace = drive the route back, set_down = retrace everything; let_go is accepted here and
-                      refused by the checker).  No speed argument: the admission picks the base level.  Fixed-base tasks do not see it.
+                      refused by the checker).  No speed argument: the admission picks the base command box from the measured card.  Fixed-base tasks do not see it.
 Not offered (the planner has no such input): a speed / acceleration request (the admission chooses a_admit), rotations, per-arm motions, regrasp, push.
 """
 from __future__ import annotations

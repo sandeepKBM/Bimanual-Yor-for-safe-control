@@ -2,7 +2,7 @@
 executor's ("wb_track", refs, T) phases (the base follows its SE2 reference while both arms track their joint references).  SIMULATION ONLY.
 
     PYTHONPATH=<worktree root> python -m world_model.v2.runs.hpp_wb_smoke --world 3 --solution-dir <dir with problem.json + workers/*/solution.json>
-        [--level L1] [--a-plan 1.0] [--out result.json]
+        [--cmd X] [--a-plan 1.0] [--out result.json]
 
 The episode starts as HPP planned it: arms at approach.TUCKED_Q, claws at the hold opening carry.HOLD_FINGER (the opening the HPP claws are frozen
 at, backends/hpp_export.py), crate on the counter, welds off.  At the weld-on segment the grasp closes at the planned grasp arms (ep.set_hold).
@@ -28,6 +28,14 @@ import pathlib
 
 import numpy as np
 
+import world_model.v2.core.base_box as BX
+
+
+def _limits(cmd):
+    """(v_max, a_max, w_max, alpha_max) of the command box of `cmd` (core/base_box.box_of), the base_limits argument of hpp_plan.segments."""
+    b = BX.box_of(cmd)
+    return (b.v, b.a, b.w, b.alpha)
+
 
 def load_solution(d):
     """the first complete worker solution under d (problem.json + workers/*/solution.json) -> {part: adapter-style part dict}."""
@@ -47,7 +55,6 @@ def load_solution(d):
 def _probe(ep, a, w, seed, parts, segs):
     """weigh the crate (it is on the counter, both welds on) and decide.  -> dict(decision "admit" | "refuse", why, Theta, c_admit_max, admission, a_plan,
     segs (the re-timed segments when admitted), ...).  Refuse: the feedforward ramps to 0, the welds open, the claws back away."""
-    from world_model.v2.backends import base_sweep as BSW
     from world_model.v2.backends import hpp_static as HS
     from world_model.v2.backends.carry import carry as CR
     from world_model.v2.backends.carry import probe as PR
@@ -95,7 +102,7 @@ def _probe(ep, a, w, seed, parts, segs):
     ep.run_phases([("hold", 0.4)])
     ep.ctl.mass = m_nom
     a_new = min(float(a.a_plan), float(st["a_admit"]) / np.sqrt(2.0))
-    new, summ = HP.segments(parts, BSW.levels()[a.level], a_plan=a_new, level=a.level)
+    new, summ = HP.segments(parts, _limits(a.cmd), a_plan=a_new, cmd=a.cmd)
     assert [s.meta["part"] for s in new] == [s.meta["part"] for s in segs], "re-timed segments differ in order"
     out.update(decision="admit", a_plan=a_new, segs=new, timing={k: v for k, v in summ.items()})
     print(f"admitted: payload feedforward {m_nom:.3f} kg, crate a_plan {a_new:.3f} m/s^2", flush=True)
@@ -155,7 +162,7 @@ def main(argv=None):
     ap.add_argument("--world", type=int, default=3)
     ap.add_argument("--nominal", type=int, default=0)
     ap.add_argument("--solution-dir", required=True)
-    ap.add_argument("--level", default="L1")
+    ap.add_argument("--cmd", type=float, required=True, help="base command x of core/base_box.box_of (no default)")
     ap.add_argument("--a-plan", type=float, default=1.0)
     ap.add_argument("--out", default=None)
     ap.add_argument("--video", default=None, help="mp4 path: render the run from room cameras (CPU rendering: run with MUJOCO_GL unset / osmesa)")
@@ -166,7 +173,6 @@ def main(argv=None):
     ap.add_argument("--contents-kg", type=float, default=None, help="replace the world's hidden contents mass [kg]")
     ap.add_argument("--recheck", type=int, default=1, help="1: the timed path's coal recheck (USER 2026-11-29 'yes to 1'); its verdict is printed, the sim runs anyway")
     a = ap.parse_args(argv)
-    from world_model.v2.backends import base_sweep as BSW
     from world_model.v2.backends.carry import carry as CR
     from world_model.v2.envs.table_behind.worlds import behind_world
     from world_model.v2.planners import approach as AP
@@ -177,7 +183,7 @@ def main(argv=None):
         w = replace(w, contents_kg=float(a.contents_kg))
     parts, src = load_solution(a.solution_dir)
     print(f"solution {src}", flush=True)
-    segs, summ = HP.segments(parts, BSW.levels()[a.level], a_plan=a.a_plan, level=a.level)
+    segs, summ = HP.segments(parts, _limits(a.cmd), a_plan=a.a_plan, cmd=a.cmd)
     rc = None
     if a.recheck:
         from world_model.v2.core.types import PlanRefused
@@ -194,7 +200,7 @@ def main(argv=None):
         print(f"recheck {rc}", flush=True)
     kw = dict(m_hat=0.0) if a.probe else {}
     ep = CR.CarryEpisode(w, base="swerve", goal_support="bookcase_l1", start="free", hold_q=AP.tucked_q(), claw_open=CR.HOLD_FINGER, **kw)
-    out = dict(world=a.world, solution=src, level=a.level, a_plan=a.a_plan, parts={}, recheck=rc, contents_kg=float(w.contents_kg))
+    out = dict(world=a.world, solution=src, base_cmd=a.cmd, a_plan=a.a_plan, parts={}, recheck=rc, contents_kg=float(w.contents_kg))
     vid = _video_recorder(ep, a) if a.video else None
     p0 = ep.sb.pose()
     print(f"start base pose {np.round(p0, 4).tolist()} vs planned {np.round(parts[[n for n in HP.ORDER if n in parts][0]]['q'][0, :3], 4).tolist()}", flush=True)

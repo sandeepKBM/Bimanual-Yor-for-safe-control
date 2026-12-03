@@ -10,6 +10,7 @@ from world_model.v2.backends import contents_specs as CS
 from world_model.v2.backends.carry import carry as CR
 from world_model.v2.executor import executor as EX
 from world_model.v2.backends import base_route as BR
+from world_model.v2.core import base_box as BX
 from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.core.types import BimanualPlan, Segment
 
@@ -40,7 +41,7 @@ def _ep():
 
 
 def _plan(backup=True):
-    ref = dict(route=[["line", -0.6]], level="L2")
+    ref = dict(route=[["line", -0.6]], base_cmd=0.5, box=BX.as_dict(BX.box_of(0.5)))
     meta = dict(phases=[("base_move", ref)], base_ref=ref, accel=dict(source="test"), backup_phases=[("base_stop", 4.0), ("hold", 0.3)] if backup else None,
                 end_pose=None)
     return BimanualPlan(segments=[Segment(mode="carry", t0=0.0, t1=3.0, meta=meta)], planner="test", provenance={}, assumptions={})
@@ -82,7 +83,7 @@ def test_resume_refused_without_nominal_end_pose():
 def test_resume_uses_the_drivers_actual_segment_index():
     """USER 11-22: the executor's resume reads the driver's ACTUAL interrupted segment (the reference clock can lag the nominal timeline), not the nominal-time lookup."""
     import types
-    ref = dict(route=[["line", -0.3], ["line", -0.3]], level="L2")
+    ref = dict(route=[["line", -0.3], ["line", -0.3]], base_cmd=0.5, box=BX.as_dict(BX.box_of(0.5)))
     p_end = BR.route_end((0.0, 0.0, 0.0), BR.normalize_route(ref["route"]))
     sg = Segment(mode="carry", t0=0.0, t1=3.0, meta=dict(base_ref=ref, end_pose=tuple(float(a) for a in p_end), phases=[("base_move", ref)]))
     p_now = np.array([-0.1, 0.0, 0.0])                                   # landed 0.1 m into segment 0 (the nominal time tr = 0.5 s says segment 0 too)
@@ -99,7 +100,7 @@ def test_resume_uses_the_drivers_actual_segment_index():
     assert r_nom["route"] != r_act["route"] and len(r_act["route"]) >= 1
 
 
-# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
+# 11-21: the carry compile reads the measured `loaded:<task>/<cmd:g>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
 # (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
 from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
 

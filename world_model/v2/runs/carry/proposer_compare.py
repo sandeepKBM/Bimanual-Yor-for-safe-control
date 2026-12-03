@@ -28,6 +28,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from world_model.v2.runs.carry import behind_job as BJ
 from world_model.v2.core.config import config
 
 DATA = Path("/common/users/ss5772/bimanual_data/contents/table_behind_same_2026-11-09")
@@ -153,7 +154,7 @@ def describe(reply, task, do_compile=True):
     if not do_compile:
         return d
     try:
-        cp = PC.compile_plan(pl, task, level=("L1" if task in S.BASE_TASKS else None))
+        cp = PC.compile_plan(pl, task, cmd=(BJ.CHECK_CMD if task in S.BASE_TASKS else None))
         d.update(compiles=True, segments=list(cp.job_plan("refuse")["wp"].names))
     except S.PlanRejected as e:
         d.update(compiles=False, compile_stage=e.stage, compile_reasons=list(e.reasons)[:3])

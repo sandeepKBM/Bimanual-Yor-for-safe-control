@@ -66,7 +66,6 @@ def test_min_line_m_single_definition():
 class _BE:
     CLEARANCE_MIN = 0.005
     def __init__(self, d): self.d = d
-    def levels(self): return {"L1": (1,), "L2": (2,)}
     def object_box(self, w): return dict(xy=(0.0, 0.0))
     def start_pose(self, w): return (0.0, 0.0, 0.0)
     def sweep(self, w, poses, obj_off=None, clearance_min=None, **kw):
@@ -74,7 +73,9 @@ class _BE:
         return dict(min_dist=self.d, worst=dict(seg=1, pose=[0, 0, 0], group="base", pair=["a", "b"]), n_poses=len(poses), by_segment={1: self.d})
 
 
-def test_path_clear_uses_plan_rule():
+def test_path_clear_uses_plan_rule(monkeypatch):
+    """the plan's rule: sweep min distance >= CLEARANCE_MIN + the card's tracking margin (a stand-in margin: the MPC end-error card is not measured yet)."""
+    monkeypatch.setattr(BR, "query_tracking_margin", lambda task, cmds, card_path=None: (0.030, "MEASURED (test stand-in)", "test", 0.25))
     be = _BE(0.020)
     q = dict(skill="path_clear", args=dict(waypoints=[[0, 0, 0], [0.5, 0, 0]], carrying=True))
     a = MQ.answer(q, "box_bookcase", be, "w")

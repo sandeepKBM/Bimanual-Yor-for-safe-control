@@ -61,8 +61,8 @@ def test_static_path_memo_refusal_is_memoized(monkeypatch):
 
 
 def _fake_episode(args):                                             # module level: picklable by reference (fork children have this module)
-    task, plan_id, wp, cell, a, i, seed, level, *rest = args
-    return dict(key=TM.cell_key(task, cell), task=task, cell=list(cell), a=a, i=i, seed=seed, planner="closed_chain", plan_id=plan_id, level=level,
+    task, plan_id, wp, cell, a, i, seed, cmd, *rest = args
+    return dict(key=TM.cell_key(task, cell), task=task, cell=list(cell), a=a, i=i, seed=seed, planner="closed_chain", plan_id=plan_id, base_cmd=cmd,
                 tilt_seg={"lift": 0.01 * (seed % 7), "carry": 0.02 * (seed % 5)}, tilt_max=0.02 * (seed % 5), stopped_at=None, wall_s=0.0)
 
 

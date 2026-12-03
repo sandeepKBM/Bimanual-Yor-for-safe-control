@@ -15,6 +15,7 @@ import os
 import pathlib
 import subprocess
 import time
+from world_model.v2.core import base_box as BX
 from world_model.v2.core import registry as RG
 from world_model.v2.core.config import config, env_snapshot
 
@@ -134,7 +135,7 @@ def build_table(rows, tasks, a_levels, n, meta):
 N_PLAN_DEFAULT = 20           # ASSUMED: worlds per plan measurement (= the table measurer's default n); a max over n, not a bound
 SEED_SALT = "tilt_measure_plan_v1_salt_a7f3"      # fixed salt: the measurement worlds are never the run's own worlds (probe._seed("e2e", ...) / behind_world seeds)
 TILT_PROCS = 4                # performance knob (a1 11-22): default worker processes of measure_plan (procs=None); the n carries are independent and seeded per episode, the rows are sorted by i, so the record equals the sequential one except wall times
-_PLAN_CACHE = {}              # IN-RUN cache only (USER 11-17: no cross-run disk replay; every run measures its plan fresh): (task, plan_id, cell, a, level, n, code) -> table
+_PLAN_CACHE = {}              # IN-RUN cache only (USER 11-17: no cross-run disk replay; every run measures its plan fresh): (task, plan_id, cell, a, cmd, n, code) -> table
 
 
 def plan_seeds(task, plan_id, cell, n, avoid=()):
@@ -389,7 +390,7 @@ def _plan_episode(args):
 def _plan_episode_body(args):
     """one nominal carry of the GIVEN compiled plan (base move included for base tasks; the episode path of behind_job: CarryEpisode(wp=, base="swerve") -> set_belief -> hold -> run_segments).
     11-17: also the per-piece rotation / pivot drift of the load (RotTrack, record key `rot`) for the collision row's tilt cover (adapters/collision_rows)."""
-    task, plan_id, wp, cell, a, i, seed, level, *rest = args
+    task, plan_id, wp, cell, a, i, seed, cmd, *rest = args
     strict_claw = bool(rest[0]) if rest else False               # 11-17: the run's own strict_claw (probe_select passes ep.strict_claw); default False = as before
     member = rest[1] if len(rest) > 1 else None                  # M5: a member of the measured set (set_members record) or None = the task's world as today
     import dataclasses
@@ -398,13 +399,13 @@ def _plan_episode_body(args):
     from world_model.v2.core import tasks as TK
     t0 = time.time()
     key = cell_key(task, cell)
-    base = dict(key=key, task=task, cell=list(cell), a=a, i=i, seed=seed, planner="closed_chain", plan_id=plan_id, level=level)
+    base = dict(key=key, task=task, cell=list(cell), a=a, i=i, seed=seed, planner="closed_chain", plan_id=plan_id, base_cmd=cmd, box=None if cmd is None else BX.as_dict(BX.box_of(cmd)))
     if member is not None:
         base["member"] = dict(i=member["i"], kind=member["kind"], label=member["label"], in_set=member["in_set"])
     try:
         w = _plan_world(task, cell, seed, None if member is None else member["geom"])
-        if level is not None and getattr(wp, "base", None):
-            wp = dataclasses.replace(wp, base=tuple((x, r, level) for x, r, _ in wp.base))
+        if cmd is not None and getattr(wp, "base", None):
+            wp = dataclasses.replace(wp, base=tuple((x, r, cmd) for x, r, _ in wp.base))
         td = TK.TASKS[task]
         kw = dict(base="swerve", goal_support=td.goal_support) if td.base else {}
         ep = CR.CarryEpisode(w, m_hat=0.5 * (cell[0] + cell[1]), fric_comp=True, weld_solref=CC.WELD_STIFF, wp=wp, a_plan=a, strict_claw=strict_claw, **kw)
@@ -424,8 +425,8 @@ def _plan_episode_body(args):
     return out
 
 
-def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=None, out_dir=None, level=None, plan_id="", strict_claw=False, world_set=None):
-    """MEASURE the peak object tilt of THIS compiled plan (closed_chain WaypointPlan, base move included for base tasks) at plan acceleration a (and base `level`) over n worlds drawn
+def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=None, out_dir=None, cmd=None, plan_id="", strict_claw=False, world_set=None):
+    """MEASURE the peak object tilt of THIS compiled plan (closed_chain WaypointPlan, base move included for base tasks) at plan acceleration a (and base command `cmd`) over n worlds drawn
     i.i.d. from the belief cell `cell` = (lo, hi) (seeds plan_seeds(...), recorded), nominal carry, default physics.  Same per-episode records / TABLE.json schema as main().
     Always measured fresh in this run (in-run memo only).  Writes OUT_DIR/{episodes.jsonl, TABLE.json}.  -> (table dict, info dict(table_path, seeds, n, wall_s, procs)).
     n is ASSUMED (a max over n is a measurement, not a bound over the cell); noise model = NOISE (sim only) with base motion now INCLUDED for base tasks.
@@ -440,7 +441,7 @@ def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=None, 
     import hashlib
     wp_digest = hashlib.sha256(repr(wp).encode()).hexdigest()[:16]               # the compiled plan (a frozen dataclass of tuples: repr is stable); plan_id "" is common
     cfg_digest = hashlib.sha256(repr(env_snapshot()).encode()).hexdigest()[:16]
-    ck = (task, plan_id, seed_base, wp_digest, cfg_digest, cell, round(float(a), 6), level, int(n), _git_head(), bool(strict_claw), stag)
+    ck = (task, plan_id, seed_base, wp_digest, cfg_digest, cell, round(float(a), 6), cmd, int(n), _git_head(), bool(strict_claw), stag)
     if ck in _PLAN_CACHE:
         tab, info, rows = _PLAN_CACHE[ck]
         if out_dir:                                      # a hit still writes the caller's own records
@@ -459,7 +460,7 @@ def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=None, 
     else:
         seeds = plan_seeds(task, GEOM_PLAN_ID, cell, n)
         members = set_members(world_set, n, seeds)
-    jobs = [(task, plan_id, wp, cell, float(a), i, seeds[i], level, bool(strict_claw)) + ((members[i],) if members is not None else ()) for i in range(n)]
+    jobs = [(task, plan_id, wp, cell, float(a), i, seeds[i], cmd, bool(strict_claw)) + ((members[i],) if members is not None else ()) for i in range(n)]
     out = pathlib.Path(out_dir) if out_dir else None
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
@@ -475,7 +476,7 @@ def measure_plan(task, wp, cell, a, n=N_PLAN_DEFAULT, seed_base="", procs=None, 
     rows.sort(key=lambda r: r["i"])
     meta = dict(planner="closed_chain", git_head=_git_head(), file=str(out / "TABLE.json") if out else None, date=time.strftime("%Y-%m-%d"),
                 env=dict(env_snapshot()), carry_physics="carry_cert default (config.carry_physics())",
-                plan_id=plan_id, level=level, n_tag="ASSUMED (n worlds per plan)", base_motion="INCLUDED for base tasks (CarryEpisode base=swerve, the behind_job carry path)",
+                plan_id=plan_id, base_cmd=cmd, box=None if cmd is None else BX.as_dict(BX.box_of(cmd)), n_tag="ASSUMED (n worlds per plan)", base_motion="INCLUDED for base tasks (CarryEpisode base=swerve, the behind_job carry path)",
                 strict_claw=bool(strict_claw), seeds_note="sha256(salt | task | plan_id | cell | i): never the run's own world seeds", seeds=seeds)
     if members is not None:
         meta["world_set"] = dict(tag=stag, n=n, n_corner=sum(m["kind"] == "corner" for m in members), n_random=sum(m["kind"] == "random" for m in members), seeds=seeds,

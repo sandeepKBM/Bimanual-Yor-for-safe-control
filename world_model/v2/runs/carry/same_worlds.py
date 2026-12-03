@@ -38,7 +38,9 @@ import os
 import pathlib
 import time
 
+import world_model.v2.core.base_box as BX
 from world_model.v2.core import registry as RG
+from world_model.v2.core import results as RES
 from world_model.v2.core import tasks as TK
 from world_model.v2.runs import u_groups as UG
 from world_model.v2.checks import outcome as OC
@@ -76,7 +78,7 @@ def _job(args):
         r = PRUN._e2e_job((task, i, eps_lo, eps_free) + ((pl,) if pl else ()), method=ex.get("probe_method"))
     elif ex.get("theirs") == "agentchord" and behind:
         from world_model.v2.proposer.agentchord_probe.nero import execute as AX            # execute.same_world_trial hands *_behind tasks to behind.same_world_trial
-        r = AX.same_world_trial(task, i, ex["agentchord_plan"], level=ex.get("theirs_level", THEIRS_LEVEL))
+        r = AX.same_world_trial(task, i, ex["agentchord_plan"], cmd=ex.get("theirs_cmd", THEIRS_CMD))
     elif ex.get("theirs") == "agentchord":
         from world_model.v2.proposer.agentchord_probe.nero import execute as AX
         r = AX.same_world_trial(task, i, ex["agentchord_plan"])
@@ -94,18 +96,23 @@ def _job(args):
     return r
 
 
-THEIRS_LEVEL = "L3"           # ASSUMED: AgentChord's base speed cap = the highest level of the grid (agentchord_probe.nero.behind.LEVEL; they have no speed reasoning)
+def _check_cmd():
+    from world_model.v2.runs.carry import behind_job as BJ
+    return BJ.CHECK_CMD
+
+
+THEIRS_CMD = 1.0              # ASSUMED: AgentChord's base speed cap = the highest command of the grid (agentchord_probe.nero.behind.CMD; they have no speed reasoning)
 
 
 def _fixture_behind_plan(t):
-    """ours on a table-behind task with --plan-source fixture: the mock proposer's fixture plan (lift -> route R1 -> place on counter 2), compiled at L1 (geometry built)."""
+    """ours on a table-behind task with --plan-source fixture: the mock proposer's fixture plan (lift -> route R1 -> place on counter 2), compiled at behind_job.CHECK_CMD (geometry built)."""
     from world_model.v2.proposer import schema as PS
     from world_model.v2.proposer import prompt as PRM
     from world_model.v2.proposer import mock as MK
     from world_model.v2.proposer import compile as PC
     d = MK.fixture_plan(t)
     tp = PS.validate(d, t, tuple(PRM.task_spec(t)["supports"]))
-    cp = PC.compile_plan(tp, t, level="L1")
+    cp = PC.compile_plan(tp, t, cmd=_check_cmd())
     plan = dict(status="ok", plan_id=PS.plan_id(tp.to_dict()), **d)
     item = dict(plan_source="fixture", plan_record=dict(kind="fixture", spec="mock:fixture", model="mock-fixture", reasoning=None, status="ok", n_reasks=0,
                                                        caveats="mock proposer (scripted reply, not a model)"), plan_id=plan["plan_id"], plan=cp.job_plan("refuse"))
@@ -147,7 +154,7 @@ def _reask_cell(rs):
 
 
 def _refused_cell(ok):
-    """refused runs by reason (ours v2: rec["refused_by"] = static | coverage | base_level | compile | T3 | probe); '' when none refused."""
+    """refused runs by reason (ours v2: rec["refused_by"] = static | coverage | base_cmd | compile | T3 | probe); '' when none refused."""
     c = collections.Counter(r.get("refused_by") or "?" for r in ok if (r.get("result") or {}).get("refused") or str(r.get("outcome", "")).startswith("refused"))
     return f" {dict(sorted(c.items()))}" if c else ""
 
@@ -230,8 +237,8 @@ def summary(out):
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     n_rej = {k: sum(r.get("outcome") == "plan_rejected" for r in rs) for k, rs in by.items()}
     has_behind = any(TK.TASKS.get(t) is not None and TK.task(t).base for t, _ in by)
-    if has_behind:                                       # table-behind rows: one more column (base level histogram: ours = the admission's pick, none = refused; theirs = the fixed cap)
-        lines[-2] = lines[-2] + " base level (count) |"
+    if has_behind:                                       # table-behind rows: one more column (base command histogram: ours = the admission's pick, none = refused; theirs = the fixed cap)
+        lines[-2] = lines[-2] + " base command (count) |"
         lines[-1] = lines[-1] + "---|"
     lines[-2] = lines[-2] + " U any kind (worlds), by group | runs with a failed stored recovery | FL-MPC infeasible (torque / speed-only, worlds) |"      # 11-12: appended, nominal path only
     lines[-1] = lines[-1] + "---|---|---|"
@@ -243,7 +250,7 @@ def summary(out):
         sound = f"{sum(bool(r.get('theta_sound')) for r in ok)}/{len(ok)}" if method == "ours" else "-"
         lines.append(f"| {task} | {method} | {len(rs)} | {len(rs) - len(ok)} | {f('success')} | {f('safe_success')} | {f('unsafe')} | {f('in_R')} | {t['refused']}{_refused_cell(ok)} "
                      f"| {dict(kinds) or '-'} | {sound} | {_reask_cell(rs)} | {_rule2_cell(ok) if method == 'ours' else '-'} |"
-                     + (f" {dict(sorted(collections.Counter(str(r.get('base_level') or 'none') for r in ok if r.get('outcome') != 'plan_rejected').items())) or '-'} |"
+                     + (f" {dict(sorted(collections.Counter(str(r.get('base_cmd') or 'none') for r in ok if r.get('outcome') != 'plan_rejected').items())) or '-'} |"
                         if has_behind and TK.task(task).base else (" - |" if has_behind else ""))
                      + f" {_u_group_cell(ok)} | {_recovery_cell(ok)} | {_infeas_cell(ok)} |")
     if any(n_rej.values()):                              # proposer plans that could not be used (never silently dropped)
@@ -285,7 +292,7 @@ def _proposer_plans(tasks, a, out):
     for t in tasks:
         pim = _plan_images(t, a)                                                # 11-12 opt-in: rendered views of world a.plan_image_world, BEFORE any probe; none -> text-only request
         def _check(pl, t=t):                                                   # compile + build (planner); raises PS.PlanRejected -> the proposer is re-asked (USER 11-09, no cap)
-            return PC.compile_plan(pl, t, level=("L1" if TK.task(t).base else None))      # behind: validated at L1 (the level does not enter the geometry); per world the admission's level is applied
+            return PC.compile_plan(pl, t, cmd=(_check_cmd() if TK.task(t).base else None))      # behind: validated at behind_job.CHECK_CMD (the command does not enter the geometry); per world the admission's command is applied
         budget = PP.RequestBudget(int(getattr(a, "max_requests", 8))) if hasattr(PP, "RequestBudget") and getattr(a, "max_requests", 8) is not None else None   # ONE per task run (USER 11-16/17, cap 8 ASSUMED by the user): Phase A + every Rule 2 / T4 re-ask
         bkw = {} if budget is None else dict(budget=budget)
         plan, cp, rec, info = PP.propose_until_accepted(t, _check, backend_spec=a.plan_spec, cache_dir=a.plan_cache, offline=a.offline, **pim.proposer_cfg(), **bkw)
@@ -301,7 +308,7 @@ def _proposer_plans(tasks, a, out):
             item["plan_record"]["plan_images"] = pim.record()
         if cp is not None:
             item["plan"] = cp.job_plan(a.outside_b)
-            item["plan"]["plan_dict"] = plan                                   # schema v2 (probe_select) and behind (recompiled per world at the admission's base level)
+            item["plan"]["plan_dict"] = plan                                   # schema v2 (probe_select) and behind (recompiled per world at the admission's base command)
             item["plan"]["proposer"] = dict(spec=a.plan_spec, cache=a.plan_cache, offline=bool(a.offline), reask_limit=getattr(a, "reask_limit", None),
                                             budget=budget, tilt_dir=str(out / "tilt"), tilt_procs=int(getattr(a, "tilt_procs", 1)), tilt_n=getattr(a, "tilt_n", None))                     # Rule 2 / T4 re-asks in the workers (a worker POOL gets a pickled COPY of the budget: the cap is per process there; run_bookcase is in-process = one shared budget)
             if pim.paths:                                                      # the same initial images ride along on every Rule 2 / rejection re-ask
@@ -344,7 +351,7 @@ def main(argv=None):
     ap.add_argument("--theirs", choices=("ungated", "agentchord"), default="ungated")
     ap.add_argument("--agentchord-plan", help="dir (or plan.json) of AgentChord's cached compiled graph, for --theirs agentchord; with several tasks a mapping "
                                               "\"tray6_behind=DIR,box_behind=DIR\" (one plan per task)")
-    ap.add_argument("--theirs-level", default=THEIRS_LEVEL, choices=("L1", "L2", "L3"), help="table-behind tasks: AgentChord's base speed cap (ASSUMED L3; they have no speed reasoning)")
+    ap.add_argument("--theirs-cmd", type=float, default=THEIRS_CMD, help="table-behind tasks: AgentChord's base command cap (ASSUMED 1.0; they have no speed reasoning)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     if a.cmd == "summary":
@@ -375,8 +382,8 @@ def main(argv=None):
             raise SystemExit("--theirs agentchord needs --agentchord-plan DIR")
         pm = _plan_map(a.agentchord_plan, tasks)
         for t in tasks:
-            ex[t]["theirs"] = dict(theirs="agentchord", agentchord_plan=pm[t], theirs_level=a.theirs_level)
-        cfg.update(theirs="agentchord", agentchord_plan=pm, theirs_level=a.theirs_level)
+            ex[t]["theirs"] = dict(theirs="agentchord", agentchord_plan=pm[t], theirs_cmd=a.theirs_cmd)
+        cfg.update(theirs="agentchord", agentchord_plan=pm, theirs_cmd=a.theirs_cmd)
     if a.plan_source == "codex":
         if not a.plan_cache:
             raise SystemExit("--plan-source codex needs --plan-cache DIR (every request and reply is stored there; with --offline it is replayed)")
@@ -391,8 +398,7 @@ def main(argv=None):
         if TK.task(t).base and not ex[t]["ours"]:          # table-behind, plan source "fixture": the mock proposer's fixture plan (stack/proposer/mock.fixture_plan)
             ex[t]["ours"] = _fixture_behind_plan(t)
     if any(TK.task(t).base for t in tasks):                           # the base rows admit on the MEASURED base card (guarantee: sampled)
-        from world_model.v2.backends import base_tip_model as BTM
-        cfg.update(base_card=str(BTM.CARD), base_source="measured", base_levels=["L1", "L2", "L3"], theirs_level_assumed=a.theirs_level)
+        cfg.update(base_card=str(RES.BASE_ACCEL_CARD), base_source="measured", base_cmds=list(BX.CARD_GRID), theirs_cmd_assumed=a.theirs_cmd)
     for t in tasks:
         ex[t]["ours"] = {**ex[t]["ours"], "probe_method": probe_method}      # explicit argument of runs/probe_run._e2e_job (no module-global patching)
     jobs = [(m, t, i, eps_lo, eps_free) + ((ex[t][m],) if ex[t][m] else ()) for i in range(a.n) for t in tasks for m in ("theirs", "ours")]

@@ -59,11 +59,6 @@ def _swerve():
     return SW
 
 
-def _smoke():
-    from world_model.v2.envs.table_behind import base_episode as SM
-    return SM
-
-
 def _schema():
     from world_model.v2.proposer import schema as S
     return S
@@ -97,17 +92,19 @@ def _arm_range(i):
     return lambda: _arm_ranges()[i - 1]
 
 
-def _level(name):
-    return lambda: dict(zip(("v_m_s", "a_m_s2", "w_rad_s", "alpha_rad_s2"), _smoke().LEVELS[name]))
+BASE_COMMAND_BOX_RULE = (            # MODEL: the admission's procedure (backends/base_envelope.pick_command), stated as the card text
+    "The base command box (speed, acceleration, yaw rate, yaw acceleration) is picked by the checker's admission from the measured card of achieved against commanded base "
+    "motion; the proposer gives no speed.")
 
 
 def _base_card():
-    p = V2 / "nero" / "results" / "base_card_G0c_2026-11-22" / "CARD.json"
-    return json.loads(p.read_text())["levels"]
+    from world_model.v2.core import results as RS
+    return json.loads(pathlib.Path(RS.BASE_ACCEL_CARD).read_text())["commands"]
 
 
 def _base_peaks():
-    return {k: dict(n=v["n"], a_lin_m_s2=v["a_lin"], alpha_rad_s2=v["alpha"]) for k, v in _base_card().items()}
+    return {k: dict(n=v["n"], **{kind: dict(a_lin_m_s2=j["a_lin"], alpha_rad_s2=j["alpha"], w_rad_s=j["w"]) for kind, j in v["joint"].items()})
+            for k, v in _base_card().items() if v.get("usable")}
 
 
 def _step_range(skill, arg):
@@ -146,13 +143,11 @@ FACTS = [
     ("claw_handle_thickness_m", lambda: _cfg().HANDLE_T, "m", "ASSUMED", "core/worlds/pan.py:HANDLE_T"),
     ("claw_grasp_clearance_per_side_m", lambda: _nyu().GRASP_CLEARANCE_M, "m", "ASSUMED", "robots/nero_arm/nyu_gripper.py:GRASP_CLEARANCE_M"),
     # ---- swerve base (four steered, driven wheel modules)
-    ("base_level_L1", _level("L1"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "robots/yor_base/swerve.py:LEVELS"),
-    ("base_level_L2", _level("L2"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "robots/yor_base/swerve.py:LEVELS"),
-    ("base_level_L3", _level("L3"), "m/s, m/s^2, rad/s, rad/s^2", "ASSUMED", "robots/yor_base/swerve.py:LEVELS"),
+    ("base_command_box", lambda: BASE_COMMAND_BOX_RULE, "-", "MODEL", "proposer/robot_facts.py:BASE_COMMAND_BOX_RULE"),
     ("base_steer_rate_max_rad_s", _limits("steer_rate_max"), "rad/s", "ASSUMED", "robots/yor_base/swerve.py:steer_rate_max"),
     ("base_yor_max_vel", lambda: [float(x) for x in _swerve().YOR_MAX_VEL], "m/s, m/s, rad/s", "MEASURED", "robots/yor_base/swerve.py:YOR_MAX_VEL"),
     ("base_yor_max_accel", lambda: [float(x) for x in _swerve().YOR_MAX_ACCEL], "m/s^2, m/s^2, rad/s^2", "MEASURED", "robots/yor_base/swerve.py:YOR_MAX_ACCEL"),
-    ("base_measured_peak_accel_by_level", _base_peaks, "m/s^2, rad/s^2", "MEASURED", "nero/results/base_card_G0c_2026-11-22/CARD.json:levels"),
+    ("base_measured_peak_accel_by_cmd", _base_peaks, "m/s^2, rad/s^2, rad/s", "MEASURED", "core/results.py:BASE_ACCEL_CARD"),
     # ---- base route format
     ("base_route_max_segments", lambda: "any" if _br().MAX_SEGMENTS is None else _br().MAX_SEGMENTS, "- (\"any\" = no cap, USER 11-24)", "ASSUMED", "backends/base_route.py:MAX_SEGMENTS"),
     ("base_route_max_line_m", lambda: _br().MAX_LINE_M, "m", "ASSUMED", "backends/base_route.py:MAX_LINE_M"),

@@ -4,7 +4,7 @@ HOW TO OPEN (free open-source Foxglove Studio / Lichtblick): "Open local file(s)
   - 3D panel : /tf (every body of the model, world -> body) and /scene (boxes: world geoms in "world", carried-body geoms frame-locked to their body);
                add /base/pose_driven and /base/path_planned (PoseInFrame) when the base is a swerve base.
   - Plot panel: /joints/torque.left[0..6], .right[0..6] (actuator force, Nm), /claw/force.left, .right (gripper actuator force, N),
-               /base/speed_acc (speed, acc, and the level limits as fields).
+               /base/speed_acc (speed, acc, and the command box limits as fields).
   - Log panel : /events (foxglove.Log: U flags from ep.track["viol_all"] on first sight, plus anything the caller passes to `event`).
   - Raw Messages panel: /meta (task, world, seed, git rev, plan, assumptions, missing_topics, per-topic message counts).
 
@@ -19,7 +19,7 @@ USE (opt-in; a run that does not call attach() is unchanged):
 The recorder is a read-only step hook (`ep.step_hooks`, called after each control step).  It never writes to ep.m / ep.d and never calls mj_forward.
 
 Episode fields read (duck-typed; any missing one only drops its topic): ep.m, ep.d (MuJoCo), ep.track (viol_all / viol), ep.carried (body ids of the
-carried object), ep.sb (SwerveBase: pose(), lim), ep.driver.pf (PathFollower: p0, f, t, T, kind, dir, c0), ep.tau_lim (per-joint limit [Nm]).
+carried object), ep.sb (SwerveBase: pose()), ep.driver.pf (MPCFollower: box, p0, f, t, T, kind, dir, c0), ep.tau_lim (per-joint limit [Nm]).
 speed / acceleration are finite differences of the RECORDED base poses (sample spacing = every * control dt), not the monitor's 0.05 s window.
 """
 from __future__ import annotations
@@ -257,8 +257,8 @@ class RunRecorder:
             msg = dict(t=t, speed=speed, yaw_rate=wz)
             if acc is not None:
                 msg["acc"] = acc
-            lim = getattr(sb, "lim", None)
-            for k, a in (("v_max", "v_max"), ("a_max", "a_max"), ("w_max", "w_max"), ("alpha_max", "alpha_max")):
+            lim = getattr(getattr(getattr(ep, "driver", None), "pf", None), "box", None)      # the command box of the follower (core/base_box.CommandBox: v, a, w, alpha)
+            for k, a in (("v_max", "v"), ("a_max", "a"), ("w_max", "w"), ("alpha_max", "alpha")):
                 if lim is not None and hasattr(lim, a):
                     msg[k] = float(getattr(lim, a))
             self._write("/base/speed_acc", t, msg)

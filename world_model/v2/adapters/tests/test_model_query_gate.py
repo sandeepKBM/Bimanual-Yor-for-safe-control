@@ -101,8 +101,6 @@ def test_missing_field_is_missing(monkeypatch):
         def sweep(self, *a, **k):
             raise GeometryMissing("bookcase_l1_floor.cz has no reading")
 
-        def levels(self):                    # path_clear judges with the plan's rule (CLEARANCE_MIN + card margin of a level), so the stub needs the real levels to reach the sweep
-            return B.levels()
     a = MQ.answer({"query": "reach_room", "object_pose": [0.3, 0.0, 0.0]}, TASK, NoField([]), "set", geometry_mode=True)
     assert a["status"] == "missing" and "sx" in a["why"]
     a = MQ.answer({"query": "path_clear", "waypoints": [[0, 0, 0], [0.1, 0, 0]], "carrying": True}, TASK, NoField([]), "set", geometry_mode=True)

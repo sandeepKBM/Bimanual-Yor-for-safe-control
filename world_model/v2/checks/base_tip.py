@@ -13,10 +13,10 @@ a_b = 0; the measured boxes of the card carry what the base does in each kind.
 Contents: the ObjectSpec contents set (masses {m_lo, m_hi} x COM polytope vertices, object frame).  M * margin is affine in m and multilinear
 in the COM coordinates over a prism, so the SIGN of the margin is exact at those vertices (the reported margin value is the minimum over them).
 Guarantee: the ZMP test is exact under MODEL (rigid bodies as point masses at their COMs (the bodies' own rotational inertia is left out), flat level floor,
-all wheels on the floor at the start, arms rigid at the hold pose, the acceleration box of the level).  Which acceleration box: the row records
-its source ("command" = the level caps; "measured" = the achieved peaks of the base card, MEASURED with the card's n and filter).
+all wheels on the floor at the start, arms rigid at the hold pose, the acceleration box of the command).  Which acceleration box: the row records
+its source ("command" = the command box caps; "measured" = the achieved peaks of the base card, MEASURED with the card's n and filter).
 Row guarantee (AGENTS.md rules 6-7): "measured" -> "sampled" (the acceleration box is a max over n runs, not a bound; n in Row.n);
-"command" -> "proof" only of the model with the commanded box, whose premise the base card CONTRADICTS (achieved > command at every level):
+"command" -> "proof" only of the model with the commanded box, whose premise the base card CONTRADICTS (achieved > command at every command):
 never admit on it; it is reported for comparison.
 Margin unit: m (signed distance of the ZMP to the polygon edge, > 0 inside).
 """
@@ -30,7 +30,7 @@ from world_model.v2.checks.row import Row, missing
 
 G = 9.81
 GUARANTEE = ("proof under MODEL: point masses at the body COMs (body rotational inertia left out), flat level floor, all wheels down at the "
-             "start, arms rigid at the hold pose, the level's acceleration box; transients beyond the box are NOT covered")
+             "start, arms rigid at the hold pose, the command's acceleration box; transients beyond the box are NOT covered")
 
 
 @dataclass
@@ -184,12 +184,13 @@ def a_tip_box(model: MassModel, contents, polys: dict, w: float = 0.0, alpha: fl
                 w=-np.inf if out["w2"] == -np.inf else (np.inf if out["w2"] == np.inf else float(np.sqrt(shrink(out["w2"])))))
 
 
-def pick_level(model: MassModel, contents, polys: dict, accs_by_level: dict):
-    """(highest level whose tip row passes, {level: Row}); levels in increasing order of accs_by_level.  None = no level passes -> refuse.
-    The row is monotone in the level when every acceleration bound grows with it (it does for the LEVELS grid and the measured card)."""
+def pick_command(model: MassModel, contents, polys: dict, accs_by_cmd: dict):
+    """(highest command whose tip row passes, {cmd: Row}); commands in increasing order of accs_by_cmd.  None = no command passes -> refuse.
+    A command whose accs is None has no measured box: its row is MISSING (never ok, never a substitute).
+    The row is monotone in the command when every acceleration bound grows with it (it does for the command boxes and, as measured, for the card)."""
     rows, best = {}, None
-    for L, accs in accs_by_level.items():
-        rows[L] = tip_row(model, contents, polys, accs)
-        if rows[L].ok:
-            best = L
+    for x, accs in accs_by_cmd.items():
+        rows[x] = missing("base_tip", f"no acceleration box at command {x:g}") if accs is None else tip_row(model, contents, polys, accs)
+        if rows[x].ok:
+            best = x
     return best, rows

@@ -124,6 +124,7 @@ MOVED_PREFIX = {                                     # new-layout path -> old pa
     ("core", "state"): ("stack", "state"),
     ("core", "registry"): ("stack", "registry"),
     ("core", "types"): ("stack", "types"),
+    ("core", "base_box"): ("stack", "types"),        # the base command box: a physics-free value type (math + dataclasses only)
     ("core", "geometry"): ("stack", "geometry"),
     ("core", "interval"): ("stack", "theta"),
     ("core", "object_state"): ("house", "ocs", "state"),

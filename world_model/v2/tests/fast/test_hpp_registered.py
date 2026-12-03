@@ -10,7 +10,7 @@ from world_model.v2.core import registry as RG
 from world_model.v2.core import results as RS
 from world_model.v2.planners import hpp_plan as HP
 
-BASE_LIMITS = (0.5, 0.5, 1.0, 1.0)          # test value: (v_max, a_max, w_max, alpha_max) of a speed level
+BASE_LIMITS = (0.5, 0.5, 1.0, 1.0)          # test value: (v_max, a_max, w_max, alpha_max) of a base command box
 SEG_KEYS = ("phases", "backup_phases", "accel")
 REAL = pathlib.Path(RS.HPP_GRASP_SOLUTION_W3)
 
@@ -69,7 +69,7 @@ def test_class_resolves():
 
 
 def test_segments_synthetic():
-    segs, summ = HP.segments(_synthetic(), BASE_LIMITS, a_plan=1.0, level="L1")
+    segs, summ = HP.segments(_synthetic(), BASE_LIMITS, a_plan=1.0, cmd=0.25)
     _check(segs)
     assert [s.mode for s in segs] == ["approach", "pregrasp", "grasp", "grasp", "lift", "carry", "place", "release"]
     assert set(summ) == {"G0", "G1", "G2", "P1", "P2", "P3"}
@@ -84,7 +84,7 @@ def test_segments_real_solution_readonly():
     sol = json.loads((REAL / "solution.json").read_text())["parts"]
     parts = {n: {**{k: v for k, v in p.items() if k != "waypoints"}, "q": HPL._to_mujoco_order(np.asarray(p["waypoints"], float), P["mapping"]),
                  "hpp_q": np.asarray(p["waypoints"], float)} for n, p in sol.items()}
-    segs, _ = HP.segments(parts, BASE_LIMITS, a_plan=1.0, level="L1")
+    segs, _ = HP.segments(parts, BASE_LIMITS, a_plan=1.0, cmd=0.25)
     _check(segs)
 
 

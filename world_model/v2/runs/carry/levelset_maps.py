@@ -150,7 +150,7 @@ class StaticMap:
         self.bt = BJ.base_task(TASK)
         _, self.w = SM.behind_world(TASK, self.world_idx)
         od = MK.oracle_plan(TASK, self.world_idx)
-        self.wp = PC.compile_plan(dict(od, status="ok"), TASK, world=self.w, build=False, level="L1", level_pre="L1").wp
+        self.wp = PC.compile_plan(dict(od, status="ok"), TASK, world=self.w, build=False, cmd=BJ.CHECK_CMD, cmd_pre=BJ.CHECK_CMD).wp
         offs, per_seg, cap, disp = CC._static_path_memo(TASK, self.wp, self.w)
         self.offs, self.per_seg, self.cap, self.keys = offs, per_seg, cap, list(offs)
         self.backend = PE.EnvelopeBackend(self.w)

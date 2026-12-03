@@ -2,7 +2,7 @@
 (the only network call is the owner-run Codex plan generation through the loopback gateway; execution is offline; tests use plan.Canned).  New module in the coffee.py
 pattern: atoms.py / execute.py / tasks.py / plan.py are NOT edited (design docs/status/table_behind_design_2026-11-09.md section 5).
 
-  install(level)     register the tasks (task text = our proposer's task facts, rep world, image) in agentchord_probe.nero.tasks; extend plan.SETUP_DEVIATIONS (once).
+  install(cmd)       register the tasks (task text = our proposer's task facts, rep world, image) in agentchord_probe.nero.tasks; extend plan.SETUP_DEVIATIONS (once).
   atom_actions_text()/write_prompts(out)   THEIR atom_actions.txt + one `move_base` entry (style: "Use the following functions exactly as defined"); written to the plan dir
                      (their loader looks in the config dir first).  Their other prompt files are untouched.
   make_plan(task, out, ...)                plan.make_plan with the behind prompt dir.
@@ -10,8 +10,8 @@ pattern: atoms.py / execute.py / tasks.py / plan.py are NOT edited (design docs/
 
 New atom  move_base(robot_name, route, **kwargs)   route = [["line", metres] | ["turn", degrees], ...]  (line along the robot's CURRENT +x, turn CCW), as the contract
   base_move.  Both arms' slots of ONE edge with the same route (else rejected_arm_mismatch; only one arm / different atoms: rejected_one_arm, as atoms.py).  The whole robot
-  drives; arms hold their joint references (ASSUMED A4) with the same tracker and feedforward mass as the other edges.  Speed = the CELL CAP `level` (no speed argument: they
-  have no speed reasoning).  Their monitors run every MON_PERIOD_S during the edge; an abort decelerates the base at the cap (driver state emptied, `PathFollower._limit(0)`),
+  drives; arms hold their joint references (ASSUMED A4) with the same tracker and feedforward mass as the other edges.  Speed = the CELL CAP `cmd` (the box of core/base_box.box_of(cmd); no speed argument: they
+  have no speed reasoning).  Their monitors run every MON_PERIOD_S during the edge; an abort decelerates the base inside the cap box (driver state emptied, the MPC follower brakes the twist to 0),
   then their recovery branch runs.
 Frames: atoms take WORLD targets (= the start base frame).  After a base move: tcp_cmd is FK in the CURRENT base pose, obj_off (object minus claw midpoint) is rotated by the
   base yaw change, the release retreat is outward in the ROBOT frame (ep.body_delta), back_to_initial_pose = joint path to the t = 0 arm configuration.
@@ -27,6 +27,7 @@ import time
 import numpy as np
 import torch
 
+from world_model.v2.core import base_box as BX
 from world_model.v2.core import tasks as TK
 
 from world_model.v2.proposer.agentchord_probe.nero import atoms as A
@@ -36,16 +37,16 @@ from world_model.v2.backends.agentchord_probe.nero.env import SIDES, NeroEnv
 from world_model.v2.backends.agentchord_probe.nero.sim_imports import CR, E, SC
 
 TASKS_BEHIND = ("tray6_behind", "box_behind", "box_bookcase_v2")
-LEVEL = "L3"                 # ASSUMED: default cell cap = the highest level of the grid (design section 6); the CLI passes the cell's cap
+CMD = 1.0                    # ASSUMED: default cell cap = the highest command of the grid (design section 6; box_of(1.0) = v 1, a 1, w 1.57, alpha 1.57); the CLI passes the cell's cap
 MONITOR_FRAME = "base"       # ASSUMED deviation: "base" (poses in the robot base frame, see module doc) | "world"
-STOP_MAX_S = 4.0             # ASSUMED s: budget of the deceleration loop after a monitor abort (L1: v/a = 1 s, L3: 1 s; bounded so a bug cannot loop)
+STOP_MAX_S = 4.0             # ASSUMED s: budget of the deceleration loop after a monitor abort (cap 0.25: v/a = 1 s, cap 1.0: 1 s; bounded so a bug cannot loop)
 V_STOP = 1e-3                # ASSUMED m/s and rad/s: base twist below which the abort deceleration is finished
 TURN_FACT = "Turning in place at the pick pose hits counter 1."      # the scene fact our proposer gets (stack/proposer/prompt.py _task_spec_behind); test_behind checks it is still there
 
 SETUP_DEVIATIONS_BEHIND = [
     "table-behind: atom `move_base(robot_name, route)` ADDED to a copy of their atom_actions.txt (their other prompt files unchanged); both arms must carry the same route "
     "(else rejected_arm_mismatch)",
-    "table-behind: base speed = the cell cap (level; v, a, yaw rate, yaw accel together), fixed for the run; the model has no speed argument and no speed reasoning "
+    "table-behind: base speed = the cell cap (command box; v, a, yaw rate, yaw accel together), fixed for the run; the model has no speed argument and no speed reasoning "
     "(the cap is stated in the prompt as a robot fact)",
     "table-behind: THEIR monitors run every MON_PERIOD_S during a base edge; on abort the base decelerates at the cap (their robot would freeze; a moving base cannot stop instantly), "
     "then their recovery branch runs; monitor poses are in the robot base frame (world frame would fire on the base motion itself)",
@@ -55,18 +56,18 @@ SETUP_DEVIATIONS_BEHIND = [
     "prompt (supports, bookcase boards' world extents, base start pose) and no route hint; the crate starts welded at the scripted grasp pose as in the other table-behind tasks "
     "(`grasp` is a no-op while welded), not standing free with open claws",
     "table-behind: no route help beyond the scene facts our proposer also gets (route R1, the turn-at-pick fact); a colliding route runs and the sim shows the collision; "
-    "no tip / claw / speed checks, no admission, no level choice; drop injection off",
+    "no tip / claw / speed checks, no admission, no command choice; drop injection off",
 ]
 
 
-def install(level=None):
+def install(cmd=None):
     """idempotent: task text / rep world for TASKS_BEHIND in agentchord_probe.nero.tasks; SETUP_DEVIATIONS extended once."""
     for s in SETUP_DEVIATIONS_BEHIND:
         if s not in PL.SETUP_DEVIATIONS:
             PL.SETUP_DEVIATIONS.append(s)
-    if level is not None:
-        global LEVEL
-        LEVEL = level
+    if cmd is not None:
+        global CMD
+        CMD = float(cmd)
     if getattr(T, "_behind_installed", False):
         return
     T._behind_installed = True
@@ -97,7 +98,7 @@ def rep_world(task):
 
 def task_prompt(task, world=None):
     """-> (text, facts).  Same scene facts as our proposer (stack.proposer.prompt._task_spec_behind): object, start / goal xy, counters, base start pose, route R1, the
-    turn-at-pick fact; plus the base level cap as a robot fact.  Hidden fill / truth are NOT in the text; `facts` = the contents facts text of the other tasks."""
+    turn-at-pick fact; plus the base cap as a robot fact.  Hidden fill / truth are NOT in the text; `facts` = the contents facts text of the other tasks."""
     from world_model.v2.proposer import prompt as PRM
     from world_model.v2.proposer.vlm import contents_eval as CE
     from world_model.v2.envs.table_behind import base_episode as SM
@@ -111,7 +112,7 @@ def task_prompt(task, world=None):
     ob, sup = sp["object"], sp["supports"]
     what = ob["name"] + (" (it holds hidden contents)" if td.kind == "box" else "")
     r1 = json.dumps([[k, v] for k, v in td.routes[0][1]])
-    L = SM.level_limits(LEVEL)
+    L = BX.box_of(CMD)
     c1, c2 = sup["counter"], sup["counter2"]
     text = (f"Use the robot's two arms together to carry the {what} (object name '{td.kind}') from counter 1 (object name 'counter', top surface at "
             f"z = {c1['top']:.2f} m, spanning x = {c1['x'][0]:.2f}..{c1['x'][1]:.2f} m, y = {c1['y'][0]:.2f}..{c1['y'][1]:.2f} m) to counter 2 BEHIND the robot (object name 'counter2', "
@@ -122,8 +123,8 @@ def task_prompt(task, world=None):
             f"during it, and the robot's +x axis turns with the base (after a 180 degree turn the robot faces -x). The base starts at x = {sp['base']['start_pose_xy_yaw_deg'][0]:.2f} m, "
             f"y = {sp['base']['start_pose_xy_yaw_deg'][1]:.2f} m, yaw {sp['base']['start_pose_xy_yaw_deg'][2]:.0f} deg (rotation centre; in-place turns turn about it). "
             f"Known-good route R1 (it sweeps clear): {r1}. {TURN_FACT}\n"
-            f"Robot facts: the base drives at these limits (fixed, not an argument): speed {L.v_max:g} m/s, acceleration {L.a_max:g} m/s^2, turn rate {L.w_max:g} rad/s, "
-            f"turn acceleration {L.alpha_max:g} rad/s^2.\n"
+            f"Robot facts: the base drives at these limits (fixed, not an argument): speed {L.v:g} m/s, acceleration {L.a:g} m/s^2, turn rate {L.w:g} rad/s, "
+            f"turn acceleration {L.alpha:g} rad/s^2.\n"
             f"Positions are world coordinates in metres (the start base frame: x forward, y left, z up) and stay world coordinates after the base has moved.\n"
             f"Known facts about the load: {facts}")
     return text, facts
@@ -131,13 +132,13 @@ def task_prompt(task, world=None):
 
 def _task_prompt_bookcase(task, w, sp, td, facts):
     """box_bookcase_v2: the goal support is the bookcase compartment (object name `bookcase_l1`).  Same facts as our proposer (prompt._task_spec_bookcase): crate, start /
-    goal xy, counter 1, the compartment support, the bookcase boards' world extents, the base start pose; plus the base level cap.
+    goal xy, counter 1, the compartment support, the bookcase boards' world extents, the base start pose; plus the base cap.
     No route R1 and no turn-at-pick fact (our bookcase prompt has none since USER 11-16 / 11-17: no route hints), no skill hints, no hidden contents / truth."""
     from world_model.v2.envs.table_behind import base_episode as SM
     ob, sup, bs = sp["object"], sp["supports"], sp["base"]
     gs = td.goal_support
     c1, g1 = sup["counter"], sup[gs]
-    L = SM.level_limits(LEVEL)
+    L = BX.box_of(CMD)
     boards = "; ".join(f"{k.replace('bookcase_', '')}: x = {v['x'][0]:.2f}..{v['x'][1]:.2f}, y = {v['y'][0]:.2f}..{v['y'][1]:.2f}, z = {v['z'][0]:.2f}..{v['z'][1]:.2f}"
                        for k, v in (bs.get("bookcase_boards_world_extents") or {}).items())
     yaw = f", yaw {g1['yaw_deg']:.1f} deg" if "yaw_deg" in g1 else ""
@@ -151,8 +152,8 @@ def _task_prompt_bookcase(task, w, sp, td, facts):
             f"The robot can drive: the atom move_base(robot_name, route) moves the whole robot with the same route given to both arms; the arms hold still and keep carrying the object "
             f"during it, and the robot's +x axis turns with the base (after a 180 degree turn the robot faces -x). The base starts at x = {bs['base_start_pose_xy_yaw_deg'][0]:.2f} m, "
             f"y = {bs['base_start_pose_xy_yaw_deg'][1]:.2f} m, yaw {bs['base_start_pose_xy_yaw_deg'][2]:.0f} deg (rotation centre; in-place turns turn about it). "
-            f"Robot facts: the base drives at these limits (fixed, not an argument): speed {L.v_max:g} m/s, acceleration {L.a_max:g} m/s^2, turn rate {L.w_max:g} rad/s, "
-            f"turn acceleration {L.alpha_max:g} rad/s^2.\n"
+            f"Robot facts: the base drives at these limits (fixed, not an argument): speed {L.v:g} m/s, acceleration {L.a:g} m/s^2, turn rate {L.w:g} rad/s, "
+            f"turn acceleration {L.alpha:g} rad/s^2.\n"
             f"Positions are world coordinates in metres (the start base frame: x forward, y left, z up) and stay world coordinates after the base has moved.\n"
             f"Known facts about the load: {facts}")
     return text
@@ -193,10 +194,10 @@ def render_image(world):
         return T.render_rgb(world)
 
 
-def make_plan(task, out, spec="codex:gpt-5.6-sol:high", level=None, regenerate=False, backend=None, canned=None, rgb=None):
+def make_plan(task, out, spec="codex:gpt-5.6-sol:high", cmd=None, regenerate=False, backend=None, canned=None, rgb=None):
     """one AgentChord plan (Task -> Recovery -> Compile agents) through the loopback gateway.  backend None: the codex backend with the model / reasoning of `spec` (ONE spec for
-    both methods); 'canned' + canned=<json path> for tests (no model).  The level cap is recorded in plan.json (behind.level)."""
-    install(level)
+    both methods); 'canned' + canned=<json path> for tests (no model).  The cap is recorded in plan.json (behind.base_cmd, behind.box)."""
+    install(cmd)
     out = write_prompts(out)
     task = str(task)
     assert task in TASKS_BEHIND, task
@@ -209,8 +210,8 @@ def make_plan(task, out, spec="codex:gpt-5.6-sol:high", level=None, regenerate=F
                             rgb=rgb if rgb is not None else render_image(rep_world(task)))
     from world_model.v2.envs.table_behind import base_episode as SM
     from world_model.v2.envs.table_behind import worlds as SMW
-    L = SM.level_limits(LEVEL)
-    meta["behind"] = dict(level=LEVEL, v_max=L.v_max, a_max=L.a_max, w_max=L.w_max, alpha_max=L.alpha_max, monitor_frame=MONITOR_FRAME)
+    L = BX.box_of(CMD)
+    meta["behind"] = dict(base_cmd=CMD, box=BX.as_dict(L), v_max=L.v, a_max=L.a, w_max=L.w, alpha_max=L.alpha, monitor_frame=MONITOR_FRAME)
     (out / "plan.json").write_text(json.dumps(meta, indent=1, default=str))
     return meta
 
@@ -219,8 +220,8 @@ def make_plan(task, out, spec="codex:gpt-5.6-sol:high", level=None, regenerate=F
 class BehindEnv(NeroEnv):
     """NeroEnv on a swerve-base episode.  pose(): the frame THEIR monitors read (MONITOR_FRAME); wpose(): world (atoms)."""
 
-    def __init__(self, ep, level=None, mon_period=0.1, edge_settle=0.3, goal="counter2"):
-        self.level = level or LEVEL
+    def __init__(self, ep, cmd=None, mon_period=0.1, edge_settle=0.3, goal="counter2"):
+        self.cmd = float(cmd or CMD)
         self.goal = goal
         self._yaw0 = float(ep.sb.pose()[2])
         self._xy0 = np.array(ep.sb.pose()[:2], float)
@@ -321,7 +322,8 @@ def _plan_edge(env, L, R):
         rl, rr = _route(L), _route(R)
         if len(rl) != len(rr) or any(a[0] != b[0] or abs(a[1] - b[1]) > ROUTE_TOL for a, b in zip(rl, rr)):
             raise A.PlanRejected("rejected_arm_mismatch", dict(route_left=rl, route_right=rr))
-        return [("base", dict(route=rl, level=env.level))], dict(route=rl, level=env.level)
+        ref = dict(route=rl, base_cmd=env.cmd, box=BX.as_dict(BX.box_of(env.cmd)))
+        return [("base", ref)], dict(ref)
     if fns == {"place_on_table"}:
         for c in (L, R):
             if c.kw.get("obj_name") != env.carried:
@@ -364,11 +366,11 @@ def _run_base(env, ref, monitors):
     from world_model.v2.robots.yor_base import monitors as MON
     ep = env.ep
     sb, drv = ep.sb, ep.driver
-    sb.lim = SM.level_limits(ref["level"])
+    box = BX.from_dict(ref["box"])
     route = DR.route_to_segments(ref["route"])
     p0 = sb.pose()
     nom = DR.nominal_end(p0, ref["route"])
-    T_s = drv.start_route(route)
+    T_s = drv.start_route(route, box)
     n = int(round((T_s + DR.END_SETTLE_S) / DR.DT))
     hit, k_hit = None, None
     for i in range(n):
@@ -376,10 +378,10 @@ def _run_base(env, ref, monitors):
         if hit is not None:
             k_hit = i
             break
-    out = dict(level=ref["level"], T_s=float(T_s), start=p0.tolist(), nominal_end=nom.tolist(), aborted=hit is not None)
+    out = dict(base_cmd=ref["base_cmd"], T_s=float(T_s), start=p0.tolist(), nominal_end=nom.tolist(), aborted=hit is not None)
     if hit is not None:
         pa, va = sb.pose(), np.array(sb._v, float)
-        drv.abort()                                         # no segment left: __call__ rate-limits the twist to 0 at the level's a / alpha
+        drv.abort()                                         # no segment left: __call__ brakes the twist to 0 inside the command box
         for _ in range(int(STOP_MAX_S / DR.DT)):
             ep._step()
             if float(np.max(np.abs(sb._v))) < V_STOP:
@@ -498,15 +500,15 @@ def _world(task, i):
 
 
 def run_world(args):
-    """args: dict(plan, task, i, level, mon_period, edge_settle, world=(seed, w) | None, m_hat_kg).  -> record dict (never raises).  World = probe._seed('e2e', base task, i) over the prior box
+    """args: dict(plan, task, i, cmd, mon_period, edge_settle, world=(seed, w) | None, m_hat_kg).  -> record dict (never raises).  World = probe._seed('e2e', base task, i) over the prior box
     (as the other tasks' same-worlds list; the box_behind world has shelf=False); feedforward mass = prior mid-contents (the planner has no estimate); strict_claw=True (claw overload in U)."""
     from world_model.v2.proposer.agentchord_probe.nero import shim
     shim.install(scratch_dir=pathlib.Path(args["plan"]).parent / "_unused_db")           # registers atoms.ATOMS_MODULE: agent_graph binds atoms.drive at its first import; run_world rebinds it for the run
     t0 = time.time()
     task, i = args["task"], args["i"]
-    install(args.get("level"))
+    install(args.get("cmd"))
     plan = json.loads(pathlib.Path(args["plan"]).read_text())
-    rec = dict(plan_id=plan["plan_id"], task=task, i=i, seed=None, level=LEVEL, outcome=None, reason=None, proposer=plan.get("proposer"), plan_backend=plan.get("backend"),
+    rec = dict(plan_id=plan["plan_id"], task=task, i=i, seed=None, base_cmd=CMD, outcome=None, reason=None, proposer=plan.get("proposer"), plan_backend=plan.get("backend"),
                plan_models=plan.get("models"), method="theirs", monitor_frame=MONITOR_FRAME)
     AG = None
     try:
@@ -519,7 +521,7 @@ def run_world(args):
         rec["pre_hold_viol"] = ep.track["viol"]
         rec["physics"] = ep.physics_flags()
         ep.reset_track()
-        env = BehindEnv(ep, level=LEVEL, mon_period=args.get("mon_period", 0.1), edge_settle=args.get("edge_settle", 0.3), goal=goal_name(task))
+        env = BehindEnv(ep, cmd=CMD, mon_period=args.get("mon_period", 0.1), edge_settle=args.get("edge_settle", 0.3), goal=goal_name(task))
         rec["theta"] = CR._theta(w)
         rec["truth_total_kg"] = round(float(SC.object_truth(ep.m, ep.d)["total_mass"]), 3)
         from embodichain.agents.agentchord import graph_spec as GS
@@ -572,16 +574,16 @@ def run_world(args):
     return rec
 
 
-def same_world_trial(task, i, plan_dir, level=None, mon_period=0.1, edge_settle=0.3):
+def same_world_trial(task, i, plan_dir, cmd=None, mon_period=0.1, edge_settle=0.3):
     """AgentChord's cached graph on world i of a table-behind task (run_world, their pipeline unchanged) on the SAME world as ours (smoke.behind_world).  Called by
     execute.same_world_trial for *_behind tasks (nero/contents/same_worlds.py, which applies _init_worker first).  U includes the per-claw payload row (run_world: strict_claw=True).
     Record fields as execute.same_world_trial: method, seed_e2e, first_U {seg, kind} | None (pre-hold phase, else the first edge whose track has a viol, else the run track),
-    plus base_level (= the cap `level`; default LEVEL L3, ASSUMED)."""
+    plus base_cmd (= the cap `cmd`; default CMD 1.0, ASSUMED)."""
     pj = pathlib.Path(plan_dir)
     pj = pj if pj.suffix == ".json" else pj / "plan.json"
     seed, w = _world(task, i)
     lo, hi = TK.prior_box(task)
-    r = run_world(dict(plan=str(pj), task=task, i=i, level=level or LEVEL, world=(seed, w), m_hat_kg=0.5 * (lo + hi), mon_period=mon_period, edge_settle=edge_settle))
+    r = run_world(dict(plan=str(pj), task=task, i=i, cmd=cmd or CMD, world=(seed, w), m_hat_kg=0.5 * (lo + hi), mon_period=mon_period, edge_settle=edge_settle))
     fu = None
     if r.get("any_U"):
         if r.get("pre_hold_viol"):
@@ -591,5 +593,5 @@ def same_world_trial(task, i, plan_dir, level=None, mon_period=0.1, edge_settle=
             v = (e["track"]["viol"] if e else None) or (r.get("track") or {}).get("viol") or {}
             fu = dict(seg=e["edge_id"] if e else None, kind=v.get("kind"))
     pr = r.get("proposer") or {}
-    r.update(method="theirs", seed_e2e=seed, first_U=fu, plan_model=pr.get("model"), plan_reasoning=pr.get("reasoning"), base_level=level or LEVEL)
+    r.update(method="theirs", seed_e2e=seed, first_U=fu, plan_model=pr.get("model"), plan_reasoning=pr.get("reasoning"), base_cmd=cmd or CMD)
     return r

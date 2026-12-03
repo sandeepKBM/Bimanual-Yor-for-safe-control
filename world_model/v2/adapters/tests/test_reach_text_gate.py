@@ -36,7 +36,7 @@ def _plan(text):
 def _reasons(monkeypatch):
     monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")
     with pytest.raises(S.PlanRejected) as ei:
-        PC.compile_plan(_plan(REPLY3), TASK, level="L1")
+        PC.compile_plan(_plan(REPLY3), TASK, cmd=0.25)
     assert ei.value.stage == "planner"
     return list(ei.value.reasons)
 
@@ -56,7 +56,7 @@ def test_default_has_no_reach_line(monkeypatch):
 def test_admitted_plan_unchanged(monkeypatch):
     from world_model.v2.proposer import mock as MK
     monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")
-    cp = PC.compile_plan(_plan(json.dumps(MK.fixture_plan_v2(TASK))), TASK, level="L1")
+    cp = PC.compile_plan(_plan(json.dumps(MK.fixture_plan_v2(TASK))), TASK, cmd=0.25)
     assert cp.planner and cp.planner["margin_min"]
 
 

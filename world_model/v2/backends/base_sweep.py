@@ -6,7 +6,6 @@ The stack core cannot import physics; base_route.py calls this backend (duck-typ
   BACKEND.supports(world)                {"counter": dict(top, x, y), "counter2": dict(top, x, y)}, world frame (nero/base/scene.support_tops_behind when it
                                          exists; else MODEL: counter 1 mirrored about scene.mirror_centre())
   BACKEND.start_pose(world)              (x, y, yaw) of the base rotation centre at the start (MODEL: scene.base_geometry, SwerveBase._yaw0)
-  BACKEND.levels()                       {level: (v m/s, a m/s^2, w rad/s, alpha rad/s^2)}   (robots/yor_base/swerve.LEVELS, ASSUMED)
   BACKEND.hold_q(world)                  {side: q (7,)} claw hold pose of the carry (nyu_hold.hold_pose of the world: claws on its tabs; what compile._inputs uses)
   BACKEND.sweep(world, poses, q_hold, obj_off, clearance_min, load_rides=True, q_per_pose=None, claw_frac=None)
                                          swept clearance of a base route: -> dict(min_dist, worst, by_segment, n_poses, clearance_min, ...).  load_rides=False: the load stays on its
@@ -123,10 +122,6 @@ def start_pose(world):
     ep = _episode(w0)                                            # the yaw of the scene itself; the model of a turned base is not read (its settled yaw drifts when the turn touches the scene)
     sb = SW.SwerveBase(ep.m, ep.d)
     return (float(c[0]) + dx, float(c[1]) + dy, float(sb._yaw0) + dyaw)
-
-
-def levels():
-    return {k: tuple(v) for k, v in SW.LEVELS.items()}
 
 
 def hold_q(world=None, grasp=None):

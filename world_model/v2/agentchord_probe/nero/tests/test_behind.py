@@ -41,8 +41,8 @@ def _plan(tmp_path, task, name, recovery=None, **kw):
     return BH.make_plan(task, tmp_path / f"plan_{name}", backend="canned", canned=str(cf), rgb=RGB)
 
 
-def _run(meta, task, i=2, level="L2", **kw):      # world 0 of the list is grasp-unreachable for box_behind (geometry draw); world 2 is the fixture world
-    return BH.run_world(dict(plan=str(pathlib.Path(meta["graph"]).parent / "plan.json"), task=task, i=i, level=level, **kw))
+def _run(meta, task, i=2, cmd=0.5, **kw):      # world 0 of the list is grasp-unreachable for box_behind (geometry draw); world 2 is the fixture world
+    return BH.run_world(dict(plan=str(pathlib.Path(meta["graph"]).parent / "plan.json"), task=task, i=i, cmd=cmd, **kw))
 
 
 def test_prompt_and_deviations(tmp_path):
@@ -65,7 +65,7 @@ def test_prompt_and_deviations(tmp_path):
 @pytest.mark.parametrize("task", ["tray6_behind", "box_behind"])
 def test_canned_move_base_plan_runs_light_world(tmp_path, task):
     meta = _plan(tmp_path, task, "ok", lift=(0.05 if task.startswith("tray") else 0.03))
-    r = _run(meta, task, level="L2")
+    r = _run(meta, task, cmd=0.5)
     assert r["outcome"] == "completed", (r.get("reason"), r.get("tb"))
     assert [e["status"] for e in r["edges"]] == ["executed"] * 4 and r["n_rejected"] == 0
     b = r["base"]
@@ -83,14 +83,14 @@ def test_arm_mismatch_rejected(tmp_path):
 
 
 def test_monitor_abort_brakes_then_recovery(tmp_path, monkeypatch):
-    monkeypatch.setattr(BH, "MONITOR_FRAME", "world")           # world-frame object_moved fires on the base motion itself (L2: 0.05 m per 0.1 s sample > 0.02 m default)
+    monkeypatch.setattr(BH, "MONITOR_FRAME", "world")           # world-frame object_moved fires on the base motion itself (cap 0.5: 0.05 m per 0.1 s sample > 0.02 m default)
     monkeypatch.setattr(atoms, "MAX_EDGES", 5)
 
     def rec(g):
         return dict(task=g["task"], recovery_bindings=[dict(edge_id=g["edges"][2]["id"], failure_name="moved", monitors=[
             dict(type="object_moved", objects=["tray"], threshold=0.02)], recovery=[dict(type="retry_failed_edge")], merge="target", repeat_until_success=False)])
     meta = _plan(tmp_path, "tray6_behind", "mon", recovery=rec)
-    r = _run(meta, "tray6_behind", level="L2")
+    r = _run(meta, "tray6_behind", cmd=0.5)
     fired = [e for e in r["edges"] if e.get("monitor")]
     assert fired and fired[0]["edge_id"].endswith("base") and fired[0]["status"] == "aborted_by_monitor"
     b0 = r["base_log"][0]
@@ -145,14 +145,14 @@ PROMPT_SHA256 = {
 
 def test_behind_prompts_unchanged_for_tray_and_box():
     import hashlib
-    BH.install("L3")          # the hashes were taken at the default cap; the level limits are in the text
+    BH.install(1.0)          # the hashes were taken at the default cap; the cap numbers (box_of(1.0)) are in the text
     got = {t: hashlib.sha256(BH.task_prompt(t)[0].encode()).hexdigest() for t in ("tray6_behind", "box_behind")}
     assert got == PROMPT_SHA256          # computed from the pre-bookcase behind.py (HEAD 2d2d92e) with its turn-fact assert removed
 
 
 def test_bookcase_canned_plan_runs_world(tmp_path):
     meta = _bc_plan(tmp_path, "bc")
-    r = BH.same_world_trial(BC, 2, pathlib.Path(meta["graph"]).parent / "plan.json", level="L2")
+    r = BH.same_world_trial(BC, 2, pathlib.Path(meta["graph"]).parent / "plan.json", cmd=0.5)
     assert r["outcome"] != "error", (r.get("reason"), r.get("tb"))
     assert r["method"] == "theirs" and r["task"] == BC and "success" in r["result"] and "xy_err" in r["measured"]
     assert r["edges"][3]["info"]["support"] in ("bookcase_l1", "counter")

@@ -37,4 +37,4 @@ def test_guesses():
 
 def test_bad_mode():
     with pytest.raises(ValueError):
-        HPR.build_problem("unused", None, None, base_solve="sideways")
+        HPR.build_problem("unused", None, None, 0.25, base_solve="sideways")

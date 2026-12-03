@@ -4,6 +4,7 @@ import pytest
 
 from world_model.v2.backends import base_sweep as BSW
 from world_model.v2.backends import base_route as BR
+from world_model.v2.core import base_box as BX
 
 R1 = (("line", -0.5), ("turn", 180.0), ("line", 0.5))
 
@@ -19,7 +20,8 @@ def test_backend_facts(world):
     assert np.allclose(sup["counter2"]["x"], (-1.53, -1.13), atol=1e-3) and np.allclose(sup["counter2"]["y"], (-0.3491, -0.0491), atol=1e-3)   # MODEL: mirror of counter 1
     x, y, yaw = BSW.start_pose(world)
     assert abs(x) < 1e-6 and abs(y + 0.20955) < 1e-4 and abs(yaw) < 1e-6
-    assert BSW.levels()["L1"] == (0.25, 0.25, 0.5, 0.5)
+    b = BX.box_of(0.25)
+    assert (b.v, b.a, b.w, b.alpha) == (0.25, 0.25, 0.5, 0.5) and not hasattr(BSW, "levels")      # the command box replaces the speed-level table
     assert set(BSW.hold_q(world)) == {"left", "right"}
     gx, gy = BSW.place_pose_xy(world)
     assert abs(gx + 1.38) < 1e-3 and abs(gy + 0.1991) < 1e-3

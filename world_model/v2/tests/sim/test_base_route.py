@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.backends import base_route as BR
+from world_model.v2.core import base_box as BX
 from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: F401  (SYNTHETIC TEST FIXTURE card: loaded keys of box_behind)
 from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.proposer import compile as CP
@@ -36,11 +37,15 @@ def test_route_pure():
 
 
 def test_trap_duration():
-    assert abs(BR.trap_T(1.0, 0.25, 0.25) - (0.25 / 0.25 + 1.0 / 0.25)) < 1e-12                       # trapezoid
-    assert abs(BR.trap_T(0.1, 0.25, 0.25) - 2 * math.sqrt(0.1 / 0.25)) < 1e-12                        # triangle
-    lv = dict(L1=(0.25, 0.25, 0.5, 0.5))
-    T = BR.route_duration(R1, "L1", lv)
-    assert abs(T - (BR.trap_T(0.5, .25, .25) * 2 + BR.trap_T(math.pi, .5, .5) + 3 * BR.GAP_S + 3 * BR.SEG_TIMEOUT_S)) < 1e-9      # 11-22: an upper bound (every segment may run to its wall cap)
+    assert abs(BX.trap(1.0, 0.25, 0.25)[0] - (0.25 / 0.25 + 1.0 / 0.25)) < 1e-12                       # trapezoid
+    assert abs(BX.trap(0.1, 0.25, 0.25)[0] - 2 * math.sqrt(0.1 / 0.25)) < 1e-12                        # triangle
+    box = BX.box_of(0.25)
+    iv, ia = BX.INSCRIBED * 0.25, BX.INSCRIBED * 0.25                                                  # the line reference runs at INSCRIBED v, a
+    T = BR.route_horizon(R1, box)
+    assert abs(T - (BX.trap(0.5, iv, ia)[0] * 2 + BX.trap(math.pi, box.w, box.alpha)[0] + 3 * BR.GAP_S + 3 * BR.SEG_TIMEOUT_S)) < 1e-9      # 11-22: an upper bound (every segment may run to its wall cap)
+    assert abs(BX.route_duration([("line", -0.5), ("turn", math.pi), ("line", 0.5)], box, BR.GAP_S) - (T - 3 * BR.SEG_TIMEOUT_S)) < 1e-9      # the nominal timeline = the horizon without the wall caps
+    shift = (("shift", 0.1),)
+    assert abs(BR.route_horizon(shift, box) - (BX.segment_time("shift", 0.1, box) + BR.GAP_S + BR.SEG_TIMEOUT_S + BR.PRE_STEER_MAX_S)) < 1e-9
 
 
 # ---- schema / prompt / mock ----------------------------------------------------------------------------------------------------------------
@@ -115,21 +120,21 @@ def _loaded_card(synthetic_loaded_card_module):                       # the goal
     return synthetic_loaded_card_module
 
 
-def _compile(d, task="tray6_behind", level="L1", build=False):
+def _compile(d, task="tray6_behind", cmd=0.25, build=False):
     tp = S.validate(d, task, ("counter", "counter2"))
-    return CP.compile_plan(tp, task, build=build, level=level)
+    return CP.compile_plan(tp, task, build=build, cmd=cmd)
 
 
 def test_compile_behind_ok_and_rules():
     d = MK.fixture_plan("tray6_behind")
     cp = _compile(d)
-    assert cp.wp.names == ("s0_lift", "s2_place") and cp.wp.base == ((1, R1, "L1"),)
+    assert cp.wp.names == ("s0_lift", "s2_place") and cp.wp.base == ((1, R1, 0.25),)
     assert cp.wp.deltas[1] == (0.0, 0.0, -0.05)                        # base-frame offsets: the object keeps its base-frame position across the base move
     assert cp.goal["miss_m"] < 1e-6 and cp.goal["end_support"] == "counter2" and abs(cp.goal["base_end_pose"][2] - math.pi) < 1e-6
-    assert CP.CompiledPlan.from_json(cp.to_json()).wp == cp.wp         # level survives the JSON round trip
-    with pytest.raises(S.PlanRejected) as e:                           # level None -> no level passes the tip row
-        _compile(d, level=None)
-    assert e.value.stage == "planner" and "no base level passes the tip row" in " ".join(e.value.reasons)
+    assert CP.CompiledPlan.from_json(cp.to_json()).wp == cp.wp         # the command survives the JSON round trip
+    with pytest.raises(S.PlanRejected) as e:                           # cmd None -> no command passes the tip row
+        _compile(d, cmd=None)
+    assert e.value.stage == "planner" and "no base command passes the tip row" in " ".join(e.value.reasons)
     d2 = copy.deepcopy(d)                                              # route that ends elsewhere: goal miss
     d2["steps"][1]["args"]["route"] = [dict(line=-0.5), dict(turn=180.0), dict(line=0.3)]
     with pytest.raises(S.PlanRejected) as e:
@@ -178,8 +183,8 @@ def test_default_plan_is_r1_and_sweeps_clear(tray_inp):
     modes = [s.mode for s in pl.segments]
     assert modes == ["s0_lift", "carry", "s2_place", "release"]
     sb = pl.segments[1]
-    assert sb.meta["phases"] == [("base_move", sb.meta["base_ref"])] and sb.meta["base_ref"]["level"] == "L1" and sb.meta["backup_phases"] == [("base_stop", 4.0), ("hold", 0.5)]
-    assert sb.meta["accel"] == dict(source="base_card", level="L1") and sb.t1 - sb.t0 > 5.0
+    assert sb.meta["phases"] == [("base_move", sb.meta["base_ref"])] and sb.meta["base_ref"]["base_cmd"] == 0.25 and sb.meta["backup_phases"] == [("base_stop", 4.0), ("hold", 0.5)]
+    assert sb.meta["accel"] == dict(source="base_card", base_cmd=0.25) and sb.t1 - sb.t0 > 5.0
     assert all(pl.segments[i].t1 <= pl.segments[i + 1].t0 + 1e-9 for i in range(3))
     xo = pl.segments[2].x_obj(0.0)                                     # after the base move: the object sits over the counter-2 goal in the WORLD frame
     assert abs(xo[0] + 1.38) < 5e-3 and abs(xo[1] + 0.1991) < 5e-3 and abs(xo[2] - CCP.CLEAR_M["box"]) < 1e-6
@@ -187,7 +192,7 @@ def test_default_plan_is_r1_and_sweeps_clear(tray_inp):
 
 def test_turn_in_place_at_pick_pose_refused(tray_inp):
     w = tray_inp.wp
-    wp = CCP.WaypointPlan(w.names, w.deltas, w.backups, True, ((1, (("turn", 180.0),), "L1"),))
+    wp = CCP.WaypointPlan(w.names, w.deltas, w.backups, True, ((1, (("turn", 180.0),), 0.25),))
     inp = CCP.PlanInputs(tray_inp.m, tray_inp.world, tray_inp.q0, "box_behind", wp=wp)
     with pytest.raises(CCP.PlanRefused) as e:
         CCP.geometry_for(inp)
@@ -211,14 +216,14 @@ def test_goal_tol_5cm_includes_base_end_error(monkeypatch):
     d = MK.fixture_plan("tray6_behind")
     cp = _compile(d)
     assert cp.goal["base_end_error_m"] == 0.0 and "SYNTHETIC" in cp.goal["base_end_error_src"] or cp.goal["base_end_error_m"] == 0.0
-    monkeypatch.setattr(BR, "carry_end_error", lambda level, task, route, card_path=None: (0.051, "MEASURED test", "test"))
+    monkeypatch.setattr(BR, "carry_end_error", lambda cmd, task, route, card_path=None: (0.051, "MEASURED test", "test"))
     with pytest.raises(S.PlanRejected) as e:
         _compile(d)
     assert "MEASURED base end-error" in " ".join(e.value.reasons)
-    monkeypatch.setattr(BR, "carry_end_error", lambda level, task, route, card_path=None: (0.049, "MEASURED test", "test"))
+    monkeypatch.setattr(BR, "carry_end_error", lambda cmd, task, route, card_path=None: (0.049, "MEASURED test", "test"))
     cp = _compile(d)
     assert cp.goal["base_end_error_m"] == 0.049 and cp.goal["base_end_error_tag"] == "MEASURED test" and cp.goal["miss_worst_m"] == pytest.approx(cp.goal["miss_m"] + 0.049)
-    monkeypatch.setattr(BR, "carry_end_error", lambda level, task, route, card_path=None: (None, "missing_card: no entry", "test"))
+    monkeypatch.setattr(BR, "carry_end_error", lambda cmd, task, route, card_path=None: (None, "missing_card: no entry", "test"))
     with pytest.raises(S.PlanRejected) as e:
         _compile(d)
     assert "reason=missing_card" in e.value.reasons and "missing_card: no entry" in " ".join(e.value.reasons)
@@ -229,8 +234,8 @@ def test_carry_end_error_worst_corner(tmp_path):
     cov = dict(n_segments_max=4, line_m_max=1.0, turn_deg_max=180.0)
     ent = dict(valid=True, covered=cov, n=7, box=dict(dx_m=[-0.03, 0.01], dy_m=[-0.02, 0.04], dyaw_deg=[-1.0, 1.0]), path_dev=dict(dev_max_m=0.01, n=7))
     p = tmp_path / "C.json"
-    p.write_text(json.dumps({"per": {"loaded:box_bookcase/L1": ent}}))
-    err, tag, src = BR.carry_end_error("L1", "box_bookcase", R1, str(p))
+    p.write_text(json.dumps({"per": {"loaded:box_bookcase/0.25": ent}}))
+    err, tag, src = BR.carry_end_error(0.25, "box_bookcase", R1, str(p))
     assert err == pytest.approx(math.hypot(0.03, 0.04)) and tag.startswith("MEASURED ") and src == str(p)
-    assert BR.carry_end_error("L2", "box_bookcase", R1, str(p))[0] is None
-    assert BR.carry_end_error("L1", "box_bookcase", (("line", 1.5),), str(p))[0] is None            # outside the card's line range
+    assert BR.carry_end_error(0.5, "box_bookcase", R1, str(p))[0] is None
+    assert BR.carry_end_error(0.25, "box_bookcase", (("line", 1.5),), str(p))[0] is None            # outside the card's line range

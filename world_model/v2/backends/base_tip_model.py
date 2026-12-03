@@ -5,7 +5,7 @@
                           The contents (mugs + fill, the box block) are NOT in it: the check adds them per contents vertex.
   polygons()              MODEL: inner wheel contact rectangle per segment kind.  Contact point = steer pivot +- off * axle direction (both
                           wheel reversals), steer = 0 / pi for lines, the in-place-turn tangent angle for turns.
-  accels(level, source)   "command": robots/yor_base/swerve.LEVELS (ASSUMED caps).  "measured": achieved peaks of the base card (MEASURED, CARD file).
+  accels(cmd, source)     "command": core/base_box.box_of(cmd) (ASSUMED caps).  "measured": joint achieved peaks of the MPC base card (MEASURED, core/results.BASE_ACCEL_CARD).
   true_contents(task, w)  the contents of one sim world as a point set (for comparing the row with a sim run).
 """
 from __future__ import annotations
@@ -19,15 +19,15 @@ import mujoco
 
 from world_model.v2.backends import contents_specs as CS
 from world_model.v2.backends.scenes import base_scene as BS
-from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.backends.carry import carry as CA
 from world_model.v2.core.worlds import objects as OB
+from world_model.v2.robots.yor_base import swerve as SW
+from world_model.v2.core import base_box as BX
+from world_model.v2.core import results as R
 from world_model.v2.core import tasks as TK
 from world_model.v2.core.card import read_card
 from world_model.v2.checks.base_tip import Accel, MassModel, Polygon
 
-CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_G0c_2026-11-22/CARD.json"
-UNLOADED_CARD = Path(__file__).resolve().parents[1] / "nero/results/base_card_unloaded_2026-11-22/CARD.json"      # written by nero/base/end_error_card.py (owner installs it)
 KINDS = ("line", "turn")
 BASE_TIP_SET_ALLOWANCE_M = 0.002    # ASSUMED (user 11-20): covers the measured max gap 1.704 mm, M4 n=200 x 8 worlds; subtracted from the SET base_tip margin (vertex minimum) only, never from the truth backend
 BASE_TIP_SET_ALLOWANCE_TAG = "ASSUMED (user 11-20): 2 mm covers the measured max gap 1.704 mm (worst vertex above the worst random member), M4 n=200 x 8 worlds; guarantee stays sampled"
@@ -135,59 +135,92 @@ def polygons(task: str = "box_behind") -> dict:
 
 @functools.lru_cache(maxsize=1)
 def card():
-    return read_card(CARD)
+    """the BASE_ACCEL_CARD json (core/results.py): per command of core/base_box.CARD_GRID the joint achieved base acceleration peaks per segment kind."""
+    return read_card(R.BASE_ACCEL_CARD)
 
 
-def accels(level: str, source: str = "measured") -> dict:
-    v, a, w, al = SW.LEVELS[level]
+def card_commands() -> tuple:
+    """the commands of the card, sorted."""
+    return tuple(sorted(float(x) for x in card()["commands"]))
+
+
+def accels(cmd: float, source: str = "measured"):
+    """dict(line=Accel, turn=Accel) at command `cmd`, or None (source "measured": card entry missing, not usable, or a value not finite -> the caller's row is MISSING).
+    "command": both kinds carry the whole command box (a, alpha, w): the MPC commands all three at once (joint rows), ASSUMED caps.
+    "measured": the joint achieved peaks of the card entry per kind (MEASURED, max over the entry's n runs)."""
     if source == "command":
-        src = f"robots/yor_base/swerve.LEVELS[{level}] (ASSUMED caps)"
-        return dict(line=Accel(a_lin=a, source="command", src=src), turn=Accel(alpha=al, w=w, source="command", src=src))
-    c = card()["levels"][level]
-    src = f"MEASURED {CARD.name}: max over n={c['n']} G0 runs ({c['filter']})"
-    return dict(line=Accel(a_lin=c["a_lin"], source="measured", src=src, n=c["n"]),
-                turn=Accel(alpha=c["alpha"], w=w, source="measured", src=src + "; w = command", n=c["n"]))
+        b = BX.box_of(cmd)
+        src = f"core/base_box.box_of({cmd:g}) (ASSUMED caps)"
+        return {k: Accel(a_lin=b.a, alpha=b.alpha, w=b.w, source="command", src=src) for k in KINDS}
+    c = card()
+    e = c.get("commands", {}).get(f"{cmd:g}")
+    if not isinstance(e, dict) or e.get("usable") is not True:
+        return None
+    try:
+        n = int(e["n"])
+        out = {}
+        for k in KINDS:
+            j = e["joint"][k]
+            a_lin, alpha, w = float(j["a_lin"]), float(j["alpha"]), float(j["w"])
+            if not all(np.isfinite(x) for x in (a_lin, alpha, w)):
+                return None
+            out[k] = Accel(a_lin=a_lin, alpha=alpha, w=w, source="measured", n=n,
+                           src=f"MEASURED {Path(R.BASE_ACCEL_CARD).parent.name}: max over n={n} MPC G0 runs at command {cmd:g} ({c.get('filter', 'filter not stated')})")
+        return out
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def unloaded_card(path=None):
-    """json of the UNLOADED base card (nero/base/end_error_card.py, per arms / per level) or None (missing / unreadable).  Not cached: tests write tmp cards."""
+    """json of the UNLOADED base card (per arms / per command) or None (no card path, missing, unreadable).  Not cached: tests write tmp cards."""
+    path = path or R.BASE_UNLOADED_CARD
+    if path is None:
+        return None
     try:
-        c = read_card(path or UNLOADED_CARD)
+        c = read_card(path)
         return c if isinstance(c, dict) else None
     except (OSError, ValueError):
         return None
 
 
-def _unloaded_entry(level, arms, path=None):
+def _unloaded_entry(cmd, arms, path=None):
     c = unloaded_card(path)
     try:
-        return c, c["arms"][arms]["per_level"][level]
+        return c, c["arms"][arms]["per_cmd"][f"{cmd:g}"]
     except (KeyError, TypeError):
         return c, None
 
 
-def accels_unloaded(level: str, arms: str, path=None):
-    """MEASURED acceleration box of the UNLOADED base (arms = "tucked" | "pregrasp"; max over the card's runs and stops at `level`) -> dict(line=Accel, turn=Accel) like accels(), or None when the card
-    has no valid entry (missing file, arms / level absent, a_lin or alpha not finite and > 0): the caller's row is then MISSING, never a substitute."""
-    c, e = _unloaded_entry(level, arms, path)
+def accels_unloaded(cmd: float, arms: str, path=None):
+    """MEASURED acceleration box of the UNLOADED base (arms = "tucked" | "pregrasp"; max over the card's runs and stops at command `cmd`) -> dict(line=Accel, turn=Accel) like accels(), or None when the card
+    has no valid entry (no card path, missing file, arms / command absent, a_lin or alpha not finite and > 0): the caller's row is then MISSING, never a substitute.
+    An entry with a_lin, alpha and w gives both kinds the joint box (a_lin, alpha, w); an entry without w takes the turn's w = box_of(cmd).w (command)."""
+    c, e = _unloaded_entry(cmd, arms, path)
     if e is None or e.get("valid", True) is False:      # an entry with errored / refused drives is no measurement
         return None
     try:
         a_lin, alpha = float(e["a_lin"]), float(e["alpha"])
         n, ns = int(e["n"]), int(e.get("n_stops", 0))
+        w = float(e["w"]) if "w" in e else None
     except (KeyError, TypeError, ValueError):
         return None
-    if not (np.isfinite(a_lin) and np.isfinite(alpha) and a_lin > 0.0 and alpha > 0.0):
+    if not (np.isfinite(a_lin) and np.isfinite(alpha) and a_lin > 0.0 and alpha > 0.0) or (w is not None and not (np.isfinite(w) and w > 0.0)):
         return None
-    nm = Path(path or UNLOADED_CARD).name
+    nm = Path(path or R.BASE_UNLOADED_CARD).name
     src = f"MEASURED {nm} arms={arms}: max over n={n} runs + {ns} stops ({c.get('filter', 'filter not stated')})"
+    if w is not None:
+        return dict(line=Accel(a_lin=a_lin, alpha=alpha, w=w, source="measured", src=src, n=n),
+                    turn=Accel(a_lin=a_lin, alpha=alpha, w=w, source="measured", src=src, n=n))
     return dict(line=Accel(a_lin=a_lin, source="measured", src=src, n=n),
-                turn=Accel(alpha=alpha, w=SW.LEVELS[level][2], source="measured", src=src + "; w = command", n=n))
+                turn=Accel(alpha=alpha, w=BX.box_of(cmd).w, source="measured", src=src + "; w = command", n=n))
 
 
-def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measured", world=None):
-    """admission's base level for a table-behind task: the highest level whose tip row passes on spec.contents (Theta_t); None = refuse.
-    Set world (GeomWorld): the row must pass at every crate-size vertex (contents_specs.size_vertices, M4); the worst vertex is the level's row."""
+def pick_command(task: str, spec, cmds=None, source: str = "measured", world=None):
+    """admission's base command for a table-behind task: the highest command whose tip row passes on spec.contents (Theta_t); None = refuse.  cmds None = the card's commands.
+    A command without a box (accels None) has a MISSING row.
+    Set world (GeomWorld): the row must pass at every crate-size vertex (contents_specs.size_vertices, M4); the worst vertex is the command's row."""
+    cmds = tuple(card_commands() if cmds is None else cmds)
+    acc = {x: accels(x, source) for x in cmds}
     from world_model.v2.checks import base_tip as T
     if CS.is_set_world(world):
         sv = CS.size_vertices(world)
@@ -197,11 +230,11 @@ def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measur
             mm0, c0 = mass_model(task, w), CS.contents_at(spec.contents, w)      # the robot is built once per size vertex; only the object's COM moves with the corner
             for cl, sh in shifts:
                 cont = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels))
-                per.append(T.pick_level(shift_mass_model(mm0, sh), cont, polygons(task), {L: accels(L, source) for L in levels}))
+                per.append(T.pick_command(shift_mass_model(mm0, sh), cont, polygons(task), acc))
                 labs.append(l if len(shifts) == 1 else f"{l}|{cl}")
-        rows = {L: set_tip_row([p[1][L] for p in per], labs) for L in levels}
-        return max((L for L in levels if rows[L].ok), key=levels.index, default=None), rows
-    return T.pick_level(mass_model(task, world), spec.contents, polygons(task), {L: accels(L, source) for L in levels})
+        rows = {x: set_tip_row([p[1][x] for p in per], labs) for x in cmds}
+        return max((x for x in cmds if rows[x].ok), key=cmds.index, default=None), rows
+    return T.pick_command(mass_model(task, world), spec.contents, polygons(task), acc)
 
 
 def true_contents(task: str, world):

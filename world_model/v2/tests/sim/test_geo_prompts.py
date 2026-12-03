@@ -369,7 +369,7 @@ def test_compile_set_mode_needs_set_backend():
     gs = _gs_set()
     plan = PR.canonical_plan(_plan_for(gs), gs)
     with pytest.raises(S.PlanRejected) as e:                    # truth backend active: it would answer for the wrong world
-        PC.compile_plan(plan, TASK, world=_gw(gs), build=False, level="L1")
+        PC.compile_plan(plan, TASK, world=_gw(gs), build=False, cmd=0.25)
     assert e.value.stage == "compile" and "set backend" in " ".join(e.value.reasons)
 
 
@@ -382,19 +382,19 @@ def test_compile_set_mode_on_real_set():
     plan = PR.canonical_plan(_plan_for(gs), gs)
     with BR.use_backend(GW):
         with pytest.raises(S.PlanRejected) as e0:               # the mock plan is the nominal route; this set's goal is 5 cm off it: a named compile reason with the set's numbers
-            PC.compile_plan(plan, TASK, world=gw, build=False, level="L1")
+            PC.compile_plan(plan, TASK, world=gw, build=False, cmd=0.25)
         mm = re.search(r"ends at world xy \((-?[\d.]+), (-?[\d.]+)\), .*from the goal \((-?[\d.]+), (-?[\d.]+)\)", e0.value.reasons[0])
         assert e0.value.stage == "compile" and mm and "crate position set" in e0.value.reasons[0]
         ex, ey, gx, gy = (float(v) for v in mm.groups())
         fix = copy.deepcopy(plan)
         mv = [st for st in fix["steps"] if st["skill"] == "move"][0]
         mv["args"] = dict(mv["args"], dx=round(mv["args"]["dx"] + gx - ex, 4), dy=round(mv["args"]["dy"] + gy - ey, 4))
-        cp = PC.compile_plan(fix, TASK, world=gw, build=False, level="L1")
+        cp = PC.compile_plan(fix, TASK, world=gw, build=False, cmd=0.25)
         assert BR._BACKEND_OVERRIDE is GW
         bad = copy.deepcopy(plan)
         [s for s in bad["steps"] if s["skill"] == "place"][0]["args"]["support"] = "moon"
         with pytest.raises(S.PlanRejected) as e2:               # unknown support: refused at validation against the set spec
-            PC.compile_plan(bad, TASK, world=gw, build=False, level="L1")
+            PC.compile_plan(bad, TASK, world=gw, build=False, cmd=0.25)
         assert e2.value.stage == "schema" and "moon" in " ".join(e2.value.reasons)
         spec = PR.task_spec(TASK, gw)
         assert set(spec["supports"]) == {"counter", "bookcase_l1"} and spec["goal_support"] == "bookcase_l1" and spec["instruction"] == PR.GEO_GOAL
@@ -420,10 +420,10 @@ def test_compile_set_mode_support_without_set_geometry(monkeypatch):
     monkeypatch.setattr(GW, "geo_bounds", no_goal)
     with BR.use_backend(GW):
         with pytest.raises(S.PlanRejected) as e:
-            PC.compile_plan(plan, TASK, world=gw, build=False, level="L1")
+            PC.compile_plan(plan, TASK, world=gw, build=False, cmd=0.25)
     assert "has no set geometry" in " ".join(e.value.reasons)
     monkeypatch.setattr(GW, "geo_bounds", lambda w: dict(real(w), crate=None))
     with BR.use_backend(GW):
         with pytest.raises(S.PlanRejected) as e:
-            PC.compile_plan(plan, TASK, world=gw, build=False, level="L1")
+            PC.compile_plan(plan, TASK, world=gw, build=False, cmd=0.25)
     assert "no crate" in " ".join(e.value.reasons)

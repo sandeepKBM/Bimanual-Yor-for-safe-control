@@ -1,6 +1,6 @@
 """controllers/base_mpc.py -- acceleration-planning MPC of the YOR swerve base (Part C, USER 2026-12-03 "Build base MPC (Rec.)").  SIMULATION ONLY.
 
-Replaces the level-driven PathFollower (trapezoid feed-forward + P feedback + a rate limit on the OPEN-LOOP commanded twist).  The diagnosis
+The only route follower of the base.  A trapezoid feed-forward with P feedback and a rate limit on the OPEN-LOOP commanded twist lets the base lag and then catch up faster than the limit.  The diagnosis
 (docs/status/base_peak_diag_2026-12-03.md) showed the achieved peaks are a catch-up: the base lags the rate-limited command, then closes the lag
 faster than the limit.  This MPC re-plans from the MEASURED pose at every control step; its velocity state is the COMMANDED velocity (the
 command the wheel servos follow), so the command changes at most by the box acceleration per step and a position lag is closed by a new plan
@@ -151,10 +151,10 @@ def rate_limit(v_new, v_old, box, dt=DT):
     return np.asarray(v_old, float) + clip_to_box((np.asarray(v_new, float) - np.asarray(v_old, float)) / dt, box) * dt
 
 
-# ---- the route follower on the swerve base (same interface as robots/yor_base/swerve.PathFollower) ----------------------------------------------
+# ---- the route follower on the swerve base (the interface robots/yor_base/drive.BaseDriver calls) ----------------------------------------------
 class MPCFollower:
     """turn_in_place(dyaw) / drive_line(dist, heading_rel) / hold on the goal, tracked by BaseMPC from the measured state.  The reference is the trapezoid
-    of the command box (feasible for the box).  End test and wall cap as PathFollower (YOR MOVE_TO tolerance, T + SEG_TIMEOUT_S)."""
+    of the command box (feasible for the box).  End test: the YOR MOVE_TO tolerance after the reference ends; wall cap T + SEG_TIMEOUT_S."""
 
     def __init__(self, sb, box: CommandBox):
         self.sb, self.box = sb, box

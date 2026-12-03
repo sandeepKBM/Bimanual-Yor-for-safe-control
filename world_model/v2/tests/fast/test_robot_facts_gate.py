@@ -30,8 +30,12 @@ def _fresh(name):
         i = int(name[len("arm_joint"):-len("_range_rad")])
         m = mujoco.MjModel.from_xml_path(str(REPO / "assets_nero" / "nero_arm_nyugrip.xml"))
         return [round(float(x), 7) for x in m.jnt_range[m.joint(f"joint{i}").id]]
-    if f.endswith(".json"):
-        return {k: dict(n=v["n"], a_lin_m_s2=v["a_lin"], alpha_rad_s2=v["alpha"]) for k, v in json.load(open(V2 / f))["levels"].items()}
+    if name == "base_measured_peak_accel_by_cmd":
+        card = json.load(open(_mod(f).BASE_ACCEL_CARD))["commands"]
+        return {k: dict(n=v["n"], **{kind: dict(a_lin_m_s2=j["a_lin"], alpha_rad_s2=j["alpha"], w_rad_s=j["w"]) for kind, j in v["joint"].items()})
+                for k, v in card.items() if v.get("usable")}
+    if name == "base_command_box":
+        return _mod(f).BASE_COMMAND_BOX_RULE
     m = _mod(f)
     if name == "base_route_max_segments":                  # no cap (USER 11-24) is shown to the model as "any"
         v = getattr(m, const)
@@ -44,8 +48,6 @@ def _fresh(name):
         return m.MANUAL["reach_m"]
     if name == "arm_joint_torque_limit_Nm":
         return [float(m.TAU_MJCF_NM)] * 7
-    if name.startswith("base_level_"):
-        return dict(zip(("v_m_s", "a_m_s2", "w_rad_s", "alpha_rad_s2"), m.LEVELS[name[-2:]]))
     if name == "base_steer_rate_max_rad_s":
         return m.Limits.__dataclass_fields__["steer_rate_max"].default
     if name in ("base_yor_max_vel", "base_yor_max_accel"):

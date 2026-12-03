@@ -18,11 +18,11 @@ What each sub measures (n = jobs; the unit is stated in each summary):
                 contacts -> <out>/grasp_settle/CARD.json (the arm_track card).  One long TCP-error trace at the end of the approach (dt 0.01 s) of the executed grasp (CarryEpisode start free -> executor._run_grasp), post-processed for every
                 (GRASP_SETTLE_MAX_S, GRASP_POLL_S): reached?, settle time, wall.  Also the claw TCP error at the grasp (the safety distribution of CAPTURE_MARGIN_M).
   base_samples  adapters/grasp_rows.grasp_rows with the base end-pose box sampled at N = 9 (nominal + 8 corners, as built) | 25 | 81 points (nested: the 9, then Halton points inside the
-                MEASURED tucked L1 / L2 box); rows that flip ok -> refused with more samples; wall.
+                MEASURED tucked box at commands 0.25 / 0.5); rows that flip ok -> refused with more samples; wall.
   redraw        tilt_measure.set_members redraw counts (natural sets: truth +- the MEASURED zed2i_lab half-widths; stress sets: the crate size interval widened below 0, ASSUMED stress).
   bind          adapters/geom_bind.bind_from_views on fixture boxes of the held-out world perturbed by the MEASURED Sonnet step-10 box errors, per BIND_FRAC (FULL_FRAC fixed).
   plan_now      geom_loop.run_world_geo with mock:geo:oracle / mock:geo:queries / two scripted stand-ins that keep asking for more geometry, per MAX_PLAN_NOW.
-  errbox_class  the E1 error box per (arms, level) vs per route class (|line|, |turn|, segments) from E1 runs.jsonl: widths and grasp-row admit rate on the held-out worlds under each box.
+  errbox_class  the E1 error box per (arms, cmd) vs per route class (|line|, |turn|, segments) from E1 runs.jsonl: widths and grasp-row admit rate on the held-out worlds under each box.
   safety_dists  measure only: claw TCP error at the grasp (from grasp_settle jobs) + the E1 tucked box -> CAPTURE_MARGIN_M; the crate-pose error distribution of the M7 study ->
                 the COM yaw bound and the support-row double count.  No value is chosen.
 """
@@ -45,6 +45,8 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")
 os.environ.setdefault("BIMANUAL_NO_NETWORK", "1")                       # existing switch: no LLM call can leave this process
 
 import numpy as np  # noqa: E402
+from world_model.v2.runs.carry.behind_job import CHECK_CMD
+from world_model.v2.core import results as RES
 from world_model.v2.core.config import config
 from world_model.v2.core.stats import stats
 
@@ -283,12 +285,12 @@ def _plan_dict(w, pre_route, arms):
                 recoveries={str(i): [dict(skill="hold", args={})] for i in range(6 if pre_route is not None else 5)}, fallback=[dict(skill="let_go", args={})])
 
 
-def compile_world(w, pre_route=None, arms="tucked", level="L1"):
+def compile_world(w, pre_route=None, arms="tucked", *, cmd):
     """-> CompiledPlan of the default grasp (pre_route None) or of the pre-grasp base move; raises on a refusal (PlanRejected / PlanRefused / GraspUnreachable ...)."""
     from world_model.v2.proposer import schema as S
     from world_model.v2.proposer import compile as PC
     tp = S.validate(_plan_dict(w, pre_route, arms), TASK, ("counter", "bookcase_l1"))
-    return PC.compile_plan(tp, TASK, world=w, level=level, level_pre=level, build=True)
+    return PC.compile_plan(tp, TASK, world=w, cmd=cmd, cmd_pre=cmd, build=True)
 
 
 def classify_world(i, max_cells=30, arms=None):
@@ -300,7 +302,7 @@ def classify_world(i, max_cells=30, arms=None):
     w = SM.behind_world(TASK, i)[1]
     rec = dict(world=int(i), cls="none", cell=None, route=None, arms=arms, n_tried=0, why_default="", max_cells=int(max_cells))
     try:
-        compile_world(w, None)
+        compile_world(w, None, cmd=CHECK_CMD)
         rec.update(cls="default_ok")
     except Exception as e:                                           # a refusal is the answer, never an error here
         rec["why_default"] = f"{type(e).__name__}: {e}"[:300]
@@ -308,7 +310,7 @@ def classify_world(i, max_cells=30, arms=None):
             rec["n_tried"] += 1
             try:
                 rt = cell_route(w, cell)
-                compile_world(w, rt, arms)
+                compile_world(w, rt, arms, cmd=CHECK_CMD)
             except Exception:
                 continue
             rec.update(cls="base_move", cell=list(cell), route=[list(s) for s in rt])
@@ -325,7 +327,7 @@ def plan_of(i, classes, max_cells=30):
     if cl["cls"] == "none":
         return w, cl, None
     rt = None if cl["cls"] == "default_ok" else tuple((k, v) for k, v in cl["route"])
-    return w, cl, compile_world(w, rt, cl["arms"])
+    return w, cl, compile_world(w, rt, cl["arms"], cmd=CHECK_CMD)
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ job workers
@@ -413,9 +415,9 @@ def w_grasp_settle(p, ctx):
         if cl["cls"] == "base_move":
             rt = cell_route(w, cells[k])
             cl = dict(cl, cell=list(cells[k]), route=[list(x) for x in rt])
-            cp = compile_world(w, rt, cl["arms"])
+            cp = compile_world(w, rt, cl["arms"], cmd=CHECK_CMD)
         else:
-            cp = compile_world(w, None)
+            cp = compile_world(w, None, cmd=CHECK_CMD)
     out = dict(cls=cl["cls"], cell=cl.get("cell"), route=cl.get("route"), arms=cl.get("arms"), cell_k=k, admit_box=p.get("admit_box", "card"))
     if cp is None:
         return out
@@ -498,12 +500,22 @@ def w_grasp_settle(p, ctx):
     return out
 
 
-def _base_boxes(keys=("tucked/L1", "tucked/L2")):
+E1_KEYS = ("tucked/0.25", "tucked/0.5")      # ASSUMED: the end-error card keys of the tucked boxes this sweep scores (commands 0.25 / 0.5 of core/base_box.CARD_GRID)
+
+
+def _end_card() -> dict:
+    """the installed end-pose error card (core/results.BASE_END_ERROR_CARD); None path = not measured: a clear error, never another card."""
+    if RES.BASE_END_ERROR_CARD is None:
+        raise RuntimeError("core/results.BASE_END_ERROR_CARD is None: the base end-pose error card is not measured with the MPC yet")
+    return json.loads(Path(RES.BASE_END_ERROR_CARD).read_text())
+
+
+def _base_boxes(keys=E1_KEYS):
     from world_model.v2.backends import grasp_rows as GR
     out = {}
     for k in keys:
-        arms, lv = k.split("/")
-        b, _c, why = GR.load_card(None, arms, lv)
+        arms, cx = k.split("/")
+        b, _c, why = GR.load_card(None, arms, float(cx))
         out[k] = b if b is not None else None
         if b is None:
             out[k + "_why"] = why
@@ -521,10 +533,10 @@ def w_base_samples(p, ctx):
     out = dict(cls=cl["cls"], arms=cl.get("arms"), runs={})
     if cp is None:
         return out
-    boxes = _base_boxes(tuple(p.get("boxes", ("tucked/L1", "tucked/L2"))))
+    boxes = _base_boxes(tuple(p.get("boxes", E1_KEYS)))
     orig = GR.corners
     try:
-        for bk in p.get("boxes", ("tucked/L1", "tucked/L2")):
+        for bk in p.get("boxes", E1_KEYS):
             box = boxes[bk]
             if box is None:
                 out["runs"][bk] = dict(error=boxes[bk + "_why"])
@@ -697,11 +709,11 @@ def w_plan_now(p, ctx):
     return out
 
 
-def class_boxes(runs, arms="tucked", level="L1", min_n=20):
-    """{class key: dict(n, box, class)} of the E1 runs (status ok, `arms`, `level`) grouped by class_of_route; classes with n < min_n are dropped (stated in the summary).  `runs` = list of E1 records."""
+def class_boxes(runs, arms, cmd, min_n=20):
+    """{class key: dict(n, box, class)} of the E1 runs (status ok, `arms`, `base_cmd`) grouped by class_of_route; classes with n < min_n are dropped (stated in the summary).  `runs` = list of E1 records."""
     groups = {}
     for r in runs:
-        if r.get("status") != "ok" or r["arms"] != arms or r["level"] != level or not r.get("route"):
+        if r.get("status") != "ok" or r["arms"] != arms or r.get("base_cmd") != cmd or not r.get("route"):
             continue
         c = class_of_route([tuple(s) for s in r["route"]])
         groups.setdefault(c["key"], []).append((c, r["err"]))
@@ -1007,7 +1019,7 @@ def heldout_report(worlds):
     return dict(worlds=list(worlds), problems=bad, held_out=not bad, noise_study_worlds=[min(study), max(study), len(study)] if study else None, e1_worlds=e1, fixture_worlds=fx,
                 geom_prior_supports_index=True, n_draws_checked=len(held),
                 tables=dict(err_tables="MEASURED nero/results/geom_noise_2026-11-19/fill_1120b (worlds 0..49, n = 160 per field)", grasp_classes="MEASURED 2026-11-20 grasp alternatives (worlds 0..49)",
-                            e1_card="MEASURED nero/results/base_end_error_2026-11-22/CARD.json (E1 worlds, not indices of held-out sets)", step10="MEASURED step-10 box scores (worlds 0..9)"))
+                            e1_card="MEASURED core/results.BASE_END_ERROR_CARD (E1 worlds, not indices of held-out sets)", step10="MEASURED step-10 box scores (worlds 0..9)"))
 
 
 def build_box_error_model(rows_path=STEP10_ROWS, out_path=BOX_MODEL, spec="claude:claude-sonnet-5-5:high"):
@@ -1080,7 +1092,7 @@ def safety_report(grasp_recs, e1_card, m7_runs=M7_RUNS, m7_hw=M7_HW):
     rall = [max(r["r_claw_m"].values()) for r in grasp_recs if r.get("r_claw_m")]
     rmax = max(rall) if rall else None
     out["r_claw_m"] = dict(max=rmax)
-    for key in ("tucked/L1", "tucked/L2"):
+    for key in E1_KEYS:
         e = (e1_card or {}).get("per", {}).get(key)
         if not e:
             continue
@@ -1136,7 +1148,7 @@ def run_safety_dists(a):
     gdir = Path(a.grasp_settle_dir) if a.grasp_settle_dir else Path(a.out) / "grasp_settle" / "jobs"
     recs = [load_job(f) for f in sorted(gdir.glob("*.json"))] if gdir.exists() else []
     grs = [r["result"] for r in recs if r and r.get("ok") and r.get("result") and r["result"].get("e0")]
-    e1 = json.loads((V2 / "nero/results/base_end_error_2026-11-22/CARD.json").read_text())
+    e1 = _end_card()
     d, md = safety_report(grs, e1)
     p = Path(a.out) / "safety_dists"
     p.mkdir(parents=True, exist_ok=True)
@@ -1163,7 +1175,7 @@ def main(argv=None):
     ap.add_argument("--box-model", default=str(BOX_MODEL), help="bind: the MEASURED box error model (built from the step-10 rows when absent)")
     ap.add_argument("--specs", default="mock:geo:oracle,mock:geo:queries,mock:geo:oracle+until_notice,mock:geo:oracle+always", help="plan_now: comma list (spec[+stand-in])")
     ap.add_argument("--e1-runs", default=str(E1_RUNS_DEFAULT), help="errbox_class: E1 runs.jsonl")
-    ap.add_argument("--e1-level", default="L1,L2", help="errbox_class: levels of the tucked boxes")
+    ap.add_argument("--e1-cmd", default="0.25,0.5", help="errbox_class: commands of the tucked boxes")
     ap.add_argument("--min-class-n", type=int, default=20, help="errbox_class: smallest E1 class (runs) that gets a box")
     ap.add_argument("--grasp-settle-dir", default=None, help="safety_dists: grasp_settle jobs dir (default <out>/grasp_settle/jobs)")
     ap.add_argument("--sub-name", default=None, help="summarize: which sub")
@@ -1203,7 +1215,7 @@ def main(argv=None):
         else:
             jobs = [(cell_job_key(i), dict(base, world=i)) for i in worlds]
     elif a.sub == "base_samples":
-        jobs = [(f"w{i:03d}", dict(world=i, classes=classes, max_cells=a.max_cells, Ns=list(N_GRID), boxes=["tucked/L1", "tucked/L2"])) for i in worlds]
+        jobs = [(f"w{i:03d}", dict(world=i, classes=classes, max_cells=a.max_cells, Ns=list(N_GRID), boxes=list(E1_KEYS))) for i in worlds]
     elif a.sub == "redraw":
         jobs = [(f"w{i:03d}", dict(world=i, n_draws=a.n_draws or 200)) for i in worlds]
     elif a.sub == "bind":
@@ -1215,17 +1227,17 @@ def main(argv=None):
         jobs = [(f"w{i:03d}_{s.replace(':', '-').replace('+', '_')}", dict(world=i, spec=s, classes=classes, ks=list(PLAN_NOW_GRID))) for i in worlds for s in a.specs.split(",")]
     elif a.sub == "errbox_class":
         runs = [json.loads(l) for l in Path(a.e1_runs).read_text().splitlines() if l.strip()]
-        card = json.loads((V2 / "nero/results/base_end_error_2026-11-22/CARD.json").read_text())
+        card = _end_card()
         boxes = {"top-level": card["box"]}
         class_n = {"top-level": card["n"]}
-        for lv in a.e1_level.split(","):
-            key = f"tucked/{lv}"
+        for cx in (float(x) for x in a.e1_cmd.split(",")):
+            key = f"tucked/{cx:g}"
             if card["per"].get(key, {}).get("valid"):
                 boxes[f"key {key}"] = card["per"][key]["box"]
                 class_n[f"key {key}"] = card["per"][key]["n"]
-            for ck, c in class_boxes(runs, "tucked", lv, a.min_class_n).items():
-                boxes[f"class {ck} {lv}"] = c["box"]
-                class_n[f"class {ck} {lv}"] = c["n"]
+            for ck, c in class_boxes(runs, "tucked", cx, a.min_class_n).items():
+                boxes[f"class {ck} {cx:g}"] = c["box"]
+                class_n[f"class {ck} {cx:g}"] = c["n"]
         write_atomic(out / "errbox_class" / "boxes.json", boxes)
         jobs = [(f"w{i:03d}", dict(world=i, classes=classes, max_cells=a.max_cells, boxes=boxes, box_n=class_n)) for i in worlds]
     run_jobs(a.sub, jobs, out, a.procs, resume)

@@ -80,7 +80,7 @@ def test_world2_reaches_carry(result):
     assert run
     names = [(r["phase"], r["name"]) for r in rec["rows"]]
     assert "rule1" in {p for p, _ in names} or "rule1" in json.dumps(run).lower(), names
-    carry_stage = ("pre_grasp_rows", "rule1", "path_rows", "base_level", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built")
+    carry_stage = ("pre_grasp_rows", "rule1", "path_rows", "base_cmd", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built")
     assert rec["outcome"] == "delivered" or rec["refused_by"] in carry_stage, (rec["outcome"], rec["refused_by"], rec["refusal"])
 
 

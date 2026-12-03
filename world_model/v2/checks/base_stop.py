@@ -1,12 +1,12 @@
 """checks/base_stop.py -- Rule 1 rows of the BASE-STOP recovery of a base_move step (11-16).  PURE: no physics / nero / adapters / mujoco import.   SIMULATION ONLY.
 
 The recovery (nero/contents/carry.py CarryEpisode.base_stop, executor phase "base_stop"; stored backup [("base_stop", BASE_STOP_MAX_S), ("hold", 0.5)]):
-the rest of the route is dropped, the twist is rate-limited to 0 at the admitted level's a / alpha, the arms hold, the base stops where it is (it does NOT
+the rest of the route is dropped, the twist is rate-limited to 0 at the admitted command box's a / alpha, the arms hold, the base stops where it is (it does NOT
 return), then holds; program "base_stop_finish" (USER 11-17): after the hold the base FINISHES THE PLANNED ROUTE from the landed pose (base_route.remaining_route) and
 the plan's later steps run, landing on the goal support (an object held in the arms is not a safe landing).  The rows below say whether that is admissible at every branch time.
 
-  trap_state(t, length, vmax, amax)               (s, v) of the rest-to-rest trapezoid / triangle profile (same law as nero/base/swerve.trap_profile, stack/planners/base_route.trap_T)
-  segment_table(route, caps, gap)                 route + level caps -> [segment dict(index, kind, length, vmax, amax, t0, t1)] on the COMMANDED profile (+ rest gap after each)
+  trap_state(t, length, vmax, amax)               (s, v) of the rest-to-rest trapezoid / triangle profile (the law of core/base_box.trap)
+  segment_table(route, box, gap)                  route + command box -> [segment dict(index, kind, length, vmax, amax, t0, t1)] on the COMMANDED profile (+ rest gap after each)
   stop_state(segments, t)                         (segment index | None, s, v) at time t (None = at rest in a gap)
   pose_at(p0, route, segments, t, stop=False)     commanded base pose (x, y, yaw) at t; stop=True = the pose where a stop commanded at t comes to rest (s + v^2 / 2 a)
   recovery_row(skills)                            the step's recovery list -> base_stop.recovery
@@ -15,11 +15,11 @@ the plan's later steps run, landing on the goal support (an object held in the a
                                                   decel start (analytic worst case) to the branch grid; drift_poses adds the MEASURED lateral / yaw drift (four corners)
   interrupted_index(segments, t)                  the segment a stop at t interrupts
   at_rest_row(segments, branch_times, settle, max_s)   base_stop.at_rest   the base is at rest within BASE_STOP_MAX_S
-  base_rows_on_theta(rows)                        base_stop.tip / base_stop.torque   the admitted level's base rows on theta_t (renamed, guarantee and n kept)
+  base_rows_on_theta(rows)                        base_stop.tip / base_stop.torque   the admitted command's base rows on theta_t (renamed, guarantee and n kept)
   landing_hold_row(rest)                          base_stop.landing_hold   the payload rest row at the hold pose (a = 0)
   continuation_row(results)                       base_stop.continuation   the remaining route from the landed pose is collision-free (check_continuation at each branch time)
 
-Labels (AGENTS.md "Bounds and assumptions"): the stop deceleration = the level's a / alpha (MODEL: driver.abort rate-limits the twist to 0 at them); the extra overshoot beyond
+Labels (AGENTS.md "Bounds and assumptions"): the stop deceleration = the command box's a / alpha (MODEL: driver.abort rate-limits the twist to 0 at them); the extra overshoot beyond
 v^2 / 2a and the settle time are MEASURED on the stop card (nero/results/base_stop_card_2026-11-16/CARD.json: extra_overshoot_m / _rad, settle_s, n, src; a max over n, never a bound);
 until that card exists the rows that need it are MISSING (never a pass).  BASE_STOP_MAX_S = 4 s is ASSUMED (carry.BASE_STOP_MAX_S; the planner stores the same number).
 """
@@ -27,44 +27,21 @@ from __future__ import annotations
 
 import math
 
+from world_model.v2.core import base_box as BX
 from world_model.v2.checks.row import Row, missing
 
 BASE_STOP_MAX_S = 4.0        # ASSUMED s: the recovery's timeout (= CarryEpisode.BASE_STOP_MAX_S = closed_chain.BASE_STOP_MAX_S)
 SEG_TIMEOUT_S = 2.0         # ASSUMED USER 11-22 (= base_route.SEG_TIMEOUT_S = nero/base/swerve.SEG_TIMEOUT_S): the driver's wall cap per segment beyond its profile time; the stop rows stay on the NOMINAL timeline
 PRE_STEER_MAX_S = 1.0        # ASSUMED s (= base_route.PRE_STEER_MAX_S = nero/base/drive.PRE_STEER_MAX_S)
-SHIFT_YAW_SCRUB_RAD = math.radians(0.722)   # MEASURED scratchpad/swerve_shift/b.py (sim, base_move shift +0.02 / +0.10 m at L1 / L2, after the steer pre-align), n=4, max |yaw change| over n (not a bound): the yaw the
+SHIFT_YAW_SCRUB_RAD = math.radians(0.722)   # MEASURED scratchpad/swerve_shift/b.py (sim, base_move shift +0.02 / +0.10 m at commands 0.25 / 0.5, after the steer pre-align), n=4, max |yaw change| over n (not a bound): the yaw the
                                             # steer scrub + shift leave; the continuation sweep applies it as a yaw corner (+-, ramped over each shift piece, kept through the later pieces) on top of the card's extra_yaw_rad
 TOL = 1e-9                   # numerical slack on the "stop ends inside the segment" comparison [m | rad]
 
 
 # ---- the commanded profile --------------------------------------------------------------------------------------------------------------
 def trap_state(t: float, length: float, vmax: float, amax: float):
-    """(s, v) at time t of the rest-to-rest trapezoid (triangle when length < vmax^2 / amax) over |length|; unsigned; t clamped to [0, T]."""
-    D = abs(float(length))
-    if D <= 0.0:
-        return 0.0, 0.0
-    ta = vmax / amax
-    if D < vmax * ta:
-        ta = math.sqrt(D / amax)
-        vp, tc = amax * ta, 0.0
-    else:
-        vp, tc = vmax, (D - vmax * ta) / vmax
-    T = 2 * ta + tc
-    t = min(max(float(t), 0.0), T)
-    if t < ta:
-        return 0.5 * amax * t * t, amax * t
-    if t < ta + tc:
-        return 0.5 * amax * ta * ta + vp * (t - ta), vp
-    u = T - t
-    return D - 0.5 * amax * u * u, amax * u
-
-
-def _trap_T(D: float, vmax: float, amax: float) -> float:
-    if D <= 0.0:
-        return 0.0
-    if D >= vmax * vmax / amax:
-        return vmax / amax + D / vmax
-    return 2.0 * math.sqrt(D / amax)
+    """(s, v) at time t of the rest-to-rest trapezoid (triangle when length < vmax^2 / amax) over |length|; unsigned; t clamped to [0, T].  The law of core/base_box.trap."""
+    return BX.trap(abs(float(length)), vmax, amax)[1](float(t))
 
 
 def _profile(D: float, vmax: float, amax: float):
@@ -92,17 +69,16 @@ def eval_times(segments, branch_times) -> list:
     return sorted({round(float(t), 6) for t in list(branch_times) + decel_start_times(segments)})
 
 
-def segment_table(route, caps, gap: float) -> list:
-    """route = ((kind, value m | deg), ...)  (kind line | turn | shift: shift = the internal holonomic sideways piece, stops like a line), caps = (v m/s, a m/s^2, w rad/s, alpha rad/s^2) of the level, gap = rest after each segment [s]
-    -> [dict(index, kind, length (m | rad, abs), vmax, amax, t0, t1)]; t1 = end of the motion, the next segment starts at t1 + gap (as base_route.route_duration)."""
-    v, a, w, al = caps
+def segment_table(route, box, gap: float) -> list:
+    """route = ((kind, value m | deg), ...)  (kind line | turn | shift: shift = the internal holonomic sideways piece, stops like a line), box = the admitted core/base_box.CommandBox, gap = rest after each segment [s]
+    -> [dict(index, kind, length (m | rad, abs), vmax, amax, t0, t1)]; t1 = end of the motion, the next segment starts at t1 + gap (as core/base_box.route_duration)."""
     out, t = [], 0.0
     for i, (k, x) in enumerate(route):
         if k == "shift":                                     # the driver's pre-steer phase (ASSUMED PRE_STEER_MAX_S, USER 11-17 "wait for wheels"): a REST phase at the MAX time (base still, stop distance 0); a stop in it interrupts the shift
             t += PRE_STEER_MAX_S
         D = abs(float(x)) if k in ("line", "shift") else math.radians(abs(float(x)))
-        vm, am = (v, a) if k in ("line", "shift") else (w, al)
-        T = _trap_T(D, vm, am)
+        vm, am = BX.segment_limits(k, box)
+        T = BX.trap(D, vm, am)[0]
         out.append(dict(index=i, kind=str(k), length=D, vmax=float(vm), amax=float(am), t0=t, t1=t + T))
         t += T + gap
     return out
@@ -128,7 +104,7 @@ def interrupted_index(segments, t: float) -> int:
 
 def pose_at(p0, route, segments, t: float, stop: bool = False, extra: dict | None = None):
     """commanded base pose (x, y, yaw) at time t (route poses of base_route.route_poses on the commanded profile).  stop=True: the pose where a stop commanded at t
-    comes to rest = arc length s + v^2 / (2 a), capped at the segment end (MODEL: constant deceleration = the level's a / alpha), plus extra = dict(line=m, turn=rad)
+    comes to rest = arc length s + v^2 / (2 a), capped at the segment end (MODEL: constant deceleration = the command box's a / alpha), plus extra = dict(line=m, turn=rad)
     (the MEASURED overshoot beyond it, along the direction of motion) when given."""
     x, y, yaw = (float(a) for a in p0)
     for sg in segments:
@@ -266,7 +242,7 @@ def in_route_row(segments, branch_times, extra_overshoot: dict | None, sweeps: d
             worst = dict(t=c["t"], segment=c["segment"], kind=c["kind"], excess=c["excess"], sweep=dict(min_dist_m=float(r["min_dist_m"]), worst=r.get("worst")), within_segment=False, slack=float(m))
         if not r["ok"] and (bad is None or m < bad[0]):
             bad = (m, c, r)
-    asm = dict(model="stop distance v^2 / 2a at the level's a / alpha (MODEL) + the MEASURED extra overshoot (max over the card's n); past the segment end: swept at the overshoot pose; "
+    asm = dict(model="stop distance v^2 / 2a at the command box's a / alpha (MODEL) + the MEASURED extra overshoot (max over the card's n); past the segment end: swept at the overshoot pose; "
                      "each moving segment also at its decel start (analytic worst case: stop distance = remaining length)",
                extra_overshoot=extra_overshoot, branch_grid="sampled branch times; triggers between them not checked (the decel-start case of each segment is analytic)")
     nb = len(times)
@@ -317,13 +293,13 @@ def at_rest_row(segments, branch_times, settle_s: float | None, max_s: float = B
 
 def _rename(r: Row | None, name: str) -> Row:
     if r is None:
-        return missing(name, "the row is absent for the admitted level")
+        return missing(name, "the row is absent for the admitted command")
     return Row(name, r.ok, margin=r.margin, unit=r.unit, guarantee=r.guarantee, worst=r.worst, n=r.n, eps_upper=r.eps_upper, assumptions=dict(r.assumptions), why=r.why)
 
 
 def base_rows_on_theta(rows: dict | None) -> list:
-    """rows = {"base_tip": Row, "base_torque": Row, ["base_open_content": Row (tray tasks)]} of the admitted level on theta_t (adapters/base_envelope.pick_level) ->
-    [base_stop.tip, base_stop.torque, (base_stop.open_content when the level has the row)] (guarantee and n kept)."""
+    """rows = {"base_tip": Row, "base_torque": Row, ["base_open_content": Row (tray tasks)]} of the admitted command on theta_t (backends/base_envelope.pick_command) ->
+    [base_stop.tip, base_stop.torque, (base_stop.open_content when the command has the row)] (guarantee and n kept)."""
     rows = rows or {}
     out = [_rename(rows.get("base_tip"), "base_stop.tip"), _rename(rows.get("base_torque"), "base_stop.torque")]
     if rows.get("base_open_content") is not None:

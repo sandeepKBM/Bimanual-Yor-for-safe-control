@@ -24,6 +24,7 @@ BUDGET_P2_DEFAULT = 300.0     # USER 2026-11-28: P2 time cap per process [s] (as
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
+    ap.add_argument("--cmd", type=float, required=True, help="base command x of core/base_box.box_of (no default)")
     ap.add_argument("--workers", type=int, default=N_WORKERS_DEFAULT)
     ap.add_argument("--budget", type=float, default=BUDGET_P2_DEFAULT)
     ap.add_argument("--seed", type=int, default=0)
@@ -37,7 +38,7 @@ def main(argv=None):
     from world_model.v2.planners import hpp_planner as HPL
     out = pathlib.Path(a.out).resolve()
     _, w = behind_world("box_bookcase", a.world, nominal=bool(a.nominal))
-    pj = HPR.build_problem(out, w, BSW, seed=a.seed, budget=dict(P2=a.budget))
+    pj = HPR.build_problem(out, w, BSW, a.cmd, seed=a.seed, budget=dict(P2=a.budget))
     jf = out / "junctions.json"
     t0 = time.time()
     r = subprocess.run([HPL.HPP_PYTHON, str(HPL.SERVER), pj, str(jf), "--parts", "P2", "--junctions-only", "--seed", str(a.seed)],

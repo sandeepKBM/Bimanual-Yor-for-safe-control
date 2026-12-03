@@ -196,13 +196,13 @@ def test_default_keys_unchanged():
     wp = CC.WaypointPlan(("s0_lift", "s1_move", "s2_place"), ((0, 0, 0.18), (-0.2, 0, 0), (0, 0, -0.18)), ("set_down",) * 3)
     inp = CC._nominal_inputs("box", wp)
     assert inp.key() == _old_key(inp)
-    wpb = CC.WaypointPlan(("s0_lift", "s2_place"), ((0, 0, 0.05), (0, 0, -0.05)), ("set_down", "hold"), True, ((1, (("line", -0.5), ("turn", 180.0), ("line", 0.5)), "L1"),))
+    wpb = CC.WaypointPlan(("s0_lift", "s2_place"), ((0, 0, 0.05), (0, 0, -0.05)), ("set_down", "hold"), True, ((1, (("line", -0.5), ("turn", 180.0), ("line", 0.5)), 0.25),))
     inpb = CC._nominal_inputs("box_behind", wpb)
     assert inpb.key() == _old_key(inpb)
     assert set(wpb.key_data()) == {"names", "deltas", "backups", "lands", "base"} and "grasp" not in wp.key_data() and "pre_base" not in wp.key_data()
     g = dataclasses.replace(wpb, grasp=(("same", None, 0.0),))
-    p = dataclasses.replace(g, pre_base=(((("line", 0.05),), "L1", "tucked"),))
-    assert g.key_data() != wpb.key_data() and p.key_data() != g.key_data() and "level" not in str(p.key_data()) and CC.WaypointPlan.from_data(p.key_data(level=True)) == p
+    p = dataclasses.replace(g, pre_base=(((("line", 0.05),), 0.25, "tucked"),))
+    assert g.key_data() != wpb.key_data() and p.key_data() != g.key_data() and "0.25" not in str(p.key_data()) and CC.WaypointPlan.from_data(p.key_data(level=True)) == p
     w2 = dataclasses.replace(inp.world, base_dpose=(0.05, 0.0, 0.0))
     inp2 = CC.PlanInputs(inp.m, w2, {s: inp.q0[s] for s in SIDES}, "box", wp=wp)
     assert inp2.key() != inp.key()

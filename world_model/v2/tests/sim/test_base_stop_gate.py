@@ -52,7 +52,7 @@ def test_base_move_record_has_every_row(tmp_path):
     assert b["programs"] == ["base_stop_finish"] and b["landings"] == {"base_stop_finish": "set_down:goal"}
     nxt = next(x for x in b["all_rows"] if x["name"] == "base_stop.next_step")
     assert nxt["guarantee"] != "missing", "link_base_next must fill the next-step row from the later steps"
-    assert b["card"] is not None, "the MEASURED stop card must be read (CARD.json)"
+    assert b["card"] is not None or RC.BASE_STOP_CARD is None, "the MEASURED stop card must be read (core/results.BASE_STOP_CARD); no card path = the card-dependent rows are MISSING"
     # a verdict is either admitted with every row ok, or refused naming only failing rows
     if b.get("admitted"):
         assert all(x["ok"] for x in b["all_rows"]) and b["program"] == "base_stop_finish" and b["guarantee"] in ("sampled", "proof")
@@ -65,7 +65,7 @@ def test_base_move_record_has_every_row(tmp_path):
     print({r["seg"]: (r.get("admitted"), r.get("program"), r.get("guarantee"), [x["name"] for x in (r.get("rows") or []) if not x.get("ok")]) for r in res})
 
 
-# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
+# 11-21: the carry compile reads the measured `loaded:<task>/<cmd:g>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
 # (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
 from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
 

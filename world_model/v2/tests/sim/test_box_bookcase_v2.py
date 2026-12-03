@@ -117,12 +117,12 @@ def test_v2_goal_and_oracle_plan(monkeypatch, tmp_path):
     tp = PS.validate(d, V2, tuple(PRM.task_spec(V2)["supports"]))
     monkeypatch.setattr(BR, "END_CARDS_EXTRA", ())                                  # the installed card only: it has no v2 key
     for build in (False, True):
-        with pytest.raises(PS.PlanRejected, match=r"missing_card.*loaded:box_bookcase_v2/L1"):
-            PC.compile_plan(tp, V2, world=w, level="L1", build=build)
+        with pytest.raises(PS.PlanRejected, match=r"missing_card.*loaded:box_bookcase_v2/0.25"):
+            PC.compile_plan(tp, V2, world=w, cmd=0.25, build=build)
     p = tmp_path / "SYNTHETIC_CARD.json"
     p.write_text(json.dumps(synthetic_card(tasks=(V2,))))
     monkeypatch.setattr(BR, "END_CARD", str(p))
-    cp = PC.compile_plan(tp, V2, world=w, level="L1", build=False)                # the compile's goal check (xy tolerance, goal support) without the planner
+    cp = PC.compile_plan(tp, V2, world=w, cmd=0.25, build=False)                # the compile's goal check (xy tolerance, goal support) without the planner
     assert cp.goal["miss_m"] <= cp.goal["goal_tol_m"] and cp.goal["end_support"] == "bookcase_l1", cp.goal
     d1 = MK.oracle_plan(V1, 1, "bookcase_l1")                                     # world 1: world 2 of box_bookcase has no route that passes the whole-route check
     assert [s["skill"] for s in d1["steps"]] == ["grasp", "lift", "base_move", "move", "place", "release"]      # box_bookcase keeps its insert step

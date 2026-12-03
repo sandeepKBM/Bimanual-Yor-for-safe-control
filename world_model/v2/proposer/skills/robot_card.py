@@ -42,7 +42,6 @@ def context(facts):
     c = _Ctx({n: _show(f["value"]) for n, f in facts.items()})
     rng = sorted(n for n in facts if n.startswith("arm_joint") and n.endswith("_range_rad"))
     c["arm_joint_count"] = str(len(rng))
-    c["base_level_names"] = "L1, L2, L3"
     return c
 
 
@@ -72,8 +71,8 @@ _LIMITS = (ARM_RANGES + ("arm_joint_speed_deg_s", "arm_joint_torque_limit_Nm", "
                          "arm_plan_joint_accel_limit_rad_s2", "arm_plan_accel_ramp_s",
                          "claw_nut_force_N", "claw_nut_travel_m", "claw_jaw_angle_max_rad", "claw_jaw_gap_open_m", "claw_jaw_gap_closed_m",
                          "claw_handle_thickness_m", "claw_grasp_clearance_per_side_m",
-                         "base_level_L1", "base_level_L2", "base_level_L3", "base_yor_max_vel", "base_yor_max_accel", "base_steer_rate_max_rad_s",
-                         "base_measured_peak_accel_by_level"))
+                         "base_command_box", "base_yor_max_vel", "base_yor_max_accel", "base_steer_rate_max_rad_s",
+                         "base_measured_peak_accel_by_cmd"))
 
 MECHANISM = (
     "Two NERO arms with {arm_joint_count} revolute joints each stand on the torso of a four-wheel swerve base. Each joint has a motor that applies a joint torque. The arm "

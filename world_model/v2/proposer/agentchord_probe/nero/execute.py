@@ -114,7 +114,7 @@ def run_world(args):
     return rec
 
 
-def same_world_trial(task, i, plan_dir, mon_period=0.1, edge_settle=0.3, level=None):
+def same_world_trial(task, i, plan_dir, mon_period=0.1, edge_settle=0.3, cmd=None):
     """THEIR cached compiled graph on exactly the world probe._world(task, probe._seed("e2e", task, i)) (the worlds of nero/contents/same_worlds.py).
     U includes the payload rating: backends/strict_claw.install (strict_claw=True, T_cap=None) is applied to CarryEpisode first.  Payload feedforward
     mass m_hat = prior mid-contents (ASSUMED; as baseline_ungated._trial called by same_worlds 'theirs': the planner has no estimate).
@@ -124,9 +124,9 @@ def same_world_trial(task, i, plan_dir, mon_period=0.1, edge_settle=0.3, level=N
     from world_model.v2.backends.carry import probe as P
     from world_model.v2.backends import strict_claw
     strict_claw.install()
-    if task.endswith("_behind"):                                   # table-behind tasks (swerve base): behind.run_world on world i of smoke.behind_world; level = the base speed cap
+    if task.endswith("_behind"):                                   # table-behind tasks (swerve base): behind.run_world on world i of smoke.behind_world; cmd = the base speed cap command
         from world_model.v2.proposer.agentchord_probe.nero import behind as BH
-        return BH.same_world_trial(task, i, plan_dir, level, mon_period, edge_settle)
+        return BH.same_world_trial(task, i, plan_dir, cmd, mon_period, edge_settle)
     pj = pathlib.Path(plan_dir)
     pj = pj if pj.suffix == ".json" else pj / "plan.json"
     seed = P._seed("e2e", task, i)

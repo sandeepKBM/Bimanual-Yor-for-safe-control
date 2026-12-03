@@ -80,7 +80,7 @@ def test_robot_card_fields(facts):
     assert set(r) == {"id", "kind", *FIVE} and r["id"] == "robot"
     lim = {x["name"]: x for x in r["limits"]}
     assert {"arm_joint1_range_rad", "arm_joint7_range_rad", "arm_joint_speed_deg_s", "arm_payload_kg_per_arm", "arm_joint_torque_limit_Nm", "claw_nut_force_N",
-            "base_level_L1"} <= set(lim)
+            "base_command_box"} <= set(lim)
     assert lim["arm_payload_kg_per_arm"]["value"] == facts["arm_payload_kg_per_arm"]["value"] and lim["arm_joint_torque_limit_Nm"]["tag"] == "MODEL"
     assert lim["arm_joint1_range_rad"]["tag"] == "MODEL" and len(lim["arm_joint1_range_rad"]["value"]) == 2
     assert PR.robot_limits() == r                                              # the prompt's robot text is the card

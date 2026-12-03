@@ -1,12 +1,12 @@
 """runs/base_peak_diag.py -- where the achieved base acceleration peaks come from (SIMULATION ONLY, CPU; Part C step 1 diagnosis).
 
-  python -m world_model.v2.runs.base_peak_diag light|heavy --task tray6|box --level L1|L2|L3 --out DIR [--follower path|mpc]
-  (--follower mpc: the route is driven by controllers/base_mpc.MPCFollower with the level's numbers as the command box)
+  python -m world_model.v2.runs.base_peak_diag light|heavy --task tray6|box --cmd X --out DIR
+  (the route is driven by controllers/base_mpc.MPCFollower; the command box is core/base_box.box_of(X))
 
 Runs the G0 loaded route of runs/base_smoke.py (envs/table_behind/base_episode.run_loaded, unchanged) with one extra read-only step hook that logs,
 per 5 ms step: time, route phase, commanded body twist (SwerveBase._v), measured base velocity (freejoint qvel), steer error |th_cmd - steer| per
 module, wheel reversals, drive-command clipping.  Achieved acceleration uses the G0Monitor filter (|v(t) - v(t - 0.05 s)| / 0.05 s).  Writes
-DIR/<task>_<kind>_<level>.npz (the series) and prints a JSON summary: the top achieved peaks (>= 0.2 s apart), each with the commanded acceleration
+DIR/<task>_<kind>_<cmd>.npz (the series) and prints a JSON summary: the top achieved peaks (>= 0.2 s apart), each with the commanded acceleration
 in the same window, the steer error and reversals within +-0.1 s, and the time from the phase start / to the phase end.
 """
 from __future__ import annotations
@@ -17,6 +17,7 @@ import sys
 
 import numpy as np
 
+import world_model.v2.core.base_box as BX
 from world_model.v2.envs.table_behind import base_episode as BE
 from world_model.v2.envs.table_behind.worlds import heaviest_seed, task_world
 
@@ -29,8 +30,8 @@ SEP_S = 0.2                 # s: minimum spacing of reported peaks
 class StepLog:
     """read-only step hook; finds the base driver among the episode's hooks on the first call."""
 
-    def __init__(self, ep, box=None):
-        self.ep, self.drv, self.rows, self.on, self.box, self.ki = ep, None, [], False, box, None
+    def __init__(self, ep):
+        self.ep, self.drv, self.rows, self.on, self.ki = ep, None, [], False, None
         m = ep.m
         self.dof = m.jnt_dofadr[m.joint("floating_base").id]
 
@@ -41,9 +42,6 @@ class StepLog:
                 return
             if self.ki is not None:
                 self.drv.sb.lim = __import__("dataclasses").replace(self.drv.sb.lim, ki_wheel=float(self.ki))
-            if self.box is not None:                         # --follower mpc: the base MPC at the level's own numbers (same box as the PathFollower)
-                from world_model.v2.controllers import base_mpc as BM_
-                self.drv.make_follower = lambda sb: BM_.MPCFollower(sb, self.box)
         if not getattr(self.drv, "active", False):
             return
         sb, d = self.drv.sb, ep.d
@@ -117,7 +115,10 @@ def main(argv):
             return v
         return default
 
-    level, task, out_dir, follower = opt("--level", "L1"), opt("--task", "tray6"), opt("--out", None), opt("--follower", "path")
+    cmd_s, task, out_dir = opt("--cmd", None), opt("--task", "tray6"), opt("--out", None)
+    if cmd_s is None:
+        raise SystemExit("base_peak_diag: --cmd X is required (a base command; card grid: %s)" % (BX.CARD_GRID,))
+    cmd = float(cmd_s)
     phys = opt("--phys", None)      # diagnosis only (the 50 Hz bisection): substeps=N, wheel_solref=T, drive_kv=K, wheel_mu=F (comma separated)
     ki, qset = opt("--ki", None), opt("--set", None)     # tuning sweep: Limits.ki_wheel [1/s], base_mpc constants NAME=V,... (diagnosis only)
     if qset:
@@ -164,13 +165,7 @@ def main(argv):
     def make_ep(*a, **k):
         ep = orig(*a, **k)
         _phys(ep.m)
-        box = None
-        if follower == "mpc":
-            from world_model.v2.controllers import base_mpc as BM_
-            from world_model.v2.robots.yor_base import swerve as SW
-            v, a, w_, al = SW.LEVELS[level]
-            box = BM_.CommandBox(v=v, a=a, w=w_, alpha=al, src=f"swerve.LEVELS[{level}] (comparison at the same box)")
-        lg = StepLog(ep, box)
+        lg = StepLog(ep)
         lg.ki = ki
         ep.step_hooks.append(lg)
         logs.append(lg)
@@ -178,21 +173,21 @@ def main(argv):
 
     BE.make_ep = make_ep
     try:
-        res = BE.run_loaded(w, base="swerve", turn=True, dz=0.02, level=level, g0=True)
+        res = BE.run_loaded(w, BX.box_of(cmd), base="swerve", turn=True, dz=0.02, g0=True)
     finally:
         BE.make_ep = orig
     lg = logs[0]
     summ, A = analyse(lg.rows, lg.phases)
     os.makedirs(out_dir, exist_ok=True)
-    tag = f"{task}_{kind}_{level}_{follower}" + (f"_ki{ki}" if ki else "") + (f"_{qset.replace('=', '').replace(',', '_')}" if qset else "") + (f"_phys_{phys.replace('=', '').replace(',', '_')}" if phys else "")
+    tag = f"{task}_{kind}_{cmd:g}" + (f"_ki{ki}" if ki else "") + (f"_{qset.replace('=', '').replace(',', '_')}" if qset else "") + (f"_phys_{phys.replace('=', '').replace(',', '_')}" if phys else "")
     np.savez_compressed(os.path.join(out_dir, tag + ".npz"), rows=A, cols=np.array(["t", "phase_id", "vcmd_x", "vcmd_y", "vcmd_wz", "v_x", "v_y", "wz",
                                                                                      "steer_err_max", "n_reversal", "n_clipped"]),
                         phases=np.array([f"{k}:{v}" for k, v in lg.phases.items()]),
                         mods=np.asarray(getattr(lg, "mods", []), float), mods_cols=np.array([f"{n}{i}" for n in ("steer", "th_cmd", "wheel_w", "drive_ctrl") for i in range(4)]))
     summ.update(run=tag, g0_card_peaks={k: (res.get("g0") or {}).get(k) for k in ("base_acc_ach_lin_smooth", "base_acc_ach_ang_smooth")},
-                n_steps=len(lg.rows), sim_only=True, follower=follower, T=res.get("T"), seg_timeouts=res.get("seg_timeouts"),
+                n_steps=len(lg.rows), sim_only=True, base_cmd=cmd, box=BX.as_dict(BX.box_of(cmd)), T=res.get("T"), seg_timeouts=res.get("seg_timeouts"),
                 seg_pos_err_mm=res.get("seg_pos_err_mm"), seg_yaw_err_deg=res.get("seg_yaw_err_deg"),
-                mpc=None if follower != "mpc" or lg.drv is None or lg.drv.last is None else dict(n_solve=lg.drv.last.mpc.n_solve, n_fallback=lg.drv.last.mpc.n_fallback))
+                mpc=None if lg.drv is None or lg.drv.last is None else dict(n_solve=lg.drv.last.mpc.n_solve, n_fallback=lg.drv.last.mpc.n_fallback))
     print(json.dumps(summ, indent=1, default=float))
 
 

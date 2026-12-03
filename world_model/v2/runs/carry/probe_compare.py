@@ -8,7 +8,7 @@ Worlds (the same for every method; bounds rule 8):
           M_stop = empty + probe.c_admit_max(task).  NOTE: the eps of each method are calibrated on these worlds, so truth-in-Theta here is IN-SAMPLE.
 Per (world, method) ONLY the probe runs (no carry): probe.make_probe(method, rng = default_rng(seed), noise=True, adaptive=True).run(M_stop), U incl. the per-claw
 payload row (same_worlds._init_worker), every U kind counted (ep._viol wrapped as forced_admit does).  Recorded: Theta, truth inside (sampled), width, why,
-ceiling (last read L, u_read_max), peak_u (sim truth), U, probe_time, static verdict on Theta and on the TRUE contents point (behind_job._static + base level as
+ceiling (last read L, u_read_max), peak_u (sim truth), U, probe_time, static verdict on Theta and on the TRUE contents point (behind_job._static + base command as
 forced_admit / probe.static_interval), the eps used and their source.  A method whose own CALIB.json is missing refuses to run unless --provisional-eps
 (then it borrows poslift's eps and every record says so).
 
@@ -78,11 +78,11 @@ def job(args):
 
             def verdict(lo, hi):
                 st = BJ._static(task, lo, hi, w, wp0)
-                lvl = None
+                cmd_ = None
                 if st["a_admit"] is not None:
-                    lvl, _ = BE.pick_level(task, P.interval_spec(bt, lo, hi, world=w), BJ.LEVELS, BJ.SOURCE, world=w)
-                return dict(action=st["action"], a_admit=st["a_admit"], u_nom=st["u_nom"], base_level=lvl,
-                            admitted=st["a_admit"] is not None and lvl is not None)
+                    cmd_, _ = BE.pick_command(task, P.interval_spec(bt, lo, hi, world=w), None, BJ.SOURCE, world=w)
+                return dict(action=st["action"], a_admit=st["a_admit"], u_nom=st["u_nom"], base_cmd=cmd_,
+                            admitted=st["a_admit"] is not None and cmd_ is not None)
             plan_id = plan.get("plan_id")
         else:
             bt = task
@@ -93,7 +93,7 @@ def job(args):
 
             def verdict(lo, hi):
                 st = P.static_interval(task, lo, hi, w)
-                return dict(action=st["action"], a_admit=st["a_admit"], u_nom=st["u_nom"], base_level=None, admitted=st["a_admit"] is not None)
+                return dict(action=st["action"], a_admit=st["a_admit"], u_nom=st["u_nom"], base_cmd=None, admitted=st["a_admit"] is not None)
             plan_id = None
         allv = {}
         orig = ep._viol
@@ -188,7 +188,7 @@ def summary(a):
     errs = [r for r in last.values() if "error" in r]
     L = ["# probe-only comparison -- machine-written by probe_compare.summary", "",
          "Same worlds for every method (behind: smoke.behind_world i=0..19; calib: probe._seed('calib') i=0..19, IN-SAMPLE for the eps). Probe only, no carry.",
-         "truth in Theta = sampled (n worlds), not a proof. 'refused (Theta)' = static row (+ base level for the behind tasks) refuses on the probe's Theta; "
+         "truth in Theta = sampled (n worlds), not a proof. 'refused (Theta)' = static row (+ base command for the behind tasks) refuses on the probe's Theta; "
          "'refused (true)' = refuses on the true contents point; 'unneeded' = refused on Theta but admitted on the true point.",
          "U = any U entry during the probe (all kinds, incl. the per-claw payload row on sim truth). ceiling = max last read L over the worlds that did not end free.", "",
          "| method | task | n | err | why (count) | truth in Theta | width kg p50/max | free | ceiling kg | u_read max | peak_u max | U worlds (kinds) | "

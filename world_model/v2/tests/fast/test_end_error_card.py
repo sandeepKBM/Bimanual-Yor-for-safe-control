@@ -70,7 +70,7 @@ def test_jobs_counts_and_ids():
 
 
 def _rec(fam, arms, lv, route, dx, dy, dyaw, U=(), st="ok", stops=(), a=0.3, al=0.4):
-    r = dict(job_id=f"{fam}-{route}-{dx}", family=fam, world=5, cell=[0, 0, 0], route=[list(s) for s in route], arms=arms, level=lv, status=st)
+    r = dict(job_id=f"{fam}-{route}-{dx}", family=fam, world=5, cell=[0, 0, 0], route=[list(s) for s in route], arms=arms, base_cmd=lv, status=st)
     if st == "ok":
         r.update(err=dict(dx_m=dx, dy_m=dy, dyaw_deg=dyaw, along_m=dx, lat_m=dy), U_kinds=list(U), a_lin_route=a, alpha_route=al, tilt_max_deg=0.1, wheels_off_max=0, stops=list(stops))
     return r
@@ -82,25 +82,25 @@ def _stop(a=0.6, al=0.9):
 
 def test_aggregate_box():
     L = (("line", 0.5),)
-    recs = [_rec("C", "tucked", "L1", L, 0.001, -0.002, 0.1, stops=[_stop()]),
-            _rec("G", "tucked", "L1", (("line", 0.2), ("turn", -30.0)), -0.004, 0.001, -0.3, U=["route_unfinished"]),
-            _rec("G", "tucked", "L1", L, 0, 0, 0, st="sweep_refused"), _rec("R", "tucked", "L1", L, 0, 0, 0, st="error"),
-            _rec("C", "tucked", "L2", L, 0.001, 0.001, 0.1), _rec("G", "tucked", "L2", L, 0.0, 0.0, 0.0, U=["collision"]),
-            _rec("C", "pregrasp", "L1", L, 0.003, 0.0, 0.2)]
+    recs = [_rec("C", "tucked", 0.25, L, 0.001, -0.002, 0.1, stops=[_stop()]),
+            _rec("G", "tucked", 0.25, (("line", 0.2), ("turn", -30.0)), -0.004, 0.001, -0.3, U=["route_unfinished"]),
+            _rec("G", "tucked", 0.25, L, 0, 0, 0, st="sweep_refused"), _rec("R", "tucked", 0.25, L, 0, 0, 0, st="error"),
+            _rec("C", "tucked", 0.5, L, 0.001, 0.001, 0.1), _rec("G", "tucked", 0.5, L, 0.0, 0.0, 0.0, U=["collision"]),
+            _rec("C", "pregrasp", 0.25, L, 0.003, 0.0, 0.2)]
     end, unl = E.aggregate(recs)
-    k = end["per"]["tucked/L1"]
+    k = end["per"]["tucked/0.25"]
     assert k["n"] == 2 and not k["valid"] and k["counts"] == dict(n_total=4, n_error=1, n_refused=1) and k["U_kinds"] == ["route_unfinished"]                       # a route_unfinished run is kept
     assert k["box"] == dict(dx_m=[-0.004, 0.004], dy_m=[-0.002, 0.002], dyaw_deg=[-0.3, 0.3])
     assert k["signed"]["dx_m"] == [-0.004, 0.001] and k["covered"] == dict(n_segments_max=2, line_m_max=0.5, turn_deg_max=30.0)
     assert k["n_sweep_refused"] == {"G": 1} and k["n_error"] == {"R": 1}                              # counted, not in n
     assert set(k["by_family"]) == {"C", "G"} and k["by_family"]["C"]["n"] == 1
-    assert not end["per"]["tucked/L2"]["valid"]                                                      # a contact invalidates the key (wheel_liftoff does not since USER 11-22: test_path_dev.test_hover_is_not_a_failure_but_other_kinds_are)
+    assert not end["per"]["tucked/0.5"]["valid"]                                                      # a contact invalidates the key (wheel_liftoff does not since USER 11-22: test_path_dev.test_hover_is_not_a_failure_but_other_kinds_are)
     assert end["n_valid_keys"] == 1 and end["n"] == 1 and end["box"]["dx_m"] == [-0.003, 0.003] and end["tag"] == "MEASURED"
-    u = unl["arms"]["tucked"]["per_level"]["L1"]
+    u = unl["arms"]["tucked"]["per_cmd"]["0.25"]
     assert u["n"] == 2 and u["n_stops"] == 1 and u["a_lin"] == 0.6 and u["alpha"] == 0.9 and u["a_lin_route"] == 0.3 and u["U_kinds"] == []
-    assert "extra_overshoot_m" not in unl["arms"]["tucked"]["per_level"].get("L2", {})              # no stops there: no stop fields
+    assert "extra_overshoot_m" not in unl["arms"]["tucked"]["per_cmd"].get("0.5", {})              # no stops there: no stop fields
     # no valid key: the top-level box is omitted
-    end2, _ = E.aggregate([_rec("C", "tucked", "L1", L, 0, 0, 0, U=["collision"])])
+    end2, _ = E.aggregate([_rec("C", "tucked", 0.25, L, 0, 0, 0, U=["collision"])])
     assert "box" not in end2
 
 

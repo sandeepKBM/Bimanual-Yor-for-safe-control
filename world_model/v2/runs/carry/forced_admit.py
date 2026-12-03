@@ -10,18 +10,18 @@ Per (world, variant) this script repeats the source run's pipeline up to the adm
             the record carries Theta so it can be compared with the source run)
   plan      the proposer's FIRST accepted plan from the source run's cache (offline: no network), the plan every carried box world used (0 re-asks there).
             No Rule 2 re-ask is run.
-  verdicts  recorded, not obeyed: static cell on Theta (the refusal), static cell + base level on the TRUE contents point [c, c] (what the checker would do knowing
+  verdicts  recorded, not obeyed: static cell on Theta (the refusal), static cell + base command on the TRUE contents point [c, c] (what the checker would do knowing
             the mass)
-  carry     FORCED: compile the plan at the variant's base level, set_belief(<variant belief>, a_plan=A_PLAN), the same ramp / hold / run_segments as probe_select.run_world.
+  carry     FORCED: compile the plan at the variant's base command, set_belief(<variant belief>, a_plan=A_PLAN), the same ramp / hold / run_segments as probe_select.run_world.
 Variants (--variants):
-  known:L1|L2|L3   belief = midpoint of the probe interval (what the robot knew), base level forced
-  true:L1|L2|L3    belief = the true contents mass (oracle feedforward), base level forced
+  known:<cmd>   belief = midpoint of the probe interval (what the robot knew), base command <cmd> forced (a float, e.g. 0.25)
+  true:<cmd>    belief = the true contents mass (oracle feedforward), base command <cmd> forced
 A_PLAN = 0.5: the a_admit the static cell gave every admitted world of the source run (7/7).  ASSUMED for the forced runs (the checker gave none on Theta).
 
 Recorded besides the source run's fields: EVERY U violation kind (count, first t) -- CarryEpisode keeps only the first in track["viol"] -- by wrapping ep._viol on the
 instance (no change to carry.py), the base monitor's flagged set, and the FL-MPC counters of each segment (already in the segment dicts).
 
-python -m world_model.v2.runs.carry.forced_admit run --out DIR [--procs N] [--shard k/K] [--variants known:L1,known:L2] [--only box_behind:4,...] [--probe-only]
+python -m world_model.v2.runs.carry.forced_admit run --out DIR [--procs N] [--shard k/K] [--variants known:0.25,known:0.5] [--only box_behind:4,...] [--probe-only]
 python -m world_model.v2.runs.carry.forced_admit summary --out DIR
 """
 from __future__ import annotations
@@ -36,12 +36,14 @@ from pathlib import Path
 
 import numpy as np
 
+import world_model.v2.core.base_box as BX
+
 SRC = Path("/common/users/ss5772/bimanual_data/contents/table_behind_same_2026-11-09/run_n20_v2b")
 PLAN_CACHE = Path("/common/users/ss5772/bimanual_data/contents/table_behind_same_2026-11-09/ours_plans_v2")
 PLAN_SPEC = "codex:gpt-5.6-sol:high"
 A_PLAN = 0.5                     # ASSUMED (see module doc): the a_admit of every admitted world in the source run
 PROBE_METHOD = "claw_guard"      # the default probe method since USER 11-13 (11-19: was poslift, the source run's method); eps = its own calibration, probe.default_calib
-ALL_VARIANTS = ("known:L1", "known:L2", "known:L3", "true:L1", "true:L2", "true:L3")
+ALL_VARIANTS = ("known:0.25", "known:0.5", "known:1", "true:0.25", "true:0.5", "true:1")      # base commands (core/base_box.box_of)
 
 
 def refused_worlds(src=SRC):
@@ -64,7 +66,7 @@ def first_plan(task):
     if task not in _PLANS:
         from world_model.v2.proposer import propose as PP
         from world_model.v2.proposer import compile as PC
-        chk = lambda pl: PC.compile_plan(pl, task, level="L1")
+        chk = lambda pl: PC.compile_plan(pl, task, cmd=BJ.CHECK_CMD)
         plan, cp, rec, info = PP.propose_until_accepted(task, chk, backend_spec=PLAN_SPEC, cache_dir=str(PLAN_CACHE), offline=True)
         if cp is None:
             raise RuntimeError(f"{task}: no accepted plan in the cache ({plan.get('stage')}: {plan.get('reasons')})")
@@ -95,7 +97,8 @@ def job(args):
         from world_model.v2.core import tasks as TK
         from world_model.v2.proposer import compile as PC
         bt = BJ.base_task(task)
-        belief_kind, level = variant.split(":")
+        belief_kind, cmd_s = variant.split(":")
+        cmd = float(cmd_s)
         eps_lo, eps_free = _calib()
         plan, cp = first_plan(task)
         wp0 = cp.wp
@@ -121,19 +124,19 @@ def job(args):
         probe_viol = CR._jsonable(ep.track["viol"])
         st_theta = BJ._static(task, c_lo, c_hi, w, wp0)
         st_true = BJ._static(task, c_true, c_true, w, wp0)
-        lvl_true, rows_true = (None, None)
+        cmd_true, rows_true = (None, None)
         if st_true["a_admit"] is not None:
-            lvl_true, rows_true = BE.pick_level(task, P.interval_spec(bt, c_true, c_true, world=w), BJ.LEVELS, BJ.SOURCE, world=w)
-        rec = dict(task=task, i=i, seed=seed, variant=variant, belief_kind=belief_kind, level=level, a_plan=A_PLAN, plan_id=plan.get("plan_id"),
+            cmd_true, rows_true = BE.pick_command(task, P.interval_spec(bt, c_true, c_true, world=w), None, BJ.SOURCE, world=w)
+        rec = dict(task=task, i=i, seed=seed, variant=variant, belief_kind=belief_kind, base_cmd=cmd, a_plan=A_PLAN, plan_id=plan.get("plan_id"),
                    M_true=M, c_true=c_true, Theta=[pr.M_lo, pr.M_hi], why=why, peak_u=round(getattr(pr, "peak_u", 0.0), 4), probe_viol=probe_viol,
                    verdict_theta=dict(action=st_theta["action"], a_admit=st_theta["a_admit"], u_nom=st_theta["u_nom"]),
-                   verdict_true=dict(action=st_true["action"], a_admit=st_true["a_admit"], u_nom=st_true["u_nom"], base_level=lvl_true,
+                   verdict_true=dict(action=st_true["action"], a_admit=st_true["a_admit"], u_nom=st_true["u_nom"], base_cmd=cmd_true,
                                      base_rows=None if rows_true is None else BJ._rows_json(rows_true)))
         if probe_only:
             rec.update(outcome="probe_only", wall_s=round(time.time() - t0, 1))
             return rec
         belief = 0.5 * (c_lo + c_hi) if belief_kind == "known" else c_true
-        ep.wp, ep.cc = PC.compile_plan(plan, task, build=False, level=level).wp, None
+        ep.wp, ep.cc = PC.compile_plan(plan, task, build=False, cmd=cmd).wp, None
         ep.set_belief(belief, a_plan=A_PLAN)
         m_nom = ep.m_nom
         ep.ctl.mass = pr.m_ff
@@ -228,7 +231,7 @@ def summary(a):
         for r in sorted(po, key=lambda r: (r["task"], r["i"])):
             s = src.get((r["task"], r["i"]), {})
             L.append(f"- {r['task']} {r['i']}: Theta {[round(x, 3) for x in r['Theta']]} vs source {[round(x, 3) for x in (s.get('Theta') or [])]}; why {r['why']}; "
-                     f"verdict on Theta {r['verdict_theta']['action']}; verdict on TRUE mass {r['verdict_true']['action']} level {r['verdict_true']['base_level']}; wall {r['wall_s']} s")
+                     f"verdict on Theta {r['verdict_theta']['action']}; verdict on TRUE mass {r['verdict_true']['action']} cmd {r['verdict_true']['base_cmd']}; wall {r['wall_s']} s")
         L.append("")
     L.append("| task | variant | n | errors | success | safe_success | unsafe | carried w/o U | U kinds (any time, worlds) | first U (worlds) | FL-MPC infeasible (worlds; steps) | U kinds, nominal path (worlds) | U kinds, backup or probe only (worlds) |")
     L.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
@@ -248,7 +251,7 @@ def summary(a):
     for r in sorted(ok, key=lambda r: (r["task"], r["i"], r["variant"])):
         x = r.get("result") or {}
         L.append(f"- {r['task']} {r['i']} {r['variant']}: M_true {r['M_true']:.2f} Theta {[round(t, 2) for t in r['Theta']]} | checker on true mass: {r['verdict_true']['action']} "
-                 f"(level {r['verdict_true']['base_level']}) | {r['outcome']} success={x.get('success')} unsafe={x.get('unsafe')} | all_U {r.get('all_U')} (nominal {sorted(_split_U(r)[0])}; backup or probe only {sorted(_split_U(r)[1])}) base {r.get('base_flagged')} | "
+                 f"(cmd {r['verdict_true']['base_cmd']}) | {r['outcome']} success={x.get('success')} unsafe={x.get('unsafe')} | all_U {r.get('all_U')} (nominal {sorted(_split_U(r)[0])}; backup or probe only {sorted(_split_U(r)[1])}) base {r.get('base_flagged')} | "
                  f"FL infeasible {r['fl']['fl_n_infeasible']}/{r['fl']['fl_steps']} clipped {r['fl']['fl_n_tau_clipped']}")
     for r in errs:
         L.append(f"- ERROR {r['task']} {r['i']} {r['variant']}: {r['error']}")
@@ -262,7 +265,7 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--procs", type=int, default=1)
     ap.add_argument("--shard", default="0/1")
-    ap.add_argument("--variants", default="known:L1,known:L2")
+    ap.add_argument("--variants", default="known:0.25,known:0.5")
     ap.add_argument("--only", default=None, help="task:i,task:i,...")
     ap.add_argument("--probe-only", action="store_true")
     a = ap.parse_args(argv)

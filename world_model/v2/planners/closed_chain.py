@@ -38,6 +38,7 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.core import tasks as TK
 from world_model.v2.robots.nero_arm.srs_ik import SRSArm
 from world_model.v2.backends import base_route as BR
+from world_model.v2.core import base_box as BX
 from world_model.v2.core import types as TY
 from world_model.v2.core.types import DT, SIDES, BimanualPlan, PlanRefused, Segment, SkillCall, TaskSpec  # noqa: F401  (DT, PlanRefused: re-exported names)
 from world_model.v2.robots.nero_arm.chain_kin import fk_check as _fk_check, tcp_pose as _tcp_pose  # noqa: F401  (re-exported names)
@@ -84,12 +85,12 @@ class WaypointPlan:
     deltas: tuple
     backups: tuple
     lands: bool = True
-    base: tuple = ()                 # table-behind (11-09): ((after, route, level),) -- ONE base_move after `after` arm moves (1 <= after <= len(names));
-                                     # route = (("line", m) | ("turn", deg), ...); level "L1".. (the base speed level, does not enter the arm geometry key).
+    base: tuple = ()                 # table-behind (11-09): ((after, route, cmd),) -- ONE base_move after `after` arm moves (1 <= after <= len(names));
+                                     # route = (("line", m) | ("turn", deg), ...); cmd = the base command (float, an element of base_box.CARD_GRID; does not enter the arm geometry key).
                                      # deltas are ARM-SPACE offsets in the BASE frame (start-aligned): the object keeps its base-frame offset across the base move.
     grasp: tuple = ()                # grasp tasks (schema.GRASP_TASKS, 11-20 B3): ((side, roll_deg | None, pitch_deg),) -- the plan STARTS with the grasp step (the claws are open, the object
                                      # stands on its support); () = today's welded start.  The hold pose the carry geometry starts from is the solver's pose for this grasp.
-    pre_base: tuple = ()             # ((route, level, arms),) -- at most one base_move BEFORE the grasp (needs `grasp`); route as in `base`; level = the base speed level; arms in
+    pre_base: tuple = ()             # ((route, cmd, arms),) -- at most one base_move BEFORE the grasp (needs `grasp`); route as in `base`; cmd = the base command; arms in
                                      # ("pregrasp", "tucked") = the arm pose held while the base drives.  The object stays on its support (a static obstacle for the sweep).
 
     def __post_init__(self):
@@ -99,7 +100,7 @@ class WaypointPlan:
             raise ValueError("WaypointPlan: at most one grasp and one pre-grasp base_move")
         if self.pre_base and not self.grasp:
             raise ValueError("WaypointPlan: a pre-grasp base_move needs the grasp step")
-        for a, r, lv in self.base:
+        for a, r, cmd in self.base:
             if not (isinstance(a, int) and 1 <= a <= len(self.names)):
                 raise ValueError(f"WaypointPlan.base: 'after' {a!r} must be an int in 1..{len(self.names)}")
 
@@ -112,21 +113,21 @@ class WaypointPlan:
         return abs(d[0]) < 1e-9 and abs(d[1]) < 1e-9 and d[2] > 0
 
     def key_data(self, level=False):
-        """cache-key / JSON data.  The base route enters the geometry key (it is checked in geometry_for); the level only with level=True (JSON round trip)."""
+        """cache-key / JSON data.  The base route enters the geometry key (it is checked in geometry_for); the command only with level=True (JSON round trip)."""
         d = dict(names=list(self.names), deltas=[[round(float(x), 9) for x in d] for d in self.deltas], backups=list(self.backups), lands=bool(self.lands))
         if self.base:                                                   # fixed-base keys (and cache files) are unchanged
-            d["base"] = [[int(a), [[k, float(v)] for k, v in r]] + ([lv] if level else []) for a, r, lv in self.base]
+            d["base"] = [[int(a), [[k, float(v)] for k, v in r]] + ([_cmd_or_none(cmd)] if level else []) for a, r, cmd in self.base]
         if self.grasp:                                                  # default (welded start) keys are unchanged: the new fields enter only when set
             d["grasp"] = [[str(g[0]), None if g[1] is None else int(g[1]), float(g[2])] for g in self.grasp]
         if self.pre_base:
-            d["pre_base"] = [[[[k, float(v)] for k, v in r], str(arms)] + ([lv] if level else []) for r, lv, arms in self.pre_base]
+            d["pre_base"] = [[[[k, float(v)] for k, v in r], str(arms)] + ([_cmd_or_none(cmd)] if level else []) for r, cmd, arms in self.pre_base]
         return d
 
     @classmethod
     def from_data(cls, w):
-        base = tuple((int(b[0]), tuple((str(k), float(v)) for k, v in b[1]), str(b[2]) if len(b) > 2 else "L1") for b in w.get("base", ()))
+        base = tuple((int(b[0]), tuple((str(k), float(v)) for k, v in b[1]), _cmd_or_none(b[2]) if len(b) > 2 else None) for b in w.get("base", ()))
         grasp = tuple((str(g[0]), None if g[1] is None else int(g[1]), float(g[2])) for g in w.get("grasp", ()))
-        pre = tuple((tuple((str(k), float(v)) for k, v in b[0]), str(b[2]) if len(b) > 2 else "L1", str(b[1])) for b in w.get("pre_base", ()))
+        pre = tuple((tuple((str(k), float(v)) for k, v in b[0]), _cmd_or_none(b[2]) if len(b) > 2 else None, str(b[1])) for b in w.get("pre_base", ()))
         return cls(tuple(w["names"]), tuple(tuple(x) for x in w["deltas"]), tuple(w["backups"]), bool(w["lands"]), base, grasp, pre)
 
 
@@ -210,11 +211,23 @@ def inputs_from_episode(ep):
     wp = getattr(ep, "wp", None)
     if wp is not None and getattr(wp, "grasp", ()) and hasattr(ep, "plan_inputs"):      # 11-20 B4: a plan with a grasp step is keyed on the PLANNING world + the nominal hold (before and after the grasp), as compile / Rule 1 key it
         return ep.plan_inputs()
-    tn = ep.task_name() if callable(getattr(ep, "task_name", None)) else ep.task       # 11-21: the FULL task name (box_bookcase), as inputs_for_world / compile key it: base_route.check reads the loaded card key `loaded:<task>/<level>` from it (ep.task is the object kind)
+    tn = ep.task_name() if callable(getattr(ep, "task_name", None)) else ep.task       # 11-21: the FULL task name (box_bookcase), as inputs_for_world / compile key it: base_route.check reads the loaded card key `loaded:<task>/<cmd:g>` from it (ep.task is the object kind)
     return PlanInputs(ep.m, ep.world, ep.q0, tn, wp=getattr(ep, "wp", None))
 
 
-BASE_LEVEL_DEFAULT = "L1"      # ASSUMED: base speed level written into a default plan (= today's swerve Limits); the admission / caller passes the level it picked (plan(level=...))
+
+
+def _cmd_or_none(c):
+    """a plan's base command (float) or None: a default plan carries None (the arm geometry does not depend on it); timing it needs a command."""
+    return None if c is None else float(c)
+
+
+def _require_cmd(cmd, c0, where):
+    c = cmd if cmd is not None else c0
+    if c is None:
+        raise ValueError(f"{where}: the base command is required (no default): pass plan(cmd=...) or a plan whose base move carries one")
+    return float(c)
+
 BASE_STOP_MAX_S = 4.0          # ASSUMED s: base_stop timeout (= CarryEpisode.BASE_STOP_MAX_S; 11-13 F2)
 def first_passing_route(task, world, try_plan, backend=None, lift_extra_m=0.0):
     """-> (form, WaypointPlan): the first default plan (default_waypoint_form, forms in route_forms order) for which try_plan(form, wp) does not raise.  try_plan runs the WHOLE-route
@@ -284,9 +297,9 @@ def default_waypoint_form(task, world, backend=None, skip_forms=(), lift_extra_m
         # backups (USER 11-17): set_down for every step (landing on the plinth).
         bk = ("set_down", "set_down", "set_down")
         return form, WaypointPlan(("s0_lift", "s1_insert", "s2_place"), ((0.0, 0.0, zc), (ins, 0.0, 0.0), (0.0, 0.0, round(dz, 9))), bk, True,
-                                  ((1, route, BASE_LEVEL_DEFAULT),))
+                                  ((1, route, None),))
     return form, WaypointPlan(("s0_lift", "s2_place"), ((0.0, 0.0, zc), (0.0, 0.0, round(dz, 9))), ("set_down", "hold"), True,
-                              ((1, route, BASE_LEVEL_DEFAULT),))
+                              ((1, route, None),))
 
 
 _WORLD_INPUTS = {}
@@ -1046,12 +1059,12 @@ class RefusedMemo:
 
 
 def _route_memo_extra(inp):
-    """what BR.check / check_pre read besides inp.key(): the effective base clearance (backend CLEARANCE_MIN or the REVIEW override) and the base-move levels (carry_tracking_margin(level, ...)).
+    """what BR.check / check_pre read besides inp.key(): the effective base clearance (backend CLEARANCE_MIN or the REVIEW override) and the base-move commands (carry_tracking_margin(cmd, ...)).
     () for a plan without a base move, so fixed-base keys are unchanged."""
     wp = inp.wp
     if wp is None or not (wp.base or wp.pre_base):
         return ()
-    return (BR._base_clr(BR.default_backend()), tuple(lv for _, _, lv in wp.base), tuple(lv for _, lv, _ in wp.pre_base))
+    return (BR._base_clr(BR.default_backend()), tuple(c for _, _, c in wp.base), tuple(c for _, c, _ in wp.pre_base))
 
 
 def geometry_for(inp: PlanInputs):
@@ -1176,7 +1189,7 @@ class ClosedChainPlanner:
             from world_model.v2.core import registry as RG
             ap = RG.get("grasp_approach", "default")(inp)     # planners/approach.approach_for
             if inp.wp.pre_base:
-                sg0 = _pre_base_segment(inp, ap, args.get("level_pre"), t)
+                sg0 = _pre_base_segment(inp, ap, args.get("cmd_pre"), t)
                 segs.append(sg0)
                 t = sg0.t1
             sg1 = _grasp_segment(inp, ap, t)
@@ -1186,7 +1199,7 @@ class ClosedChainPlanner:
         names = list(cc.geo.bounds)
         for ix, sg in enumerate(names + ["release"]):
             if base is not None and ix == base[0]:                     # the base move between arm move base[0]-1 and base[0]
-                bseg = _base_segment(inp, cc, names[ix - 1], base, args.get("level"), t)
+                bseg = _base_segment(inp, cc, names[ix - 1], base, args.get("cmd"), t)
                 segs.append(bseg)
                 t = bseg.t1
             ph = phases_for(sg)
@@ -1214,20 +1227,21 @@ def _obj_static(inp):
     return lambda t, x=x: x
 
 
-def _pre_base_segment(inp, ap, level, t0):
+def _pre_base_segment(inp, ap, cmd, t0):
     """the base_move BEFORE the grasp: Segment mode "approach", weld off, claws open.  Phases (executor, B4): [("jpath", {side: (n,7) q path}, T)] (the arms go from the start pose TUCKED_Q to
-    the arms pose; absent for arms="tucked"), then [("base_move", ref)].  ref = dict(route, level).  meta: pre_base_ref, q_arm (the pose held during the drive), accel = base card,
+    the arms pose; absent for arms="tucked"), then [("base_move", ref)].  ref = dict(route, base_cmd, box).  meta: pre_base_ref, q_arm (the pose held during the drive), accel = base card,
     backup_phases = base_stop (11-16: always on) -> hold, end_pose = the commanded end pose (the planning world's start pose)."""
-    route, lv, arms = inp.wp.pre_base[0]
-    lv = level or lv or BASE_LEVEL_DEFAULT
+    route, c0, arms = inp.wp.pre_base[0]
+    cmd = _require_cmd(cmd, c0, "pre-grasp base_move")
     be = BR.default_backend()
-    ref = dict(route=[[k, float(v)] for k, v in route], level=lv)
+    box = BX.box_of(cmd)
+    ref = dict(route=[[k, float(v)] for k, v in route], base_cmd=cmd, box=BX.as_dict(box))
     q_arm = ap.q_arm(arms)
     phases, t = [], 0.0
     if arms == "pregrasp" and ap.to_pre is not None:
         phases.append(("jpath", {s: ap.to_pre.q[s] for s in SIDES}, ap.to_pre.T))
         t += ap.to_pre.T
-    dur_base = BR.route_duration(route, lv, be.levels())
+    dur_base = BR.route_horizon(route, box)
     phases.append(("base_move", ref))
     pc = ap.to_pre if (arms == "pregrasp" and ap.to_pre is not None) else None
     q_end = {s: (q_arm[s].copy(), np.zeros(7), np.zeros(7)) for s in SIDES}
@@ -1236,7 +1250,7 @@ def _pre_base_segment(inp, ap, level, t0):
 
     def qf(tt, pc=pc, q_end=q_end, t_arm=t_arm):
         return _q_ref(pc)(tt) if (pc is not None and tt < t_arm) else q_end
-    meta = dict(phases=phases, pre_base_ref=ref, q_arm=q_arm, arms=arms, claw_open=ap.claw_open, standoff_m=ap.standoff_m, accel=dict(source="base_card", level=lv), backup_phases=[("base_stop", BASE_STOP_MAX_S), ("hold", 0.5)],
+    meta = dict(phases=phases, pre_base_ref=ref, q_arm=q_arm, arms=arms, claw_open=ap.claw_open, standoff_m=ap.standoff_m, accel=dict(source="base_card", base_cmd=cmd), backup_phases=[("base_stop", BASE_STOP_MAX_S), ("hold", 0.5)],
                 end_pose=list(BR.route_end(BR.route_start(tuple(be.start_pose(inp.world)), tuple(route)), tuple(route))), cc=None)
     return Segment(mode="approach", t0=t0, t1=t0 + t_arm + dur_base, q_ref=qf, x_obj=_obj_static(inp), weld={s: False for s in SIDES}, gripper={s: ap.claw_open for s in SIDES}, meta=meta)
 
@@ -1270,18 +1284,18 @@ def _grasp_segment(inp, ap, t0):
     return Segment(mode="grasp", t0=t0, t1=t0 + dur, q_ref=qf, x_obj=_obj_static(inp), weld={s: False for s in SIDES}, gripper={s: 0.0 for s in SIDES}, meta=meta)
 
 
-def _base_segment(inp, cc, prev, base, level, t0):
+def _base_segment(inp, cc, prev, base, cmd, t0):
     """the Segment of a base move: mode "carry" (no new Mode literal), phases [("base_move", ref)], arms hold the last planned q of the previous move (ASSUMED A4).
-    ref = dict(route=[[kind, value], ...], level).  meta: base_ref, accel = dict(source="base_card", level), backup_phases = [(base_stop, BASE_STOP_MAX_S), (hold, 0.5)] by default (11-16; rows: checks/base_stop.py)."""
-    after, route, lv = base
-    lv = level or lv or BASE_LEVEL_DEFAULT
-    be = BR.default_backend()
-    ref = dict(route=[[k, float(v)] for k, v in route], level=lv)
+    ref = dict(route=[[kind, value], ...], base_cmd, box).  meta: base_ref, accel = dict(source="base_card", base_cmd), backup_phases = [(base_stop, BASE_STOP_MAX_S), (hold, 0.5)] by default (11-16; rows: checks/base_stop.py)."""
+    after, route, c0 = base
+    cmd = _require_cmd(cmd, c0, "base_move")
+    box = BX.box_of(cmd)
+    ref = dict(route=[[k, float(v)] for k, v in route], base_cmd=cmd, box=BX.as_dict(box))
     pc = cc.pieces[prev]
     q_end = {s: (pc.q[s][-1].copy(), np.zeros(7), np.zeros(7)) for s in SIDES}
-    dur = BR.route_duration(route, lv, be.levels())
+    dur = BR.route_horizon(route, box)
     bk = [("base_stop", BASE_STOP_MAX_S), ("hold", 0.5)]     # 11-16: base_stop recovery always on
-    meta = dict(phases=[("base_move", ref)], base_ref=ref, accel=dict(source="base_card", level=lv), backup_phases=bk, cc=cc,
+    meta = dict(phases=[("base_move", ref)], base_ref=ref, accel=dict(source="base_card", base_cmd=cmd), backup_phases=bk, cc=cc,
                 end_pose=cc.geo.info.get("base", {}).get("end_pose"))
     return Segment(mode="carry", t0=t0, t1=t0 + dur, q_ref=lambda t, q=q_end: q, x_obj=None, weld={s: True for s in SIDES}, meta=meta)
 
@@ -1337,8 +1351,8 @@ def assumptions():
         ramp_t_s=A(RAMP_T_S, "box-filter width of the TOPP-RA path acceleration = jerk-limited ramp at piece ends and the accel->decel flip [s] (USER 11-17)"),
         kinematics=dict(tag="MODEL", src="SRS constants read from the compiled MJCF; every chosen q FK-validated (MuJoCo)"),
         base_route=A(dict(MAX_SEGMENTS=BR.MAX_SEGMENTS, MAX_LINE_M=BR.MAX_LINE_M, MAX_TURN_DEG=BR.MAX_TURN_DEG, STEP_M=BR.STEP_M, STEP_DEG=BR.STEP_DEG, GAP_S=BR.GAP_S,
-                         level_default=BASE_LEVEL_DEFAULT),
-                     "table-behind base_move ranges, sweep sampling (A7), rest gap, default level (ASSUMED; design section 8); the tracking margin is MEASURED per key and reported in info (tracking_margin_m / _tag / _src of geo.info['base'] and ['pre_base'])"))
+                         cmd_default=None),
+                     "table-behind base_move ranges, sweep sampling (A7), rest gap, no default command (the caller passes it; design section 8); the tracking margin is MEASURED per key and reported in info (tracking_margin_m / _tag / _src of geo.info['base'] and ['pre_base'])"))
 
 
 # ----------------------------------------------------------------------------------------------------------------------- static-admission hooks

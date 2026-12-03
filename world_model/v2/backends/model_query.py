@@ -231,12 +231,13 @@ def _path_query(p, backend, world, task=None):
         off = (math.cos(yaw0) * dx + math.sin(yaw0) * dy, -math.sin(yaw0) * dx + math.cos(yaw0) * dy, 0.0)      # world shift -> start frame (R0^T)
     from world_model.v2.backends import base_route as BR
     tname = getattr(task, "name", task)
-    margin, mtag, msrc, mlevel = BR.query_tracking_margin(tname, tuple(backend.levels()) if hasattr(backend, "levels") else (), card_path=None)
+    from world_model.v2.core import base_box as BX
+    margin, mtag, msrc, mcmd = BR.query_tracking_margin(tname, BX.CARD_GRID, card_path=None)
     if margin is None:                                                         # fail closed: the plan rule needs the MEASURED card margin
         raise GeometryMissing(f"path_clear: the plan's base_move rule needs the tracking margin of the end-error card: {mtag}")
     thr, clr = BR.sweep_threshold(backend, margin)                            # the ONE whole-route rule of base_route.check: CLEARANCE_MIN + card margin
     rule = dict(name="base_route.check: sweep min distance >= CLEARANCE_MIN + MEASURED tracking margin", clearance_min_m=clr, tracking_margin_m=margin,
-                threshold_m=thr, margin_level=mlevel, margin_tag=mtag, margin_src=msrc, margin_note="largest over the levels with a valid loaded entry; route coverage not judged")
+                threshold_m=thr, margin_cmd=mcmd, margin_tag=mtag, margin_src=msrc, margin_note="largest over the card commands with a valid loaded entry; route coverage not judged")
     r = backend.sweep(world, poses, obj_off=off, clearance_min=thr)
     md = float(r["min_dist"])
     vals = dict(min_dist_m=md, clearance_min_m=thr, rule=rule, n_poses=int(r.get("n_poses", len(poses))), worst=r.get("worst"),

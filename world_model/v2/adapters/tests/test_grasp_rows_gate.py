@@ -45,9 +45,9 @@ def _card(tmp_path):
 
 
 def _unloaded_fixture(tmp_path, arms="pregrasp"):
-    """SYNTHETIC test fixture (not a measurement): the unloaded card with the numbers of the loaded G0b card at L1 (what the unloaded row used before E1), so the tip row keeps its old verdict."""
+    """SYNTHETIC test fixture (not a measurement): the unloaded card with the numbers of the loaded card at command 0.25, so the unloaded tip row has an entry."""
     p = tmp_path / "UNLOADED_FIXTURE.json"
-    p.write_text(json.dumps(dict(filter="SYNTHETIC TEST FIXTURE", arms={arms: dict(levels=["L1"], per_level=dict(L1=dict(n=1, n_stops=0, a_lin=0.8472, alpha=1.7736)))})))
+    p.write_text(json.dumps(dict(filter="SYNTHETIC TEST FIXTURE", arms={arms: dict(commands=[0.25], per_cmd={"0.25": dict(n=1, n_stops=0, a_lin=0.8472, alpha=1.7736)})})))
     return str(p)
 
 
@@ -60,7 +60,7 @@ def test_missing_card_refuses(tmp_path):
     """USER 11-21: the end-pose card applies only after a drive, so a missing card refuses a plan WITH a pre-grasp base move; a no-move plan never reads it
     (test_grasp_rows_nomove.py)."""
     w2 = SMW.behind_world(TASK, 2)[1]
-    wp = dataclasses.replace(_wp_grasp_only(), pre_base=(((("line", 0.05),), "L1", "tucked"),))
+    wp = dataclasses.replace(_wp_grasp_only(), pre_base=(((("line", 0.05),), 0.25, "tucked"),))
     missing = str(tmp_path / "no_such_CARD.json")
     box, card, why = GR.load_card(missing)
     assert box is None and why.startswith("missing_card")
@@ -87,28 +87,28 @@ def _per_card(tmp_path, **over):
     e = dict(box=dict(dx_m=[-0.002, 0.002], dy_m=[-0.003, 0.003], dyaw_deg=[-0.2, 0.2]), valid=True, U_kinds=[], n=10, covered=dict(n_segments_max=2, line_m_max=0.3, turn_deg_max=20.0))
     e.update(over)
     p = tmp_path / "PER.json"
-    p.write_text(json.dumps({"box": {"dx_m": [-0.01, 0.01], "dy_m": [-0.01, 0.01], "dyaw_deg": [-1.0, 1.0]}, "per": {"tucked/L1": e}}))
+    p.write_text(json.dumps({"box": {"dx_m": [-0.01, 0.01], "dy_m": [-0.01, 0.01], "dyaw_deg": [-1.0, 1.0]}, "per": {"tucked/0.25": e}}))
     return str(p)
 
 
 def test_load_card_per_key(tmp_path):
-    """E1 (11-20): the box is per arms / level and covers a route family; absent / invalid / uncovered keys fail closed; a card without `per` keeps the top-level box"""
+    """E1 (11-20): the box is per arms / command and covers a route family; absent / invalid / uncovered keys fail closed; a card without `per` keeps the top-level box"""
     route = (("line", 0.2), ("turn", 10.0))
-    box, _, why = GR.load_card(_per_card(tmp_path), "tucked", "L1", route)
+    box, _, why = GR.load_card(_per_card(tmp_path), "tucked", 0.25, route)
     assert why == "" and box["dx_m"] == (-0.002, 0.002) and box["dyaw_deg"] == (-0.2, 0.2)
-    assert GR.load_card(_per_card(tmp_path), "tucked", "L2", route)[2].startswith("missing_card: no box measured for tucked/L2")
-    assert GR.load_card(_per_card(tmp_path), "pregrasp", "L1", route)[0] is None
-    b2, _, w2 = GR.load_card(_per_card(tmp_path, valid=False, U_kinds=["wheel_liftoff"]), "tucked", "L1", route)
+    assert GR.load_card(_per_card(tmp_path), "tucked", 0.5, route)[2].startswith("missing_card: no box measured for tucked/0.5")
+    assert GR.load_card(_per_card(tmp_path), "pregrasp", 0.25, route)[0] is None
+    b2, _, w2 = GR.load_card(_per_card(tmp_path, valid=False, U_kinds=["wheel_liftoff"]), "tucked", 0.25, route)
     assert b2 is None and "invalid" in w2 and "wheel_liftoff" in w2
     for r, frag in (((("line", 0.4),), "line"), ((("turn", -25.0),), "turn"), ((("line", 0.1),) * 2 + (("line", 0.4),), "line")):
-        b3, _, w3 = GR.load_card(_per_card(tmp_path), "tucked", "L1", r)
+        b3, _, w3 = GR.load_card(_per_card(tmp_path), "tucked", 0.25, r)
         assert b3 is None and "outside the measured family" in w3 and frag in w3
-    b4, _, w4 = GR.load_card(_per_card(tmp_path), "tucked", "L1", (("line", 0.1),) * 3)                # more segments than measured: relaxed (ASSUMED, USER 11-24), ranges still bind
+    b4, _, w4 = GR.load_card(_per_card(tmp_path), "tucked", 0.25, (("line", 0.1),) * 3)                # more segments than measured: relaxed (ASSUMED, USER 11-24), ranges still bind
     assert b4 is not None and w4 == ""
     assert GR.load_card(_per_card(tmp_path), None)[0]["dx_m"] == (-0.01, 0.01)                       # no pre-grasp move: the top-level box
-    assert GR.load_card(_card(tmp_path), "tucked", "L1", route)[0] == {k: tuple(v) for k, v in TEST_BOX.items()}      # a fixture card without `per`
+    assert GR.load_card(_card(tmp_path), "tucked", 0.25, route)[0] == {k: tuple(v) for k, v in TEST_BOX.items()}      # a fixture card without `per`
     bad = _per_card(tmp_path, box=dict(dx_m=[0.0, 1.0]))
-    assert GR.load_card(bad, "tucked", "L1", route)[0] is None
+    assert GR.load_card(bad, "tucked", 0.25, route)[0] is None
 
 
 def test_unloaded_tip_row_reads_the_unloaded_card_or_is_missing(tmp_path):
@@ -118,13 +118,13 @@ def test_unloaded_tip_row_reads_the_unloaded_card_or_is_missing(tmp_path):
     w2 = SMW.behind_world(TASK, 2)[1]
     q = AP.tucked_q()
     nope = str(tmp_path / "nope.json")
-    r = GR._tip_unloaded(TASK, q, "L1", "tucked", nope)
+    r = GR._tip_unloaded(TASK, q, 0.25, "tucked", nope)
     assert r.guarantee == "missing" and not r.ok and "unloaded base card" in r.why
-    recs = GR.pre_base_rows(w2, dc.replace(_wp_grasp_only(), pre_base=(((("line", 0.05),), "L1", "tucked"),)), task=TASK, unloaded_card_path=nope)
+    recs = GR.pre_base_rows(w2, dc.replace(_wp_grasp_only(), pre_base=(((("line", 0.05),), 0.25, "tucked"),)), task=TASK, unloaded_card_path=nope)
     assert [x["name"] for x in recs if x["name"] == "pre_base_tip_unloaded"] == ["pre_base_tip_unloaded"] and [x for x in recs if x["name"] == "pre_base_tip_unloaded"][0]["guarantee"] == "missing"
     c = tmp_path / "U.json"
-    c.write_text(json.dumps(dict(filter="f", arms=dict(tucked=dict(levels=["L1"], per_level=dict(L1=dict(n=3, n_stops=0, a_lin=0.3, alpha=0.5)))))))
-    r2 = GR._tip_unloaded(TASK, q, "L1", "tucked", str(c))
+    c.write_text(json.dumps(dict(filter="f", arms=dict(tucked=dict(commands=[0.25], per_cmd={"0.25": dict(n=3, n_stops=0, a_lin=0.3, alpha=0.5)})))))
+    r2 = GR._tip_unloaded(TASK, q, 0.25, "tucked", str(c))
     assert r2.guarantee == "sampled" and r2.assumptions["unloaded_accel"] == GR.UNLOADED_TAG and r2.assumptions["accel"]["line"]["source"] == "measured"
 
 
@@ -140,7 +140,7 @@ def test_A_world_refuses_with_evidence(tmp_path):
     assert pre["refused_by"] == "pre_grasp_rows" and pre["ran"] is False and "grasp_unreachable" in pre["refused"]
     # (2) world 2, the REAL pre-grasp rows (planner claw opening): the drive sweep passes, with n = the sampled poses
     w2 = SMW.behind_world(TASK, 2)[1]
-    wp2 = dataclasses.replace(_wp_grasp_only(), pre_base=((T.NET_ZERO, "L1", "pregrasp"),))
+    wp2 = dataclasses.replace(_wp_grasp_only(), pre_base=((T.NET_ZERO, 0.25, "pregrasp"),))
     rows2 = GR.pre_base_rows(w2, wp2, task=TASK, tip=False)
     assert [r["name"] for r in rows2] == ["pre_base_sweep"] and rows2[0]["ok"] and rows2[0]["margin"] > 0.0 and rows2[0]["guarantee"] == "sampled", rows2
 
@@ -153,7 +153,7 @@ def test_unloaded_mass_model():
     assert unl.labels.get("unloaded") and len(unl.m) == len(loaded.m) - 1
     assert 0.0 < unl.m.sum() < loaded.m.sum() and np.isclose(unl.m.sum(), loaded.labels["robot_mass"], atol=1e-6)
     from world_model.v2.checks import base_tip as TIP
-    assert TIP.zmp_margin(unl.m, unl.p, BT.polygons("box_bookcase")["line"], "line", BT.accels("L1", "measured")["line"])[0] > 0.0      # the unloaded base stands well inside its polygon at L1
+    assert TIP.zmp_margin(unl.m, unl.p, BT.polygons("box_bookcase")["line"], "line", BT.accels(0.25, "measured")["line"])[0] > 0.0      # the unloaded base stands well inside its polygon at command 0.25
 
 
 def test_B_world_rows_refuse_with_evidence(tmp_path):
@@ -166,7 +166,7 @@ def test_B_world_rows_refuse_with_evidence(tmp_path):
     d = MK.fixture_plan_v2(TASK, "pregrasp")
     assert [s["skill"] for s in d["steps"]][:2] == ["base_move", "grasp"]
     with pytest.raises(S.PlanRejected):
-        PC.compile_plan(S.validate(d, TASK, ("counter", "bookcase_l1")), TASK, world=w2, level="L1", level_pre="L1", build=False)
+        PC.compile_plan(S.validate(d, TASK, ("counter", "bookcase_l1")), TASK, world=w2, cmd=0.25, cmd_pre=0.25, build=False)
     cp = T._compile(w2, T.NET_ZERO, "pregrasp")                                              # build=True: approach + check_pre with the planner's claw opening
     assert cp.wp.grasp and cp.wp.pre_base and [s["name"] for s in cp.steps][:2] == ["s0_pre_base_move", "s1_grasp"]
     ep = CR.CarryEpisode(w2, wp=cp.wp, base="swerve", goal_support=GOAL, m_hat=0.0, fric_comp=True)
@@ -197,7 +197,7 @@ def test_compile_unreachable_is_planner_rejection(monkeypatch):
         raise ge.value
     monkeypatch.setattr(PC, "_compile_plan", boom)
     with pytest.raises(S.PlanRejected) as ei:
-        PC.compile_plan(S.validate(T._plan_dict(SMW.behind_world(TASK, 2)[1], None), TASK, ("counter", "bookcase_l1")), TASK, world=w10, level="L1")
+        PC.compile_plan(S.validate(T._plan_dict(SMW.behind_world(TASK, 2)[1], None), TASK, ("counter", "bookcase_l1")), TASK, world=w10, cmd=0.25)
     assert ei.value.stage == "planner" and "reason=grasp_unreachable" in ei.value.reasons and any(r.startswith("evidence=") for r in ei.value.reasons), ei.value.reasons
 
 
@@ -234,7 +234,7 @@ def test_approach_row_is_robot_pair_and_catches_robot_counter(tmp_path):
     assert rb["worst"]["pair"] != ra["worst"]["pair"] or rb["worst"]["dist_m"] < ra["worst"]["dist_m"]
 
 
-# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is valid yet (production refuses missing_card).  SYNTHETIC TEST FIXTURE card
+# 11-21: the carry compile reads the measured `loaded:<task>/<cmd:g>` key of the END card (base_route.carry_tracking_margin); none is valid yet (production refuses missing_card).  SYNTHETIC TEST FIXTURE card
 # (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
 import pytest  # noqa: E402
 from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401

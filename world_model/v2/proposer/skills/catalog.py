@@ -320,14 +320,14 @@ CARDS = {c.id: c for c in (
               "the base rotation centre. Each of the four wheel modules is steered by a position servo and driven by a velocity servo. For every segment the controller follows a trapezoidal "
               "speed profile (accelerate, cruise, decelerate to rest, then a rest gap of {base_route_rest_gap_s} s) with feed-forward from the profile and feedback on the pose error; "
               "the steer targets are slew-limited and the twist command is reduced while a module's steer angle is far from its target. The arm joints hold their reference positions "
-              "while the base moves, so the arms turn and move with the base and the object, held by both claws, rides on the robot. The speed level (a set of speed and acceleration "
-              "limits) is chosen by the checker's stability admission (a zero-moment-point test against the wheel polygon), not by the plan.",
+              "while the base moves, so the arms turn and move with the base and the object, held by both claws, rides on the robot. The base command box (speed, acceleration, yaw rate and yaw acceleration limits) "
+              "is chosen by the checker's stability admission (a zero-moment-point test against the wheel polygon) from the measured card, not by the plan.",
               (dict(name="route", type="list of segments", unit="-", range="1..{base_route_max_segments} segments; each segment is an object with exactly one key, line (m) or turn (deg)"),
                dict(name="line", type="number", unit="m", range="[-{base_route_max_line_m}, {base_route_max_line_m}]"),
                dict(name="turn", type="number", unit="deg, counter-clockwise", range="[-{base_route_max_turn_deg}, {base_route_max_turn_deg}]")),
               "The base pose (x, y, yaw in the world frame) and, through it, the world pose of both arms and of the held object. The arm joint positions, the claw opening and what is held "
               "do not change.",
-              ("base_level_L1", "base_level_L2", "base_level_L3", "base_yor_max_vel", "base_yor_max_accel", "base_steer_rate_max_rad_s", "base_measured_peak_accel_by_level",
+              ("base_command_box", "base_yor_max_vel", "base_yor_max_accel", "base_steer_rate_max_rad_s", "base_measured_peak_accel_by_cmd",
                "base_route_max_segments", "base_route_max_line_m", "base_route_max_turn_deg", "base_route_rest_gap_s", "step_min_height_above_start_support_m"),
               ("end exactly on the commanded pose: the base ends with a non-zero pose error", "drive sideways: a route has line and turn segments only", "choose its speed or acceleration",
                "move an arm joint while it drives", "go through a modelled counter or table: the planner refuses a route that sweeps the base, arms or object into one")),

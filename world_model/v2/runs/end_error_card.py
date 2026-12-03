@@ -1,12 +1,12 @@
 """runs/end_error_card.py -- MEASURED base end-pose error box of the PRE-GRASP base move + MEASURED unloaded base card (P0-6).  SIMULATION ONLY, CPU, no network, no LLM, no hardware.
 
 Two cards come out of the same runs (design: scratchpad/design/E1_measure.md; owner amendments 11-20 listed below):
-  END card       nero/results/base_end_error_2026-11-22/CARD.json   one box per (arms, level): the base end pose after the pre-grasp drive minus the COMMANDED end pose.  Read by adapters/grasp_rows.
-  UNLOADED card  nero/results/base_card_unloaded_2026-11-22/CARD.json   per arms, per level: achieved peak a_lin / alpha of the unloaded base (route and stop peaks) and the stop fields
+  END card       core/results.BASE_END_ERROR_CARD   one box per (arms, cmd): the base end pose after the pre-grasp drive minus the COMMANDED end pose.  Read by adapters/grasp_rows.
+  UNLOADED card  core/results.BASE_UNLOADED_CARD   per arms, per cmd: achieved peak a_lin / alpha of the unloaded base (route and stop peaks) and the stop fields
                  (same names as the loaded stop card, so rule1_contents.base_stop_card validates a per-arms sub-card).  Read by adapters/base_tip_model.accels_unloaded / unloaded_stop_card.
 
 Error definition (both cards): err = end pose - BR.route_end(base_sweep.start_pose(run world), route); the end pose is read after drive.run returns (last rest gap + END_SETTLE_S);
-dyaw wrapped to [-180, 180) deg; world frame.  The drive is the executor's own (`_pre_base_segment` phases: jpath to q_pre for arms = pregrasp, then base_move at the level), no finish
+dyaw wrapped to [-180, 180) deg; world frame.  The drive is the executor's own (`_pre_base_segment` phases: jpath to q_pre for arms = pregrasp, then base_move at the command box), no finish
 correction afterwards (none exists: the grasp starts from wherever the base stopped).
 
 Route families (the error box is for the PRE-GRASP move only; the carry route is not consumed by this card):
@@ -15,27 +15,27 @@ Route families (the error box is for the PRE-GRASP move only; the carry route is
   G       the grasp-alternatives base lattice (dx, dy -0.20..0.20 step 0.05 m, dyaw -15..15 step 5 deg, minus the origin = 566 offsets) as continuation routes, driven from OPEN_DPOSE
   R       N_RANDOM seeded random routes inside the pre-grasp ranges base_route.check_pre accepts (base_route.check_ranges: segments, |line|, |turn|), driven from OPEN_DPOSE
   Every route is swept first (the call BR.check_pre makes); a route below the clearance limit is `sweep_refused`, one outside the ranges `range_refused`: both are counted, not driven, not in n.
-  One box per (arms, level) over all families; the per-family maxima are in the card for information only (`by_family`).
+  One box per (arms, cmd) over all families; the per-family maxima are in the card for information only (`by_family`).
 
-Validity per key "arms/level": every driven run has U_kinds within OK_KINDS = {route_unfinished, wheel_liftoff} (an end error is an observation; USER 11-22: a back-wheel hover, one support edge off the floor with the base level, is not a failure;
+Validity per key "arms/<cmd:g>": every driven run has U_kinds within OK_KINDS = {route_unfinished, wheel_liftoff} (an end error is an observation; USER 11-22: a back-wheel hover, one support edge off the floor with the base level, is not a failure;
 the card counts the hover runs per key as n_hover).  Any other U kind (claw_payload, a contact, ...) makes the
 key invalid: the box is not offered and grasp_rows fails closed for it.  Coverage: a plan route is covered iff its segment count and every |line| / |turn| are within the key's measured maxima.
 
-Labels (AGENTS.md bounds rule).  MEASURED: every number in the cards (deterministic sim, `noise_model` none; n = distinct (world, route, arms, level) runs; max over n, guarantee "sampled", NOT a bound).
+Labels (AGENTS.md bounds rule).  MEASURED: every number in the cards (deterministic sim, `noise_model` none; n = distinct (world, route, arms, cmd) runs; max over n, guarantee "sampled", NOT a bound).
 ASSUMED (new, raised to the user): OPEN_DPOSE (A1), the route families / N_RANDOM / RANDOM_SEED / the lattice (A2), the coverage rule (A3), the pregrasp arm pose sample = the planned q_pre of the C
 (world, cell) pairs cycled over G / R (A4), the accel box includes the stop peaks a = max(route, stop) (A5).  ASSUMED (existing, not new): drive.GAP_S, END_SETTLE_S, monitors.ROUTE_TOL_*,
-carry BASE_STOP_MAX_S, smoke.LEVELS, base_route MAX_* / STEP_*, clearance 5 mm.  MODEL: the position-independence of the base dynamics on the open floor (checked by `position_check`).
+carry BASE_STOP_MAX_S, core/base_box, base_route MAX_* / STEP_*, clearance 5 mm.  MODEL: the position-independence of the base dynamics on the open floor (checked by `position_check`).
 
 CLI (python -m world_model.v2.runs.end_error_card ...):
   prep       --out DIR --procs N                    the 16 approach plans -> DIR/poses.json
-  run        --out DIR --procs N [--families C,C_open,G,R] [--arms tucked,pregrasp] [--levels L1,L2,L3] [--limit K]     one DIR/runs/<job_id>.json per job (resume: existing files are skipped)
+  run        --out DIR --procs N [--families C,C_open,G,R] [--arms tucked,pregrasp] [--cmds 0.25,0.5,...] [--limit K]     one DIR/runs/<job_id>.json per job (resume: existing files are skipped)
   aggregate  --out DIR [--install | --install-path-dev]                  DIR/CARD_end_error.json, DIR/CARD_unloaded.json, DIR/runs.jsonl; --install also writes END_CARD / UNLOADED_CARD (owner decides; a PARTIAL out dir would replace the whole card: use --install-path-dev then: merges only per-key path_dev)
   PATH deviation (11-21): every driven run also records path_lat_max_m / path_yaw_max_deg / path_dev_max_m (= max over route steps of lat + |dyaw| R, R MODEL) / path_R_m vs the dense planned pose sequence
   (BR.route_poses, the poses the sweep checks); per key the card gets `path_dev` (max over n, p50, p95).  base_route.check_pre reads path_dev.dev_max_m as the tracking margin.
-  LOADED (11-21): `run --arms loaded --families T,R,G` drives the CARRY (CarryEpisode start="held", crate welded, lifted by the plan's zc, then the route at the level) on the open floor (robot + load
-  translated by OPEN_DPOSE); one job = (E1 world, route, contents variant of LOADED_VARIANTS); keys "loaded:box_bookcase/<level>" with box, valid, covered, path_dev (R includes the load geoms).
+  LOADED (11-21): `run --arms loaded --families T,R,G` drives the CARRY (CarryEpisode start="held", crate welded, lifted by the plan's zc, then the route at the command box) on the open floor (robot + load
+  translated by OPEN_DPOSE); one job = (E1 world, route, contents variant of LOADED_VARIANTS); keys "loaded:box_bookcase/<cmd:g>" with box, valid, covered, path_dev (R includes the load geoms).
   The payload feed-forward = the true contents mass (probe not modelled).  `aggregate --install-keys` ADDS keys absent from the installed card (never alters one).
-  aggregate --refilter (USER 11-22): re-apply the CURRENT admission filter (static claw row + claw_dynamic at the key's level) to the stored loaded records, no driving: a refused (variant, level) becomes not_admitted
+  aggregate --refilter (USER 11-22): re-apply the CURRENT admission filter (static claw row + claw_dynamic at the key's command) to the stored loaded records, no driving: a refused (variant, cmd) becomes not_admitted
   recheck    --out DIR [--k 3]                      re-run k stored records, print max |diff| (must be 0: deterministic sim)
   all        --out DIR --procs N [--limit K ...]    prep + run + aggregate (no install)
 """
@@ -55,10 +55,12 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+import world_model.v2.core.base_box as BX
+from world_model.v2.core import results as RES
 from world_model.v2.backends import base_route as BR
 
 DEFAULT_TASK = "box_bookcase"
-TASK = DEFAULT_TASK         # the task of the LOADED family (a loaded key is "loaded:<TASK>/<level>"); set_task() changes it
+TASK = DEFAULT_TASK         # the task of the LOADED family (a loaded key is "loaded:<TASK>/<cmd:g>"); set_task() changes it
 
 
 def set_task(name):
@@ -86,13 +88,14 @@ COMPILED = (                                         # (world, (dx_m, dy_m, dyaw
     (41, (0, 0, 5), "tucked"), (41, (0.05, 0, -10), "tucked"), (41, (0.05, 0, -5), "tucked"))   # 23 = 18 tucked + 5 pregrasp
 GRID_DXY_M = tuple(round(-0.20 + 0.05 * i, 2) for i in range(9))
 GRID_DYAW_DEG = (-15, -10, -5, 0, 5, 10, 15)         # = the 2026-11-20 grasp-alternatives base grid
+APPROACH_CMD = 0.25                                  # ASSUMED: the command of the stand-in plan that only computes the approach pose (approach_for does not read it)
 OPEN_DPOSE = (0.0, 3.0, 0.0)                         # ASSUMED A1: base start moved 3 m along world +y (open floor); every route sweep-checked there
 N_RANDOM, RANDOM_SEED = 100, 20261120                # ASSUMED A2: sampling choices
 DT = 0.005                                           # = carry.DT (checked by the gate test)
 STOP_STRIDE_S = 0.25                                 # = drive.BRANCH_PERIOD_S, the executor's branch grid (checked by the gate test)
 ACC_SMOOTH = 10                                      # = smoke.G0Monitor.SMOOTH: 10 steps = 0.05 s moving average (checked by the gate test)
 WIN = 10                                             # control steps per achieved-acceleration estimate of a stop (measure_base_stop.py WIN; MEASUREMENT window, not a bound)
-LEVELS, ARMS = ("L1", "L2", "L3"), ("tucked", "pregrasp")
+CMDS, ARMS = BX.CARD_GRID, ("tucked", "pregrasp")      # CMDS: the card commands (core/base_box.CARD_GRID); the MPC drives every route at box_of(cmd)
 FAMILIES = ("C", "C_open", "G", "R")
 ALL_ARMS, ALL_FAMILIES = ARMS + ("loaded",), FAMILIES + ("T",)    # "loaded" (11-21): the carry drive, the crate welded to the claws and riding; family T = the task's nominal carry route (loaded only)
 G_SAMPLE_LOADED, R_SAMPLE_LOADED, G_SAMPLE_SEED = 200, 200, 20261121   # ASSUMED (owner 11-21): the loaded G and R families are seeded subsamples of this many of their jobs ("sampled subset")
@@ -101,8 +104,8 @@ LOADED_GRID_KG = (0.5, 2.5, 4.5)                        # ASSUMED grid inside th
 LOADED_VARIANTS = ("m0.5", "m2.5", "m4.5", "m4.5++", "m4.5--")
 OK_KINDS = frozenset({"route_unfinished", "wheel_liftoff"})   # USER 11-22: a back-wheel hover with a level base is not a failure
 RESULTS = Path(__file__).resolve().parents[1] / "nero" / "results"
-END_CARD = RESULTS / "base_end_error_2026-11-22/CARD.json"           # = adapters/grasp_rows.CARD
-UNLOADED_CARD = RESULTS / "base_card_unloaded_2026-11-22/CARD.json"  # = adapters/base_tip_model.UNLOADED_CARD
+END_CARD = RES.BASE_END_ERROR_CARD                                   # None until measured with the MPC; = backends/base_route card path
+UNLOADED_CARD = RES.BASE_UNLOADED_CARD                             # None until measured with the MPC; = backends/base_tip_model card path
 FILTER_TXT = "0.05 s moving average (10 steps) of the finite-differenced base-centre velocity, then differenced (smoke.G0Monitor.finalize); stop peaks use the same filter with the 22 poses before the branch prepended"
 AXES3 = ("dx_m", "dy_m", "dyaw_deg")
 
@@ -190,7 +193,7 @@ def path_dev_entry(runs, tag) -> dict | None:
 
 
 def stop_record(p0, v_cmd, caps, poses, log, hist=(), U=(), in_R=None) -> dict:
-    """one counterfactual stop (the measure_base_stop.py runner math).  p0 / v_cmd = base pose and rate-limited body twist command at the branch; caps = (v, a, w, alpha) of the level;
+    """one counterfactual stop (the measure_base_stop.py runner math).  p0 / v_cmd = base pose and rate-limited body twist command at the branch; caps = (v, a, w, alpha) of the command box;
     poses = base poses of every step of the stop + hold; log = ep.base_stop_log[-1] (T_s, at_rest, pose); hist = poses before the branch (G0 filter context)."""
     v, a, w, al = caps
     p0, vc = np.asarray(p0, float), np.asarray(v_cmd, float)
@@ -255,9 +258,9 @@ def covers(covered, route) -> str:
     return ""
 
 
-def key_of(arms, lv) -> str:
-    """card key: "arms/level" (pre-grasp), "loaded:<task>/<level>" (the loaded carry drive)."""
-    return f"loaded:{TASK}/{lv}" if arms == "loaded" else f"{arms}/{lv}"
+def key_of(arms, cmd) -> str:
+    """card key: "arms/<cmd:g>" (pre-grasp), "loaded:<task>/<cmd:g>" (the loaded carry drive)."""
+    return f"loaded:{TASK}/{cmd:g}" if arms == "loaded" else f"{arms}/{cmd:g}"
 
 
 def loaded_contents(world, label):
@@ -275,15 +278,15 @@ def loaded_worlds() -> list:
     return sorted({(w, tuple(c)) for w, c, _ in COMPILED})
 
 
-def loaded_jobs(families, levels, g_sample=None, r_sample=None) -> list:
-    """loaded-carry jobs (arms "loaded"), slow first (T, R, G); one job = (world, route, contents variant), all `levels`.  R: the seeded random routes of random_routes() (= the carry route ranges:
+def loaded_jobs(families, cmds, g_sample=None, r_sample=None) -> list:
+    """loaded-carry jobs (arms "loaded"), slow first (T, R, G); one job = (world, route, contents variant), all `cmds`.  R: the seeded random routes of random_routes() (= the carry route ranges:
     base_route.check_ranges is the one range set of pre-grasp and carry base_move); G: the grid offsets as continuation routes (small carry corrections, ASSUMED A2); T: the task's nominal carry route (stops ON,
     as C).  World = loaded_worlds()[j % n] (the E1 worlds with their compiled base offset), contents variant drawn from LOADED_VARIANTS, driven on the open floor (rigid translation OPEN_DPOSE of robot + load)."""
     from world_model.v2.core import tasks as TK
     out = []
     LW = loaded_worlds()
     mk = lambda fam, tag, wc, route, cell, ix, v, stops: dict(job_id=f"L{fam}-{tag}-{v}", family=fam, world=wc[0], wcell=list(wc[1]), cell=cell, route=route, arms="loaded", pose_ix=ix, open=True, stops=stops, variant=v,
-                                                              levels=list(levels), **({} if TASK == DEFAULT_TASK else dict(task=TASK)))
+                                                              cmds=list(cmds), **({} if TASK == DEFAULT_TASK else dict(task=TASK)))
     if "T" in families:
         rt = [list(x) for x in TK.task(TASK).routes[0][1]]
         for wc in LW:
@@ -320,9 +323,9 @@ def grid_offsets() -> list:
     return [(dx, dy, dyaw) for dx in GRID_DXY_M for dy in GRID_DXY_M for dyaw in GRID_DYAW_DEG if not (dx == 0 and dy == 0 and dyaw == 0)]
 
 
-def jobs(families=FAMILIES, arms=ARMS, levels=LEVELS, g_sample=None, r_sample=None) -> list:
+def jobs(families=FAMILIES, arms=ARMS, cmds=CMDS, g_sample=None, r_sample=None) -> list:
     """deterministic job list, slow first (C, R, C_open, G).  dict(job_id, family, world, cell | None, route | None, arms, pose_ix | None (pregrasp pose of G / R: index into the sorted
-    pose keys), open, stops, levels).  C / C_open: world, cell and arms from COMPILED; G: world = base_move_worlds(TASK)[j % n], cell = the lattice offset; R: the seeded route."""
+    pose keys), open, stops, cmds).  C / C_open: world, cell and arms from COMPILED; G: world = base_move_worlds(TASK)[j % n], cell = the lattice offset; R: the seeded route."""
     out = []
     for fam in ("C", "R", "C_open", "G"):
         if fam not in families:
@@ -331,17 +334,17 @@ def jobs(families=FAMILIES, arms=ARMS, levels=LEVELS, g_sample=None, r_sample=No
             for w, cell, a in COMPILED:
                 if a in arms:
                     out.append(dict(job_id=f"{fam}-{w:02d}_{cell[0]:g}_{cell[1]:g}_{cell[2]:g}-{a}", family=fam, world=w, cell=list(cell), route=None, arms=a, pose_ix=None,
-                                    open=fam == "C_open", stops=fam == "C", levels=list(levels)))
+                                    open=fam == "C_open", stops=fam == "C", cmds=list(cmds)))
         elif fam == "G":
             for j, cell in enumerate(grid_offsets()):
                 for a in (x for x in arms if x in ARMS):
-                    out.append(dict(job_id=f"G-{j:04d}-{a}", family="G", world=base_move_worlds(TASK)[j % len(base_move_worlds(TASK))], cell=list(cell), route=None, arms=a, pose_ix=j, open=True, stops=False, levels=list(levels)))
+                    out.append(dict(job_id=f"G-{j:04d}-{a}", family="G", world=base_move_worlds(TASK)[j % len(base_move_worlds(TASK))], cell=list(cell), route=None, arms=a, pose_ix=j, open=True, stops=False, cmds=list(cmds)))
         else:
             for j, r in enumerate(random_routes()):
                 for a in (x for x in arms if x in ARMS):
-                    out.append(dict(job_id=f"R-{j:03d}-{a}", family="R", world=base_move_worlds(TASK)[j % len(base_move_worlds(TASK))], cell=None, route=[list(s) for s in r], arms=a, pose_ix=j, open=True, stops=False, levels=list(levels)))
+                    out.append(dict(job_id=f"R-{j:03d}-{a}", family="R", world=base_move_worlds(TASK)[j % len(base_move_worlds(TASK))], cell=None, route=[list(s) for s in r], arms=a, pose_ix=j, open=True, stops=False, cmds=list(cmds)))
     if "loaded" in arms:
-        out = loaded_jobs(families, levels, g_sample, r_sample) + out
+        out = loaded_jobs(families, cmds, g_sample, r_sample) + out
     return out
 
 
@@ -368,14 +371,14 @@ REFUSED_STATUSES = ("sweep_refused", "range_refused", "approach_refused")
 
 
 def aggregate(records, card_dir=None) -> tuple:
-    """(end_card, unloaded_card) from run records (one per job x level; schemas in the module doc / the cards).  Driven runs (status "ok") enter n and the margins; sweep_refused / range_refused /
+    """(end_card, unloaded_card) from run records (one per job x command; schemas in the module doc / the cards).  Driven runs (status "ok") enter n and the margins; sweep_refused / range_refused /
     error / approach_refused drives are counted (counts: n_total, n_error, n_refused) and any of them marks the key valid=False (its margins stay reported, readers treat it as a missing card)."""
     drv = [r for r in records if r.get("status") == "ok"]
     per, unl = {}, {}
     for arms in ALL_ARMS:
-        for lv in LEVELS:
-            R = [r for r in drv if r["arms"] == arms and r["level"] == lv]
-            allr = [r for r in records if r["arms"] == arms and r["level"] == lv]
+        for cmd in CMDS:
+            R = [r for r in drv if r["arms"] == arms and r["base_cmd"] == cmd]
+            allr = [r for r in records if r["arms"] == arms and r["base_cmd"] == cmd]
             cnt = lambda st: {f: n for f in ALL_FAMILIES for n in [sum(1 for r in allr if r["family"] == f and r.get("status") == st)] if n}
             if not allr:
                 continue
@@ -391,7 +394,7 @@ def aggregate(records, card_dir=None) -> tuple:
                 e.update(n_not_admitted=vcount(NA), n_admitted=vcount(R), n_not_admitted_by_row={x: sum(1 for r in NA if r.get("row") == x) for x in sorted({r.get("row") for r in NA})})
                 T_ = [r["tip"] for r in R if r.get("tip")]
                 e["tip_recorded"] = dict(n_driven=len(T_), n_tip_refusing=sum(1 for t in T_ if not t["ok"]), min_margin=min((t["margin"] for t in T_ if t.get("margin") is not None), default=None),
-                                         refusing_rows=sorted({n for t in T_ for n in t["refusing"]}), note="base rows at the key's level, RECORDED for the driven runs; NOT a filter (owner 11-21)")
+                                         refusing_rows=sorted({n for t in T_ for n in t["refusing"]}), note="base rows at the key's command, RECORDED for the driven runs; NOT a filter (owner 11-21)")
             if R:
                 errs = [r["err"] for r in R]
                 e.update(box=_box(errs), signed=_signed(errs), covered=_route_stats([r["route"] for r in R]), max_along_lat_m=dict(along=max(abs(x["along_m"]) for x in errs), lat=max(abs(x["lat_m"]) for x in errs)),
@@ -402,7 +405,7 @@ def aggregate(records, card_dir=None) -> tuple:
             lx = sorted({r["lift_extra_m"] for r in R if r.get("lift_extra_m") is not None})
             if arms == "loaded" and lx:
                 e["inputs"] = dict(task=TASK, lift_extra_m=lx[0] if len(lx) == 1 else lx, tag="ASSUMED (USER 11-23 approved layout T7CY3): the carry is driven at zc + lift_extra_m")
-            per[key_of(arms, lv)] = e
+            per[key_of(arms, cmd)] = e
             # ---- unloaded card entry: ALL driven runs kept (as G0b); stop fields from the stops of the runs that had them
             if R and arms != "loaded":                                            # the loaded drive has its own keys; the UNLOADED card stays unloaded
                 S = [s for r in R for s in r.get("stops", [])]
@@ -416,21 +419,21 @@ def aggregate(records, card_dir=None) -> tuple:
                     u.update(extra_overshoot_m=max(0.0, max(s["extra_lin"] for s in S)), extra_overshoot_rad=max(0.0, max(s["extra_ang"] for s in S)), settle_s=max(0.0, max(s["settle_s"] for s in S)),
                              T_s_max=max(s["T_s"] for s in S), n_not_at_rest=sum(1 for s in S if not s["at_rest"]), acc_peak_max=max(s["acc_peak"] for s in S), alpha_peak_max=max(s["alpha_peak"] for s in S),
                              extra_lateral_m=max(0.0, max(s["lat_drift_m"] for s in S)), extra_yaw_rad=max(0.0, max(s["yaw_drift_rad"] for s in S)), U_kinds=sorted({x for s in S for x in s["U"]}))
-                unl.setdefault(arms, {})[lv] = u
+                unl.setdefault(arms, {})[f"{cmd:g}"] = u
     valid = {k: v for k, v in per.items() if v["valid"] and not k.startswith("loaded:")}      # the top-level box is the PRE-GRASP box
     end = dict(tag="MEASURED", n=sum(v["n"] for v in valid.values()), n_valid_keys=len(valid), n_keys=len(per),
-               stat="symmetric max |error| over n driven runs per axis, per key arms/level (sampled; not a bound); top-level box = the max over the VALID keys, n = their sum", frame="world",
+               stat="symmetric max |error| over n driven runs per axis, per key arms/<cmd> (sampled; not a bound); top-level box = the max over the VALID keys, n = their sum", frame="world",
                error_def="end pose after drive.run (last rest gap + END_SETTLE_S) minus BR.route_end(base_sweep.start_pose(run world), route); dyaw wrapped to [-180, 180) deg; pre-grasp move only",
-               noise_model="none: deterministic sim; n = distinct (world, route, arms, level) runs, no repeated trials",
+               noise_model="none: deterministic sim; n = distinct (world, route, arms, cmd) runs, no repeated trials",
                leaves_out="hardware; sensing; routes outside `covered`; routes the sweep refuses; starts other than at rest after settle; a finish correction after the drive (none exists); the carry route",
                per=per)
     if valid:
         end["box"] = {k: [-m, m] for k in AXES3 for m in [max(v["box"][k][1] for v in valid.values())]}
     ucard = dict(tag="MEASURED", statistic="max over n (not a bound)", filter=FILTER_TXT, runs_rule="all driven runs kept (as G0b), incl. route_unfinished",
-                 noise_model="none: deterministic sim (n = distinct (world, route, arms, level) runs; stops = counterfactual base_stop every 0.25 s branch of the C runs)",
+                 noise_model="none: deterministic sim (n = distinct (world, route, arms, cmd) runs; stops = counterfactual base_stop every 0.25 s branch of the C runs)",
                  leaves_out="hardware; loaded base; routes outside the families run; stops of G / R / C_open runs (no stops there)",
                  arms={a: dict(q_arm="approach.TUCKED_Q" if a == "tucked" else "planned q_pre of the C (world, cell) pairs (POSES), cycled over G / R",
-                               levels=sorted(unl.get(a, {})), per_level=unl.get(a, {})) for a in ARMS if a in unl})
+                               commands=sorted(unl.get(a, {}), key=float), per_cmd=unl.get(a, {})) for a in ARMS if a in unl})
     return end, ucard
 
 
@@ -488,7 +491,7 @@ def _prep_one(a):
     w = SMW.behind_world(TASK, world_i)[1]
     route = cell_route(w, cell)
     try:
-        wp = dataclasses.replace(CCP.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=((route, "L1", "pregrasp"),))
+        wp = dataclasses.replace(CCP.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=((route, APPROACH_CMD, "pregrasp"),))
         inp = CCP.inputs_for_world(TASK, w, wp)
         ap = AP.approach_for(inp)
         tp = None if ap.to_pre is None else dict(T=float(ap.to_pre.T), q={s: np.asarray(ap.to_pre.q[s], float).tolist() for s in ap.to_pre.q})
@@ -523,7 +526,7 @@ def _np_q(q):
 
 
 def _setup(job, poses) -> dict:
-    """world, route, arm pose, claw opening, phases prefix and the sweep filter of a job (level independent)."""
+    """world, route, arm pose, claw opening, phases prefix and the sweep filter of a job (command independent)."""
     _lazy()
     w_scene = SMW.behind_world(TASK, job["world"])[1]
     if job["arms"] == "loaded":
@@ -606,11 +609,11 @@ def _contents_spec(world):
     return PR_.interval_spec("box", float(world.contents_kg), float(world.contents_kg), com=com, world=world)
 
 
-def admission(world, zc=None, level=None) -> dict | None:
-    """the admission FILTER of a loaded variant (owner 11-21: the claw payload row; USER 11-22: plus the same row on the base motion of `level`).  1) claw_payload: MODEL static two-claw lever split of the held crate
+def admission(world, zc=None, cmd=None) -> dict | None:
+    """the admission FILTER of a loaded variant (owner 11-21: the claw payload row; USER 11-22: plus the same row on the base motion of command `cmd`).  1) claw_payload: MODEL static two-claw lever split of the held crate
     (claws at +-world.grasp_y on the y axis): per-claw Fz = M g (gy +- yc) / (2 gy), M = box_mass + contents_kg, yc = contents_kg * contents_y / M; refused iff max Fz > F_cap = (E.PAYLOAD_KG - gripper subtree mass) g
-    (the cap carry.py's strict_claw U uses).  2) level not None: claw_dynamic (adapters/base_envelope.claw_row = checks/base_motion.claw_dynamic_row, the row pick_level checks in production) on the variant as a
-    point (c, c), the SAME MEASURED base-card acceleration boxes as base_tip at `level`; refused iff max per-claw |Fz| over the box > F_cap.
+    (the cap carry.py's strict_claw U uses).  2) cmd not None: claw_dynamic (adapters/base_envelope.claw_row = checks/base_motion.claw_dynamic_row, the row pick_command checks in production) on the variant as a
+    point (c, c), the SAME MEASURED base-card acceleration boxes as base_tip at `cmd`; refused iff max per-claw |Fz| over the box > F_cap.
     This is NOT the planner's static_cell torque_payload row: that row needs a planned carry path, and the planner refuses every compiled start pose for the carry (arm vs counter at the start pose,
     the nominal route from the offset start sweeps the bookcase), so it cannot be evaluated here; the arm-torque part of it is not checked.  The base tip rows are NOT part of this filter (tip_info records them).  zc is unused
     (kept for the call signature).  -> None when admitted, else dict(row="claw_payload" | "claw_dynamic", margin [N], why)."""
@@ -623,25 +626,25 @@ def admission(world, zc=None, level=None) -> dict | None:
         Fmax = M * g * (gy + abs(yc)) / (2 * gy)
         Fcap = float(BSW._episode(world).F_cap)
         _ADM[kp] = None if Fmax <= Fcap else dict(row="claw_payload", margin=float(Fcap - Fmax), why=f"per-claw static load {Fmax:.1f} N > cap {Fcap:.1f} N (M {M:.2f} kg, COM y {yc * 1e3:.1f} mm, MODEL lever split)")
-    if _ADM[kp] is not None or level is None:
+    if _ADM[kp] is not None or cmd is None:
         return _ADM[kp]
-    kd = ("dynamic", level, kg, xy, tuple(world.base_dpose), tuple(world.box_outer))
+    kd = ("dynamic", cmd, kg, xy, tuple(world.base_dpose), tuple(world.box_outer))
     if kd not in _ADM:
         from world_model.v2.backends import base_envelope as BE
-        r = BE.claw_row(TASK, _contents_spec(world).contents, level, "measured", world)
-        _ADM[kd] = None if r.ok else dict(row="claw_dynamic", margin=float(r.margin), why=f"{r.why} at {level} (MODEL, MEASURED base card accel box)")
+        r = BE.claw_row(TASK, _contents_spec(world).contents, cmd, "measured", world)
+        _ADM[kd] = None if r.ok else dict(row="claw_dynamic", margin=float(r.margin), why=f"{r.why} at cmd {cmd:g} (MODEL, MEASURED base card accel box)")
     return _ADM[kd]
 
 
-def tip_info(world, level) -> dict:
-    """the base rows at `level` (adapters/base_envelope.pick_level: base_tip, base_torque on the MEASURED base card; the carry rows' own function) on the variant as a point (c, c) with its COM.  RECORDED
+def tip_info(world, cmd) -> dict:
+    """the base rows at command `cmd` (backends/base_envelope.pick_command: base_tip, base_torque on the MEASURED base card; the carry rows' own function) on the variant as a point (c, c) with its COM.  RECORDED
     per run, NOT a filter (owner 11-21: a wider population can only enlarge the measured deviation).  -> dict(ok, margin = min Row margin, rows = {name: margin}, refusing = [names])."""
     from world_model.v2.backends import base_envelope as BE
     kg, xy = float(world.contents_kg), tuple(float(v) for v in world.contents_xy)
-    kb = ("base", level, kg, xy, tuple(world.base_dpose), tuple(world.box_outer))
+    kb = ("base", cmd, kg, xy, tuple(world.base_dpose), tuple(world.box_outer))
     if kb not in _ADM:
-        lv, rows = BE.pick_level(TASK, _contents_spec(world), (level,), "measured", world=world)
-        r = rows[level]
+        _, rows = BE.pick_command(TASK, _contents_spec(world), (cmd,), "measured", world=world)
+        r = rows[cmd]
         ms = {n: (None if x.margin is None else float(x.margin)) for n, x in r.items()}
         _ADM[kb] = dict(ok=all(x.ok for x in r.values()), margin=min((m for m in ms.values() if m is not None), default=None), rows=ms, refusing=[n for n, x in r.items() if not x.ok])
     return _ADM[kb]
@@ -657,10 +660,11 @@ def _shift_world(ep, dxy):
     MJ.mj_forward(m, d)
 
 
-def _stop_branch(state, level, stride=STOP_STRIDE_S):
+def _stop_branch(state, cmd, stride=STOP_STRIDE_S):
     """branch(ep, t_rel) for drive.run: every round(stride / 0.25)-th call, snapshot -> the planner's backup [base_stop, hold 0.5 s] -> stop record -> restore."""
     every = max(1, int(round(stride / STOP_STRIDE_S)))
-    caps = SM.LEVELS[level]
+    bx = BX.box_of(cmd)
+    caps = (bx.v, bx.a, bx.w, bx.alpha)
     cnt = [0]
     H = 2 * ACC_SMOOTH + 2
 
@@ -688,20 +692,20 @@ def _stop_branch(state, level, stride=STOP_STRIDE_S):
     return branch
 
 
-def run_one(job, level, poses, setup=None) -> dict:
-    """drive one job at one level -> the run record (module doc).  `setup` = _setup(job, poses) (computed once per job)."""
+def run_one(job, cmd, poses, setup=None) -> dict:
+    """drive one job at one command -> the run record (module doc).  `setup` = _setup(job, poses) (computed once per job)."""
     _lazy()
     S = setup or _setup(job, poses)
-    base = dict(job_id=job["job_id"], family=job["family"], world=job["world"], cell=job["cell"], route=[list(s) for s in S["route"]], arms=job["arms"], pose_key=S.get("pose_key"), level=level, open=job["open"])
+    base = dict(job_id=job["job_id"], family=job["family"], world=job["world"], cell=job["cell"], route=[list(s) for s in S["route"]], arms=job["arms"], pose_key=S.get("pose_key"), base_cmd=cmd, box=BX.as_dict(BX.box_of(cmd)), open=job["open"])
     if S["status"] != "ok":
         return dict(base, status=S["status"], why=S.get("why", ""))
     t0 = time.time()
     world, route = S["world"], S["route"]
     loaded = job["arms"] == "loaded"
     if loaded:
-        tip = tip_info(world, level)                          # recorded, not a filter
+        tip = tip_info(world, cmd)                          # recorded, not a filter
         base = dict(base, tip=tip)
-        adm = admission(world, level=level)
+        adm = admission(world, cmd=cmd)
         if adm is not None:                                   # the claw payload / claw_dynamic row refuses: not driven, not in the key's box / path_dev / validity
             return dict(base, status="not_admitted", variant=job["variant"], contents_kg=S["contents_kg"], contents_xy=S["contents_xy"], **adm)
     if loaded:        # claws on the tabs, both welds on, payload feed-forward = the TRUE contents mass (the probe's reading is not modelled), strict per-claw payload row as same_worlds
@@ -730,8 +734,8 @@ def run_one(job, level, poses, setup=None) -> dict:
         state["tilt"] = max(state["tilt"], base_tilt_deg(R0, e.d.xmat[body].reshape(3, 3)))
     ep.step_hooks.append(hook)
     pre = [("move", [0.0, 0.0, S["zc"]], CR.move_time(S["zc"], CR.E.A_NOM)), ("hold", 0.5)] if loaded else ([("jpath", S["jpath"][0], S["jpath"][1])] if S["jpath"] is not None else [])
-    phases = pre + [("base_move", dict(route=[[k, v] for k, v in route], level=level))]
-    branch = _stop_branch(state, level) if job["stops"] else None
+    phases = pre + [("base_move", dict(route=[[k, v] for k, v in route], box=BX.as_dict(BX.box_of(cmd))))]
+    branch = _stop_branch(state, cmd) if job["stops"] else None
     EX.run_phases(ep, phases, branch)
     r = ep.base_log[-1]
     end = [float(a) for a in r["end"]]
@@ -747,7 +751,7 @@ def run_one(job, level, poses, setup=None) -> dict:
 
 
 def run_job(job, poses, out) -> list:
-    """all levels of a job; writes out/runs/<job_id>.json atomically; an existing file is returned unchanged (resume); an exception is a record with status "error"."""
+    """all commands of a job; writes out/runs/<job_id>.json atomically; an existing file is returned unchanged (resume); an exception is a record with status "error"."""
     f = Path(out) / "runs" / f"{job['job_id']}.json"
     if f.exists():
         return json.loads(f.read_text())
@@ -758,14 +762,14 @@ def run_job(job, poses, out) -> list:
         setup = _setup(job, poses)
     except Exception as e:
         serr = repr(e)[:300]
-    for lv in job["levels"]:
+    for cmd in job["cmds"]:
         try:
             if serr is not None:
                 raise RuntimeError(serr)
-            rec = run_one(job, lv, poses, setup)
+            rec = run_one(job, cmd, poses, setup)
         except Exception as e:
-            rec = dict(job_id=job["job_id"], family=job["family"], world=job["world"], cell=job["cell"], route=job["route"] or [], arms=job["arms"], level=lv, open=job["open"], status="error", why=repr(e)[:300])
-        recs.append(rec)                                                     # a level-independent refusal gives one (cheap) record per level
+            rec = dict(job_id=job["job_id"], family=job["family"], world=job["world"], cell=job["cell"], route=job["route"] or [], arms=job["arms"], base_cmd=cmd, open=job["open"], status="error", why=repr(e)[:300])
+        recs.append(rec)                                                     # a command-independent refusal gives one (cheap) record per command
     if "task" in job:
         for r in recs:
             r["task"] = job["task"]
@@ -785,13 +789,13 @@ def _worker(a):
     return job["job_id"]
 
 
-def measure(out, procs, families=FAMILIES, arms=ARMS, levels=LEVELS, limit=None, g_sample=None, r_sample=None):
+def measure(out, procs, families=FAMILIES, arms=ARMS, cmds=CMDS, limit=None, g_sample=None, r_sample=None):
     import multiprocessing as mp
     out = Path(out)
     if not (out / "poses.json").exists() and not (TASK != DEFAULT_TASK and tuple(arms) == ("loaded",)):      # the loaded jobs do not read the pre-grasp poses
         prep_poses(out, procs)
     poses = json.loads((out / "poses.json").read_text()) if (out / "poses.json").exists() else {}
-    J = jobs(tuple(families), tuple(arms), tuple(levels), g_sample, r_sample)
+    J = jobs(tuple(families), tuple(arms), tuple(cmds), g_sample, r_sample)
     if limit:
         J = J[:int(limit)]
     todo = [j for j in J if not (out / "runs" / f"{j['job_id']}.json").exists()]
@@ -806,14 +810,14 @@ def load_records(out) -> list:
 
 
 def position_check(records) -> dict:
-    """max |err(C) - err(C_open)| per axis over the matched (world, cell, arms, level) pairs (the MODEL claim: the base dynamics do not depend on where it stands; the sweep rules out contact)."""
-    C = {(r["world"], tuple(r["cell"]), r["arms"], r["level"]): r for r in records if r["family"] == "C" and r.get("status") == "ok"}
+    """max |err(C) - err(C_open)| per axis over the matched (world, cell, arms, cmd) pairs (the MODEL claim: the base dynamics do not depend on where it stands; the sweep rules out contact)."""
+    C = {(r["world"], tuple(r["cell"]), r["arms"], r["base_cmd"]): r for r in records if r["family"] == "C" and r.get("status") == "ok"}
     d = {k: 0.0 for k in AXES3}
     n = 0
     for r in records:
         if r["family"] != "C_open" or r.get("status") != "ok":
             continue
-        c = C.get((r["world"], tuple(r["cell"]), r["arms"], r["level"]))
+        c = C.get((r["world"], tuple(r["cell"]), r["arms"], r["base_cmd"]))
         if c is None:
             continue
         n += 1
@@ -823,11 +827,11 @@ def position_check(records) -> dict:
 
 
 def refilter_records(records) -> list:
-    """USER 11-22 pure post-processing (no driving): apply the CURRENT admission filter (static claw row + claw_dynamic at the record's level) to stored loaded records.  A driven (status "ok") loaded record whose
-    (world, base offset, variant, level) the filter refuses becomes a "not_admitted" record (row / margin / why of the filter, `refiltered` = True, the drive's numbers dropped); a not_admitted record stays.
+    """USER 11-22 pure post-processing (no driving): apply the CURRENT admission filter (static claw row + claw_dynamic at the record's command) to stored loaded records.  A driven (status "ok") loaded record whose
+    (world, base offset, variant, cmd) the filter refuses becomes a "not_admitted" record (row / margin / why of the filter, `refiltered` = True, the drive's numbers dropped); a not_admitted record stays.
     The world of a record = the E1 world with the variant's contents and the compiled base offset of its job (loaded_jobs: the job id keys the offset).  Other records are returned unchanged."""
     _lazy()
-    jobs_ = {j["job_id"]: j for j in loaded_jobs(("T", "R", "G"), LEVELS, g_sample=0, r_sample=0)}
+    jobs_ = {j["job_id"]: j for j in loaded_jobs(("T", "R", "G"), CMDS, g_sample=0, r_sample=0)}
     wc = {}
     out = []
     for r in records:
@@ -840,11 +844,11 @@ def refilter_records(records) -> list:
             w0 = SMW.behind_world(TASK, j["world"])[1]
             kg, xy = loaded_contents(w0, j["variant"])
             wc[k] = dataclasses.replace(w0, contents_kg=kg, contents_xy=xy, base_dpose=tuple(float(v) for v in j["wcell"]))
-        adm = admission(wc[k], level=r["level"])
+        adm = admission(wc[k], cmd=r["base_cmd"])
         if adm is None:
             out.append(r)
         else:
-            keep = {x: r[x] for x in ("job_id", "family", "world", "cell", "route", "arms", "pose_key", "level", "open", "tip", "variant", "contents_kg", "contents_xy") if x in r}
+            keep = {x: r[x] for x in ("job_id", "family", "world", "cell", "route", "arms", "pose_key", "base_cmd", "box", "open", "tip", "variant", "contents_kg", "contents_xy") if x in r}
             out.append(dict(keep, status="not_admitted", refiltered=True, **adm))
     return out
 
@@ -864,7 +868,7 @@ def write_cards(out, end_path=None, unloaded_path=None, refilter=False):
                                 families="ASSUMED A2: C, C_open, G (lattice), R (N_RANDOM=%d, seed %d) over the pre-grasp ranges of base_route.check_ranges; sampled, not proven between routes" % (N_RANDOM, RANDOM_SEED),
                                 coverage="ASSUMED A3: a route is covered iff segments, |line|, |turn| <= the key's measured maxima",
                                 pregrasp_poses="ASSUMED A4: the planned q_pre of the C (world, cell) pairs, cycled over G / R; tucked runs off-scene use claw opening 1.0",
-                                existing="drive.GAP_S, END_SETTLE_S, monitors.ROUTE_TOL_*, smoke.LEVELS, base_route MAX_* / STEP_*, clearance 5 mm (ASSUMED, not new)"))
+                                existing="drive.GAP_S, END_SETTLE_S, monitors.ROUTE_TOL_*, core/base_box, base_route MAX_* / STEP_*, clearance 5 mm (ASSUMED, not new)"))
     unl.update(src=src, assumptions=dict(accel_box="ASSUMED A5: a_lin = max(route peak, stop peak) (G0b had route peaks only); a_lin_route / a_lin_stop recorded separately"))
     _atomic(out / "CARD_end_error.json", json.dumps(end, indent=1))
     _atomic(out / "CARD_unloaded.json", json.dumps(unl, indent=1))
@@ -898,7 +902,7 @@ def install_path_dev(out, end_path=END_CARD) -> list:
 
 
 def install_keys(out, end_path=END_CARD) -> list:
-    """add the per-keys of out/CARD_end_error.json that are ABSENT from the installed card `end_path` (the loaded keys "loaded:<task>/<level>"); an existing key is never altered (a key present in both is
+    """add the per-keys of out/CARD_end_error.json that are ABSENT from the installed card `end_path` (the loaded keys "loaded:<task>/<cmd:g>"); an existing key is never altered (a key present in both is
     skipped and reported, not merged).  Every other field of the installed card stays.  -> the keys added."""
     new = json.loads((Path(out) / "CARD_end_error.json").read_text())
     old = json.loads(Path(end_path).read_text())
@@ -922,12 +926,12 @@ def print_table(end, unl):
     pc = end["position_check"]
     print(f"position_check n_pairs={pc['n_pairs']} max_abs_diff={pc['max_abs_diff']}")
     for a, v in unl["arms"].items():
-        for lv, u in v["per_level"].items():
-            print(f"unloaded {a}/{lv}: n={u['n']} stops={u['n_stops']} a_lin={u['a_lin']} alpha={u['alpha']} (route {u['a_lin_route']}, stop {u['a_lin_stop']})")
+        for cx, u in v["per_cmd"].items():
+            print(f"unloaded {a}/{cx}: n={u['n']} stops={u['n_stops']} a_lin={u['a_lin']} alpha={u['alpha']} (route {u['a_lin_route']}, stop {u['a_lin_stop']})")
 
 
 def recheck(out, k=3, seed=0) -> list:
-    """re-run k random stored driven records (the first level of their job) and compare err / route accel with the stored ones; deterministic sim: every diff must be 0."""
+    """re-run k random stored driven records (the first command of their job) and compare err / route accel with the stored ones; deterministic sim: every diff must be 0."""
     out = Path(out)
     poses = json.loads((out / "poses.json").read_text())
     J = {j["job_id"]: j for j in jobs()}
@@ -935,11 +939,11 @@ def recheck(out, k=3, seed=0) -> list:
     rng = random.Random(seed)
     res = []
     for r in rng.sample(recs, min(k, len(recs))):
-        job = dict(J[r["job_id"]], levels=[r["level"]])
-        r2 = run_one(job, r["level"], poses)
+        job = dict(J[r["job_id"]], cmds=[r["base_cmd"]])
+        r2 = run_one(job, r["base_cmd"], poses)
         d = max([abs(r["err"][a] - r2["err"][a]) for a in AXES3] + [abs((r["a_lin_route"] or 0) - (r2["a_lin_route"] or 0)), abs((r["alpha_route"] or 0) - (r2["alpha_route"] or 0))])
-        res.append(dict(job_id=r["job_id"], level=r["level"], max_abs_diff=d))
-        print(f"recheck {r['job_id']} {r['level']}: max |diff| {d:.3g}", flush=True)
+        res.append(dict(job_id=r["job_id"], base_cmd=r["base_cmd"], max_abs_diff=d))
+        print(f"recheck {r['job_id']} {r['base_cmd']:g}: max |diff| {d:.3g}", flush=True)
     return res
 
 
@@ -952,26 +956,28 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--procs", type=int, default=1)
     ap.add_argument("--families", default=",".join(FAMILIES), help="pre-grasp: C,C_open,G,R; loaded: T,R,G")
-    ap.add_argument("--arms", default=",".join(ARMS), help="tucked,pregrasp (default) | loaded (the carry drive, key loaded:box_bookcase/<level>)")
-    ap.add_argument("--levels", default=",".join(LEVELS))
-    ap.add_argument("--task", default=DEFAULT_TASK, help="task of the loaded family (its world, route RB, goal support); key loaded:<task>/<level>")
+    ap.add_argument("--arms", default=",".join(ARMS), help="tucked,pregrasp (default) | loaded (the carry drive, key loaded:box_bookcase/<cmd>)")
+    ap.add_argument("--cmds", default=",".join(f"{x:g}" for x in CMDS), help="comma-separated base commands (default: core/base_box.CARD_GRID)")
+    ap.add_argument("--task", default=DEFAULT_TASK, help="task of the loaded family (its world, route RB, goal support); key loaded:<task>/<cmd:g>")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--r-sample", type=int, default=None, help="loaded R family: seeded subsample of this many of its jobs (default 200; 0 = all)")
     ap.add_argument("--g-sample", type=int, default=None, help="loaded G family: seeded subsample of this many of its jobs (default 600; 0 = all); the E1 pre-grasp lattice is unchanged")
     ap.add_argument("--install", action="store_true")
     ap.add_argument("--install-keys", action="store_true", help="aggregate, then ADD the per-keys absent from the installed END_CARD (the loaded keys); existing keys are never altered")
     ap.add_argument("--install-path-dev", action="store_true", help="aggregate, then merge only the per-key path_dev into the installed END_CARD (other fields untouched; error boxes must match)")
-    ap.add_argument("--refilter", action="store_true", help="aggregate: apply the CURRENT admission filter (static claw row + claw_dynamic at the level) to the stored loaded records (no driving; run files unchanged)")
+    ap.add_argument("--refilter", action="store_true", help="aggregate: apply the CURRENT admission filter (static claw row + claw_dynamic at the command) to the stored loaded records (no driving; run files unchanged)")
     ap.add_argument("--k", type=int, default=3)
     a = ap.parse_args(argv)
     set_task(a.task)
     out = Path(a.out)
-    fam, arms, lv = a.families.split(","), a.arms.split(","), a.levels.split(",")
+    fam, arms, cmds = a.families.split(","), a.arms.split(","), [float(x) for x in a.cmds.split(",")]
     if a.cmd == "prep":
         prep_poses(out, a.procs)
     elif a.cmd in ("run", "all"):
-        measure(out, a.procs, fam, arms, lv, a.limit, None if a.g_sample is None else (a.g_sample or 10 ** 9), None if a.r_sample is None else (a.r_sample or 10 ** 9))
+        measure(out, a.procs, fam, arms, cmds, a.limit, None if a.g_sample is None else (a.g_sample or 10 ** 9), None if a.r_sample is None else (a.r_sample or 10 ** 9))
     if a.cmd in ("aggregate", "all"):
+        if (a.install or a.install_keys or a.install_path_dev) and (END_CARD is None or (a.install and UNLOADED_CARD is None)):
+            ap.error("core/results has no installed card path (BASE_END_ERROR_CARD / BASE_UNLOADED_CARD is None): set it first; the owner decides the install")
         end, unl = write_cards(out, END_CARD if a.install else None, UNLOADED_CARD if a.install else None, refilter=a.refilter)
         print_table(end, unl)
         if a.install_path_dev:

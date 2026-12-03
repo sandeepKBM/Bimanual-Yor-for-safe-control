@@ -27,6 +27,7 @@ import numpy as np
 from world_model.v2.backends.carry import carry as CR
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.checks import theta as TH
+from world_model.v2.core import base_box as BX
 from world_model.v2.core.types import SIDES, BimanualPlan
 
 
@@ -116,7 +117,7 @@ def run_phases(ep, phases, branch=None):
     """phases: ("move", delta, T) both claws | ("to", key, T) both claws back to stored pose `key` | ("hold", T) | ("stop", T)
     | ("weld", on) | ("retreat", r, T) | ("track", seg) | ("retrace", segs[, a]) | ("advance", segs[, a]) | ("jretreat", where) | ("base_move", ref) | ("base_stop", max_s)
     | ("program", spec) | ("transfer", rec) | ("jpath", {side: (n+1, 7) joint waypoints at the control period}, T) | ("claw", frac, T)
-    | ("wb_track", refs, T) (H5: refs = planners/hpp_plan.wb_refs: base (n+1, 3) SE2 + base_d, left / right (n+1, 7), at the control period).  branch(ep, t_rel) -> called every 0.25 s inside a move (snapshot hooks)."""
+    | ("wb_track", refs, T) (H5: refs = planners/hpp_plan.wb_refs + "box": base (n+1, 3) SE2 + base_d, left / right (n+1, 7), at the control period; box = the base command box dict).  branch(ep, t_rel) -> called every 0.25 s inside a move (snapshot hooks)."""
     DT = CR.DT
     for ph in phases:
         t = ep.k * DT
@@ -170,7 +171,7 @@ def run_phases(ep, phases, branch=None):
             if n_ >= 1:
                 for s in SIDES:
                     ep._add_joint_path(s, t, t + dur, refs[s])
-                ep.base_track_start(refs)
+                ep.base_track_start(refs, BX.from_dict(refs["box"]))     # the admitted command box rides in the refs (planners/hpp_plan.segments)
                 # path clock (USER 2026-11-29 "yes to ... 8"): tau runs at rate r <= 1 that follows the base's alignment gate, so arms and base slow
                 # together while a wheel module swings; the path shape is unchanged.  Without y_d / lim_a in refs, r stays 1 (plain time).
                 tau, r, i = 0.0, 1.0, 0
@@ -717,7 +718,7 @@ def _escalate_rest(ep, rt, rec, esc, trigger, ctx=None):
 
 def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, interrupt=None, certs=None, handles=None, step0=0, step1=None):
     """the segment loop of world_trial on an existing episode (11-02: probe.py runs it after the probe, same episode).
-    interrupt (11-13 F2, default None): dict(seg=<index into plan.segments | mode name>, t=<s from that segment's start>, resume=False, level=None, [theta_new, admission, stop]).
+    interrupt (11-13 F2, default None): dict(seg=<index into plan.segments | mode name>, t=<s from that segment's start>, resume=False, base_cmd=None, [theta_new, admission, stop]).
     After that segment's nominal run + counterfactual family, the stored backup of the latest branch point <= t (11-17; was the nearest) is run FOR REAL from the branch snapshot;
     rec["interrupt"] records the landing.  resume=False stops there; resume=True (base segment + base_stop landing at rest only) drives a continuation route from the landed
     base pose to the nominal end pose and runs the remaining plan segments.
@@ -1033,8 +1034,8 @@ def _after_landing(ep, plan, sg, ix, tr, spec, out):
         # USER 11-17: resume = finish the PLANNED route from the landed pose
         from world_model.v2.checks import base_stop as BS
         planned = BR.normalize_route(sg.meta["base_ref"]["route"])
-        lv = sg.meta["base_ref"].get("level", "L1")
-        segs = BS.segment_table(planned, BR.default_backend().levels()[lv], BR.GAP_S)
+        box = BX.from_dict(sg.meta["base_ref"]["box"])
+        segs = BS.segment_table(planned, box, BR.GAP_S)
         i_seg = getattr(getattr(ep, "driver", None), "aborted_index", None)       # USER 11-22: the ACTUAL segment the base was in (the driver's clock can lag the nominal timeline)
         if i_seg is None:
             i_seg = BS.interrupted_index(segs, float(tr))
@@ -1053,7 +1054,12 @@ def _after_landing(ep, plan, sg, ix, tr, spec, out):
         out["resume"] = dict(done=False, why=str(e))
         return None
     out["resume"] = dict(done=True, **rinfo)
-    ref = dict(route=[[k, float(v)] for k, v in route], level=(sg.meta["base_ref"].get("level", "L1") if spec.get("level") is None else spec["level"]))
+    if spec.get("base_cmd") is None:
+        cmd, box_d = sg.meta["base_ref"]["base_cmd"], sg.meta["base_ref"]["box"]
+    else:
+        cmd = float(spec["base_cmd"])
+        box_d = BX.as_dict(BX.box_of(cmd))
+    ref = dict(route=[[k, float(v)] for k, v in route], base_cmd=cmd, box=box_d)
     csg = copy.copy(sg)
     csg.meta = dict(sg.meta, phases=[("base_move", ref)], base_ref=ref, backup_phases=None, _resumed=True)
     return [csg]

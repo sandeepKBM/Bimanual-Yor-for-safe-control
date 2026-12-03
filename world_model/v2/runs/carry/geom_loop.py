@@ -13,7 +13,7 @@ Call order (every REQUEST charges the planning budget, RequestBudget(plan_budget
   6 set world        GeomWorld(gs, task, nominal, entity_geom=binding.entity_geom); compose(strict=True): a field without a reading -> geometry re-ask (charged)
   7 rounds           prompt.geo_round_prompt (charged): the reply is a plan, or "more" (probes / queries, at most MAX_GEO_ROUNDS such rounds)
   8 plan             the round's plan reply is the first plan; every rejection (schema / compile on the set / pre-grasp rows) is re-asked (propose.reask_rejected, charged)
-  9 run              probe_select.run_world with check_world = the set and closures built on the SET (static_cell_set, base level on the set, plan compile on the set)
+  9 run              probe_select.run_world with check_world = the set and closures built on the SET (static_cell_set, base command on the set, plan compile on the set)
  10 record           outcome + refused_by + rows + requests + queries + call-backs; scoring is NOT here (run3_geo.py writes it after the world)
 The backend override (BR.use_backend(adapters.geom_world)) is entered once for steps 5-9 and restored in `finally`.
 
@@ -22,6 +22,7 @@ MEASURED (nero/results/geom_noise_2026-11-19/fill_1120b/halfwidth_<noise>.json, 
 """
 from __future__ import annotations
 
+import world_model.v2.core.base_box as BX
 import contextlib
 import dataclasses
 import hashlib
@@ -37,11 +38,10 @@ import numpy as np
 SCHEMA = "run3_geo/1"
 PHASES = ("pre", "geometry", "binding", "probes", "queries", "set_world", "rounds", "plan", "run")
 REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "err_table_missing", "missing_card", "request_cap", "proposer_error", "oracle_refused", "planner_refused", "grasp_unreachable", "facts_error", "compile", "planner", "pre_grasp_rows", "static",
-                 "base_level", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "grown_scene_inconsistent", "search_exhausted", "error")
+                 "base_cmd", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "grown_scene_inconsistent", "search_exhausted", "error")
 MAX_PLAN_NOW = 1          # ASSUMED: a "more" reply after MAX_GEO_ROUNDS rounds is answered once with "reply with the plan now" (charged); another "more" refuses the world (proposer_error)
 ERR_DIR = Path(__file__).resolve().parents[2] / "nero" / "results" / "geom_noise_2026-11-19" / "fill_1120b"      # MEASURED error tables (n = 160 per field)
 NOISES = ("clean", "zed2i_lab")
-LEVELS = ("L1", "L2", "L3")
 SOURCE = "measured"
 EXACT_TRUTH = None        # TEST-ONLY hook for GeoCfg.exact_readings: (m, d, sim entity name) -> {cx,cy,cz,sx,sy,sz,yaw} of the true scene; None in every real run (the loop source never reads the truth)
 
@@ -364,7 +364,7 @@ class _Run:
         from world_model.v2.proposer import prompt as PR
         from world_model.v2.proposer import compile as PC
         try:
-            cp = PC.compile_plan(PR.canonical_plan(plan, self.gs), self.task, world=self.gw, level="L1")
+            cp = PC.compile_plan(PR.canonical_plan(plan, self.gs), self.task, world=self.gw, cmd=BJ.CHECK_CMD)
         except GM.GeometryMissing:
             raise S.PlanRejected("compile", ["the geometry set lacks a field the checker needs for this plan (fields with status 'missing' or 'contradiction' in GEOMETRY STRUCTURE are unusable)"])
         key = json.dumps(cp.wp.key_data(level=True), default=str)
@@ -518,8 +518,8 @@ class _Run:
         def check(pl):
             return self.geo_check(pl)
 
-        def at_level(pd, lvl):
-            return PC.compile_plan(PR.canonical_plan(pd, self.gs), task, world=gw, build=False, level=lvl).wp
+        def at_cmd(pd, cmd):
+            return PC.compile_plan(PR.canonical_plan(pd, self.gs), task, world=gw, build=False, cmd=cmd).wp
 
         def pre_rows(world, wp, t):
             key = json.dumps(wp.key_data(level=True), default=str)
@@ -531,9 +531,9 @@ class _Run:
         plan["plan_dict"] = plan_pd                                    # the MODEL's form (its own support names); compile paths canonicalise
         plan["proposer"] = dict(spec=g.spec, cache=str(g.cache_dir), offline=bool(g.offline), budget=self.plan_bud, scene_facts=facts, callback=ch)
         ctx = PS.Ctx(task=task, pt=bt, i=self.i, seed=seed, ep=ep, world=self.world, plan=plan, eps_lo=eps_lo, eps_free=eps_free, static=static, cmax=cmax, check=check, method=method, adaptive=True,
-                     behind=True, level=lambda lo, hi: BE.pick_level(task, CS.upper_spec(task, lo, hi, gw), LEVELS, SOURCE, world=gw),
-                     level_wp=lambda lo, hi, wp_: BE.pick_level(task, CS.upper_spec(task, lo, hi, gw), LEVELS, SOURCE, wp=wp_, world=gw),
-                     at_level=at_level, rows_json=BJ._rows_json, pre_rows=pre_rows, check_world=gw)
+                     behind=True, cmd=lambda lo, hi: BE.pick_command(task, CS.upper_spec(task, lo, hi, gw), None, SOURCE, world=gw),
+                     cmd_wp=lambda lo, hi, wp_: BE.pick_command(task, CS.upper_spec(task, lo, hi, gw), None, SOURCE, wp=wp_, world=gw),
+                     at_cmd=at_cmd, rows_json=BJ._rows_json, pre_rows=pre_rows, check_world=gw)
         return ctx, ep
 
 
@@ -567,9 +567,9 @@ def _rows_of(run, pre_cache, static_log):
                 add("static", f"{seg}/{name}", r)
     br = run.get("base_rows") if isinstance(run, dict) else None
     if isinstance(br, dict):
-        for lv, rr in br.items():
+        for cx, rr in br.items():
             for name, r in (rr or {}).items():
-                add("base_level", f"{lv}/{name}", r)
+                add("base_cmd", f"{cx}/{name}", r)
     att = ((run.get("v2") or {}).get("attempts") or [None])[-1] if isinstance(run, dict) else None
     if att:
         for r in att.get("path_rows") or []:

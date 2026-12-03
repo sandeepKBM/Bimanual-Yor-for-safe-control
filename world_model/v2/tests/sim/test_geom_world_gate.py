@@ -222,7 +222,6 @@ def test_midpoint_matches_truth_backend_shape():
     same(GW.support_geo(gw, "bookcase_l1"), t.support_geo(tw, "bookcase_l1"), "support_geo")
     same(GW.start_pose(gw), t.start_pose(tw), "start_pose")
     same(GW.place_pose_xy(gw), t.place_pose_xy(tw), "place_pose_xy")
-    same(GW.levels(), t.levels(), "levels")
     same(GW.hold_q(gw), t.hold_q(tw), "hold_q")
     same(GW.obstacles(gw), t.obstacles(tw), "obstacles")
     sp_set = GW.start_pose(gw)

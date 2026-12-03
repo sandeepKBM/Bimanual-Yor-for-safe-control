@@ -10,7 +10,7 @@ BaseEnvelope(task, world)  (protocol base_motion.BaseLoads)
   spread    bound on the bodies' spread about their lumped points: |dT| <= (alpha + w^2) (m_c rho_c^2 + m_e rho_e^2), rho_c = diameter of the contents COM
             polytope, rho_e = diameter of the object's geoms (MODEL, conservative); per claw dT / 2, mapped to a joint by |J_ang column|.
   limits    tau = config.tau_limit() (MJCF 100 Nm, USER 11-05), F_cap = (3 kg - gripper) g (payload_envelope.caps), the payload row's definitions.
-Helpers: torque_row / open_row / mug_geom for one task, level and acceleration source ("measured" admits; "command" is reported only).
+Helpers: torque_row / open_row / mug_geom for one task, command and acceleration source ("measured" admits; "command" is reported only).
 """
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core import tasks as TK
 from world_model.v2.checks import base_motion as BM
 from world_model.v2.checks import base_tip as BTIP
+from world_model.v2.checks.row import Row, missing
 
 G = OB.G
 Z = np.array([0.0, 0.0, 1.0])
@@ -184,22 +185,32 @@ def envelope(task: str) -> BaseEnvelope:
     return BaseEnvelope(task)
 
 
-def torque_row(task: str, contents, level: str, source: str = "measured", world=None):
-    """base_torque row of `contents` (OB.Contents) on task at `level`; source "measured" admits (sampled), "command" is reported only (proof of the model)."""
+def _no_box(name: str, cmd: float) -> Row:
+    return missing(name, f"no measured acceleration box at command {cmd:g} (card entry missing, not usable or not finite)")
+
+
+def torque_row(task: str, contents, cmd: float, source: str = "measured", world=None):
+    """base_torque row of `contents` (OB.Contents) on task at command `cmd`; source "measured" admits (sampled), "command" is reported only (proof of the model).  No box at cmd -> MISSING."""
+    accs = BT.accels(cmd, source)
+    if accs is None:
+        return _no_box("base_torque", cmd)
     if CS.is_set_world(world):      # M4: the row must hold at every crate-size vertex; the worst is returned
         sv = CS.size_vertices(world)
-        return CS.worst_row([BM.torque_row(BaseEnvelope(task, w), CS.contents_at(contents, w), BT.accels(level, source)) for _, w in sv], [l for l, _ in sv])
+        return CS.worst_row([BM.torque_row(BaseEnvelope(task, w), CS.contents_at(contents, w), accs) for _, w in sv], [l for l, _ in sv])
     env = envelope(task) if world is None else BaseEnvelope(task, world)
-    return BM.torque_row(env, contents, BT.accels(level, source))
+    return BM.torque_row(env, contents, accs)
 
 
-def claw_row(task: str, contents, level: str, source: str = "measured", world=None):
-    """claw_dynamic row (checks/base_motion.claw_dynamic_row) of `contents` on task at `level`: the per-claw payload row on the base motion, SAME acceleration boxes as base_tip (BT.accels = the MEASURED base card)."""
+def claw_row(task: str, contents, cmd: float, source: str = "measured", world=None):
+    """claw_dynamic row (checks/base_motion.claw_dynamic_row) of `contents` on task at command `cmd`: the per-claw payload row on the base motion, SAME acceleration boxes as base_tip (BT.accels).  No box at cmd -> MISSING."""
+    accs = BT.accels(cmd, source)
+    if accs is None:
+        return _no_box("claw_dynamic", cmd)
     if CS.is_set_world(world):
         sv = CS.size_vertices(world)
-        return CS.worst_row([BM.claw_dynamic_row(BaseEnvelope(task, w), CS.contents_at(contents, w), BT.accels(level, source)) for _, w in sv], [l for l, _ in sv])
+        return CS.worst_row([BM.claw_dynamic_row(BaseEnvelope(task, w), CS.contents_at(contents, w), accs) for _, w in sv], [l for l, _ in sv])
     env = envelope(task) if world is None else BaseEnvelope(task, world)
-    return BM.claw_dynamic_row(env, contents, BT.accels(level, source))
+    return BM.claw_dynamic_row(env, contents, accs)
 
 
 def mug_geom(task: str = "tray6_behind") -> BM.MugGeom:
@@ -229,9 +240,12 @@ def mug_corners(task: str = "tray6_behind", footprint: str = "tray", world=None)
     return np.array([(mm.obj_R @ np.array([sx * hx, sy * hy, 0.0]) + mm.obj_p)[:2] for sx in (-1, 1) for sy in (-1, 1)])
 
 
-def open_row(task: str, level: str, source: str = "measured", footprint: str = "tray", world=None):
-    """base_open_content row (tray tasks only)."""
-    return BM.open_content_base_row(mug_geom(task), mug_corners(task, footprint, world), BT.accels(level, source))
+def open_row(task: str, cmd: float, source: str = "measured", footprint: str = "tray", world=None):
+    """base_open_content row (tray tasks only).  No box at cmd -> MISSING."""
+    accs = BT.accels(cmd, source)
+    if accs is None:
+        return _no_box("base_open_content", cmd)
+    return BM.open_content_base_row(mug_geom(task), mug_corners(task, footprint, world), accs)
 
 
 def plan_lift_note(wp):
@@ -245,37 +259,39 @@ def plan_lift_note(wp):
                 modelled=False, tag="ASSUMED: plan lift not modelled (object and arm masses evaluated at the hold pose, not at the carry pose)")
 
 
-def pick_level(task: str, spec, levels=("L1", "L2", "L3"), source: str = "measured", wp=None, world=None):
-    """the base level of the admission (design section 3): the HIGHEST level at which every base row passes on spec.contents (Theta_t): base_tip, base_torque and (tray
-    tasks only) base_open_content, all on the acceleration box of `source` ("measured" = the base card, sampled; "command" is for comparison only).  Robot masses and
-    the arm envelope are the scene of `world` (geometry: crate size, object / counter pose; None = the task's default scene); the hidden contents enter only through spec.contents.
-    -> (level | None, {level: {row name: Row}}); None = no level passes -> refuse."""
-    if CS.is_set_world(world):      # M4: every row at every crate-size vertex (single-world path below, unchanged); the worst vertex per row is the level's row
+def pick_command(task: str, spec, cmds=None, source: str = "measured", wp=None, world=None):
+    """the base command of the admission (design section 3): the HIGHEST command at which every base row passes on spec.contents (Theta_t): base_tip, base_torque, claw_dynamic and (tray
+    tasks only) base_open_content, all on the acceleration box of `source` ("measured" = the MPC card, sampled; "command" is for comparison only).  cmds None = the card's commands.
+    Robot masses and the arm envelope are the scene of `world` (geometry: crate size, object / counter pose; None = the task's default scene); the hidden contents enter only through spec.contents.
+    A command without a box has MISSING rows (never ok).  -> (cmd | None, {cmd: {row name: Row}}); None = no command passes -> refuse."""
+    cmds = tuple(BT.card_commands() if cmds is None else cmds)
+    if CS.is_set_world(world):      # M4: every row at every crate-size vertex (single-world path below, unchanged); the worst vertex per row is the command's row
         sv = CS.size_vertices(world)
-        per = [pick_level(task, type("S", (), {"contents": CS.contents_at(spec.contents, w)})(), levels, source, wp, w)[1] for _, w in sv]
-        rows = {L: {k: CS.worst_row([p[L][k] for p in per], [l for l, _ in sv]) for k in per[0][L] if k != "base_tip"} for L in levels}
-        tip = BT.pick_level(task, spec, levels, source, world=world)[1]      # base_tip: BT's own path = worst over size vertices x the 8 COM corners (G2b, user 11-20); not duplicated here
+        per = [pick_command(task, type("S", (), {"contents": CS.contents_at(spec.contents, w)})(), cmds, source, wp, w)[1] for _, w in sv]
+        rows = {x: {k: CS.worst_row([p[x][k] for p in per], [l for l, _ in sv]) for k in per[0][x] if k != "base_tip"} for x in cmds}
+        tip = BT.pick_command(task, spec, cmds, source, world=world)[1]      # base_tip: BT's own path = worst over size vertices x the 8 COM corners (G2b, user 11-20); not duplicated here
         note = plan_lift_note(wp)
-        for L in levels:
+        for x in cmds:
             if note is not None:
-                tip[L].assumptions = dict(tip[L].assumptions or {}, plan_pose=note)
-            rows[L] = {k: (tip[L] if k == "base_tip" else rows[L][k]) for k in per[0][L]}
-        ok = [L for L in levels if all(x.ok for x in rows[L].values())]
+                tip[x].assumptions = dict(tip[x].assumptions or {}, plan_pose=note)
+            rows[x] = {k: (tip[x] if k == "base_tip" else rows[x][k]) for k in per[0][x]}
+        ok = [x for x in cmds if all(r.ok for r in rows[x].values())]
         return (ok[-1] if ok else None), rows
     rows, best = {}, None
     note = plan_lift_note(wp)      # record only: the decision is unchanged
-    for L in levels:
-        r = {"base_tip": BTIP.tip_row(BT.mass_model(task, world), spec.contents, BT.polygons(task), BT.accels(L, source)),
-             "base_torque": torque_row(task, spec.contents, L, source, world),
-             "claw_dynamic": claw_row(task, spec.contents, L, source, world)}
+    for x in cmds:
+        accs = BT.accels(x, source)
+        r = {"base_tip": _no_box("base_tip", x) if accs is None else BTIP.tip_row(BT.mass_model(task, world), spec.contents, BT.polygons(task), accs),
+             "base_torque": torque_row(task, spec.contents, x, source, world),
+             "claw_dynamic": claw_row(task, spec.contents, x, source, world)}
         if TK.task(task).kind == "tray":
-            r["base_open_content"] = open_row(task, L, source, world=world)
+            r["base_open_content"] = open_row(task, x, source, world=world)
         if note is not None:
-            for x in r.values():
-                x.assumptions = dict(x.assumptions or {}, plan_pose=note)
-        rows[L] = r
-        if all(x.ok for x in r.values()):
-            best = L
+            for y in r.values():
+                y.assumptions = dict(y.assumptions or {}, plan_pose=note)
+        rows[x] = r
+        if all(y.ok for y in r.values()):
+            best = x
     return best, rows
 
 
@@ -290,10 +306,10 @@ def yor_caps():
 
 def bound_inverses(task: str, spec, world=None) -> dict:
     """{label: f(w, alpha, a_lin=0) -> {line, alpha, w}} (joint entries): the closed-form inverses of every base row of `task` on spec.contents, over the same vertex sets the rows use
-    (crate-size vertices for torque / claw / open content; size vertices x the crate-pose COM corners for the tip, as base_tip_model.pick_level)."""
+    (crate-size vertices for torque / claw / open content; size vertices x the crate-pose COM corners for the tip, as base_tip_model.pick_command)."""
     sv = CS.size_vertices(world) if CS.is_set_world(world) else [("nominal", world)]
     shifts = OB.com_shifts(CS.com_offset_hw(world)) if CS.is_set_world(world) else [("c0", np.zeros(3))]     # crate-pose COM corners of the SET world
-    out = {}                                                                                                   # (as base_tip_model.pick_level; review 12-03 U1)
+    out = {}                                                                                                   # (as base_tip_model.pick_command; review 12-03 U1)
     for lab, w in sv:
         env = envelope(task) if w is None else BaseEnvelope(task, w)
         c0 = CS.contents_at(spec.contents, w) if w is not None else spec.contents
@@ -311,7 +327,7 @@ def bound_inverses(task: str, spec, world=None) -> dict:
 
 
 def bound(task: str, spec, world=None, turn_rad: float = np.pi):
-    """the admissible base command box of `task` on spec.contents (checks/base_bound.bound over bound_inverses, YOR caps).  Part C: replaces pick_level."""
+    """the admissible base command box of `task` on spec.contents (checks/base_bound.bound over bound_inverses, YOR caps)."""
     from world_model.v2.checks import base_bound as BB
     b = BB.bound(bound_inverses(task, spec, world), yor_caps(), turn_rad)
     b.assumptions = dict(b.assumptions, task=task, world_vertices="crate-size vertices" if CS.is_set_world(world) else "nominal")

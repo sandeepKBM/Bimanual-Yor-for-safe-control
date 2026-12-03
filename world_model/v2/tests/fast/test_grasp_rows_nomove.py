@@ -57,6 +57,6 @@ def test_no_pre_base_nominal_only_card_not_read(tmp_path, monkeypatch):
 def test_with_pre_base_card_is_read(tmp_path, monkeypatch):
     seen = []
     _patch(monkeypatch, seen)
-    pre = (((("line", 0.05),), "L1", "tucked"),)
+    pre = (((("line", 0.05),), 0.25, "tucked"),)
     rows = GR.grasp_rows(object(), _wp(pre), base_box=None, task="t", backend=_BE(), card_path=str(tmp_path / "no_such.json"))
     assert all((not r["ok"]) and r["worst"]["reason"] == "missing_card" for r in rows) and not seen

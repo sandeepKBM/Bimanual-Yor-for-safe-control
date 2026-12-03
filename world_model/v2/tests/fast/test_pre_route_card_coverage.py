@@ -26,12 +26,12 @@ class Backend:
 
 def _card(tmp_path):
     p = tmp_path / "C.json"
-    p.write_text(json.dumps({"per": {"tucked/L1": ENTRY}}))
+    p.write_text(json.dumps({"per": {"tucked/0.25": ENTRY}}))
     return str(p)
 
 
 def _wp(route):
-    return types.SimpleNamespace(pre_base=((tuple(route), "L1", "tucked"),))
+    return types.SimpleNamespace(pre_base=((tuple(route), 0.25, "tucked"),))
 
 
 def _planner(tmp_path, route):
@@ -46,7 +46,7 @@ def test_segments_relaxed_same_in_planner_and_job(tmp_path):
     route = (("line", 0.1),) * 3                                                   # 3 > 2 measured segments, ranges inside
     info, _ = _planner(tmp_path, route)
     assert info is not None and "ASSUMED (USER 11-24)" in info["tracking_margin_tag"]
-    box, _c, why = GR.load_card(_card(tmp_path), "tucked", "L1", route)
+    box, _c, why = GR.load_card(_card(tmp_path), "tucked", 0.25, route)
     assert box is not None and why == ""
 
 
@@ -54,6 +54,6 @@ def test_segments_relaxed_same_in_planner_and_job(tmp_path):
 def test_range_outside_card_refused_with_the_jobs_text(tmp_path, route, frag):
     info, msg = _planner(tmp_path, route)
     assert info is None
-    _b, _c, why = GR.load_card(_card(tmp_path), "tucked", "L1", route)
+    _b, _c, why = GR.load_card(_card(tmp_path), "tucked", 0.25, route)
     assert why.startswith("missing_card: route outside the measured family") and frag in why
     assert why in msg

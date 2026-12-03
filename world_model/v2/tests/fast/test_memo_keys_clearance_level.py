@@ -9,16 +9,16 @@ from world_model.v2.planners import closed_chain as CCP
 
 
 class _Inp:
-    def __init__(self, level="L1"):
-        self.wp = _mk(level)
+    def __init__(self, cmd=0.25):
+        self.wp = _mk(cmd)
         self.world, self.task_name, self.task = object(), "tray6_behind", "tray"
 
     def key(self):
         return "k"
 
 
-def _mk(level):
-    return types.SimpleNamespace(base=((1, (("line", 0.1),), level),), pre_base=(), grasp=())
+def _mk(cmd):
+    return types.SimpleNamespace(base=((1, (("line", 0.1),), cmd),), pre_base=(), grasp=())
 
 
 @pytest.fixture
@@ -42,11 +42,11 @@ def test_geometry_memo_keyed_on_clearance(stubbed, monkeypatch):
     assert len(stubbed) == 2 and len(CCP._GEO) == 2
 
 
-def test_geometry_memo_keyed_on_level(stubbed):
-    CCP.geometry_for(_Inp("L1"))
-    CCP.geometry_for(_Inp("L2"))
-    CCP.geometry_for(_Inp("L2"))
-    assert stubbed == ["L1", "L2"]
+def test_geometry_memo_keyed_on_cmd(stubbed):
+    CCP.geometry_for(_Inp(0.25))
+    CCP.geometry_for(_Inp(0.5))
+    CCP.geometry_for(_Inp(0.5))
+    assert stubbed == [0.25, 0.5]
 
 
 def test_sweep_job_reenters_backend(monkeypatch):
@@ -76,6 +76,6 @@ def test_oracle_memo_keyed_on_clearance(monkeypatch):
 def test_geometry_tests_fail_without_extra(stubbed, monkeypatch):
     """control: with the extra key disabled the memo collapses (the bug)."""
     monkeypatch.setattr(CCP, "_route_memo_extra", lambda inp: ())
-    CCP.geometry_for(_Inp("L1"))
-    CCP.geometry_for(_Inp("L2"))
-    assert stubbed == ["L1"]
+    CCP.geometry_for(_Inp(0.25))
+    CCP.geometry_for(_Inp(0.5))
+    assert stubbed == [0.25]

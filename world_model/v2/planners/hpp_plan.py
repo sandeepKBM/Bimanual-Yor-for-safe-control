@@ -8,14 +8,14 @@ may leave the straight sample-to-sample line: `knot_dev` reports by how much (mi
 Limits (one source each):
   arms     speed planners/closed_chain.vlim() (config.MANUAL, SPEC), times planners/approach.JPATH_SPEED_FRAC (ASSUMED there) on the free-arm
            parts G0-G2 (as the closed-chain planner's approach legs); accel closed_chain.QDD_MAX (ASSUMED, USER 11-17)
-  base     base_limits = (v_max, a_max, w_max, alpha_max) of the speed level, from the caller's backend (`backend.levels()[level]`, =
-           robots/yor_base/swerve.LEVELS, ASSUMED there; planners/ may not import robots/yor_base): x and y each <= v_max / sqrt(2) and
+  base     base_limits = (v_max, a_max, w_max, alpha_max) of the base command box (core/base_box.box_of(cmd): v, a, w, alpha; the grid shape is ASSUMED
+           there): x and y each <= v_max / sqrt(2) and
            a_max / sqrt(2) (MODEL: the box inside the disc |v| <= v_max, |a| <= a_max), yaw <= w_max, alpha_max
   crate    each axis of its acceleration <= a_plan on the carry parts (as closed_chain; the caller passes a_plan), no speed limit
   ramp     closed_chain._ramp_profile with RAMP_T_S (ASSUMED, USER 11-17): the same jerk-limited ramps as the closed-chain planner
 The lift is held still by every HPP part (the server locks it): a part whose lift moves more than LIFT_TOL_M is refused.
 
-time_part(part, name, base_limits, a_plan, level) -> TimedPart;  segments(sol, base_limits, a_plan, level) -> list of Segment (mode, weld, meta["phases"] = [("wb_track", refs, T)]).
+time_part(part, name, base_limits, a_plan, cmd) -> TimedPart;  segments(sol, base_limits, a_plan, cmd) -> list of Segment (mode, weld, meta["phases"] = [("wb_track", refs, T)]).
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ import dataclasses
 
 import numpy as np
 
+from world_model.v2.core import base_box as BX
 from world_model.v2.core.types import DT, SIDES, PlanRefused, Segment
 from world_model.v2.planners import approach as AP
 from world_model.v2.planners import closed_chain as CC
@@ -58,7 +59,7 @@ class TimedPart:
     full_q: np.ndarray | None = None   # (n+1, nq_full) the planned FULL HPP q at the same path parameter (spline; for the timed recheck)
 
 
-def limits(base_limits, a_plan=None, carry=False, level=None, free=False):
+def limits(base_limits, a_plan=None, carry=False, cmd=None, free=False):
     """base_limits = (v_max, a_max, w_max, alpha_max) -> (vel (n,), acc (n,), tags) of the y vector of time_part.  free: a free-arm part (G0-G2)."""
     v_b, a_b, w_b, al_b = (float(x) for x in base_limits)
     v_arm, a_arm = CC.vlim() * (AP.JPATH_SPEED_FRAC if free else 1.0), float(CC.QDD_MAX)
@@ -67,7 +68,7 @@ def limits(base_limits, a_plan=None, carry=False, level=None, free=False):
     if carry:
         vel = np.r_[vel, np.full(3, CC.BIG_VEL)]
         acc = np.r_[acc, np.full(3, float(a_plan) if a_plan is not None else CC.BIG_VEL)]
-    tags = dict(level=level, base_limits=[v_b, a_b, w_b, al_b], base="backend.levels() (= swerve.LEVELS, ASSUMED there); per-axis box v/sqrt2, a/sqrt2 (MODEL)",
+    tags = dict(base_cmd=cmd, base_limits=[v_b, a_b, w_b, al_b], base="core/base_box.box_of(cmd) (grid shape ASSUMED there); per-axis box v/sqrt2, a/sqrt2 (MODEL)",
                 arm_v="closed_chain.vlim (config.MANUAL, SPEC)" + (f" x approach.JPATH_SPEED_FRAC={AP.JPATH_SPEED_FRAC} (ASSUMED there)" if free else ""), arm_a=f"closed_chain.QDD_MAX={CC.QDD_MAX} (ASSUMED, USER 11-17)",
                 crate_a=None if not carry else (f"a_plan={a_plan}" if a_plan is not None else "none (a_plan not given)"),
                 ramp=f"closed_chain.RAMP_T_S={CC.RAMP_T_S} (ASSUMED, USER 11-17)")
@@ -91,14 +92,14 @@ def _knots(part, name):
     return Y[keep], float(q[0, 3]), (None if H is None or H.ndim != 2 or len(H) != len(q) else H[keep])
 
 
-def time_part(part, name, base_limits, a_plan=None, level=None):
+def time_part(part, name, base_limits, a_plan=None, cmd=None):
     """one HPP part -> TimedPart (rest to rest).  PlanRefused(reason="toppra") when TOPP-RA finds no parametrization."""
     import toppra as ta
     import toppra.algorithm as alg
     import toppra.constraint as tc
     carry = name in CARRY_PARTS
     Y, lift, H = _knots(part, name)
-    vel, acc, tags = limits(base_limits, a_plan, carry, level, free=name in FREE_PARTS)
+    vel, acc, tags = limits(base_limits, a_plan, carry, cmd, free=name in FREE_PARTS)
     nd = Y.shape[1]
     if len(Y) < 2:                                                     # a still part (e.g. G0 when the start pose is the grasp base pose)
         z = np.zeros((1, nd))
@@ -191,7 +192,7 @@ def _q_ref(tp):
     return f
 
 
-def segments(sol, base_limits, a_plan=None, level=None):
+def segments(sol, base_limits, a_plan=None, cmd=None):
     """an HPP solution {part: part dict} -> (list of Segment, {part: summary}).  Parts in ORDER that the solution holds; a "grasp"-mode
     solution (G0..G2 present) gets a zero-length weld-on segment between G2 and P1; every solution ends with a zero-length release segment."""
     names = [n for n in ORDER if n in sol]
@@ -208,14 +209,16 @@ def segments(sol, base_limits, a_plan=None, level=None):
         out.append(sg)
         t = sg.t1                                                       # cumulative start time: t0 = sum of the earlier durations
 
+    v_b, a_b, w_b, al_b = (float(x) for x in base_limits)
+    box = BX.as_dict(BX.CommandBox(v=v_b, a=a_b, w=w_b, alpha=al_b, src=f"hpp base_limits (base command {cmd})"))      # the command box the whole-body track drives inside
     for n in names:
-        tp = time_part(sol[n], n, base_limits, a_plan, level)
+        tp = time_part(sol[n], n, base_limits, a_plan, cmd)
         summ[n] = tp.summary
         if n == "P1" and "G2" in names:
             add(T=0.0, mode="grasp", weld=dict(welded),
                 meta=dict(part="weld_on", planner="hpp", phases=[("weld", True)], q_hold=_q_hold(out), backup_phases=None, accel=None))
-        meta = dict(part=n, planner="hpp", phases=[("wb_track", wb_refs(tp), tp.T)], timing=tp.summary, full_q=tp.full_q,
-                    backup_phases=_backup(tp, n), accel=dict(source="hpp_timed", level=level, a_plan=a_plan, limits=tp.summary.get("limits")))
+        meta = dict(part=n, planner="hpp", phases=[("wb_track", dict(wb_refs(tp), box=box), tp.T)], timing=tp.summary, full_q=tp.full_q,
+                    backup_phases=_backup(tp, n), accel=dict(source="hpp_timed", base_cmd=cmd, a_plan=a_plan, limits=tp.summary.get("limits")))
         if n == "G2":
             meta["q_hold"] = {s: np.array(getattr(tp, s)[-1], float) for s in SIDES}   # the grasp pose the carry starts from
         add(T=tp.T, mode=PART_MODE[n], q_ref=_q_ref(tp), weld=dict(welded if n in CARRY_PARTS else free), meta=meta)

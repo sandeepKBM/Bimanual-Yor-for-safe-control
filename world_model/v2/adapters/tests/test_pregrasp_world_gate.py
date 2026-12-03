@@ -35,7 +35,7 @@ def w6():
 
 def test_start_pose_follows(w6):
     p0 = BSW.start_pose(w6)
-    wp = dataclasses.replace(CCP.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=((ROUTE_TURN, "L1", "tucked"),))
+    wp = dataclasses.replace(CCP.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=((ROUTE_TURN, 0.25, "tucked"),))
     wpl = CCP.planning_world(w6, wp)
     end = BR.route_end(p0, ROUTE_TURN)
     got = BSW.start_pose(wpl)
@@ -76,18 +76,18 @@ def test_sweep_load_static(w6):
 
 
 def test_plan_key_has_grasp_and_pre_base(w6):
-    base = CCP.WaypointPlan(("s0_lift", "s1_place"), ((0, 0, 0.03), (0, 0, -0.03)), ("set_down", "hold"), True, ((1, (("line", -0.5), ("turn", 180.0), ("line", 1.25)), "L1"),))
+    base = CCP.WaypointPlan(("s0_lift", "s1_place"), ((0, 0, 0.03), (0, 0, -0.03)), ("set_down", "hold"), True, ((1, (("line", -0.5), ("turn", 180.0), ("line", 1.25)), 0.25),))
     assert "grasp" not in base.key_data() and "pre_base" not in base.key_data()
     g = dataclasses.replace(base, grasp=(("same", None, 0.0),))
-    p = dataclasses.replace(g, pre_base=((ROUTE, "L1", "pregrasp"),))
-    p2 = dataclasses.replace(p, pre_base=((ROUTE, "L1", "tucked"),))
+    p = dataclasses.replace(g, pre_base=((ROUTE, 0.25, "pregrasp"),))
+    p2 = dataclasses.replace(p, pre_base=((ROUTE, 0.25, "tucked"),))
     keys = {json_key(x) for x in (base, g, p, p2)}
     assert len(keys) == 4
     assert g.key_data()["grasp"] == [["same", None, 0.0]] and p.key_data()["pre_base"] == [[[["line", 0.05]], "pregrasp"]]
-    assert p.key_data(level=True)["pre_base"][0][-1] == "L1"
+    assert p.key_data(level=True)["pre_base"][0][-1] == 0.25
     assert CCP.WaypointPlan.from_data(p.key_data(level=True)) == p
     with pytest.raises(ValueError):
-        dataclasses.replace(base, pre_base=((ROUTE, "L1", "tucked"),))                     # a pre-grasp move needs the grasp
+        dataclasses.replace(base, pre_base=((ROUTE, 0.25, "tucked"),))                     # a pre-grasp move needs the grasp
     # PlanInputs.key also moves with the planning world (base_dpose) and the hold pose
     wpl = CCP.planning_world_route(w6, ROUTE)
     assert wpl.base_dpose[0] == pytest.approx(0.05) and abs(wpl.base_dpose[2]) < 1e-6
@@ -122,7 +122,7 @@ def _compile(w, pre_route, arms="pregrasp", build=True):
     from world_model.v2.proposer import schema as S
     from world_model.v2.proposer import compile as PC
     tp = S.validate(_plan_dict(w, pre_route, arms), TASK, ("counter", "bookcase_l1"))
-    return PC.compile_plan(tp, TASK, world=w, level="L1", level_pre="L1", build=build)
+    return PC.compile_plan(tp, TASK, world=w, cmd=0.25, cmd_pre=0.25, build=build)
 
 
 NET_ZERO = (("line", -0.05), ("line", 0.05))        # the mock `pregrasp` variant's route: the base ends where it started
@@ -144,7 +144,7 @@ def test_B_world_compiles_with_pregrasp():
     cp0 = _compile(w2, None)                                                            # build=True: the planner runs the approach check (geometry_for)
     assert cp0.wp.grasp == (("same", None, 0.0),) and not cp0.wp.pre_base and cp0.steps[0]["name"].endswith("grasp")
     cp = _compile(w2, NET_ZERO, "tucked")
-    assert cp.wp.grasp == (("same", None, 0.0),) and cp.wp.pre_base[0][2] == "tucked" and cp.wp.pre_base[0][1] == "L1"
+    assert cp.wp.grasp == (("same", None, 0.0),) and cp.wp.pre_base[0][2] == "tucked" and cp.wp.pre_base[0][1] == 0.25
     assert [s["name"] for s in cp.steps][:2] == ["s0_pre_base_move", "s1_grasp"]
     inp, plan = _plan_segments(w2, cp.wp)
     modes = [s.mode for s in plan.segments]
@@ -174,7 +174,7 @@ def test_B_world6_pregrasp_refused_with_reason(w6):
         _compile(w6, route)
     assert e.value.stage == "planner" and any(("reason=approach" in r or "reason=base_sweep_pre" in r) for r in e.value.reasons), e.value.reasons   # 11-20 standoff list: the approach may now compile at 0.035/0.02 m and the drive sweep refuses instead
     wpl = CCP.planning_world_route(w6, route)
-    wp = dataclasses.replace(CCP.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=((route, "L1", "tucked"),))
+    wp = dataclasses.replace(CCP.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=((route, 0.25, "tucked"),))
     inp = CCP.inputs_for_world(TASK, w6, wp)
     with pytest.raises(CCP.PlanRefused) as e2:
         AP.plan_approach(inp, AP.tucked_q(), AP.STANDOFF_M)
@@ -401,7 +401,7 @@ def _approach_world29(cell):
     w = SM.behind_world(TASK, 29)[1]
     p0 = BSW.start_pose(w)
     route = BR.continuation_route(p0, (p0[0] + cell[0], p0[1] + cell[1], p0[2] + math.radians(cell[2])))
-    wp = dataclasses.replace(CCP.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=((route, "L1", "tucked"),))
+    wp = dataclasses.replace(CCP.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),), pre_base=((route, 0.25, "tucked"),))
     return CCP.inputs_for_world(TASK, w, wp)
 
 
@@ -426,7 +426,7 @@ def test_standoff_list_tried_in_order_world29():
     assert e.value.info["reason"] == "approach_clearance" and "0.05" in str(e.value) and "0.02" in str(e.value)
 
 
-# 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
+# 11-21: the carry compile reads the measured `loaded:<task>/<cmd:g>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
 # (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
 from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
 

@@ -18,6 +18,7 @@ import numpy as np
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
+    ap.add_argument("--cmd", type=float, required=True, help="base command x of core/base_box.box_of (no default)")
     ap.add_argument("--parts", default=None, help="default: P1,P2,P3 (grasp mode: G0,G1,G2,P1,P2,P3)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--budget", action="append", default=[], help="PART=seconds, repeatable")
@@ -62,11 +63,11 @@ def main(argv=None):
             cells = HPR.grasp_cells(w, procs=a.hold_procs)
             print(f"hold-solver grid: {len(cells[0])} of {cells[1]} cells have a hold ({time.time() - t1:.1f} s)", flush=True)
         kw = dict(grasp=True, start_arms=AP.TUCKED_Q, seed_arms=seed_arms, hold_cells=cells)
-    pj = HPR.build_problem(a.out, w, BSW, seed=a.seed, budget=budget, base_solve=a.base_solve, **kw)
+    pj = HPR.build_problem(a.out, w, BSW, a.cmd, seed=a.seed, budget=budget, base_solve=a.base_solve, **kw)
     P = json.loads(pathlib.Path(pj).read_text())
     mg, tg = P["margins"], P["margins"]["tags"]
     print(f"problem built in {time.time() - t0:.1f} s: {pj}\n  margins: still {mg['still'] * 1e3:.1f} mm ({tg['m_still'][:60]}), "
-          f"move {mg['move'] * 1e3:.1f} mm (card L={tg['level']} {tg['card_margin_m'] * 1e3:.1f} mm)\n"
+          f"move {mg['move'] * 1e3:.1f} mm (card cmd={tg['base_cmd']:g} {tg['card_margin_m'] * 1e3:.1f} mm)\n"
           f"  budgets {P['budget_s']} s, seed {P['seed']}, fast {P.get('fast')}", flush=True)
     parts = (a.parts or ("G0,G1,G2,P1,P2,P3" if a.grasp else "P1,P2,P3")).split(",")
     try:

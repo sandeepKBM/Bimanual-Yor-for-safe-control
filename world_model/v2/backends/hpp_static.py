@@ -14,7 +14,7 @@ part.  Guarantee: sampled over the samples (each row is a proof under MODEL at i
 
 Not covered (independent review 2026-11-30): (a) the caller's crate acceleration bound (runs/hpp_wb_smoke: TOPP-RA, a_admit / sqrt 2 per world
 axis) holds for the crate frame origin; the contents COM up to ~0.19 m from it adds alpha r + omega^2 r when the crate turns (about 0.14 m/s^2 at
-the L1 base yaw limits); (b) the crate's rotational inertia (I alpha); (c) the bound is on the planned crate spline, not on the FK of the tracked
+the base yaw limits of the command box); (b) the crate's rotational inertia (I alpha); (c) the bound is on the planned crate spline, not on the FK of the tracked
 joints between knots; (d) it holds at DT samples within planners/hpp_plan.RATIO_TOL; (e) the tracking error; (f) R0 is the grasp value, while the
 crate's yaw relative to the base drifts over the parts (measured 11-30: up to 1.2 deg world 3, 6.4 deg world 9; u changed by <= 0.02 there);
 (g) configurations between samples (11-30: ~150 samples per plan gave the same u as 6 per part on worlds 3, 9).

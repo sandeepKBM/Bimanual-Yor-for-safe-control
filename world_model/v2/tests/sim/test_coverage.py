@@ -154,7 +154,7 @@ def test_proposed_v2_plan_round_trips_into_compile(task, tmp_path, synthetic_loa
     from world_model.v2.proposer import compile as PC
     plan, _ = PP.propose(task, backend_spec="mock:fixture", cache_dir=tmp_path / "c")
     assert plan["status"] == "ok" and plan["probes"] == ["weigh"] and S.reply_of(plan)["probes"] == [{"skill": "weigh"}]
-    PC.compile_plan(plan, task, build=False, level="L1" if task.endswith("_behind") else None)
+    PC.compile_plan(plan, task, build=False, cmd=0.25 if task.endswith("_behind") else None)
 
 
 def test_identical_rejected_reply_loop_stops(monkeypatch):
