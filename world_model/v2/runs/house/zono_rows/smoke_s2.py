@@ -210,7 +210,8 @@ def run_one(C, traj, keys, zonos, names, args, with_rows, seed=0, frames=None):
                      base_final_dist_to_path_end_m=float(np.hypot(pose[0] - traj.x[-1], pose[1] - traj.y[-1])),
                      base_filter_ms_median=float(np.median(tb[n_set:])), base_filter_ms_p95=float(np.percentile(tb[n_set:], 95)),
                      base_filter_ms_max=float(tb[n_set:].max()))
-    return dict(with_rows=with_rows, **bfres, min_true_dist_m=dmin, min_true_pair=dmin_name, min_true_dist_t_s=dmin_t, min_true_dist_nonzero_m=dmin_nz, n_zero_dist_samples=n_zero_d, n_contact_steps=int(sum(contacts.values())),
+    from world_model.v2.controllers.qp_safety.impl import impl_record
+    return dict(with_rows=with_rows, flmpc=impl_record(ctl.fl), **bfres, min_true_dist_m=dmin, min_true_pair=dmin_name, min_true_dist_t_s=dmin_t, min_true_dist_nonzero_m=dmin_nz, n_zero_dist_samples=n_zero_d, n_contact_steps=int(sum(contacts.values())),
                 contacts=contacts, tray_tilt_max_deg=float(tilt_max), ball_kept=lost_at is None, ball_lost_at_s=lost_at,
                 final_tray_xy=fin.tolist(), goal_tray_xy=goal_xy.tolist(), final_dist_to_goal_m=float(np.linalg.norm(fin - goal_xy)),
                 tray_xy_travel_m=float(np.linalg.norm(fin - tray0[:2])), per_object_min_m={k_: round(v, 4) for k_, v in sorted(mon.obj_min.items()) if v < 0.4},
