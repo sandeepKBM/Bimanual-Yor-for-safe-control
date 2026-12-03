@@ -149,28 +149,35 @@ class WebLang:
         return p
 
     def _capture(self, sim):
+        """-> (rgb, props, gt, source, fallback_reason).  fallback_reason is None for the live capture, else why the saved snapshot was used."""
+        fb = None
         if self.source == "sim" and sim is not None:
             try:
                 rgb, props, gt = proposals_from_sim_seg(sim)
                 if props:
-                    return rgb, props, gt, "sim camera + instance segments"
+                    return rgb, props, gt, "sim camera + instance segments", None
+                fb = "sim capture produced no proposals"
                 self.log("[lang] sim capture produced no proposals; using the snapshot")
             except Exception as e:      # noqa: BLE001
+                fb = f"sim capture failed ({type(e).__name__}: {e})"
                 self.log(f"[lang] sim capture failed ({type(e).__name__}: {e}); using the snapshot")
         import pickle
         pkl = self.snapshot or "/data/local/ss5772/molmospaces/flagship/perception/perception_desk.pkl"
         with open(pkl, "rb") as f:
             res = pickle.load(f)
-        return np.asarray(res["left"]), GR.proposals_from_result(res), {z["id"]: z["gt_key"] for z in res["zonos"]}, "saved flagship perception (stereo zonotopes)"
+        return np.asarray(res["left"]), GR.proposals_from_result(res), {z["id"]: z["gt_key"] for z in res["zonos"]}, "saved flagship perception (stereo zonotopes)", fb
 
     def _run(self, ins, sim):
         t0 = time.time()
         try:
             sess = self._session()
-            rgb, props, gt, src = self._capture(sim)
+            rgb, props, gt, src, fb = self._capture(sim)
             lr = sess.run(ins, rgb, props, tag=f"web{self.version}")
+            lr.capture_fallback = fb                     # None = live capture; else why the saved snapshot was used
             hud = lr.hud()
             hud["source"] = src
+            if fb:
+                hud["capture_fallback"] = fb
             hud["total_wall_s"] = round(time.time() - t0, 2)
             self.last = lr
             with self._lock:

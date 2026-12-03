@@ -133,6 +133,7 @@ class CachedVLM(Backend):
                 raise KeyError(f"cache record {k} was made with reasoning={rr!r}, this request asks reasoning={cur!r}")
             self.n_hit += 1
             out = dict(texts=d["response"]["texts"], seconds=d["response"].get("seconds", 0.0), wall_s=0.0, cached=True, backend=self.name,
+                       **({"fallback_reason": d["fallback_reason"]} if d.get("fallback_reason") else {}),
                        orig_wall_s=d["response"].get("wall_s"), **({"cli": d["cli"]} if d.get("cli") else {}))
             self.trace.append(dict(key=k, cached=True, seconds=out["seconds"], wall_s=0.0,
                                    reasoning_checked=rr is not None and cur is not None))      # False: legacy record (before 11-09) or no level
@@ -146,17 +147,22 @@ class CachedVLM(Backend):
                    request=dict(text=text, system=system, max_new_tokens=max_new_tokens, temperature=temperature, n=n, image_hashes=[_file_hash(p) for p in images],
                                 image_names=[Path(p).name for p in images]),
                    response=dict(texts=o["texts"], seconds=o.get("seconds"), wall_s=o.get("wall_s", time.time() - t0)),
+                   **({"fallback_reason": self.inner.fallback_reason} if getattr(self.inner, "fallback_reason", None) else {}),
                    **({"cli": o["cli"]} if o.get("cli") else {}))       # D3 (11-20): the Claude CLI meta (usage, cost, stop reason, durations), additive
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps(rec, indent=1))
         os.replace(tmp, f)
         o = dict(o, cached=False)
+        if getattr(self.inner, "fallback_reason", None):
+            o["fallback_reason"] = self.inner.fallback_reason
         self.trace.append(dict(key=k, cached=False, seconds=o.get("seconds"), wall_s=o.get("wall_s")))
         return o
 
 
-def make_backend(kind="auto", cache_dir=None, mode="rw", mock: MockVLM | None = None, log=print):
-    """kind 'live' (raises if the daemon is down) | 'mock' | 'auto'.  Wraps in CachedVLM when cache_dir is given."""
+def make_backend(kind="auto", cache_dir=None, mode="rw", mock: MockVLM | None = None, log=print, strict=False):
+    """kind 'live' (raises if the daemon is down) | 'mock' | 'auto'.  Wraps in CachedVLM when cache_dir is given.
+    'auto' with the daemon down uses the mock: the reason is printed once, the backend name reads `mock (fallback: <reason>)` and every record
+    the backend produces carries `fallback_reason`.  strict=True raises instead of falling back."""
     reason = None
     if kind in ("live", "auto"):
         try:
@@ -167,6 +173,8 @@ def make_backend(kind="auto", cache_dir=None, mode="rw", mock: MockVLM | None = 
                 raise RuntimeError("VLM daemon is not up: " + json.dumps(b.VS.status()))
             else:
                 reason = "VLM daemon not up: using the mock backend"
+                if strict:
+                    raise RuntimeError(reason)
                 be = mock or MockVLM()
         except RuntimeError:
             raise
@@ -174,6 +182,8 @@ def make_backend(kind="auto", cache_dir=None, mode="rw", mock: MockVLM | None = 
             if kind == "live":
                 raise
             reason = f"live backend unavailable ({type(e).__name__}): using the mock backend"
+            if strict:
+                raise RuntimeError(reason) from e
             be = mock or MockVLM()
     elif kind == "mock":
         be = mock or MockVLM()
@@ -181,6 +191,7 @@ def make_backend(kind="auto", cache_dir=None, mode="rw", mock: MockVLM | None = 
         raise ValueError(kind)
     if reason:
         log("[lang] " + reason)
+        be.name = f"mock (fallback: {reason})"
     be.fallback_reason = reason
     if cache_dir:
         be = CachedVLM(be, cache_dir, mode)

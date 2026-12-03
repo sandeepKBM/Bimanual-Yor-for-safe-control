@@ -521,8 +521,8 @@ def _top_height(be, world, pts_xy):
     tops = []
     try:
         sup = be.supports(world)
-    except Exception:
-        sup = {}
+    except Exception as e:      # noqa: BLE001
+        raise CCP.PlanRefused(f"via-route height: the support lookup failed ({type(e).__name__}: {e})", reason="approach_geometry", what="supports") from e
     for name, v in sup.items():
         try:
             (x0, x1), (y0, y1) = v["x"], v["y"]
@@ -534,9 +534,11 @@ def _top_height(be, world, pts_xy):
         ob = be.object_box(world)
         ctop = float(sup["counter"]["top"]) if "counter" in sup else 0.0
         tops.append((ctop + 2.0 * float(ob["half"][2]), "object"))
-    except Exception:
-        pass
-    return max(tops) if tops else (0.0, "none")
+    except Exception as e:      # noqa: BLE001
+        raise CCP.PlanRefused(f"via-route height: the object box lookup failed ({type(e).__name__}: {e})", reason="approach_geometry", what="object_box") from e
+    if not tops:
+        raise CCP.PlanRefused("via-route height: no support under the route and no object top", reason="approach_geometry", what="none")
+    return max(tops)
 
 
 def _lift_chain(arm, q, dz):

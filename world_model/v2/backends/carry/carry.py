@@ -1140,7 +1140,10 @@ class CarryEpisode(CT.Episode):
         if self.planner == "closed_chain":
             self.closed_chain()
             return ("jretreat", "start")
-        return ("retreat", RETREAT, 0.8)
+        elif self.planner == "scripted":
+            return ("retreat", RETREAT, 0.8)
+        else:
+            raise ValueError(f"planner {self.planner!r} is not one of {CARRY_PLANNERS}")
 
     def closed_chain(self):
         """the closed_chain plan for this episode's world / hold pose / a_plan (cached per process and on disk); raises PlanRefused if unreachable."""
@@ -1155,18 +1158,24 @@ class CarryEpisode(CT.Episode):
             if seg != "release":
                 self.last_accel = cc.accel_record(seg)
             return CCP.phases_for(seg)
-        SP = RG.planner_module("scripted")      # the legacy plan lives in stack/planners/scripted.py (11-03)
-        ph, acc = SP.segment_phases(self.task, seg, self.a_plan)
-        if seg != "release":
-            self.last_accel = acc                                       # 11-03 item 10: recorded next to a_plan
-        return ph
+        elif self.planner == "scripted":
+            SP = RG.planner_module("scripted")      # the legacy plan lives in stack/planners/scripted.py (11-03)
+            ph, acc = SP.segment_phases(self.task, seg, self.a_plan)
+            if seg != "release":
+                self.last_accel = acc                                       # 11-03 item 10: recorded next to a_plan
+            return ph
+        else:
+            raise ValueError(f"planner {self.planner!r} is not one of {CARRY_PLANNERS}")
 
     def backup_phases(self, seg):
         if self.planner == "closed_chain":
             CCP = RG.planner_module("closed_chain")
             return CCP.backup_phases_for(seg, self.wp)
-        SP = RG.planner_module("scripted")
-        return SP.backup_phases(seg)
+        elif self.planner == "scripted":
+            SP = RG.planner_module("scripted")
+            return SP.backup_phases(seg)
+        else:
+            raise ValueError(f"planner {self.planner!r} is not one of {CARRY_PLANNERS}")
 
     def store(self, seg):
         self.stored[f"start_{seg}"] = {s: self.tcp(s) for s in SIDES}
@@ -1208,14 +1217,18 @@ def run_segments(ep, rec, branch_backups=True, t0=None, interrupt=None, certs=No
     from world_model.v2.core.types import SkillCall
     if part not in ("all", "pre", "carry"):
         raise ValueError(f"part must be all | pre | carry, got {part!r}")
-    if getattr(ep, "planner", "scripted") == "closed_chain":
+    planner = getattr(ep, "planner", None)
+    if planner == "closed_chain":
         from types import SimpleNamespace
         ClosedChainPlanner = RG.planner_module("closed_chain").ClosedChainPlanner
         plan = ClosedChainPlanner().plan(None, SkillCall("carry_task", dict(task=ep.task, a_plan=ep.a_plan)), SimpleNamespace(episode=ep))
         rec.setdefault("planner", dict(name="closed_chain", **{k: plan.provenance[k] for k in ("key", "summary")},
                                        **({"wp": ep.wp.key_data()} if getattr(ep, "wp", None) is not None else {})))
-    else:
+    elif planner == "scripted":
         plan = ScriptedPlanner().plan(None, SkillCall("carry_task", dict(task=ep.task, a_plan=ep.a_plan)), None)
+        rec.setdefault("planner", dict(name="scripted"))
+    else:
+        raise ValueError(f"episode planner {planner!r} is not one of {CARRY_PLANNERS}")
     n_pre = sum(1 for sg in plan.segments if sg.mode in EX.PRE_GRASP_MODES)
     kw = {}
     if part == "pre":

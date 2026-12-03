@@ -673,15 +673,21 @@ def true_mass_of(recs):
     return None
 
 
-def load_records(out):
+def load_records(out, counts=None):
+    """every parsable record of out/trials_shard*.jsonl.  A line that does not parse is counted and printed, never dropped silently: counts (a dict, if given) gets n_corrupt and corrupt (file:line list)."""
     recs = []
+    corrupt = []
     for f in sorted(Path(out).glob("trials_shard*.jsonl")):
-        for line in open(f):
+        for ln, line in enumerate(open(f), 1):
             if line.strip():
                 try:
                     recs.append(json.loads(line))
                 except Exception:
-                    pass
+                    corrupt.append(f"{Path(f).name}:{ln}")
+    if corrupt:
+        print(f"[demo_runner] WARNING: {len(corrupt)} corrupt shard line(s) skipped: {corrupt[:10]}", flush=True)
+    if counts is not None:
+        counts.update(n_corrupt=len(corrupt), corrupt=corrupt)
     return recs
 
 
@@ -741,15 +747,16 @@ def _plain(x):
 
 def summary(a):
     out = Path(a.out)
-    recs = load_records(out)
+    lc = {}
+    recs = load_records(out, lc)
     cells, by_world = build_summary(recs)
     cfgs = [json.loads(p.read_text()) for p in sorted(out.glob("CONFIG_shard*.json"))]
-    sj = dict(cells=_plain(cells), n_records=len(recs), worlds_sha256=(cfgs[0]["worlds_sha256"] if cfgs else None), code_sha=sorted({c["code_sha"] for c in cfgs}),
+    sj = dict(cells=_plain(cells), n_records=len(recs), n_corrupt=lc["n_corrupt"], corrupt_lines=lc["corrupt"], worlds_sha256=(cfgs[0]["worlds_sha256"] if cfgs else None), code_sha=sorted({c["code_sha"] for c in cfgs}),
               per_world={wid: {arm: dict(classify(r), outcome=r.get("outcome"), M_true=r.get("M_true"), base_level=r.get("base_level"), refusal=(refusal_class(r, arms) if is_refused(r) else None),
                                          spec=r.get("spec")) for arm, r in arms.items()} for wid, arms in by_world.items()})
     (out / "summary.json").write_text(json.dumps(sj, indent=1, default=str))
     L = ["# demo runner summary -- machine-written by demo_runner.summary", "",
-         f"records {len(recs)}; world list sha256 {sj['worlds_sha256']}; code {sj['code_sha']}", "",
+         f"records {len(recs)}; corrupt shard lines skipped {lc['n_corrupt']}; world list sha256 {sj['worlds_sha256']}; code {sj['code_sha']}", "",
          "success = finished AND goal (stack.outcome); safe success = success AND no U anywhere.  unsafe = U on the NOMINAL path (probe | ramp_hold | nominal phases, base flags included); "
          "backup-only U = U only inside backup rollouts (counted separately).  U groups (worlds with >= 1 kind in the group): contents = " + "/".join(U_CONTENTS) + "; base = " + "/".join(U_BASE)
          + "; rating = " + "/".join(U_RATING) + "; else other.  Refusal split (ours-family arms, by joining the oracle arms on the world): necessary / unnecessary_mass / unnecessary_position / "

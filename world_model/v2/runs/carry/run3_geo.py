@@ -66,7 +66,8 @@ def is_live(spec):
 
 # ------------------------------------------------------------------------------------------------------------------------------ scoring (after the world, outside the loop)
 def truth_in_set(rec, world, task=TASK):
-    """-> {"<entity>.<field>": bool} over the fields of every BOUND entity that has a set; truth = geom_probe.true_box of the bound sim entity (scoring only).  yaw compared mod pi/2 folded."""
+    """-> {"<entity>.<field>": bool | None, "_n_unmatched": int, "_unmatched": [names]} over the fields of every entity that has a set; truth = geom_probe.true_box of the bound sim entity (scoring only).
+    yaw compared mod pi/2 folded.  An entity with no sim binding, or whose true box cannot be read, is counted in _n_unmatched / _unmatched and each of its fields is None (unknown, never True)."""
     import numpy as np
     from world_model.v2.perception.carry import geom_probe as GP
     from world_model.v2.runs.carry import box_score as BSC
@@ -76,23 +77,35 @@ def truth_in_set(rec, world, task=TASK):
         return {}
     m, d = BSC._settled(world)
     out = {}
+    unmatched = []
     for e in st.get("entities", []):
         sim = tg.get(e["name"])
-        if sim is None:
-            continue
-        try:
-            tb = GP.true_box(m, d, sim)
-        except Exception:
+        tb = None
+        if sim is not None:
+            try:
+                tb = GP.true_box(m, d, sim)
+            except Exception:
+                tb = None
+        if tb is None:
+            unmatched.append(e["name"])
+            for f, fd in e["fields"].items():
+                if fd.get("set"):
+                    out[f"{e['name']}.{f}"] = None
             continue
         for f, fd in e["fields"].items():
             iv = fd.get("set")
-            if not iv or f not in tb:
+            if not iv:
+                continue
+            if f not in tb:
+                out[f"{e['name']}.{f}"] = None
                 continue
             t = float(tb[f])
             lo, hi = float(iv[0]), float(iv[1])
             if f == "yaw":
                 t = (t + np.pi / 4) % (np.pi / 2) - np.pi / 4
             out[f"{e['name']}.{f}"] = bool(lo - 1e-9 <= t <= hi + 1e-9)
+    out["_n_unmatched"] = len(unmatched)
+    out["_unmatched"] = unmatched
     return out
 
 
@@ -103,7 +116,9 @@ def add_scoring(rec, world):
     except Exception as ex:
         tis = {"_error": repr(ex)[:200]}
     vals = [v for k, v in tis.items() if not k.startswith("_")]
-    rec["scoring"] = dict(truth_in_set=tis, n_fields=len(vals), n_in_set=int(sum(vals)), truth_feasibility_2026_11_20=feasibility_class(int(rec["world"]), rec.get("task", TASK)),
+    n_unknown = sum(1 for v in vals if v is None)                       # None = unknown (entity or field not matched): never counted in the set
+    rec["scoring"] = dict(truth_in_set=tis, n_fields=len(vals), n_in_set=sum(1 for v in vals if v is True), n_unknown=n_unknown,
+                          n_unmatched=int(tis.get("_n_unmatched", 0)), unmatched=list(tis.get("_unmatched", [])), truth_feasibility_2026_11_20=feasibility_class(int(rec["world"]), rec.get("task", TASK)),
                           tag="scoring only: never read by the loop; truth = geom_probe.true_box; feasibility = MEASURED 2026-11-20 grasp alternatives table")
     return rec
 
@@ -191,7 +206,7 @@ def summarize(out):
         rq = r.get("requests") or {}
         rows.append(dict(world=r["world"], outcome=r.get("outcome"), refused_by=r.get("refused_by"), plan_used=(rq.get("plan") or {}).get("used"), plan_max=(rq.get("plan") or {}).get("max"),
                          cb_used=(rq.get("callback") or {}).get("used"), wall_s=r.get("wall_s"), feasibility=sc.get("truth_feasibility_2026_11_20", feasibility_class(r["world"], r.get("task", TASK))),
-                         in_set=f"{sc.get('n_in_set')}/{sc.get('n_fields')}" if sc.get("n_fields") is not None else "-", guarantees=sorted({x.get("guarantee") for x in r.get("rows", []) if x.get("guarantee")}),
+                         in_set=f"{sc.get('n_in_set')}/{sc.get('n_fields')}" + (f" ({sc['n_unknown']} unknown)" if sc.get("n_unknown") else "") if sc.get("n_fields") is not None else "-", guarantees=sorted({x.get("guarantee") for x in r.get("rows", []) if x.get("guarantee")}),
                          n_rows=len(r.get("rows", []))))
     by_out = Counter(x["outcome"] for x in rows)
     by_ref = Counter(x["refused_by"] for x in rows if x["refused_by"])
