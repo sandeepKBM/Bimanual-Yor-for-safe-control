@@ -56,5 +56,15 @@ Where the remaining achieved peaks come from (falsify-and-bisect):
 - Linear: the top peaks sit at a segment start with the steers realigning (steer error 0.16-0.26 rad) at a commanded speed under 0.1 m/s.
 - L3 box: the base does not follow it with either follower.
 
-Open: whether a 50 Hz oscillation of a few hundredths of a rad/s should count as base angular acceleration in the tip and claw rows (the rows
-are quasi-static). The achieved-vs-commanded card (`runs/base_accel_card.py`) measures it as it is.
+Cause of the 50 Hz oscillation (USER 2026-12-03: find the cause first; box light, L1 box, MPC; std of the yaw rate in the 35-70 Hz band in seg2,
+after the first 0.5 s of the segment; baseline 0.0100 rad/s; `runs/base_peak_diag.py --phys`, diagnosis only):
+- Not the controller: the steer targets, steer angles and drive commands are quiet in that band (steer std <= 1.7e-3 rad); the wheel speeds
+  oscillate (std 0.06-0.07 rad/s, correlation with the yaw rate up to -0.57) while their commands do not.
+- Not the steer limit: the steers sit near 0 rad, not near +-(pi - margin); the only slew-limited steps are the first 0.2 s of realignment.
+- Not the integrator: physics substeps 20 (0.25 ms) gives 0.0093.
+- Wheel-floor contact: tyre friction 0.5 / 2 gives 0.0046 / 0.0125; wheel contact solref 0.05 s (softer) gives 0.0020 but raises the G0 peaks
+  (1.06 m/s^2, 2.67 rad/s^2); solref 0.005 gives the baseline numbers exactly (probably the model's own value; not checked); drive servo kv
+  0.5 / 3 gives 0.0086 / 0.0061.
+Reading: a stick-slip of the wheels scrubbing on the floor, strongest after the turn, where the modules end with slightly different steer angles
+(means -0.002 .. 0.007 rad). Its size depends on the contact parameters of the YOR model (friction, solref), which are not measured on the real
+base. Open: whether to keep it in the card as measured, low-pass the card, or change the wheel contact model (a departure from the YOR model).

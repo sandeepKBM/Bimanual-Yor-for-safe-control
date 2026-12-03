@@ -1,6 +1,7 @@
 """runs/base_accel_card.py -- achieved-vs-commanded card of the base MPC (Part C step 4; SIMULATION ONLY, CPU).
 
   python -m world_model.v2.runs.base_accel_card RUN_DIR [--only UNIT_ID ...] [--list]
+  python -m world_model.v2.runs.base_accel_card RUN_DIR --card            # write RUN_DIR/CARD.json from the units
 
 One unit = (task, load, command x): the G0 loaded route of runs/base_smoke.py (envs/table_behind/base_episode.run_loaded, unchanged: retreat,
 turn 180 deg, advance) driven by controllers/base_mpc.MPCFollower at the command box
@@ -75,8 +76,45 @@ def run_unit(uid, task, kind, x):
                 consts={k: getattr(BM, k) for k in ("DT", "DT_P", "N", "K", "Q_P", "Q_V", "Q_YAW", "Q_W", "R", "R_D")}, wall_s=time.time() - t0)
 
 
+def failed(r):
+    """the pre-registered failure: raised, a segment timed out, or the route ended outside ROUTE_TOL (G0 'route_unfinished')."""
+    return "error" in r or bool(r.get("seg_timeouts")) or "route_unfinished" in (r.get("U_base_flags") or [])
+
+
+def write_card(run_dir):
+    """RUN_DIR/CARD.json from the unit files: per command x, per segment kind, the joint achieved peaks (max over the loads that ran), the loads, the
+    failures and G0 flags; usable = no unit of x failed (PREREG pass rule).  Values are max over n (sampled, in-sample), not bounds."""
+    import glob
+    units = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(run_dir, "units", "*.json")))]
+    out = dict(source=os.path.abspath(run_dir), prereg="PREREG.md", guarantee="sampled (max over the loads that ran, n = 1 run each, in-sample; not a bound)",
+               filter="G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both",
+               grid_rule="box v = x, a = x, w = alpha = min(2x, 1.57) (ASSUMED grid)", commands={})
+    for x in GRID:
+        us = [u for u in units if abs(u["x"] - x) < 1e-12]
+        ran = [u for u in us if "error" not in u]
+        joint = {}
+        for kind in ("line", "turn"):
+            vals = [u["joint"][kind] for u in ran if u.get("joint") and kind in u["joint"]]
+            if vals:
+                joint[kind] = {k: max(v[k] for v in vals) for k in ("a_lin", "alpha", "w")}
+        out["commands"][f"{x:g}"] = dict(x=x, box=box_of(x).__dict__ | {"src": box_of(x).src}, joint=joint, n=len(ran),
+                                        loads=[u["unit"] for u in ran], not_built=[dict(unit=u["unit"], error=u["error"][:120]) for u in us if "error" in u],
+                                        failed=[u["unit"] for u in ran if failed(u)], flags={u["unit"]: u.get("U_base_flags") for u in ran if u.get("U_base_flags")},
+                                        usable=bool(ran) and not any(failed(u) for u in ran))
+    tmp = os.path.join(run_dir, "CARD.json.tmp")
+    with open(tmp, "w") as f:
+        json.dump(out, f, indent=1, default=float)
+    os.replace(tmp, os.path.join(run_dir, "CARD.json"))
+    return out
+
+
 def main(argv):
     run_dir = argv[1]
+    if "--card" in argv:
+        c = write_card(run_dir)
+        for k, v in c["commands"].items():
+            print(k, "usable" if v["usable"] else "NOT usable", v["joint"], "failed", v["failed"])
+        return
     only = argv[argv.index("--only") + 1:] if "--only" in argv else None
     todo = [u for u in units() if only is None or u[0] in only]
     if "--list" in argv:
