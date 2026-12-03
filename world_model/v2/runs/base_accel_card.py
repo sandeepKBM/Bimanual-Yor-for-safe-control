@@ -7,7 +7,8 @@ turn 180 deg, advance) driven by controllers/base_mpc.MPCFollower at the command
     v = x, a = x, w = min(2x, 1.57), alpha = min(2x, 1.57)        (ASSUMED grid shape: the L1-L3 ratios, capped at the YOR yaw caps)
 The swerve Limits take the same four numbers (sb.lim; gate, servo and steer values unchanged).  Each unit writes RUN_DIR/units/<id>.json atomically;
 a finished unit is skipped on resume.  Per unit: achieved peak |a_xy| and |alpha| (the G0Monitor 0.05 s window over the base-centre velocity),
-commanded peaks, segment end errors, timeouts, MPC fallbacks, the G0 flags, the top peaks with their phase.
+commanded peaks, segment end errors, timeouts, MPC fallbacks, the G0 flags, the top peaks with their phase, and per segment kind the
+peaks that act together (G0Monitor base_acc_joint: max |a_xy|, |alpha|, |w|; for the joint rows, USER 2026-12-03).
 """
 from __future__ import annotations
 
@@ -69,7 +70,7 @@ def run_unit(uid, task, kind, x):
                 achieved=summ["max_achieved"], commanded=summ["max_commanded"], top_lin=summ["lin"][:3], top_ang=summ["ang"][:3],
                 T=res.get("T"), seg_pos_err_mm=res.get("seg_pos_err_mm"), seg_yaw_err_deg=res.get("seg_yaw_err_deg"),
                 seg_timeouts=res.get("seg_timeouts"), route_end_err_mm=g0.get("route_end_err_mm"), U_base_flags=g0.get("U_base_flags"),
-                g0_card_peaks={k: g0.get(k) for k in ("base_acc_ach_lin_smooth", "base_acc_ach_ang_smooth")},
+                g0_card_peaks={k: g0.get(k) for k in ("base_acc_ach_lin_smooth", "base_acc_ach_ang_smooth")}, joint=g0.get("base_acc_joint"),
                 mpc=None if lg.drv is None or lg.drv.last is None or not hasattr(lg.drv.last, "mpc") else dict(n_fallback=lg.drv.last.mpc.n_fallback),
                 consts={k: getattr(BM, k) for k in ("DT", "DT_P", "N", "K", "Q_P", "Q_V", "Q_YAW", "Q_W", "R", "R_D")}, wall_s=time.time() - t0)
 

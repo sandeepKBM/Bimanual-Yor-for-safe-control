@@ -58,6 +58,9 @@ class StepLog:
             du = sb.tau_cap / sb.kv_drive[i]
             clipped += int(abs(d.ctrl[sb.a_drive[i]] - w) >= du - 1e-9)
         self.rows.append([ep.k * BE.DT, hash(self.drv.phase()) % 100000, *vcmd_w, q[0], q[1], q[5], float(th_err.max()), sb.n_reversal, clipped])
+        self.mods = getattr(self, "mods", [])            # per module: steer angle, steer command, wheel speed, drive command (the 50 Hz bisection)
+        self.mods.append([*sb.steer(), *(sb.th_cmd if sb._have_cmd else np.full(4, np.nan)), *[d.qvel[sb.drive_v[i]] for i in range(4)],
+                          *[d.ctrl[sb.a_drive[i]] for i in range(4)]])
         self.phases = getattr(self, "phases", {})
         self.phases.setdefault(hash(self.drv.phase()) % 100000, self.drv.phase())
 
@@ -115,6 +118,7 @@ def main(argv):
         return default
 
     level, task, out_dir, follower = opt("--level", "L1"), opt("--task", "tray6"), opt("--out", None), opt("--follower", "path")
+    phys = opt("--phys", None)      # diagnosis only (the 50 Hz bisection): substeps=N, wheel_solref=T, drive_kv=K, wheel_mu=F (comma separated)
     ki, qset = opt("--ki", None), opt("--set", None)     # tuning sweep: Limits.ki_wheel [1/s], base_mpc constants NAME=V,... (diagnosis only)
     if qset:
         from world_model.v2.controllers import base_mpc as BM_
@@ -128,8 +132,38 @@ def main(argv):
     logs = []
     orig = BE.make_ep
 
+    if phys:
+        from world_model.v2.robots.nero_arm import config as NC
+        for kv in phys.split(","):
+            if kv.startswith("substeps="):
+                NC.PHYSICS_SUBSTEPS = int(kv.split("=")[1])
+
+    def _phys(m):
+        from world_model.v2.robots.yor_base.swerve import MODULES
+        for kv in (phys or "").split(","):
+            if not kv or kv.startswith("substeps="):
+                continue
+            k_, v_ = kv.split("=")
+            v_ = float(v_)
+            for n in MODULES:
+                body = m.jnt_bodyid[m.joint(f"drive_{n}").id]
+                geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] == body]
+                if k_ == "wheel_solref":
+                    for g in geoms:
+                        m.geom_solref[g, 0] = v_
+                elif k_ == "wheel_mu":
+                    for g in geoms:
+                        m.geom_friction[g, 0] = v_
+                elif k_ == "drive_kv":
+                    act = m.actuator(f"drive_{n}_ctrl").id
+                    m.actuator_gainprm[act, 0] = v_
+                    m.actuator_biasprm[act, 2] = -v_
+                else:
+                    raise ValueError(k_)
+
     def make_ep(*a, **k):
         ep = orig(*a, **k)
+        _phys(ep.m)
         box = None
         if follower == "mpc":
             from world_model.v2.controllers import base_mpc as BM_
@@ -150,10 +184,11 @@ def main(argv):
     lg = logs[0]
     summ, A = analyse(lg.rows, lg.phases)
     os.makedirs(out_dir, exist_ok=True)
-    tag = f"{task}_{kind}_{level}_{follower}" + (f"_ki{ki}" if ki else "") + (f"_{qset.replace('=', '').replace(',', '_')}" if qset else "")
+    tag = f"{task}_{kind}_{level}_{follower}" + (f"_ki{ki}" if ki else "") + (f"_{qset.replace('=', '').replace(',', '_')}" if qset else "") + (f"_phys_{phys.replace('=', '').replace(',', '_')}" if phys else "")
     np.savez_compressed(os.path.join(out_dir, tag + ".npz"), rows=A, cols=np.array(["t", "phase_id", "vcmd_x", "vcmd_y", "vcmd_wz", "v_x", "v_y", "wz",
                                                                                      "steer_err_max", "n_reversal", "n_clipped"]),
-                        phases=np.array([f"{k}:{v}" for k, v in lg.phases.items()]))
+                        phases=np.array([f"{k}:{v}" for k, v in lg.phases.items()]),
+                        mods=np.asarray(getattr(lg, "mods", []), float), mods_cols=np.array([f"{n}{i}" for n in ("steer", "th_cmd", "wheel_w", "drive_ctrl") for i in range(4)]))
     summ.update(run=tag, g0_card_peaks={k: (res.get("g0") or {}).get(k) for k in ("base_acc_ach_lin_smooth", "base_acc_ach_ang_smooth")},
                 n_steps=len(lg.rows), sim_only=True, follower=follower, T=res.get("T"), seg_timeouts=res.get("seg_timeouts"),
                 seg_pos_err_mm=res.get("seg_pos_err_mm"), seg_yaw_err_deg=res.get("seg_yaw_err_deg"),

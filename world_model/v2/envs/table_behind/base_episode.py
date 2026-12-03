@@ -89,6 +89,18 @@ class BaseDrive(DR.BaseDriver):
             pk["bad"].update(bad_contacts(m, d, ep._ag, ep.obj if ep._loaded else None))
 
 
+def _joint_peaks(a_s, al_s, w_s, phases):
+    """per segment kind, the achieved peaks that act together (USER 2026-12-03 "Joint rows (Rec.)"): max |a_xy|, max |alpha|, max |w| (same 0.05 s filter)
+    over the samples of that kind's segments; samples of other phases (rest gaps, holds) count for BOTH kinds (their steer state is either)."""
+    n = min(len(a_s), len(al_s), len(w_s), len(phases))
+    out = {}
+    for kind in ("line", "turn"):
+        sel = np.array([kind in p or not ("line" in p or "turn" in p) for p in phases[:n]], bool)
+        if sel.any():
+            out[kind] = dict(a_lin=float(a_s[:n][sel].max()), alpha=float(al_s[:n][sel].max()), w=float(w_s[:n][sel].max()), n_samples=int(sel.sum()))
+    return out
+
+
 class G0Monitor:
     """G0 step hook (smoke-local, read-only): records per-step series during the base route and reduces them to MEASURED maxima with the time and the
     route phase of each maximum.  Registered AFTER BaseDrive, so each sample is the state after the step.  Series are post-processed in `finalize`.
@@ -236,6 +248,7 @@ class G0Monitor:
             base_acc_cmd_lin=pk2(ca, 1), base_acc_cmd_ang=pk2(cal, 1),
             base_acc_ach_lin_smooth=pk2(a_s, 2), base_acc_ach_ang_smooth=pk2(al_s, 2),
             base_acc_ach_lin_raw5ms=pk2(a_raw, 2), base_acc_ach_ang_raw5ms=pk2(al_raw, 2),
+            base_acc_joint=_joint_peaks(a_s, al_s, np.abs(ws[1:]), [names[i] for i in ph[2:]]),
             base_jerk_lin_smooth=pk2(jb, 3), tray_acc_smooth=pk2(np.linalg.norm(a_tray_s, axis=1), 1), tray_jerk_smooth=pk2(j_tray, 2),
             base_pitch_deg_maxabs=peak(np.abs(A[:, 16])), base_roll_deg_maxabs=peak(np.abs(A[:, 17])), base_tilt_deg=peak(A[:, 18]),
             contacts={"|".join(k): v for k, v in self.contact_events.items()},

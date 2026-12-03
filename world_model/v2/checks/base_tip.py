@@ -76,26 +76,25 @@ def _sums(m, p):
 
 
 def zmp_margin(m, p, poly: Polygon, kind: str, acc: Accel):
-    """(margin [m], worst case dict) of the ZMP over the acceleration box of `kind`."""
+    """(margin [m], worst case dict) of the ZMP over the acceleration box `acc` on the polygon of `kind`.  JOINT (USER 2026-12-03 "Joint rows (Rec.)"):
+    every component of the box acts at once, |a_b| <= a_lin (worst direction per edge: -a_lin n), alpha in +-alpha, w^2 in {0, w^2} (the margin is affine
+    in alpha and w^2, so the four corners are exact).  A line box with alpha = w = 0, or a turn box with a_lin = 0, gives the separate kinds' margin."""
+    if kind not in ("line", "turn"):
+        raise ValueError(kind)
     M, c, Sz, Szr = _sums(m, p)
+    zx = np.array([-Szr[1], Szr[0]])                               # z x S_zr
     best, arg = np.inf, None
     for n, d in poly.edges():
-        base = d - float(n @ c[:2])
-        if kind == "line":
-            mg = base - Sz * acc.a_lin / (M * G)                   # worst a_b = -a n (closed form over the disc)
-            cases = [(mg, dict(a_b=(-acc.a_lin * n).round(3).tolist()))]
-        elif kind == "turn":
-            cases = []
-            for al in (-acc.alpha, acc.alpha):
-                for w2 in (0.0, acc.w ** 2):
-                    zx = np.array([-Szr[1], Szr[0]])               # z x S_zr
-                    shift = -(al * zx - w2 * Szr) / (M * G)        # ZMP - c
-                    cases.append((base - float(n @ shift), dict(alpha=al, w2=round(w2, 4))))
-        else:
-            raise ValueError(kind)
-        for mg, info in cases:
-            if mg < best or mg != mg:
-                best, arg = float(mg), dict(info, edge=n.astype(int).tolist(), com_xy=c[:2].round(4).tolist(), com_z=round(float(c[2]), 4), M=round(M, 3))
+        base = d - float(n @ c[:2]) - abs(Sz) * acc.a_lin / (M * G)   # worst a_b = -sign(Sz) a_lin n (closed form over the disc)
+        for al in ((-acc.alpha, acc.alpha) if acc.alpha else (0.0,)):
+            for w2 in ((0.0, acc.w ** 2) if acc.w else (0.0,)):
+                shift = -(al * zx - w2 * Szr) / (M * G)            # ZMP - c from the turn terms
+                mg = base - float(n @ shift)
+                if mg < best or mg != mg:
+                    info = dict(alpha=al, w2=round(w2, 4))
+                    if acc.a_lin:
+                        info["a_b"] = (-np.sign(Sz) * acc.a_lin * n).round(3).tolist()
+                    best, arg = float(mg), dict(info, edge=n.astype(int).tolist(), com_xy=c[:2].round(4).tolist(), com_z=round(float(c[2]), 4), M=round(M, 3))
     return best, arg
 
 
@@ -131,7 +130,7 @@ def a_tip(model: MassModel, contents_m: float, contents_obj_xyz, poly: Polygon) 
     return float(base * M * G / Sz)
 
 
-def a_tip_box(model: MassModel, contents, polys: dict, w: float = 0.0, alpha: float = 0.0) -> dict:
+def a_tip_box(model: MassModel, contents, polys: dict, w: float = 0.0, alpha: float = 0.0, a_lin: float = 0.0) -> dict:
     """Closed-form inverse of `tip_row` (MODEL), same vertex set (contents.m_lo / m_hi x contents.P) and edges:
     {"line": a_lin_max [m/s^2], "alpha": alpha_max [rad/s^2] with w fixed [rad/s], "w": w_max [rad/s] with alpha fixed [rad/s^2]}.
     Per vertex and edge (n, d), base = d - n . c:
@@ -144,7 +143,7 @@ def a_tip_box(model: MassModel, contents, polys: dict, w: float = 0.0, alpha: fl
     from world_model.v2.checks.base_motion import BACKOFF
     if "shift" in polys:
         raise ValueError("a_tip_box: a shift piece has no wheel contact polygon model (tip_row gives MISSING)")
-    w2, A0 = float(w) ** 2, abs(float(alpha))
+    w2, A0, a0 = float(w) ** 2, abs(float(alpha)), abs(float(a_lin))       # JOINT (USER 2026-12-03): the other components act at the same time
     out = dict(line=np.inf, alpha=np.inf, w2=np.inf)
     for mm in sorted({contents.m_lo, contents.m_hi}):
         for v in contents.P:
@@ -156,13 +155,15 @@ def a_tip_box(model: MassModel, contents, polys: dict, w: float = 0.0, alpha: fl
                     L = (d - float(n @ c[:2])) * M * G
                     if L < 0.0:
                         return dict(line=-np.inf, alpha=-np.inf, w=-np.inf)
-                    if kind == "line":
-                        out["line"] = min(out["line"], L / Sz if Sz > 0.0 else np.inf)
-                    elif kind == "turn":
-                        ga, gw = abs(float(n @ zx)), float(n @ Szr)
-                        num = L - w2 * max(0.0, gw)
+                    ga, gw = abs(float(n @ zx)), float(n @ Szr)
+                    if kind == "line":                     # line entry on the line polygon with alpha, w present: (L - A ga - w^2 max(0, gw)) / |Sz|
+                        num = L - A0 * ga - w2 * max(0.0, gw)
+                        out["line"] = min(out["line"], -np.inf if num < 0.0 else (num / abs(Sz) if Sz != 0.0 else np.inf))
+                    elif kind == "turn":                   # turn entries on the turn polygon with |a_b| = a_lin present (worst direction: |Sz| a_lin)
+                        Lt = L - abs(Sz) * a0
+                        num = Lt - w2 * max(0.0, gw)
                         out["alpha"] = min(out["alpha"], -np.inf if num < 0.0 else (num / ga if ga > 0.0 else np.inf))
-                        num2 = L - A0 * ga
+                        num2 = Lt - A0 * ga
                         out["w2"] = min(out["w2"], -np.inf if num2 < 0.0 else (num2 / gw if gw > 0.0 else np.inf))
                     else:
                         raise ValueError(kind)

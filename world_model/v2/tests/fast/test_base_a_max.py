@@ -13,12 +13,12 @@ NDRAW = 25
 
 
 def _accs(kind, v, w=0.0, alpha=0.0):
-    return {"line": Accel(a_lin=v)} if kind == "line" else {"turn": Accel(alpha=v, w=w)} if kind == "alpha" else {"turn": Accel(alpha=alpha, w=v)}
+    return {"line": Accel(a_lin=v, alpha=alpha, w=w)} if kind == "line" else {"turn": Accel(alpha=v, w=w)} if kind == "alpha" else {"turn": Accel(alpha=alpha, w=v)}
 
 
 def _roundtrip(row_of, bound, scale, w, alpha, tol):
     """row_of(accs) -> Row.  bound = {"line","alpha","w"} from the inverse; margin tolerance tol is absolute."""
-    for kind, key, fixed in (("line", "line", {}), ("alpha", "alpha", dict(w=w)), ("w", "w", dict(alpha=alpha))):
+    for kind, key, fixed in (("line", "line", dict(w=w, alpha=alpha)), ("alpha", "alpha", dict(w=w)), ("w", "w", dict(alpha=alpha))):    # line: JOINT (USER 2026-12-03)
         b = bound[key]
         assert np.isfinite(b) and b > 0.0, (kind, b)
         r = row_of(_accs(kind, b, **fixed))
@@ -78,8 +78,8 @@ def test_a_claw_dynamic_roundtrip_fake_and_random():
 def test_a_open_content_base_roundtrip_fake_and_random():
     mug = BM.MugGeom(D=0.08, H=0.095, fill_h_max=0.085, mu=0.5, zc_max=0.0475)
     corners = np.array([[0.3, 0.4], [-0.3, 0.4]])
+    assert BM.a_open_content_base(mug, corners)["line"] == pytest.approx(BM.G * 2 * 0.01 / 0.08)        # spill binds: A_lim = G min(l)
     b = BM.a_open_content_base(mug, corners, w=0.4, alpha=0.3)
-    assert b["line"] == pytest.approx(BM.G * 2 * 0.01 / 0.08)                     # spill binds: A_lim = G min(l)
     _roundtrip(lambda a: BM.open_content_base_row(mug, corners, a), b, BM.G, 0.4, 0.3, 1e-6)
     rng = np.random.default_rng(13)
     for i in range(NDRAW):
@@ -168,3 +168,70 @@ def test_a_tip_box_refuses_outside():
     cont = Contents(0.0, 0.0, np.array([[0.0, 0.0, 0.0]]))
     b = T.a_tip_box(mm, cont, {"line": T.Polygon(-0.1, 0.1, -0.15, 0.15)})
     assert b["line"] == -np.inf
+
+
+# ---- JOINT boxes (USER 2026-12-03 "Joint rows (Rec.)"): every entry is read with the other two components acting at the same time ----------------------
+def _roundtrip_joint(row_of, inv, w, alpha, a_lin, scale, tol=1e-6):
+    """inv(w, alpha, a_lin) -> entries; each entry, with the other two fixed, gives margin ~0 on the joint row, passes at 0.99 x, refuses at 1.01 x."""
+    b = inv(w, alpha, a_lin)
+    cases = (("line", lambda x: {"line": Accel(a_lin=x, alpha=alpha, w=w)}, b["line"]),
+             ("alpha", lambda x: {"turn": Accel(a_lin=a_lin, alpha=x, w=w)}, b["alpha"]),
+             ("w", lambda x: {"turn": Accel(a_lin=a_lin, alpha=alpha, w=x)}, b["w"]))
+    for name, acc, x in cases:
+        if not (np.isfinite(x) and x > 0.0):
+            continue
+        r = row_of(acc(x))
+        assert r.ok and -1e-12 * scale <= r.margin <= tol * scale, (name, x, r.margin)
+        assert row_of(acc(0.99 * x)).ok, name
+        assert not row_of(acc(1.01 * x)).ok, name
+
+
+def test_joint_inverses_roundtrip_random():
+    rng = np.random.default_rng(21)
+    for i in range(NDRAW):
+        env = Fake()
+        env.t0, env.g, env.ga, env.gw = (rng.normal(size=7), rng.normal(size=(7, 2)), rng.normal(size=7), rng.normal(size=7))
+        env.tau_lim = rng.uniform(6.0, 14.0, 7)
+        env.F_cap = rng.uniform(15.0, 40.0)
+        lo = rng.uniform(0.5, 1.5)
+        c = Contents(lo, lo + rng.uniform(0.0, 1.0), np.zeros((1, 3)))
+        b0 = BM.a_torque(env, c)
+        w, alpha, a_lin = rng.uniform(0.1, 0.5) * min(b0["w"], 2.0), rng.uniform(0.1, 0.4) * min(b0["alpha"], 5.0), rng.uniform(0.1, 0.4) * min(b0["line"], 5.0)
+        _roundtrip_joint(lambda a: BM.torque_row(env, c, a), lambda w_, al, al_: BM.a_torque(env, c, w=w_, alpha=al, a_lin=al_), w, alpha, a_lin, 1.0)
+
+        cl = FakeClaw(yc=rng.uniform(-0.05, 0.05), k=-rng.uniform(0.2, 1.0), gy=rng.uniform(0.15, 0.3))
+        cl.F_cap = rng.uniform(20.0, 40.0)
+        m = rng.uniform(0.5, 2.0)
+        cc = Contents(m, m + rng.uniform(0.0, 0.5), np.zeros((1, 3)))
+        b0 = BM.a_claw_dynamic(cl, cc)
+        w, alpha, a_lin = rng.uniform(0.1, 0.5) * min(b0["w"], 2.0), rng.uniform(0.1, 0.4) * min(b0["alpha"], 5.0), rng.uniform(0.1, 0.4) * min(b0["line"], 5.0)
+        _roundtrip_joint(lambda a: BM.claw_dynamic_row(cl, cc, a), lambda w_, al, al_: BM.a_claw_dynamic(cl, cc, w=w_, alpha=al, a_lin=al_), w, alpha, a_lin, cl.F_cap)
+
+        D, H = rng.uniform(0.06, 0.1), rng.uniform(0.08, 0.12)
+        mug = BM.MugGeom(D=D, H=H, fill_h_max=rng.uniform(0.6, 0.95) * H, mu=rng.uniform(0.3, 0.7), zc_max=rng.uniform(0.03, 0.06))
+        corners = rng.uniform(-0.6, 0.6, (rng.integers(1, 5), 2))
+        b0 = BM.a_open_content_base(mug, corners)
+        w, alpha, a_lin = rng.uniform(0.1, 0.5) * min(b0["w"], 2.0), rng.uniform(0.1, 0.4) * min(b0["alpha"], 5.0), rng.uniform(0.1, 0.4) * b0["line"]
+        _roundtrip_joint(lambda a: BM.open_content_base_row(mug, corners, a), lambda w_, al, al_: BM.a_open_content_base(mug, corners, w=w_, alpha=al, a_lin=al_), w, alpha, a_lin, BM.G)
+
+        poly = T.Polygon(-0.25, 0.3, -0.22, 0.2)
+        k = 4
+        mm = T.MassModel(rng.uniform(2.0, 20.0, k), np.c_[rng.uniform(-0.1, 0.12, k), rng.uniform(-0.08, 0.08, k), rng.uniform(0.1, 1.2, k)],
+                         np.eye(3), np.array([0.05, 0.0, 0.8]))
+        ct = Contents(0.5, 3.0, np.array([[0.03, -0.02, 0.05], [-0.03, 0.02, 0.10]]))
+        polys = {"line": poly, "turn": poly}
+        b0 = T.a_tip_box(mm, ct, polys)
+        w, alpha, a_lin = rng.uniform(0.1, 0.5) * min(b0["w"], 2.0), rng.uniform(0.1, 0.4) * min(b0["alpha"], 5.0), rng.uniform(0.1, 0.4) * min(b0["line"], 5.0)
+        _roundtrip_joint(lambda accs: T.tip_row(mm, ct, {k_: polys[k_] for k_ in accs}, accs), lambda w_, al, al_: T.a_tip_box(mm, ct, polys, w=w_, alpha=al, a_lin=al_), w, alpha, a_lin, 1.0)
+
+
+def test_joint_row_is_tighter_than_separate_kinds():
+    """the U3 case of the review: a box that passes line-only and turn-only can refuse when all components act at once (here on the tip row)."""
+    poly = T.Polygon(-0.25, 0.3, -0.22, 0.2)
+    mm = T.MassModel(np.array([20.0, 5.0]), np.array([[0.0, 0.0, 0.3], [0.1, 0.05, 1.1]]), np.eye(3), np.array([0.05, 0.0, 0.8]))
+    ct = Contents(1.0, 2.0, np.array([[0.0, 0.0, 0.05]]))
+    b0 = T.a_tip_box(mm, ct, {"line": poly, "turn": poly})
+    a, al, w = 0.8 * b0["line"], 0.8 * b0["alpha"], 0.0
+    assert T.tip_row(mm, ct, {"line": poly}, {"line": Accel(a_lin=a)}).ok
+    assert T.tip_row(mm, ct, {"turn": poly}, {"turn": Accel(alpha=al, w=w)}).ok
+    assert not T.tip_row(mm, ct, {"line": poly}, {"line": Accel(a_lin=a, alpha=al, w=w)}).ok
