@@ -140,15 +140,28 @@ R_SPEED = 0.005            # m/s
 SPILL_TAU = 0.025          # s, low-pass on the mug acceleration (spill proxy)
 
 
-PLANNERS = ("scripted", "closed_chain")
+PLANNERS = tuple(RG.PLANNERS)         # one list: core/registry.PLANNERS (scripted, closed_chain, hpp)
 
 def resolve_planner(planner=None):
     """which plan the contents carry executes / is admitted on.  None -> env BIMANUAL_PLANNER (default "closed_chain" = stack/planners/closed_chain.py: SRS IK +
-    TOPP-RA, planned joint references, an unreachable path is refused before it runs); "scripted" = the legacy PLANS + continuation IK, kept to reproduce old runs.
+    TOPP-RA, planned joint references, an unreachable path is refused before it runs); "scripted" = the legacy PLANS + continuation IK, kept to reproduce old runs; "hpp" = planners/hpp_planner (whole-body, runs through executor.run_segments only).
     Every carry task gets closed_chain unless "scripted" is asked for (argument or env); where closed_chain cannot plan, the task is refused at planning (PlanRefused)."""
     p = config().planner if planner is None else planner
     if p not in PLANNERS:
         raise ValueError(f"planner must be one of {PLANNERS}, got {p!r}")
+    return p
+
+
+CARRY_PLANNERS = ("scripted", "closed_chain")   # the planners the carry episode, its phases and the static admission can run
+
+
+def carry_planner(planner=None):
+    """resolve_planner for the carry episode and the static admission: they run closed_chain or scripted only.  Any other registered planner (hpp:
+    planners/hpp_planner.HPPPlanner, a whole-body plan run through executor.run_segments) is refused here with a clear error, never replaced."""
+    p = resolve_planner(planner)
+    if p not in CARRY_PLANNERS:
+        raise ValueError(f"planner {p!r} is not run by the carry episode / static admission (they run {CARRY_PLANNERS}); "
+                         f"plan with core.registry PLANNERS[{p!r}] and run the plan with executor.run_segments")
     return p
 
 
@@ -270,7 +283,7 @@ class CarryEpisode(CT.Episode):
         self.base, self.goal_support = base, goal_support
         self.sb = self.driver = self.bmon = None
         self.step_hooks = []                                    # per-step callbacks hook(ep), run at the end of _step (see _step)
-        self.planner = resolve_planner(planner)               # "closed_chain" (default) | "scripted"
+        self.planner = carry_planner(planner)                 # "closed_chain" (default) | "scripted"
         self.wp = wp                                            # 11-05 opt-in: closed_chain.WaypointPlan written by the proposer (stack/proposer/compile.py); None = the default plan
         if wp is not None:
             self.planner = "closed_chain"                       # a waypoint plan is planned by the closed-chain planner only

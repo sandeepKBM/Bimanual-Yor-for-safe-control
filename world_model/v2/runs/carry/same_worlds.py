@@ -38,6 +38,7 @@ import os
 import pathlib
 import time
 
+from world_model.v2.core import registry as RG
 from world_model.v2.core import tasks as TK
 from world_model.v2.runs import u_groups as UG
 from world_model.v2.checks import outcome as OC
@@ -325,7 +326,7 @@ def main(argv=None):
     ap.add_argument("--procs", type=int, default=4)
     ap.add_argument("--calib", default=CALIB, help="default: the CALIB of the active probe method")
     ap.add_argument("--probe-method", choices=("poslift", "poslift_ff", "claw_guard"), default=None, help="default: env BIMANUAL_PROBE, else claw_guard (USER 11-13)")
-    ap.add_argument("--planner", choices=("scripted", "closed_chain"), default=None,
+    ap.add_argument("--planner", choices=tuple(RG.PLANNERS), default=None,
                     help="plan BOTH methods execute and are admitted on (carry.resolve_planner; default = env BIMANUAL_PLANNER, else closed_chain; scripted = the legacy PLANS, to reproduce old runs)")
     ap.add_argument("--plan-source", choices=("fixture", "codex"), default="fixture",
                     help="plan OURS executes: fixture = the fixed plan (default, today); codex = the plan the proposer model writes (stack/proposer)")

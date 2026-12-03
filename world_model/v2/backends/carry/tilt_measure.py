@@ -15,6 +15,7 @@ import os
 import pathlib
 import subprocess
 import time
+from world_model.v2.core import registry as RG
 from world_model.v2.core.config import config, env_snapshot
 
 for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_NUM_THREADS"):
@@ -502,7 +503,7 @@ def main(argv=None):
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--procs", type=int, default=1)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--planner", default=None, help="scripted | closed_chain: sets BIMANUAL_PLANNER in the workers (default: the env / scripted)")
+    ap.add_argument("--planner", default=None, choices=tuple(RG.PLANNERS), help="a registered planner (scripted | closed_chain | hpp): sets BIMANUAL_PLANNER in the workers (default: the env / scripted)")
     ap.add_argument("--cells", default="", help="comma list of 'lo-hi' cell filters (default: every cell)")
     a = ap.parse_args(argv)
     import multiprocessing as mp

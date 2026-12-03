@@ -200,15 +200,46 @@ def segments(sol, base_limits, a_plan=None, level=None):
     out, summ = [], {}
     welded = {s: True for s in SIDES}
     free = {s: False for s in SIDES}
+    t = 0.0
+
+    def add(**kw):
+        nonlocal t
+        sg = Segment(t0=t, t1=t + kw.pop("T"), **kw)
+        out.append(sg)
+        t = sg.t1                                                       # cumulative start time: t0 = sum of the earlier durations
+
     for n in names:
-        if n == "P1" and "G2" in names:
-            out.append(Segment(mode="grasp", t0=0.0, t1=0.0, weld=dict(welded), meta=dict(part="weld_on", planner="hpp")))
         tp = time_part(sol[n], n, base_limits, a_plan, level)
         summ[n] = tp.summary
-        out.append(Segment(mode=PART_MODE[n], t0=0.0, t1=tp.T, q_ref=_q_ref(tp), weld=dict(welded if n in CARRY_PARTS else free),
-                           meta=dict(part=n, planner="hpp", phases=[("wb_track", wb_refs(tp), tp.T)], timing=tp.summary, full_q=tp.full_q)))
-    out.append(Segment(mode="release", t0=0.0, t1=0.0, weld=dict(free), meta=dict(part="release", planner="hpp")))
+        if n == "P1" and "G2" in names:
+            add(T=0.0, mode="grasp", weld=dict(welded),
+                meta=dict(part="weld_on", planner="hpp", phases=[("weld", True)], q_hold=_q_hold(out), backup_phases=None, accel=None))
+        meta = dict(part=n, planner="hpp", phases=[("wb_track", wb_refs(tp), tp.T)], timing=tp.summary, full_q=tp.full_q,
+                    backup_phases=_backup(tp, n), accel=dict(source="hpp_timed", level=level, a_plan=a_plan, limits=tp.summary.get("limits")))
+        if n == "G2":
+            meta["q_hold"] = {s: np.array(getattr(tp, s)[-1], float) for s in SIDES}   # the grasp pose the carry starts from
+        add(T=tp.T, mode=PART_MODE[n], q_ref=_q_ref(tp), weld=dict(welded if n in CARRY_PARTS else free), meta=meta)
+    add(T=0.0, mode="release", weld=dict(free),
+        meta=dict(part="release", planner="hpp", phases=[("hold", 0.2), ("weld", False), ("hold", 0.5)], backup_phases=None, accel=None))
     return out, summ
+
+
+def _q_hold(segs):
+    """the hold pose of the latest grasp part in `segs` (the weld-on segment carries it)."""
+    g = next((sg for sg in reversed(segs) if sg.meta.get("part") == "G2"), None)
+    return None if g is None else g.meta["q_hold"]
+
+
+def _backup(tp, name):
+    """meta["backup_phases"] of a timed part (the executor reads the key on every segment).  The arms-only parts that hold the object stop and hold; a part
+    whose base moves stops the base first (the closed-chain planner's base-move backup, closed_chain.BASE_STOP_MAX_S); a free part that does not move the
+    base has none.  No certificate backs these (the HPP plan has no Rule 1 row): they are the plain stop / hold, no retrace."""
+    base_moves = bool(np.ptp(tp.base, axis=0).max() > 1e-6)           # MODEL: any base displacement above rounding
+    if base_moves:
+        return [("base_stop", CC.BASE_STOP_MAX_S), ("hold", 0.5)]
+    if name in CARRY_PARTS:
+        return [("stop", CC.TY.STOP_T_S), ("hold", 1.0)]
+    return None
 
 
 def recheck_rows(segs, mapping):

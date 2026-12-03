@@ -29,7 +29,7 @@ import time
 
 import numpy as np
 
-from world_model.v2.core.types import PlanRefused
+from world_model.v2.core.types import BimanualPlan, PlanRefused, SkillCall
 from world_model.v2.planners.hpp import HPP_PYTHON
 
 SERVER = pathlib.Path(__file__).resolve().parent / "hpp" / "server.py"
@@ -250,3 +250,43 @@ def run(problem_json, timeout_s=None, cache_dir=None, hpp_python=HPP_PYTHON, par
     out["_meta"] = dict(key=key, cached=cached, seed=P["seed"], total_s=time.time() - t0, server_total_s=sol.get("total_s"),
                         workers=sol.get("workers"))
     return out
+
+
+NAME = "hpp"
+LEVEL_DEFAULT = "L1"             # ASSUMED: the base speed level of the timed plan when the task names none (the smoke default of runs/hpp_wb_smoke)
+A_PLAN_DEFAULT = 1.0             # ASSUMED: the acceleration scale a_plan when the task names none (the smoke default of runs/hpp_wb_smoke)
+
+
+class HPPPlanner:
+    """types.Planner: whole-body HPP plan -> timed core.types Segments.  plan(ws, task, sim): sim.episode = a CarryEpisode (its world is the problem's world);
+    task = SkillCall(args=dict(level, a_plan, seed, out_dir, timeout_s, task)) or anything else (the defaults).  The problem build and the base speed levels come
+    from the adapter layer, resolved through core.registry (planners/ may not import backends/).  A fresh solve needs the HPP env (planners/hpp.HPP_PYTHON);
+    a problem with a cached solution (content key, run()) needs no env.  Raises PlanRefused when HPP finds no plan, RuntimeError("hpp env unavailable: ...")
+    when a fresh solve is needed and the env is missing.  Executes through executor.run_segments (not the static_cell / Rule 1 paths: there is no certificate)."""
+    name = NAME
+
+    def plan(self, ws, task, sim=None, theta=None):
+        import importlib
+        from world_model.v2.core import registry as RG
+        from world_model.v2.planners import approach as AP
+        from world_model.v2.planners import hpp_plan as HP
+        ep = getattr(sim, "episode", None) if sim is not None else None
+        world = getattr(ep, "world_run", None) or getattr(ep, "world", None) or ws
+        if world is None:
+            raise ValueError("HPPPlanner: no world (sim.episode.world_run / world, or ws)")
+        args = task.args if isinstance(task, SkillCall) else {}
+        level = args.get("level") or LEVEL_DEFAULT
+        a_plan = float(args.get("a_plan", A_PLAN_DEFAULT))
+        BSW = importlib.import_module(RG.HPP_BASE_BACKEND)
+        HPR = importlib.import_module(RG.HPP_PROBLEM)
+        out_dir = args.get("out_dir") or tempfile.mkdtemp(prefix="hpp_plan_", dir=os.environ.get("TMPDIR"))
+        pj = HPR.build_problem(out_dir, world, BSW, level=level, seed=int(args.get("seed", 0)), task=args.get("task", "box_bookcase"),
+                               grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(world))
+        cached = (pathlib.Path(pj).parent / "cache" / f"{content_key(pj)}.json").exists()
+        if not cached and not pathlib.Path(HPP_PYTHON).exists():
+            raise RuntimeError(f"hpp env unavailable: no interpreter at {HPP_PYTHON} (a fresh solve needs it) and no cached solution for this problem")
+        sol = run(pj, timeout_s=args.get("timeout_s"))
+        segs, summ = HP.segments(sol, BSW.levels()[level], a_plan=a_plan, level=level)
+        return BimanualPlan(segments=segs, planner=NAME,
+                            provenance=dict(level=level, a_plan=a_plan, problem=str(pj), meta=sol.get("_meta"), timing=summ),
+                            assumptions=dict(level=dict(value=level, tag="ASSUMED"), a_plan=dict(value=a_plan, tag="ASSUMED")))

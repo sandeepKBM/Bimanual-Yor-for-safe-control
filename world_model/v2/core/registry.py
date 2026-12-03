@@ -25,6 +25,7 @@ MEASURE = {                        # measuring skills of the probe-selection bui
 PLANNERS = {
     "scripted": "world_model.v2.planners.scripted:ScriptedPlanner",
     "closed_chain": "world_model.v2.planners.closed_chain:ClosedChainPlanner",
+    "hpp": "world_model.v2.planners.hpp_planner:HPPPlanner",
 }
 TARGET_PROPOSERS = {                # Rule 4 target proposers: class(task, allow_set_down) -> callable(state, theta_t, failing_rows) -> [Target]
     "mock": "world_model.v2.proposer.mock:MockTargetProposer",
@@ -84,7 +85,10 @@ PLANNER_MODULES = {                # the planner modules whose plan geometry the
     "closed_chain": "world_model.v2.planners.closed_chain",
     "scripted": "world_model.v2.planners.scripted",
     "approach": "world_model.v2.planners.approach",
+    "hpp": "world_model.v2.planners.hpp_planner",
 }
+HPP_PROBLEM = "world_model.v2.backends.hpp_problem"          # adapter modules the HPP planner builds its problem from (planners/ may not import backends/)
+HPP_BASE_BACKEND = "world_model.v2.backends.base_sweep"
 EXECUTOR = "world_model.v2.executor.executor"      # the phase / segment loop (run_phases, run_segments)
 
 

@@ -185,7 +185,7 @@ def static_cell(task, cell, world, spec=None, planner=None, wp=None):
     configurations of the PLANNED path (stack/planners/closed_chain.static_path); an unreachable goal gives a refused verdict (refused_static).
     wp (11-05): a closed_chain.WaypointPlan written by the proposer: implies planner "closed_chain"; the rows are per its segment names (the place row = its last move)."""
     spec = cell_spec(task, cell, world) if spec is None else spec
-    planner = "closed_chain" if wp is not None else CR.resolve_planner(planner)
+    planner = "closed_chain" if wp is not None else CR.carry_planner(planner)
     caps = json.loads(TH.CAP_FILE.read_text())
     if planner == "closed_chain":
         CCP = RG.planner_module("closed_chain")
@@ -324,8 +324,8 @@ def run(tasks, n, procs, out, fric_comp=None, weld_stiff=None, only=None):
         fric_comp=(f"carry.FRIC_COMP {CR.FRIC_COMP} (wrapper after FL-MPC; ASSUMED gains)" if fric_comp else "off"),
         weld=(f"solref {WELD_STIFF} (stiff; MODEL choice for the ASSUMED rigid grasp)" if weld_stiff else "MuJoCo default solref (0.02, 1)")),
         cells={})
-    if CR.resolve_planner() != "scripted":
-        res["assumptions"]["planner"] = f"{CR.resolve_planner()} (stack/planners/closed_chain.py; its labelled assumptions: closed_chain.assumptions())"
+    if CR.carry_planner() != "scripted":
+        res["assumptions"]["planner"] = f"{CR.carry_planner()} (stack/planners/closed_chain.py; its labelled assumptions: closed_chain.assumptions())"
     jobs = []
     for task in tasks:
         world0 = world_default(task)
@@ -370,7 +370,7 @@ def cell_accel(task, a, planner=None):
     a_cmd_peak <= a when the move is short).  None when the cell is refused."""
     if a is None:
         return None
-    if CR.resolve_planner(planner) == "closed_chain":
+    if CR.carry_planner(planner) == "closed_chain":
         CCP = RG.planner_module("closed_chain")
         return CCP.accel_records(task, a)
     return {seg: CR.commanded_accel(float(np.linalg.norm(dl)), a) for seg, dl in CR.plan_moves(plan_key(task))}
