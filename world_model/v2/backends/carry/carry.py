@@ -417,7 +417,8 @@ class CarryEpisode(CT.Episode):
         from world_model.v2.robots.yor_base import swerve as SW
         m = self.m
         self.sb = SW.SwerveBase(m, self.d)
-        self.driver = DR.BaseDriver(self, self.sb)
+        from world_model.v2.controllers import base_mpc as BMPC
+        self.driver = DR.BaseDriver(self, self.sb, BMPC.MPCFollower)          # the base MPC drives every route (USER 2026-12-03 "make MPC the default")
         self.bmon = MON.BaseMonitors(m, self.sb, self.arm_g, self.carried)
         self.support_geoms = {n: m.geom(n).id for n in ("counter", "counter2", "bookcase_l1_floor") if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) >= 0}
         if self.goal_support:
@@ -1070,7 +1071,7 @@ class CarryEpisode(CT.Episode):
 
     def base_move(self, ref, branch=None):
         """run a base route while the arms hold their joint references (ASSUMED A4).  ref = {"route": [["line", d_m] | ["turn", deg] | ["shift", d_m: internal, left, yaw held], ...],
-        "level": "L1" | "L2" | "L3"}; line d along the robot's CURRENT +x, turn deg CCW.  branch(ep, t_rel) every 0.25 s, t_rel on the NOMINAL route timeline (11-22).  -> record dict (drive.BaseDriver.run: T_s = measured elapsed, T_nom_s = planned)."""
+        "box": the admitted command box (core/base_box)}; line d along the robot's CURRENT +x, turn deg CCW.  branch(ep, t_rel) every 0.25 s, t_rel on the NOMINAL route timeline (11-22).  -> record dict (drive.BaseDriver.run: T_s = measured elapsed, T_nom_s = planned)."""
         if self.base != "swerve":
             raise ValueError("base_move needs CarryEpisode(base='swerve')")
         self.base_log = getattr(self, "base_log", [])
@@ -1078,14 +1079,14 @@ class CarryEpisode(CT.Episode):
         self.base_log.append(out)
         return out
 
-    def base_track_start(self, refs, level="L1"):
+    def base_track_start(self, refs, box):
         """H5: the base follows refs["base"] while the arms track their joint references (drive.BaseDriver.start_track).  The lift is not moved: its
         command must already equal refs["lift"] (recorded as lift_err_m)."""
         if self.base != "swerve":
             raise ValueError("base_track needs CarryEpisode(base='swerve')")
         self.base_log = getattr(self, "base_log", [])
         self._trk_lift = float(refs.get("lift", np.nan))
-        self.driver.start_track(refs, level)
+        self.driver.start_track(refs, box)
 
     def base_track_stop(self):
         out = self.driver.stop_track()

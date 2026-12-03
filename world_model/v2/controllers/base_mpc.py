@@ -23,16 +23,16 @@ Control rate: one solve per 5 ms control step (DT = carry.DT, unchanged).
 """
 from __future__ import annotations
 
+import copy
 import math
-from dataclasses import dataclass
 
 import numpy as np
+
+from world_model.v2.core.base_box import INSCRIBED, K, CommandBox, segment_limits, trap  # noqa: F401  (the box and the reference profile live in core)
 
 DT = 0.005          # s: control period (= carry.DT, the arm FL-MPC rate); unchanged
 DT_P = 0.05         # s ASSUMED: knot spacing of the plan
 N = 10              # ASSUMED: knots (horizon N * DT_P = 0.5 s)
-K = 8               # MODEL: sides of the inscribed polygon of the planar norm rows (conservative by 1 - cos(pi / 8) = 7.6 %)
-INSCRIBED = math.cos(math.pi / K)   # MODEL: radius of the disc inside the 8-gon (the planar reference stays in it)
 Q_P = 100.0         # ASSUMED weights (sim tuning 2026-12-03, docs/status/base_peak_diag_2026-12-03.md: Q_P 4 ended 25-37 mm short on a servo model and timed out
 Q_V = 20.0          # in sim; 100 / 20 / R_D 5 ended within 1.4 mm with a 0.3 s lag, static friction at 0.05 m/s, or neither)
 Q_YAW = 100.0
@@ -40,21 +40,6 @@ Q_W = 20.0
 R = 1.0
 R_D = 5.0
 
-
-@dataclass(frozen=True)
-class CommandBox:
-    """the admitted command box: speed v [m/s], acceleration a [m/s^2], yaw rate w [rad/s], yaw acceleration alpha [rad/s^2] (checks/base_bound.bound)."""
-    v: float
-    a: float
-    w: float
-    alpha: float
-    src: str = ""
-
-    def __post_init__(self):
-        for k in ("v", "a", "w", "alpha"):
-            x = float(getattr(self, k))
-            if not (math.isfinite(x) and x > 0.0):
-                raise ValueError(f"CommandBox.{k} = {x}: must be finite and > 0 (a refused bound is never a box)")
 
 
 def _polygon(k=K):
@@ -166,32 +151,6 @@ def rate_limit(v_new, v_old, box, dt=DT):
     return np.asarray(v_old, float) + clip_to_box((np.asarray(v_new, float) - np.asarray(v_old, float)) / dt, box) * dt
 
 
-def trap(dist, vmax, amax):
-    """(T, f(t) -> (s, v)) of a trapezoid / triangle profile for a signed distance (the MPC's reference; feasible for the box by construction)."""
-    D = abs(float(dist))
-    sg = 1.0 if dist >= 0 else -1.0
-    if D == 0.0:
-        return 0.0, lambda t: (0.0, 0.0)
-    if D >= vmax * vmax / amax:
-        t1 = vmax / amax
-        T = 2 * t1 + (D - vmax * t1) / vmax
-    else:
-        t1 = math.sqrt(D / amax)
-        vmax = amax * t1
-        T = 2 * t1
-
-    def f(t):
-        t = min(max(t, 0.0), T)
-        if t < t1:
-            return sg * 0.5 * amax * t * t, sg * amax * t
-        if t > T - t1:
-            r = T - t
-            return sg * (D - 0.5 * amax * r * r), sg * amax * r
-        return sg * (0.5 * amax * t1 * t1 + vmax * (t - t1)), sg * vmax
-
-    return T, f
-
-
 # ---- the route follower on the swerve base (same interface as robots/yor_base/swerve.PathFollower) ----------------------------------------------
 class MPCFollower:
     """turn_in_place(dyaw) / drive_line(dist, heading_rel) / hold on the goal, tracked by BaseMPC from the measured state.  The reference is the trapezoid
@@ -206,6 +165,31 @@ class MPCFollower:
         b = np.asarray(sb._v, float) if sb._have_cmd else np.zeros(3)
         self.vcmd = np.array([c * b[0] - s * b[1], s * b[0] + c * b[1], b[2]])
 
+    def __copy__(self):
+        """snapshot copy (CarryEpisode.snapshot / restore, branch rollouts): the solver state (a_prev, counters) is per copy, so a branch never
+        changes the plan of the episode it was copied from; the SwerveBase is shared (the driver restores its state separately)."""
+        c = object.__new__(type(self))
+        c.__dict__.update(self.__dict__)
+        c.mpc = copy.copy(self.mpc)
+        c.mpc.a_prev = np.array(self.mpc.a_prev, float)
+        c.vcmd = np.array(self.vcmd, float)
+        return c
+
+    def horizon(self):
+        """the plan's knot times [s] after now (the reference a tracker supplies is sampled there)."""
+        return self.mpc.tk.copy()
+
+    def track(self, rp, rv):
+        """whole-body tracking (drive.BaseDriver.start_track): one step toward a timed SE2 reference sampled at now + horizon(): rp (N, 3) poses
+        (x, y, yaw of the module-pivot centre, world), rv (N, 3) world velocities.  The commanded twist stays inside the box (the MPC rows);
+        the reference itself may leave it (the plan then lags).  -> body twist."""
+        from world_model.v2.robots.yor_base import swerve as SW
+        rp = np.array(rp, float)
+        yaw_now = float(self.sb.pose()[2])
+        rp[:, 2] = yaw_now + np.array([float(SW._wrap(y - yaw_now)) for y in rp[:, 2]])
+        self.wall += DT
+        return self._twist(rp, np.asarray(rv, float))
+
     def _start(self, p):
         if self.sb.yaw_nom is None:
             self.sb.yaw_nom = p[2]
@@ -216,7 +200,7 @@ class MPCFollower:
     def turn_in_place(self, dyaw):
         p = self._start(self.sb.pose())
         self.kind, self.p0 = "turn", p
-        self.T, self.f = trap(dyaw, self.box.w, self.box.alpha)                  # yaw rows are boxes: the reference is inside them
+        self.T, self.f = trap(dyaw, *segment_limits("turn", self.box))           # yaw rows are boxes: the reference is inside them
         self.t = 0.0
         self.goal = p.copy(); self.goal[2] = p[2] + dyaw
         self.sb.yaw_nom = float(self.goal[2])
@@ -226,7 +210,7 @@ class MPCFollower:
         p = self._start(self.sb.pose())
         self.kind, self.p0 = "line", p
         self.dir = np.array([math.cos(p[2] + rel_heading), math.sin(p[2] + rel_heading)])
-        self.T, self.f = trap(dist, INSCRIBED * self.box.v, INSCRIBED * self.box.a)   # inside the 8-gon rows in every direction (review 12-03)
+        self.T, self.f = trap(dist, *segment_limits("line", self.box))           # INSCRIBED v, a: inside the 8-gon rows in every direction (review 12-03)
         self.t = 0.0
         self.goal = p.copy(); self.goal[:2] = p[:2] + dist * self.dir
         return self.T
@@ -248,7 +232,9 @@ class MPCFollower:
         p0 = sb.pose()
         a0, info = self.mpc.plan(p0, self.vcmd, rp, rv)
         vw, tw = BaseMPC.twist_command(p0, self.vcmd, a0)
+        self.last_plan_twist = BaseMPC.twist_command(p0, self.vcmd, a0, DT_P)[1]    # the planned twist one knot ahead (the steer direction of tracking)
         g = sb.align_gate(tw) if sb.lim.gate_e1 > 0 else 1.0       # steer alignment: the speed is reduced while a module swings (only lowers the speed),
+        self.last_gate = float(g)
         vw = rate_limit(vw * g, self.vcmd, self.box)               # at most at the box deceleration
         c, s_ = math.cos(p0[2]), math.sin(p0[2])
         self.vcmd, tw = vw, np.array([c * vw[0] + s_ * vw[1], -s_ * vw[0] + c * vw[1], vw[2]])

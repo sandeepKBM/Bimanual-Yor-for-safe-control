@@ -1,12 +1,13 @@
 """robots/yor_base/drive.py -- the swerve base driver of a CarryEpisode (SIMULATION ONLY).  Promoted from smoke.BaseDrive (11-09).
 
-A step hook of the episode: while a route runs it drives `SwerveBase` from a `PathFollower` (one trapezoid profile per segment at a speed LEVEL,
-P hold on the segment goal in the rest gap after each); while idle it holds the steers and lets the wheel command decay (`SwerveBase.stop`).
+A step hook of the episode: while a route runs it drives `SwerveBase` from a route follower built by the injected factory make_follower(sb, box)
+(the backends pass controllers/base_mpc.MPCFollower: the base MPC inside the admitted command box, core/base_box.CommandBox; one trapezoid
+reference per segment, hold on the segment goal in the rest gap after each; robots/ may not import controllers/); while idle it holds the steers and lets the wheel command decay (`SwerveBase.stop`).
 The arms are held by the carry controller (joint references), they are not touched here (ASSUMED A4: no concurrent arm and base motion), except in
 whole-body tracking (H5, the HPP planner): `start_track(refs)` follows a timed SE2 reference while the arms track their own joint references.
 
   ep.base_move(ref, branch=None)   (CarryEpisode method, calls BaseDriver.run)
-      ref = {"route": [["line", d_m] | ["turn", deg], ...], "level": "L1" | "L2" | "L3"}   line d along the robot's CURRENT +x, turn deg CCW.
+      ref = {"route": [["line", d_m] | ["turn", deg], ...], "box": CommandBox | {"v", "a", "w", "alpha"}}   (a "level" key is refused: levels are removed, USER 2026-12-03)   line d along the robot's CURRENT +x, turn deg CCW.
       Steps the episode until the route is finished (each segment ends inside the YOR MOVE_TO tolerance, swerve.POS_TOL_M / THETA_TOL_RAD, or at its wall cap T_seg + SEG_TIMEOUT_S: flag
       route_unfinished with the segment index, then abort) + END_SETTLE_S; branch(ep, t_rel) every 0.25 s of wall time, t_rel on the NOMINAL timeline.
       -> dict(start, end, nominal_end, err_mm, err_deg, T_s = measured elapsed until finished, T_nom_s = planned, T_max_s, timeouts).
@@ -24,16 +25,17 @@ from world_model.v2.robots.yor_base import monitors as MON
 from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.core.route import nominal_end, route_to_segments  # noqa: F401  (the route geometry)
 from world_model.v2.core import contracts as CT
+from world_model.v2.core import base_box as BX
 
 DT = 0.005                 # = carry.DT (checked by the base tests)
 GAP_S = 0.5                # ASSUMED s: rest after each route segment (G0 smoke)
 END_SETTLE_S = 0.5         # ASSUMED s: extra hold after the last rest gap (G0 smoke ran route + 0.5 s)
 BRANCH_PERIOD_S = 0.25     # same as the arm moves
 def _trk_copy(tr):
-    """copy of the tracking state (lists copied, the PathFollower shallow-copied as for routes: it holds the SwerveBase, never deep-copy it)."""
+    """copy of the tracking state (lists copied, the follower copied as for routes: it holds the SwerveBase, never deep-copy it)."""
     if tr is None:
         return None
-    return {k: (list(v) if isinstance(v, list) else copy.copy(v) if k == "lim" else v) for k, v in tr.items()}
+    return {k: (list(v) if isinstance(v, list) else copy.copy(v) if k == "fol" else v) for k, v in tr.items()}
 
 
 TRACK_STILL = 1e-9         # MODEL: a tracked base reference whose pose spread is below this stands still (moving() False: the load may rest on its support)
@@ -49,8 +51,10 @@ ACC_WIN_STEPS = 10         # ASSUMED: achieved base acceleration = |v(t) - v(t -
 class BaseDriver(CT.BaseDriver):
     """step hook; registered by CarryEpisode(base="swerve") at the END of its constructor (so it runs after the carry step, like smoke.BaseDrive)."""
 
-    def __init__(self, ep, sb):
-        self.ep, self.sb = ep, sb
+    def __init__(self, ep, sb, make_follower):
+        """make_follower(sb, box) -> a route follower (drive_line, turn_in_place, step, hold_twist, zero_twist, track, horizon, done, error, t, T, timed_out)."""
+        self.ep, self.sb, self.make_follower = ep, sb, make_follower
+        self.box = None
         self.reset()
         ep.step_hooks.append(self)
 
@@ -65,20 +69,20 @@ class BaseDriver(CT.BaseDriver):
         self._vh = []                       # last ACC_WIN_STEPS+1 world-frame base xy velocities (rolling window of the acceleration estimate)
 
     # ---- the route clock (same logic as smoke.BaseDrive) -------------------------------------------------------------------
-    def start_route(self, route, gap=GAP_S):
-        """route = [("line", m) | ("turn", rad)]; -> T_max [s] = sum (T_seg + SEG_TIMEOUT_S + gap) (+ PRE_STEER_MAX_S per shift): the longest the route can run (a segment ends inside the YOR
+    def start_route(self, route, box, gap=GAP_S):
+        """route = [("line", m) | ("turn", rad) | ("shift", m)], box = the command box (core/base_box.CommandBox); -> T_max [s] = sum (T_seg + SEG_TIMEOUT_S + gap) (+ PRE_STEER_MAX_S per shift): the longest the route can run (a segment ends inside the YOR
         tolerance or at its wall cap).  Also sets self.T_nom (the planned time, sum (T_seg + gap), = the checker's nominal timeline) and the nominal t0 / t1 of every segment."""
         self.queue, self.gap, self.gap_left, self.pf, self.seg_err, self.last, self._pend = list(route), gap, 0.0, None, [], None, False
         self.seg_idx, self.seg_kind = -1, ""
         T_nom = T_max = 0.0
         self.nom_t0, self.nom_t1, self.timeouts, self.aborted_index = [], [], [], None
-        L = self.sb.lim
+        self.box = BX.from_dict(box)
         self.pre_left, self._pre_ok, self.pre_times, self.shift_aborted = None, False, [], False
         for kind, a in route:
             if kind == "shift":
                 T_nom += PRE_STEER_MAX_S                      # upper bound: the pre-steer phase before a shift (ends early once aligned); a REST phase of the nominal timeline
                 T_max += PRE_STEER_MAX_S
-            Ts = SW.trap_profile(a, L.v_max, L.a_max)[0] if kind in ("line", "shift") else SW.trap_profile(a, L.w_max, L.alpha_max)[0]
+            Ts = BX.segment_time(kind, a, self.box)                # the follower's reference duration (core/base_box: one law for the driver, the stop rows, the route checks)
             self.nom_t0.append(T_nom)
             self.nom_t1.append(T_nom + Ts)
             T_nom += Ts + gap
@@ -142,14 +146,14 @@ class BaseDriver(CT.BaseDriver):
             self.queue.pop(0)
             self.pre_left, self._pre_ok = None, False
             self.seg_idx, self.seg_kind = self.seg_idx + 1, kind
-            self.pf = SW.PathFollower(self.sb) if getattr(self, "make_follower", None) is None else self.make_follower(self.sb)     # make_follower: the injected route follower (controllers/base_mpc.MPCFollower)
+            self.pf = self.make_follower(self.sb, self.box)
             if kind == "shift":                                    # holonomic sideways drive, yaw held (USER 11-17): a line at rel_heading +pi/2 (a > 0 = left)
                 self.pf.drive_line(a, rel_heading=np.pi / 2)
             else:
                 (self.pf.drive_line if kind == "line" else self.pf.turn_in_place)(a)
 
     def abort(self):
-        """drop the rest of the route; while still active, __call__ rate-limits the twist to 0 at the level's a / alpha (PathFollower._limit).
+        """drop the rest of the route; while still active, __call__ brakes the twist to 0 inside the command box (follower.zero_twist).
         The next route references the actual heading (yaw_nom cleared), not the aborted segment's goal."""
         self.aborted_index = self.actual_index() if (self.active and self.aborted_index is None) else self.aborted_index      # the segment this abort interrupts (the executor's resume reads it)
         self.queue, self.pf, self.last, self.gap_left, self._pend = [], None, None, 0.0, False
@@ -165,50 +169,57 @@ class BaseDriver(CT.BaseDriver):
         return self.active or (tr is not None and tr["moves"])          # a tracked reference that stands still (P1 / P3) is not base motion
 
     # ---- whole-body tracking (H5) -----------------------------------------------------------------------------------------
-    def start_track(self, refs, level="L1"):
+    def start_track(self, refs, box):
         """follow refs["base"] (n+1, 3) = x, y, yaw of the module-pivot centre (world; the pose SwerveBase.pose() reads) at the control period, with the
-        feed-forward refs["base_d"] (world-frame xdot, ydot, yawdot).  Twist = feed-forward + the path follower's P on the pose error (Limits.kp_pos /
-        kp_yaw, ASSUMED there), through its alignment gate and rate limiter at the level's limits (swerve.level_limits).  No new numbers."""
+        feed-forward refs["base_d"] (world-frame xdot, ydot, yawdot), by the route follower's MPC inside the command box `box` (follower.track: the
+        reference sampled at the plan's knots; the steers aim at the planned twist, the alignment gate lowers the sent one).  No new numbers."""
         if self.active:
             raise RuntimeError("start_track while a route runs")
-        self.sb.lim = SW.level_limits(level)
+        box = BX.from_dict(box)
         b = np.asarray(refs["base"], float)
         self.trk = dict(base=b, base_d=np.asarray(refs["base_d"], float), k=0, e_pos=[], e_yaw=[], gate=[],
-                        lim=SW.PathFollower(self.sb), level=level, p0=self.sb.pose().tolist(),
+                        fol=self.make_follower(self.sb, box), box=BX.as_dict(box), p0=self.sb.pose().tolist(),
                         moves=bool(np.ptp(b, axis=0).max() > TRACK_STILL))
 
+    def _ref_at(self, x):
+        """the reference pose and feed-forward at the fractional sample index x (clamped to the reference)."""
+        tr = self.trk
+        n = len(tr["base"])
+        x = min(max(float(x), 0.0), n - 1.0)
+        k = min(int(x), n - 2) if n > 1 else 0
+        w = x - k if n > 1 else 0.0
+        k1 = min(k + 1, n - 1)
+        ref = (1 - w) * tr["base"][k] + w * tr["base"][k1]
+        ref[2] = tr["base"][k][2] + w * float(SW._wrap(tr["base"][k1][2] - tr["base"][k][2]))
+        ff = (1 - w) * tr["base_d"][k] + w * tr["base_d"][k1]
+        return ref, ff
+
     def _track_twist(self):
-        tr, sb, L = self.trk, self.sb, self.sb.lim
-        if "tau" in tr:                                                # path clock (executor wb_track): the reference at tau, feed-forward scaled by r
-            x = min(tr["tau"] / DT, len(tr["base"]) - 1.0)
-            k = min(int(x), len(tr["base"]) - 2) if len(tr["base"]) > 1 else 0
-            w = x - k if len(tr["base"]) > 1 else 0.0
-            k1 = min(k + 1, len(tr["base"]) - 1)
-            ref = (1 - w) * tr["base"][k] + w * tr["base"][k1]
-            ref[2] = tr["base"][k][2] + w * float(SW._wrap(tr["base"][k1][2] - tr["base"][k][2]))
-            ff = tr["r"] * ((1 - w) * tr["base_d"][k] + w * tr["base_d"][k1])
+        tr, sb = self.trk, self.sb
+        fol = tr["fol"]
+        tk = fol.horizon()
+        if "tau" in tr:                                                # path clock (executor wb_track): the reference at tau + r t_k, feed-forward scaled by r
+            x0, rate = tr["tau"] / DT, tr["r"]
             tr["r_log"].append(tr["r"])
         else:
-            k = min(tr["k"], len(tr["base"]) - 1)
-            ref, ff = tr["base"][k], tr["base_d"][k] if tr["k"] < len(tr["base"]) else np.zeros(3)
+            x0, rate = float(tr["k"]), 1.0
+        rp, rv = np.zeros((len(tk), 3)), np.zeros((len(tk), 3))
+        for i, t in enumerate(tk):
+            xi = x0 + rate * t / DT
+            rp[i], ff = self._ref_at(xi)
+            rv[i] = rate * ff if xi < len(tr["base"]) - 1 else 0.0     # past the end the reference stands still
+        ref0, _ = self._ref_at(x0)
         p = sb.pose()
-        e = ref[:2] - p[:2]
-        ey = float(SW._wrap(ref[2] - p[2]))
-        tr["e_pos"].append(float(np.linalg.norm(e)))
-        tr["e_yaw"].append(abs(ey))
-        vw = ff[:2] + L.kp_pos * e
-        vb = SW.SwerveBase._rot(p[2]).T @ vw
-        tw = np.array([vb[0], vb[1], ff[2] + L.kp_yaw * ey])
-        g = sb.align_gate(tw) if L.gate_e1 > 0 else 1.0
-        tr["gate"].append(float(g))
+        tr["e_pos"].append(float(np.linalg.norm(ref0[:2] - p[:2])))
+        tr["e_yaw"].append(abs(float(SW._wrap(ref0[2] - p[2]))))
+        tw = fol.track(rp, rv)
+        g = float(getattr(fol, "last_gate", 1.0))
+        tr["gate"].append(g)
         if g < 1.0 - 1e-9 and "gate_drop" not in tr:                  # diagnosis: the first step the alignment gate reduces the twist
-            th_t, _ = sb.module_cmd(tw)
-            th_g, qd_g = sb.module_cmd(tw * g)
-            tr["gate_drop"] = dict(k=tr["k"], tw=tw.tolist(), gate=float(g), steer=sb.steer().tolist(), target=th_t.tolist(), target_gated=th_g.tolist(),
-                                   pivot_speed_gated=[float(np.hypot(*(np.array([tw[0] * g - tw[2] * g * ry, tw[1] * g + tw[2] * g * rx])))) for rx, ry in sb.r],
-                                   v_hold=float(L.v_hold), v_floor=float(L.v_floor))
+            tr["gate_drop"] = dict(k=tr["k"], tw=np.asarray(fol.last_plan_twist).tolist(), gate=g, steer=sb.steer().tolist(),
+                                   v_hold=float(sb.lim.v_hold), v_floor=float(sb.lim.v_floor))
         tr["k"] += 1
-        return tr["lim"]._limit(tw * g, DT), tw
+        return tw, np.asarray(fol.last_plan_twist, float)
 
     def track_clock(self, tau, r):
         """the executor's path clock for the next step (tau [s] along the reference, rate r)."""
@@ -228,7 +239,7 @@ class BaseDriver(CT.BaseDriver):
         st = lambda a: dict(p50=float(np.percentile(a, 50)), p95=float(np.percentile(a, 95)), max=float(a.max()))
         g = np.asarray(tr["gate"] or [1.0])
         every = max(1, int(round(0.1 / DT)))                           # the error series every 0.1 s (diagnosis)
-        return dict(kind="wb_track", level=tr["level"], n=len(tr["e_pos"]), pos_err_m=st(ep_), yaw_err_deg=st(ey), start=tr["p0"], moves=tr["moves"],
+        return dict(kind="wb_track", box=tr["box"], n=len(tr["e_pos"]), pos_err_m=st(ep_), yaw_err_deg=st(ey), start=tr["p0"], moves=tr["moves"],
                     gate_min=float(g.min()), gate_frac_below_1=float((g < 1.0 - 1e-9).mean()), gate_drop=tr.get("gate_drop"),
                     clock_r_min=float(min(tr.get("r_log") or [1.0])),
                     series=dict(dt_s=every * DT, pos_err_m=ep_[::every].tolist(), yaw_err_deg=ey[::every].tolist(), gate=g[::every].tolist(),
@@ -251,7 +262,7 @@ class BaseDriver(CT.BaseDriver):
                 self.sb.pre_steer(float(np.sign(self.queue[0][1])) * np.pi / 2, DT)
             else:
                 self.gap_left -= DT
-                tw = self.last.hold_twist(DT) if self.last is not None else (SW.PathFollower(self.sb)._limit(np.zeros(3), DT) if getattr(self, "make_follower", None) is None else self.make_follower(self.sb).zero_twist(DT))      # rest gap: P on the last goal
+                tw = self.last.hold_twist(DT) if self.last is not None else self.make_follower(self.sb, self.box).zero_twist(DT)      # rest gap: P on the last goal
             if tw is not None:
                 self.sb.apply(tw, DT)
         else:
@@ -273,10 +284,10 @@ class BaseDriver(CT.BaseDriver):
 
     # ---- state for CarryEpisode.snapshot / restore -------------------------------------------------------------------------
     def state(self):
-        """everything the route clock needs (the PathFollowers are shallow-copied: their arrays are never modified in place)."""
+        """everything the route clock needs (the followers are copied by their __copy__: the solver state is per copy, the SwerveBase shared)."""
         sb = self.sb
         return dict(queue=list(self.queue), gap_left=self.gap_left, gap=self.gap, seg_err=list(self.seg_err), seg_idx=self.seg_idx, seg_kind=self.seg_kind,
-                    pend=self._pend, pre=(self.pre_left, self._pre_ok), active=self.active, slip=self.slip_peak,
+                    pend=self._pend, box=self.box, pre=(self.pre_left, self._pre_ok), active=self.active, slip=self.slip_peak,
                     nom=(list(self.nom_t0), list(self.nom_t1), self._nom_end, self.T_nom, self.T_max), timeouts=list(self.timeouts), aborted_index=self.aborted_index,
                     acc_peak={k: list(v) for k, v in self.acc_peak.items()}, vh=[v.copy() for v in self._vh],
                     pf=None if self.pf is None else copy.copy(self.pf), last=None if self.last is None else copy.copy(self.last),
@@ -287,6 +298,7 @@ class BaseDriver(CT.BaseDriver):
     def set_state(self, s):
         self.queue, self.gap_left, self.gap, self.seg_err = list(s["queue"]), s["gap_left"], s["gap"], list(s["seg_err"])
         self.pre_left, self._pre_ok = s.get("pre", (None, False))
+        self.box = s.get("box")
         self.seg_idx, self.seg_kind, self._pend, self.active, self.slip_peak = s["seg_idx"], s["seg_kind"], s["pend"], s["active"], s["slip"]
         self.acc_peak, self._vh = {k: list(v) for k, v in s.get("acc_peak", {}).items()}, [v.copy() for v in s.get("vh", [])]
         if "nom" in s:
@@ -321,16 +333,18 @@ class BaseDriver(CT.BaseDriver):
 
     # ---- one route --------------------------------------------------------------------------------------------------------
     def run(self, ref, branch=None):
-        """run the route of `ref` at its level while the episode keeps the arms (steps the episode).  Raises ValueError on a bad level / segment."""
+        """run the route of `ref` inside its command box while the episode keeps the arms (steps the episode).  Raises ValueError on a missing box, a
+        speed level (removed) or a bad segment."""
         ep, sb = self.ep, self.sb
-        level = ref.get("level", "L1")
-        if level not in SW.LEVELS:
-            raise ValueError(f"level must be one of {sorted(SW.LEVELS)}, got {level!r}")
-        sb.lim = SW.level_limits(level)
+        if "level" in ref:
+            raise ValueError(f"speed levels are removed (USER 2026-12-03); ref has level={ref['level']!r}: pass ref['box']")
+        if "box" not in ref:
+            raise ValueError("ref['box'] (the admitted command box) is required")
+        box = BX.from_dict(ref["box"])
         route = route_to_segments(ref["route"])
         p0 = sb.pose()
         nom = nominal_end(p0, ref["route"])
-        T_max = self.start_route(route)
+        T_max = self.start_route(route, box)
         self.acc_peak = {}
         n_mark = len(getattr(ep, "base_log", []))
         ep.mark_contents(f"base_start{n_mark}")
@@ -342,9 +356,9 @@ class BaseDriver(CT.BaseDriver):
         e_m, e_deg = float(np.linalg.norm(pb[:2] - nom[:2])), float(np.degrees(dyaw))
         if (e_m > MON.ROUTE_TOL_M or abs(e_deg) > MON.ROUTE_TOL_DEG) and not self.timeouts:      # a segment timeout already flagged route_unfinished (with the segment index)
             ep.base_flag("route_unfinished", ep.k * DT, err_mm=1e3 * e_m, yaw_err_deg=e_deg, tol=f"{1e3 * MON.ROUTE_TOL_M:.0f} mm / {MON.ROUTE_TOL_DEG} deg ASSUMED")
-        return dict(pre_steer_s=list(self.pre_times), shift_aborted=bool(self.shift_aborted), level=level, T_s=float(self.T_run_s), T_nom_s=float(self.T_nom), T_max_s=float(self.T_max), settle_s=float(self.settle_s), timeouts=list(self.timeouts), start=p0.tolist(), end=pb.tolist(), nominal_end=nom.tolist(), err_mm=e_m, err_m=e_m, err_deg=e_deg,        # NOTE: `err_mm` holds METRES (legacy name, kept so recorded numbers do not change); `err_m` is the same value, correctly named
+        return dict(pre_steer_s=list(self.pre_times), shift_aborted=bool(self.shift_aborted), box=BX.as_dict(box), T_s=float(self.T_run_s), T_nom_s=float(self.T_nom), T_max_s=float(self.T_max), settle_s=float(self.settle_s), timeouts=list(self.timeouts), start=p0.tolist(), end=pb.tolist(), nominal_end=nom.tolist(), err_mm=e_m, err_m=e_m, err_deg=e_deg,        # NOTE: `err_mm` holds METRES (legacy name, kept so recorded numbers do not change); `err_m` is the same value, correctly named
                     
                     seg_pos_err_mm=[1e3 * e[0] for e in self.seg_err], seg_yaw_err_deg=[float(np.degrees(e[1])) for e in self.seg_err],
                     slip_peak_mps=self.slip_peak,
-                    seg_acc_peak=[dict(seg=k, kind=route[k][0], a_peak_mps2=v[0], t_s=v[1], a_cmd_mps2=float(sb.lim.a_max if route[k][0] in ("line", "shift") else sb.lim.alpha_max))
-                                  for k, v in sorted(self.acc_peak.items()) if 0 <= k < len(route)])      # BA4 recording: achieved |a_xy| (0.05 s window) vs the level's command (line: m/s^2, turn: a_cmd is rad/s^2)
+                    seg_acc_peak=[dict(seg=k, kind=route[k][0], a_peak_mps2=v[0], t_s=v[1], a_cmd_mps2=float(box.a if route[k][0] in ("line", "shift") else box.alpha))
+                                  for k, v in sorted(self.acc_peak.items()) if 0 <= k < len(route)])      # BA4 recording: achieved |a_xy| (0.05 s window) vs the box's command (line: m/s^2, turn: a_cmd is rad/s^2)

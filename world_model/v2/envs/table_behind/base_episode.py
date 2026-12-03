@@ -20,10 +20,11 @@ from world_model.v2.backends.carry import probe as PR
 from world_model.v2.backends.scenes import base_scene as BS
 from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.robots.yor_base import drive as DR
+from world_model.v2.core import base_box as BX
+from world_model.v2.controllers import base_mpc as BMPC
 
 DT = 0.005
 
-LEVELS = SW.LEVELS                 # the G0 speed levels (table and tags in swerve.py)
 
 # G0 base U flags (USER 11-09 accepted the proposal "U flags for base tilt and unfinished route"):
 #   wheel_liftoff      MODEL: the two wheels of one support EDGE (same axle or same side) have no floor contact for LIFTOFF_STEPS consecutive steps:
@@ -34,9 +35,6 @@ LEVELS = SW.LEVELS                 # the G0 speed levels (table and tags in swer
 #   load_world_contact MODEL: the carried object or a mug penetrates a world geom (after the lift, nothing may touch it during the route)
 #   route_unfinished   ASSUMED tolerance: base end pose after the last rest gap off the nominal end of the route by more than ROUTE_TOL_M / ROUTE_TOL_DEG
 from world_model.v2.robots.yor_base.monitors import BaseMonitors, EDGES, LIFTOFF_STEPS, ROUTE_TOL_M, ROUTE_TOL_DEG   # 11-09: the base U flags live in monitors.py (same values)
-
-
-level_limits = SW.level_limits
 
 
 def arm_geoms(m):
@@ -65,11 +63,8 @@ class BaseDrive(DR.BaseDriver):
     """step hook: drives the swerve base (drive.BaseDriver: the one route sequencer, 11-22) while the carry controller holds the arms; records per-step peaks."""
 
     def __init__(self, ep, sb):
-        super().__init__(ep, sb)
+        super().__init__(ep, sb, BMPC.MPCFollower)
         self.n = 0
-
-    def pf_zero(self):
-        return SW.PathFollower(self.sb)._limit(np.zeros(3), DT)
 
     def reset(self):
         super().reset()
@@ -205,7 +200,7 @@ class G0Monitor:
             self.rend.update_scene(d, self.cam)
             self.frames.append(self.rend.render().copy())
 
-    def finalize(self, lim, F_cap, tau_limit_note):
+    def finalize(self, box, F_cap, tau_limit_note):
         A = np.array(self.rows)
         names = {v: k for k, v in self._phase_ix.items()}
         t, ph = A[:, 0], A[:, 1].astype(int)
@@ -240,7 +235,7 @@ class G0Monitor:
         a_tray_s = sm(a_tray)
         j_tray = np.linalg.norm(np.diff(a_tray_s, axis=0) / DT, axis=1)
         out = dict(
-            limits=dict(v=lim.v_max, a=lim.a_max, w=lim.w_max, alpha=lim.alpha_max),
+            limits=BX.as_dict(box),
             Fz_over_Fcap=dict(peak(A[:, 15] / F_cap), F_cap=F_cap),
             tau_ratio=dict(max=self.tau_seen, t=round(self.tau_t, 3), phase=self.tau_ph, note=tau_limit_note),
             tray_tilt_deg=peak(A[:, 11]), mug_tilt_max_deg=peak(A[:, 12]), mug_slide_max_mm=peak(A[:, 13]),
@@ -285,7 +280,8 @@ def _noload_ep(dz):
     return ep, sb, drv
 
 
-def smoke_noload(dz=0.02):
+def smoke_noload(dz=0.02, box=None):
+    box = BX.default_box() if box is None else BX.from_dict(box)
     out = {}
     t0 = time.time()
     for name, route in (("rest5s", []), ("route", [("line", -BS.RETREAT_M), ("turn", np.pi), ("line", BS.ADVANCE_M)]),
@@ -296,7 +292,7 @@ def smoke_noload(dz=0.02):
         pa = sb.pose()
         drv.reset(); ep.reset_track()
         if route:
-            drv.start_route(route)
+            drv.start_route(route, box)
             T = drv.drive_until_done(ep) - DR.END_SETTLE_S         # elapsed until the route is finished (YOR-tolerance end, USER 11-22); t_total adds the 0.5 s settle as before
         else:
             T = 5.0
@@ -319,11 +315,12 @@ def _contents_kg(w):
     return float(sum(w.layout()[1])) if hasattr(w, "n_cups") else float(w.contents_kg)
 
 
-def run_loaded(world, base="swerve", turn=True, T_lift=1.0, dz=0.02, level="L1", g0=False, video=None):
-    """tray welded at the hold pose, lifted 2 cm (T_lift), 0.5 s hold; then (turn) the base turns 180 deg + 1 s settle (swerve) -- or the same hold time
+def run_loaded(world, base="swerve", turn=True, T_lift=1.0, dz=0.02, box=None, g0=False, video=None):
+    """box: the command box of the route (core/base_box.CommandBox; None = BX.default_box(), ASSUMED).  tray welded at the hold pose, lifted 2 cm (T_lift), 0.5 s hold; then (turn) the base turns 180 deg + 1 s settle (swerve) -- or the same hold time
     with the base still (base='fixed', or turn=False).  Returns the metrics of the post-lift window."""
     ep = make_ep(world, base=base)
-    sb = SW.SwerveBase(ep.m, ep.d, level_limits(level)) if base == "swerve" else None
+    box = BX.default_box() if box is None else BX.from_dict(box)
+    sb = SW.SwerveBase(ep.m, ep.d) if base == "swerve" else None
     out = dict(F_cap=ep.F_cap, mass_total=ep.truth0["total_mass"], fills_kg=list(map(float, world.layout()[1])) if hasattr(world, "layout") else None, contents_kg=_contents_kg(world))
     if sb is not None:
         drv = _prep(ep, sb, True)
@@ -341,7 +338,7 @@ def run_loaded(world, base="swerve", turn=True, T_lift=1.0, dz=0.02, level="L1",
         mon = G0Monitor(ep, sb, drv, world, video=video)
         mon.start()
     if sb is not None and turn:
-        drv.start_route([("line", -BS.RETREAT_M), ("turn", np.pi), ("line", BS.ADVANCE_M)])
+        drv.start_route([("line", -BS.RETREAT_M), ("turn", np.pi), ("line", BS.ADVANCE_M)], box)
         T = drv.drive_until_done(ep) - DR.END_SETTLE_S
         drv.active = False
         out.update(T=T, seg_pos_err_mm=[1e3 * e[0] for e in drv.seg_err], seg_yaw_err_deg=[float(np.degrees(e[1])) for e in drv.seg_err], seg_timeouts=list(drv.timeouts), T_nom=drv.T_nom)
@@ -372,8 +369,8 @@ def run_loaded(world, base="swerve", turn=True, T_lift=1.0, dz=0.02, level="L1",
         e_m, e_deg = float(np.linalg.norm(pb[:2] - nom[:2])), float(np.degrees(dyaw))
         if e_m > ROUTE_TOL_M or abs(e_deg) > ROUTE_TOL_DEG:
             mon._flag("route_unfinished", ep.k * DT, err_mm=1e3 * e_m, yaw_err_deg=e_deg, tol=f"{1e3 * ROUTE_TOL_M:.0f} mm / {ROUTE_TOL_DEG} deg ASSUMED")
-        out["g0"] = dict(level=level, route_end_err_mm=1e3 * e_m, route_end_yaw_err_deg=e_deg, strict_claw=ep.strict_claw,
-                         U_first=tr["viol"], U_base_flags=sorted(mon.flagged), wheels_off_max=mon.bm.max_off, **mon.finalize(sb.lim, ep.F_cap, "ep.track tau_ratio = commanded joint torque / config.tau_limit() (100 Nm per joint, USER 11-05)"))
+        out["g0"] = dict(box=BX.as_dict(box), route_end_err_mm=1e3 * e_m, route_end_yaw_err_deg=e_deg, strict_claw=ep.strict_claw,
+                         U_first=tr["viol"], U_base_flags=sorted(mon.flagged), wheels_off_max=mon.bm.max_off, **mon.finalize(box, ep.F_cap, "ep.track tau_ratio = commanded joint torque / config.tau_limit() (100 Nm per joint, USER 11-05)"))
         if video:
             import imageio
             imageio.mimwrite(video, mon.frames, fps=30, macro_block_size=1)

@@ -18,7 +18,7 @@ import os
 import sys
 import time
 
-GRID = (0.1, 0.15, 0.25, 0.35, 0.5, 0.7, 1.0)          # ASSUMED command grid x [m/s, m/s^2]
+from world_model.v2.core.base_box import CARD_GRID as GRID   # noqa: E402  ASSUMED command grid x [m/s, m/s^2]
 CASES = (("box", "light"), ("box", "heavy"), ("tray6", "light"), ("tray6", "heavy"))    # the G0c card's four loads
 
 
