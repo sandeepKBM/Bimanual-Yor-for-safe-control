@@ -57,8 +57,8 @@ class CameraSpec:
 # to the left of the base origin (y -0.20955 is the lift-column centreline), pitched down 23.8 deg.
 ZED_NAV = CameraSpec(
     name="zed_nav", mount_body="base", pos=(0.2143, -0.209550 + 0.0603, 0.25), pitch_deg=23.8, fovy_deg=70.0, baseline_m=0.12,
-    tag="MODEL pitch 23.8 deg and offsets (0.2143, 0.0603) from YOR/robot/zed_pub_node.py; ASSUMED height 0.25 m, fovy 70 (ZED "
-        "nominal vertical FOV), baseline 0.12 m (ZED 2 nominal)",
+    tag="MODEL pitch 23.8 deg and offsets (0.2143, 0.0603) from YOR/robot/zed_pub_node.py; USER 2026-12-03 (approved, \"within arm "
+        "operational limits\"): height 0.25 m, fovy 70 (ZED nominal vertical FOV), baseline 0.12 m (ZED 2 nominal)",
     source="YOR/robot/zed_pub_node.py (Twb = Twc @ Tcb @ Tcb_t @ Tcb_2); scenes/ZED_CAMERA.md; scripts/zed_camera.py")
 
 # The proposed head / mast ZED: robot frame (0.05, -0.20955, 1.15) at lift 0 (over the lift column, 0.05 m ahead of it), rides the
