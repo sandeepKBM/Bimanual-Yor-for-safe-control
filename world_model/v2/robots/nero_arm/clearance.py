@@ -112,18 +112,19 @@ def _gjk(Wa, Wb, tol=1e-10, maxit=60):
     return float(gjk(np.ascontiguousarray(Wa, dtype=np.float64), np.ascontiguousarray(Wb, dtype=np.float64), tol, maxit))
 
 
-def _dist(m, d, a, b):
-    """exact distance [m] between the convex hulls of geoms a, b (negative = penetration depth, from the Minkowski-difference hull); capped at _DMAX.
+def _dist(m, d, a, b, dmax=_DMAX):
+    """exact distance [m] between the convex hulls of geoms a, b (negative = penetration depth, from the Minkowski-difference hull); capped at dmax
+    (default _DMAX; a caller whose pass threshold exceeds _DMAX passes a larger cap).
     mj_geomDistance is not used: it returned 0.0 for separated mesh / box pairs in this repo (10-29) and again in the 11-03 hold-pose check."""
     Pa, ra = _hull_pts(m, a)
     Pb, rb = _hull_pts(m, b)
     Wa = Pa @ d.geom_xmat[a].reshape(3, 3).T + d.geom_xpos[a]
     Wb = Pb @ d.geom_xmat[b].reshape(3, 3).T + d.geom_xpos[b]
-    if np.linalg.norm(Wa.mean(0) - Wb.mean(0)) > ra + rb + _DMAX + 0.05:
-        return _DMAX
+    if np.linalg.norm(Wa.mean(0) - Wb.mean(0)) > ra + rb + dmax + 0.05:
+        return dmax
     dist = _gjk(Wa, Wb)
     if dist > 2e-5:
-        return min(dist, _DMAX)
+        return min(dist, dmax)
     from scipy.spatial import ConvexHull
     try:
         D = (Wa[:, None, :] - Wb[None, :, :]).reshape(-1, 3)

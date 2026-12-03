@@ -45,7 +45,8 @@ from world_model.v2.backends.carry import envelope as E
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core import tasks as TK
 
-DMAX = 0.10               # m: distance cut-off (pairs farther than this are skipped / reported as DMAX; = clearance._DMAX)
+DMAX = 0.10               # m: smallest distance cut-off (= clearance._DMAX); a sweep raises it with cutoff() when its threshold needs more
+CUTOFF_PAD = 0.01         # m, MODEL: how far above the threshold (plus margins) the cut-off sits
 _EP = {}                  # world repr -> CarryEpisode (built once, ~6 s)
 
 
@@ -247,11 +248,17 @@ def _qz(a):
     return np.array([np.cos(a / 2), 0.0, 0.0, np.sin(a / 2)])
 
 
-def _dist(m, d, a, b):
+def _dist(m, d, a, b, dmax=DMAX):
     try:
-        return float(CL._dist(m, d, a, b))
+        return float(CL._dist(m, d, a, b, dmax))
     except NotImplementedError:                                   # a geom type without a hull (sphere / capsule): the MuJoCo distance (not verified for these)
-        return float(mujoco.mj_geomDistance(m, d, a, b, DMAX, np.zeros(6)))
+        return float(mujoco.mj_geomDistance(m, d, a, b, dmax, np.zeros(6)))
+
+
+def cutoff(clearance_min, load_margin=0.0, pair_margin_max=0.0):
+    """the distance cut-off of one sweep [m]: DMAX, or more when the pass threshold needs it.  MODEL: a pair is skipped or capped only when its distance,
+    minus every margin it can carry, still clears clearance_min by CUTOFF_PAD; so a capped or skipped pair can never decide `ok` either way."""
+    return max(DMAX, float(clearance_min) + float(load_margin or 0.0) + float(pair_margin_max or 0.0) + CUTOFF_PAD)
 
 
 def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEARANCE_MIN, load_rides=True, q_per_pose=None, claw_frac=None, load_margin=0.0, skip_pair=None, pair_margin=None):
@@ -306,7 +313,9 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
             rad[g] = float(CL._hull_pts(m, g)[1])
         except NotImplementedError:
             pass
-    best = dict(dist=DMAX)
+    pm_max = max((float(pair_margin(m.geom(g).name or "")) for g in robot_g + load_g), default=0.0) if pair_margin is not None else 0.0
+    dmax = cutoff(clearance_min, load_margin, max(pm_max, 0.0))
+    best = dict(dist=dmax)
     by_seg, n_pairs = {}, 0
     if q_per_pose is not None and len(q_per_pose) != len(poses):
         raise ValueError("sweep: q_per_pose needs one arm configuration per pose")
@@ -332,19 +341,19 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
                 for g2 in world_g:
                     if skip_pair is not None and skip_pair(m, g1, g2):
                         continue
-                    if g1 in rad and g2 in rad and np.linalg.norm(d.geom_xpos[g1] - d.geom_xpos[g2]) - rad[g1] - rad[g2] > DMAX:
-                        continue                                  # all hull points lie within rad of the geom origin: no pair closer than DMAX
+                    if g1 in rad and g2 in rad and np.linalg.norm(d.geom_xpos[g1] - d.geom_xpos[g2]) - rad[g1] - rad[g2] > dmax:
+                        continue                                  # all hull points lie within rad of the geom origin: no pair closer than dmax (margins included in dmax)
                     n_pairs += 1
-                    dist = _dist(m, d, g1, g2)
+                    dist = _dist(m, d, g1, g2, dmax)
                     if load_margin and (grp == "load" or g2 in load_set):      # MODEL: the crate may sit up to load_margin from its point pose, whether it rides or stands (load_rides=False)
                         dist -= load_margin
                     if pair_margin is not None:
                         dist -= float(pair_margin(m.geom(g1).name or ""))
-                    if dist < by_seg.get(seg, DMAX):
+                    if dist < by_seg.get(seg, dmax):
                         by_seg[seg] = float(dist)
                     if dist < best["dist"]:
                         best = dict(dist=float(dist), seg=int(seg), pose=[float(x), float(y), float(yaw)], group=grp, pair=[gname(g1), gname(g2)])
     md = float(best["dist"])
     return dict(min_dist=md, worst={k: v for k, v in best.items() if k != "dist"} | dict(dist=md), by_segment={int(k): v for k, v in sorted(by_seg.items())},
-                n_poses=len(poses), n_pairs=int(n_pairs), clearance_min=float(clearance_min), ok=bool(md >= clearance_min),
+                n_poses=len(poses), n_pairs=int(n_pairs), clearance_min=float(clearance_min), cutoff_m=float(dmax), ok=bool(md >= clearance_min),
                 tag="MODEL kinematic sweep; convex-hull GJK distance (nero/clearance._dist) on collision geoms; no path-tracking margin")
