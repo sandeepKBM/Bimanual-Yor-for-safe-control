@@ -218,7 +218,7 @@ def _rest_envelope(task, planner=None, world=None):
         return _REST_OVERRIDE[-1][1]
     from world_model.v2.backends.carry import nyu_hold as NH
     pl = CR.carry_planner(planner)
-    k = (task, pl, None if (world is None or pl != "closed_chain") else NH._hold_key(world))
+    k = (task, pl, None if (world is None or pl != "closed_chain") else NH._hold_key(world), _settings_key())
     if k not in _REST:
         _REST[k] = _rest_envelope_c(task, pl, world if pl == "closed_chain" else None)
     return _REST[k]
@@ -548,12 +548,19 @@ def flat_update(flat_mm, dL, dz):
 _L_ADMIT = {}
 
 
+def _settings_key():
+    """the settings a cached probe answer depends on: every BIMANUAL_* variable (torque limit, planner, probe method, ...) and the geometry backend."""
+    from world_model.v2.backends import base_route as BR
+    be = BR.default_backend()
+    return (tuple(env_snapshot()), getattr(be, "__name__", repr(be)))
+
+
 def _wk(world):
-    """cache key of the world's hold geometry (None = nominal); inside rest_pose(): its tag."""
+    """cache key of the world's hold geometry (None = nominal; inside rest_pose(): its tag) and the settings in force (fallback audit 2026-12-03 F17)."""
     if _REST_OVERRIDE:
-        return ("rest_pose", _REST_OVERRIDE[-1][0])
+        return ("rest_pose", _REST_OVERRIDE[-1][0], _settings_key())
     from world_model.v2.backends.carry import nyu_hold as NH
-    return None if world is None else NH._hold_key(world)
+    return (None if world is None else NH._hold_key(world), _settings_key())
 
 
 L_ADMIT_WHY = {}          # (fn name, task, world key) -> reason string when l_admit_max / l_tau_admit_max returned None

@@ -190,3 +190,12 @@ def test_new_method_assumptions_refuses_other_methods():
     from world_model.v2.backends.carry import probe as P
     with pytest.raises(ValueError):
         P._new_method_assumptions("ladder")
+
+
+def test_probe_cache_keys_follow_settings(monkeypatch):
+    """the probe's cached answers are keyed by the settings in force (fallback audit 2026-12-03 F17): a changed BIMANUAL_* variable is a new key."""
+    from world_model.v2.backends.carry import probe as P
+    monkeypatch.delenv("BIMANUAL_ZZ_TEST", raising=False)
+    k0 = P._wk(None)
+    monkeypatch.setenv("BIMANUAL_ZZ_TEST", "1")
+    assert P._wk(None) != k0

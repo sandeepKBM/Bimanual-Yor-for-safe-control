@@ -33,6 +33,7 @@ import numpy as np
 from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.core import types as TY
 from world_model.v2.core import registry as RG
+from world_model.v2.core.config import env_snapshot
 from world_model.v2.robots.nero_arm import gripper as GR
 from world_model.v2.backends.carry import carry as CR
 from world_model.v2.backends.carry import envelope as E
@@ -171,7 +172,7 @@ def _static_path_memo(task, wp, world):
     from world_model.v2.backends import base_route as BR
     CCP = RG.planner_module("closed_chain")
     be = BR.default_backend()
-    k = (str(task), None if world is None else repr(world), wp, getattr(be, "__name__", repr(be)))
+    k = (str(task), None if world is None else repr(world), wp, getattr(be, "__name__", repr(be)), tuple(env_snapshot()))
     hit = _STATIC_PATH_MEMO.get(k)
     if hit is None:
         try:
