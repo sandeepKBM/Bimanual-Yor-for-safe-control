@@ -386,11 +386,12 @@ class _Run:
         system = PR.system(self.task)
         rejected, hist = [], []
         n = 0
+        last_ref = None
         d, prec = PP._finish("plan", self.task, self.g.spec, self.be, first.get("request_hash"), dict(cached=first.get("cached"), wall_s=first.get("wall_s")), first.get("wall_s") or 0.0, system,
                              first_prompt, None, first.get("text") or "", supports) if first.get("text") is not None else (dict(status="plan_rejected", stage="schema", reasons=[first.get("why")]), dict(reply_text=""))
         while True:
             n += 1
-            accepted, rej = None, None
+            accepted, rej, last_ref = None, None, None
             if d.get("status") != "ok":
                 rej = dict(stage=d.get("stage"), reasons=list(d.get("reasons") or []))
             else:
@@ -398,6 +399,7 @@ class _Run:
                     accepted = self.geo_check(d)
                 except S.PlanRejected as e:
                     rej = dict(stage=e.stage, reasons=list(e.reasons))
+                    last_ref = PP._refusal_of(e)               # (kind, reason) when the planner refused (a PlanRefused in the cause chain), else None
             if rej is None:
                 self.rec["plan"].update(reasks=len(rejected), rejected_attempts=_jsonable(hist))
                 return d, accepted, facts
@@ -408,6 +410,8 @@ class _Run:
             rejected.append(dict(plan=d, reply=prec.get("reply_text"), **rej))
             if sum(r["reply"] == prec.get("reply_text") for r in rejected) >= PP.MAX_IDENTICAL_REJECTED:
                 self.rec["plan"].update(reasks=len(rejected), rejected_attempts=_jsonable(hist))
+                if last_ref is not None:                       # USER 11-28: the last rejection was a planner / grasp refusal, so it is not a proposer error
+                    raise _Refuse(last_ref[0], last_ref[1], "plan", kind=last_ref[0])
                 raise _Refuse("proposer_error", f"the model returned an identical rejected reply {PP.MAX_IDENTICAL_REJECTED} times", "plan")
             t0 = time.time()
             try:
@@ -415,6 +419,8 @@ class _Run:
             except PP.RequestCapReached as e:
                 self.log.append(dict(i=self.plan_bud.used, kind="reask_rejected", wall_s=None, ok=False, why=str(e)[:200]))
                 self.rec["plan"].update(reasks=len(rejected), rejected_attempts=_jsonable(hist))
+                if last_ref is not None:                       # the cap ended a loop whose last rejection was a planner / grasp refusal: that refusal is the end
+                    raise _Refuse(last_ref[0], last_ref[1], "plan", kind=last_ref[0], which="plan")
                 raise _Refuse("request_cap", str(e), "plan", which="plan")
             except Exception as e:
                 self.log.append(dict(i=self.plan_bud.used, kind="reask_rejected", wall_s=round(time.time() - t0, 2), ok=False, why=f"{type(e).__name__}: {e}"[:300]))

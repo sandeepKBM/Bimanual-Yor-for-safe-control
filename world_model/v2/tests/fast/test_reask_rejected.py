@@ -114,3 +114,66 @@ def test_planner_or_grasp_refusal_is_not_a_proposer_error(monkeypatch, tmp_path,
     assert acc is None and plan["stage"] == kind and rec["kind"] == kind
     assert info["final"] == kind and info["failure_kind"] == kind and info["proposer_error"] is None
     assert PP.failure_kind(RuntimeError("x")) == "proposer_error"
+
+
+def _refusal_cases():
+    from world_model.v2.core.types import PlanRefused
+
+    class GraspUnreachable(PlanRefused):                     # the name failure_kind matches (nyu_hold.GraspUnreachable; no mujoco import here)
+        pass
+    return {"planner_refused": PlanRefused("no base route", reason="unreachable"), "grasp_unreachable": GraspUnreachable("no hold pose", reason="grasp_unreachable")}
+
+
+class _Same(Backend):
+    """the model repeats the same valid reply every time."""
+    name, model = "same", "same"
+
+    def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
+        return dict(texts=[json.dumps(MK.fixture_plan("box"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
+
+
+def _refusing_check(kind):
+    def check(pl):
+        try:
+            raise _refusal_cases()[kind]
+        except Exception as cause:
+            raise S.PlanRejected("planner", [str(cause), "reason=" + str(getattr(cause, "info", {}).get("reason"))]) from cause
+    return check
+
+
+@pytest.mark.parametrize("kind", ["planner_refused", "grasp_unreachable"])
+def test_repeated_planner_refusal_ends_with_the_refusal_kind(monkeypatch, tmp_path, kind):
+    """USER 11-28: check() raises PlanRejected("planner") from a PlanRefused and the model repeats the same reply: the run ends with the refusal's kind, never proposer_error."""
+    monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(_Same(), cache_dir, mode="rw"))
+    plan, acc, rec, info = PP.propose_until_accepted("box", _refusing_check(kind), backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    assert acc is None and plan["stage"] == kind and rec["kind"] == kind
+    assert info["final"] == kind and info["failure_kind"] == kind and info["proposer_error"] is None
+    assert info["n_reasks"] == PP.MAX_IDENTICAL_REJECTED and kind != "proposer_error" and info["refusal_reason"]
+    assert len(info["attempts"]) == PP.MAX_IDENTICAL_REJECTED and info["attempts"][0]["stage"] == "planner"      # the reasons still went back to the model
+
+
+@pytest.mark.parametrize("kind", ["planner_refused", "grasp_unreachable"])
+def test_repeated_planner_refusal_rule2_loop(monkeypatch, tmp_path, kind):
+    monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(_Same(), cache_dir, mode="rw"))
+    plan0 = MK.fixture_plan("box")
+    plan0.update(status="ok", task="box")
+    plan, acc, rec, info = PP.reask_rule2_until_accepted("box", plan0, dict(trigger="T2"), _refusing_check(kind), backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    assert acc is None and plan["stage"] == kind
+    assert info["failure_kind"] == kind and info["proposer_error"] is None and info["refusal_reason"]
+
+
+@pytest.mark.parametrize("kind", ["planner_refused", "grasp_unreachable"])
+def test_request_cap_after_planner_refusal_ends_with_the_refusal_kind(monkeypatch, tmp_path, kind):
+    monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(_Same(), cache_dir, mode="rw"))
+    monkeypatch.setattr(PP, "MAX_IDENTICAL_REJECTED", 99)
+    plan, acc, rec, info = PP.propose_until_accepted("box", _refusing_check(kind), backend_spec="fake:x", cache_dir=str(tmp_path / "c"), budget=PP.RequestBudget(2))
+    assert acc is None and info["final"] == kind and info["failure_kind"] == kind and info["proposer_error"] is None and plan["stage"] == kind
+
+
+def test_non_refusal_rejection_repeated_stays_proposer_error(monkeypatch, tmp_path):
+    def check(pl):
+        raise S.PlanRejected("planner", ["no lift"])
+    monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(_Same(), cache_dir, mode="rw"))
+    plan, acc, rec, info = PP.propose_until_accepted("box", check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    assert info["final"] == "proposer_error" and info["failure_kind"] == "proposer_error" and info["proposer_error"]
+    assert PP.failure_kind(S.PlanRejected("planner", ["x"])) == "proposer_error"

@@ -61,7 +61,7 @@ class RequestBudget:
         return dict(max=self.max, used=self.used)
 
 
-def _capped(task, spec, budget, hist, t0, n_asks=None, kind="until"):
+def _capped(task, spec, budget, hist, t0, n_asks=None, kind="until", refusal=None):
     """the (plan, accepted, rec, info) of a loop that ended on the request cap: plan = plan_rejected stage "request_cap", accepted None, info["end_reason"] = info["final"] = "request_cap"."""
     err = f"request cap reached ({budget.record()['used']} of {budget.max} requests)"
     plan = dict(status="plan_rejected", stage="request_cap", reasons=[err], task=task)
@@ -71,20 +71,45 @@ def _capped(task, spec, budget, hist, t0, n_asks=None, kind="until"):
     else:
         info = dict(n_reasks=len(hist), attempts=hist, accepted_plan_id=None, proposer_wall_s=round(time.time() - t0, 2), proposer_error=None, failure_kind=None, final="request_cap")
     info.update(end_reason="request_cap", budget=budget.record())
+    if refusal is not None:                       # the last rejection was a planner / grasp refusal: the run ends with that refusal's kind, not as a cap
+        rkind, rerr = refusal
+        plan, rec = _ended(task, spec, rerr, rkind)
+        info.update(failure_kind=rkind, refusal_reason=rerr, **({} if kind == "rule2" else dict(final=rkind)))
     return plan, None, rec, info
 
 
 FAILURE_KINDS = ("proposer_error", "planner_refused", "grasp_unreachable")
 
 
+def _refusal_in_chain(e):
+    """the first core.types.PlanRefused in e's __cause__ / __context__ chain (e itself included), else None."""
+    from world_model.v2.core.types import PlanRefused
+    seen = set()
+    while e is not None and id(e) not in seen:
+        if isinstance(e, PlanRefused):
+            return e
+        seen.add(id(e))
+        e = e.__cause__ or e.__context__
+    return None
+
+
 def failure_kind(e):
     """who an exception that ended a proposer loop blames (USER 2026-11-28: a planner or grasp refusal is never counted as a proposer failure):
     "grasp_unreachable" (nyu_hold.GraspUnreachable: no hold pose), "planner_refused" (any other core.types.PlanRefused: a planner inside the
-    backend, e.g. the mock oracle's truth planner, found no plan), else "proposer_error" (the model or its backend failed)."""
-    from world_model.v2.core.types import PlanRefused
-    if not isinstance(e, PlanRefused):
+    backend, e.g. the mock oracle's truth planner, found no plan), else "proposer_error" (the model or its backend failed).
+    A PlanRefused anywhere in the __cause__ / __context__ chain counts (compile_plan wraps it in a PlanRejected("planner"))."""
+    r = _refusal_in_chain(e)
+    if r is None:
         return "proposer_error"
-    return "grasp_unreachable" if any(c.__name__ == "GraspUnreachable" for c in type(e).__mro__) else "planner_refused"
+    return "grasp_unreachable" if any(c.__name__ == "GraspUnreachable" for c in type(r).__mro__) else "planner_refused"
+
+
+def _refusal_of(rejection):
+    """(kind, err) of a schema.PlanRejected whose stage is "planner" and whose cause chain holds a PlanRefused, else None."""
+    if getattr(rejection, "stage", None) != "planner" or _refusal_in_chain(rejection) is None:
+        return None
+    r = _refusal_in_chain(rejection)
+    return failure_kind(rejection), f"{type(r).__name__}: {r}"
 
 
 def _ended(task, spec, err, kind):
@@ -257,6 +282,7 @@ def reask_rule2_until_accepted(task, plan, evidence, check, scene_facts=None, im
     f = scene_facts if scene_facts is not None else PR.scene_facts(task, world)
     prefix = PR.reask_evidence_block(evidence)
     n_asks = 0
+    last_ref = None
     while True:
         n_asks += 1
         try:
@@ -267,13 +293,13 @@ def reask_rule2_until_accepted(task, plan, evidence, check, scene_facts=None, im
         except ProposerCacheMiss:
             raise
         except RequestCapReached:
-            return _capped(task, backend_spec, budget, hist, t0, n_asks - 1, kind="rule2")
+            return _capped(task, backend_spec, budget, hist, t0, n_asks - 1, kind="rule2", refusal=last_ref)
         except Exception as e:
             err, kind = f"{type(e).__name__}: {e}", failure_kind(e)
             pl, rc = _ended(task, backend_spec, err, kind)
             return (pl, None, rc, dict(n_asks=n_asks, attempts=hist, proposer_error=err if kind == "proposer_error" else None, failure_kind=kind,
                                        wall_s=round(time.time() - t0, 2)))
-        accepted, rej = None, None
+        accepted, rej, last_ref = None, None, None
         if new.get("status") != "ok":
             rej = dict(stage=new.get("stage"), reasons=list(new.get("reasons") or []))
         else:
@@ -281,12 +307,17 @@ def reask_rule2_until_accepted(task, plan, evidence, check, scene_facts=None, im
                 accepted = check(new)
             except S.PlanRejected as e:
                 rej = dict(stage=e.stage, reasons=list(e.reasons))
+                last_ref = _refusal_of(e)
         if rej is None:
             return new, accepted, rec, dict(n_asks=n_asks, attempts=hist, proposer_error=None, failure_kind=None, wall_s=round(time.time() - t0, 2))
         hist.append(dict(attempt=n_asks, plan_id=new.get("plan_id"), request_hash=rec.get("request_hash"), **rej))
         rejected.append(dict(plan=new, reply=rec.get("reply_text"), **rej))
         if sum(r["reply"] == rec.get("reply_text") for r in rejected) >= MAX_IDENTICAL_REJECTED:
             err = f"the model returned an identical rejected reply {MAX_IDENTICAL_REJECTED} times"
+            if last_ref is not None:                  # USER 11-28: the last rejection was a planner / grasp refusal, so it is not a proposer error
+                kind, err = last_ref
+                pl, rc = _ended(task, backend_spec, err, kind)
+                return pl, None, rc, dict(n_asks=n_asks, attempts=hist, proposer_error=None, failure_kind=kind, refusal_reason=err, wall_s=round(time.time() - t0, 2))
             pl, rc = _ended(task, backend_spec, err, "proposer_error")
             return pl, None, rc, dict(n_asks=n_asks, attempts=hist, proposer_error=err, failure_kind="proposer_error", wall_s=round(time.time() - t0, 2))
 
@@ -317,6 +348,7 @@ def propose_until_accepted(task, check, scene_facts=None, image=None, backend_sp
     t0 = time.time()
     rejected, hist = [], []
     attempt = 0
+    last_ref = None
     while True:
         attempt += 1
         try:
@@ -327,14 +359,14 @@ def propose_until_accepted(task, check, scene_facts=None, image=None, backend_sp
         except ProposerCacheMiss:
             raise
         except RequestCapReached:
-            return _capped(task, backend_spec, budget, hist, t0)
+            return _capped(task, backend_spec, budget, hist, t0, refusal=last_ref)
         except Exception as e:                       # the proposer failed, or a planner inside its backend (the mock oracle) refused: failure_kind says which
             err, kind = f"{type(e).__name__}: {e}", failure_kind(e)
             plan, rc = _ended(task, backend_spec, err, kind)
             info = dict(n_reasks=len(rejected), attempts=hist, accepted_plan_id=None, proposer_wall_s=round(time.time() - t0, 2),
                         proposer_error=err if kind == "proposer_error" else None, failure_kind=kind, final=kind)
             return plan, None, rc, info
-        accepted, rej = None, None
+        accepted, rej, last_ref = None, None, None
         if plan.get("status") != "ok":
             rej = dict(stage=plan.get("stage"), reasons=list(plan.get("reasons") or []))
         else:
@@ -342,6 +374,7 @@ def propose_until_accepted(task, check, scene_facts=None, image=None, backend_sp
                 accepted = check(plan)
             except S.PlanRejected as e:
                 rej = dict(stage=e.stage, reasons=list(e.reasons))
+                last_ref = _refusal_of(e)
         if rej is None:
             info = dict(n_reasks=len(rejected), attempts=hist, accepted_plan_id=plan.get("plan_id"), proposer_wall_s=round(time.time() - t0, 2), proposer_error=None, failure_kind=None, final="accepted")
             return plan, accepted, rec, info
@@ -349,9 +382,14 @@ def propose_until_accepted(task, check, scene_facts=None, image=None, backend_sp
         rejected.append(dict(plan=plan, reply=rec.get("reply_text"), **rej))
         if sum(r["reply"] == rec.get("reply_text") for r in rejected) >= MAX_IDENTICAL_REJECTED:
             err = f"the model returned an identical rejected reply {MAX_IDENTICAL_REJECTED} times"
-            plan, rc = _ended(task, backend_spec, err, "proposer_error")
-            info = dict(n_reasks=len(rejected), attempts=hist, accepted_plan_id=None, proposer_wall_s=round(time.time() - t0, 2), proposer_error=err,
-                        failure_kind="proposer_error", final="proposer_error")
+            kind = "proposer_error"
+            if last_ref is not None:                  # USER 11-28: the last rejection was a planner / grasp refusal, so it is not a proposer error
+                kind, err = last_ref
+            plan, rc = _ended(task, backend_spec, err, kind)
+            info = dict(n_reasks=len(rejected), attempts=hist, accepted_plan_id=None, proposer_wall_s=round(time.time() - t0, 2),
+                        proposer_error=err if kind == "proposer_error" else None, failure_kind=kind, final=kind)
+            if last_ref is not None:
+                info["refusal_reason"] = err
             return plan, None, rc, info
 
 

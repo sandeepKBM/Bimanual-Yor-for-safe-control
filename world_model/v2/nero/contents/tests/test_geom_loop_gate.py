@@ -71,7 +71,7 @@ def test_contents_outside_B_reask_certified(tmp_path):
     assert rec["requests"]["plan"]["used"] == sum(1 for x in log if x["kind"] != "run_reasks") + sum(x.get("n", 0) for x in log if x["kind"] == "run_reasks")
     run = rec["run"] or {}
     reasks = (run.get("v2") or {}).get("reasks") or []
-    if rec["refused_by"] not in ("geo_reply_invalid", "binding_failed", "geometry_missing", "request_cap", "proposer_error", "oracle_refused", "compile", "pre_grasp_rows", "missing_card"):
+    if rec["refused_by"] not in ("geo_reply_invalid", "binding_failed", "geometry_missing", "request_cap", "proposer_error", "oracle_refused", "compile", "pre_grasp_rows", "missing_card", "planner_refused", "grasp_unreachable"):
         assert reasks and reasks[0]["trigger"] == "T2", reasks                   # the omitted PH1 is refused on the whole prior -> Rule 2 T2 (charged on the plan budget)
     for r in rec["rows"]:
         assert r["guarantee"] in ("proof", "sampled", "refuted", "missing"), r
