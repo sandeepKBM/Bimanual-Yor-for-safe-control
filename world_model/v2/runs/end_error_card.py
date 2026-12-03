@@ -364,9 +364,12 @@ def _route_stats(routes) -> dict:
                 turn_deg_max=max((abs(float(v)) for r in routes for k, v in r if k == "turn"), default=0.0))
 
 
+REFUSED_STATUSES = ("sweep_refused", "range_refused", "approach_refused")
+
+
 def aggregate(records, card_dir=None) -> tuple:
-    """(end_card, unloaded_card) from run records (one per job x level; schemas in the module doc / the cards).  Driven runs (status "ok") enter n; sweep_refused / range_refused / error / approach_refused
-    are only counted."""
+    """(end_card, unloaded_card) from run records (one per job x level; schemas in the module doc / the cards).  Driven runs (status "ok") enter n and the margins; sweep_refused / range_refused /
+    error / approach_refused drives are counted (counts: n_total, n_error, n_refused) and any of them marks the key valid=False (its margins stay reported, readers treat it as a missing card)."""
     drv = [r for r in records if r.get("status") == "ok"]
     per, unl = {}, {}
     for arms in ALL_ARMS:
@@ -377,7 +380,10 @@ def aggregate(records, card_dir=None) -> tuple:
             if not allr:
                 continue
             U = sorted({u for r in R for u in r["U_kinds"]})
-            e = dict(n=len(R), valid=bool(R) and set(U) <= OK_KINDS, U_kinds=U, n_hover=sum(1 for r in R if "wheel_liftoff" in r["U_kinds"]), n_sweep_refused=cnt("sweep_refused"), n_range_refused=cnt("range_refused"), n_error=cnt("error"),
+            n_err_ = sum(1 for r in allr if r.get("status") == "error")
+            n_ref_ = sum(1 for r in allr if r.get("status") in REFUSED_STATUSES)
+            drops = dict(n_total=len(allr), n_error=n_err_, n_refused=n_ref_)          # a dropped drive is never silent: any error / refusal makes the key invalid
+            e = dict(n=len(R), valid=bool(R) and set(U) <= OK_KINDS and not (n_err_ or n_ref_), counts=drops, U_kinds=U, n_hover=sum(1 for r in R if "wheel_liftoff" in r["U_kinds"]), n_sweep_refused=cnt("sweep_refused"), n_range_refused=cnt("range_refused"), n_error=cnt("error"),
                      n_approach_refused=cnt("approach_refused"))
             if arms == "loaded":                                                  # population = the drives the checker admits (owner 11-21): not_admitted jobs were not driven
                 NA = [r for r in allr if r.get("status") == "not_admitted"]
@@ -400,7 +406,7 @@ def aggregate(records, card_dir=None) -> tuple:
             # ---- unloaded card entry: ALL driven runs kept (as G0b); stop fields from the stops of the runs that had them
             if R and arms != "loaded":                                            # the loaded drive has its own keys; the UNLOADED card stays unloaded
                 S = [s for r in R for s in r.get("stops", [])]
-                u = dict(n=len(R), n_stops=len(S), a_lin_route=_smax([r.get("a_lin_route") for r in R]), alpha_route=_smax([r.get("alpha_route") for r in R]),
+                u = dict(n=len(R), valid=e["valid"], counts=drops, n_stops=len(S), a_lin_route=_smax([r.get("a_lin_route") for r in R]), alpha_route=_smax([r.get("alpha_route") for r in R]),
                          a_lin_stop=_smax([s.get("a_g0") for s in S]), alpha_stop=_smax([s.get("alpha_g0") for s in S]), U_kinds_runs=U,
                          tilt_max_deg=_smax([r.get("tilt_max_deg") for r in R]), wheels_off_max=max((int(r.get("wheels_off_max", 0)) for r in R), default=0))
                 a_l = [x for x in (u["a_lin_route"], u["a_lin_stop"]) if x is not None]

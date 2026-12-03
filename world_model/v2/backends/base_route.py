@@ -146,6 +146,8 @@ def pre_tracking_margin(arms, level, card_path=None, route=None):
     src = str(card_path or END_CARD)
     try:
         e = _read_card(src)["per"][f"{arms}/{level}"]
+        if e.get("valid", True) is False:                 # the card writer marks a key with errored / refused drives invalid (counts in e["counts"])
+            return None, f"missing_card: {arms}/{level} in {src} is not valid ({e.get('counts')})", src
         note = ""
         if route is not None:
             why, note = card_covers(e["covered"], route)

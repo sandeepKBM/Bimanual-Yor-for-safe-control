@@ -789,7 +789,7 @@ class Ctx:
             fc = bool(cp["fric_comp"])
             ws = CC.WELD_STIFF if cp["weld_solref"] is not None else None
             m_hat = 0.5 * ((lo - self.em) + (hi - self.em))
-            jobs = []
+            jobs, n_skipped = [], 0
             for i in range(self.n_sampled):
                 for attempt in range(60):
                     seed = int(np.random.SeedSequence([CC.TASK_ID.get(self.task, 0), int(round(1000 * lo)), int(round(1000 * hi)), i, attempt]).generate_state(1)[0])
@@ -797,14 +797,17 @@ class Ctx:
                     if lo - 1e-9 <= self._world_total(w) <= hi + 1e-9:
                         jobs.append((self.task, cell, i, seed, model.a, m_hat, fc, ws))
                         break
+                else:          # no draw landed in the hull in 60 attempts: the world is counted as skipped
+                    n_skipped += 1
             if self.procs > 1:
                 import multiprocessing as mp
                 with mp.get_context("spawn").Pool(self.procs, maxtasksperchild=3) as pool:
                     res = list(pool.imap_unordered(CC._trial, jobs))
             else:
                 res = [CC._trial(j) for j in jobs]
-            self._recs[key] = [r for _, _, r in res if "error" not in r]
-        r = DY.family_row(self._recs[key], seg, (0.0,))
+            self._recs[key] = ([r for _, _, r in res], n_skipped)          # errored trials are kept: family_row counts them
+        recs, n_skipped = self._recs[key]
+        r = DY.family_row(recs, seg, (0.0,), n_requested=self.n_sampled, n_skipped=n_skipped)
         r.assumptions = dict(r.assumptions, worlds="uniform on the theta hull (rejection on the total mass), carry_cert.sample_world; stored backup branched every 0.25 s")
         return r
 

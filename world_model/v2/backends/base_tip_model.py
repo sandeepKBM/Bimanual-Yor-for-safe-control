@@ -170,7 +170,7 @@ def accels_unloaded(level: str, arms: str, path=None):
     """MEASURED acceleration box of the UNLOADED base (arms = "tucked" | "pregrasp"; max over the card's runs and stops at `level`) -> dict(line=Accel, turn=Accel) like accels(), or None when the card
     has no valid entry (missing file, arms / level absent, a_lin or alpha not finite and > 0): the caller's row is then MISSING, never a substitute."""
     c, e = _unloaded_entry(level, arms, path)
-    if e is None:
+    if e is None or e.get("valid", True) is False:      # an entry with errored / refused drives is no measurement
         return None
     try:
         a_lin, alpha = float(e["a_lin"]), float(e["alpha"])

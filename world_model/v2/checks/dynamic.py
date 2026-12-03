@@ -24,11 +24,43 @@ def counts_row(name: str, n: int, n_bad: int, conf: float = 0.95, **worst) -> Ro
                why="" if (n and n_bad == 0) else (f"{n_bad} of {n} worlds failed" if n else "no world qualified: nothing was sampled"))
 
 
-def family_row(records, seg, family, conf=0.95) -> Row:
+def family_row(records, seg, family, conf=0.95, n_min=None, n_requested=None, n_skipped=0) -> Row:
     """records: per-world dicts with 'segments' (each with 'seg', 'nominal' {viol}, 'family' {d: {n, n_bad, first_bad}}); the longest-first `family` of
-    backup parameters.  ok = some member passes every qualifying world and the nominal run had no U entry."""
-    worlds = [(r, next((s for s in r["segments"] if s["seg"] == seg), None)) for r in records if not r.get("refused")]
+    backup parameters.  ok = some member passes every qualifying world and the nominal run had no U entry.
+    A dropped sample is counted, never silent: records with 'error' (a crashed trial), 'refused' worlds, worlds without the segment and `n_skipped` (worlds that were never
+    built) are carried as n_total / n_used / n_error / n_refused / n_noseg / n_skipped in worst.  Any error or skipped world, or n_used < n_min, is an unknown
+    outcome: the row is not ok.  n_requested = worlds asked for (default len(records) + n_skipped); n_min default = n_requested."""
+    records = list(records)
+    n_requested = len(records) + int(n_skipped) if n_requested is None else int(n_requested)
+    n_min = n_requested if n_min is None else int(n_min)
+    n_error = sum(1 for r in records if "error" in r)
+    ok_recs = [r for r in records if "error" not in r]
+    n_refused = sum(1 for r in ok_recs if r.get("refused"))
+    worlds = [(r, next((s for s in r.get("segments", ()) if s["seg"] == seg), None)) for r in ok_recs if not r.get("refused")]
+    n_noseg = sum(1 for _, s in worlds if s is None)
     worlds = [(r, s) for r, s in worlds if s is not None]
+    n = len(worlds)
+    counts = dict(n_total=n_requested, n_used=n, n_error=n_error, n_refused=n_refused, n_noseg=n_noseg, n_skipped=int(n_skipped), n_min=n_min)
+    row = _family_core(worlds, seg, family, conf)
+    row.worst = dict(row.worst or {}, **counts)
+    row.assumptions = dict(row.assumptions, **counts)
+    problems = []
+    if n_error:
+        problems.append(f"{n_error} of {n_requested} world trials errored (unknown outcome)")
+    if n_skipped:
+        problems.append(f"{int(n_skipped)} of {n_requested} worlds were never built")
+    if n < n_min:
+        problems.append(f"only {n} worlds used (n_min {n_min}; refused {n_refused}, no segment {n_noseg})")
+    if problems and row.ok:
+        row.ok, row.guarantee = False, "missing"
+        row.margin = None
+        row.why = "; ".join(problems)
+    elif problems:
+        row.why = (row.why + "; " if row.why else "") + "; ".join(problems)
+    return row
+
+
+def _family_core(worlds, seg, family, conf):
     n = len(worlds)
     if not n:
         return counts_row(f"dynamic[{seg}]", 0, 0, conf)
