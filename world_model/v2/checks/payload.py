@@ -28,13 +28,15 @@ class Rest(Protocol):
 
 
 def torque_row(env: EnvelopeLike, contents, keys, a, name="torque_payload") -> Row:
-    """u over `keys` (path samples) at peak acceleration `a` for every contents vertex; margin = U_ADMIT - u."""
+    """u over `keys` (path samples) at peak acceleration `a` for every contents vertex; margin = U_ADMIT - u.  Guarantee `sampled`: exact over the
+    contents set and the acceleration box at each sample, not between samples; n_samples in the row."""
     u, det = env.worst(contents, keys, a, MODE)
     u_lp, _ = env.worst(contents, keys, a, "two")
-    return Row(name, bool(u <= U_ADMIT), margin=float(U_ADMIT - u), unit="utilisation", guarantee="proof",
+    return Row(name, bool(u <= U_ADMIT), margin=float(U_ADMIT - u), unit="utilisation", guarantee="sampled",
                worst={**{k: v for k, v in det.items() if k in ("wp", "m", "c", "Fz", "twist")}, "u_max": float(u), "u_best_split": float(u_lp), "a": float(a), "n_samples": len(keys),
                   **({"a_vertex": det["a"]} if "a" in det else {})},       # det["a"] = the binding acceleration-box vertex (carry_cert's row worst["a"]); "a" here = the plan a
-               assumptions=dict(model=GUARANTEE + f" over the contents set x acceleration box at {len(keys)} path samples"),
+               assumptions=dict(model=GUARANTEE.replace("proof under MODEL", "exact under MODEL at each path sample", 1) + f" over the contents set x acceleration box at {len(keys)} path samples", n_samples=len(keys),
+                                sampling="sampled at the path samples only (USER 2026-12-02: rows that check path samples say sampled; n differs case to case); between samples NOT covered"),
                why="" if u <= U_ADMIT else f"utilisation {u:.3f} > {U_ADMIT}")
 
 

@@ -565,12 +565,14 @@ class Ctx:
         return self._memo[k]
 
     def torque_row(self, model, theta, keys, a, name) -> Row:
-        """u <= U_ADMIT over `keys` at peak object acceleration `a` for every contents vertex of the theta hull (proof under MODEL; the LP best-split u is not computed)."""
+        """u <= U_ADMIT over `keys` at peak object acceleration `a` for every contents vertex of the theta hull (sampled: exact at each path sample, not between them;
+        the LP best-split u is not computed)."""
         lo, hi = _hull(theta)
         u, det = self._worst(model, lo, hi, keys, a)
-        return Row(name, bool(u <= PAY.U_ADMIT), margin=float(PAY.U_ADMIT - u), unit="utilisation", guarantee="proof",
+        return Row(name, bool(u <= PAY.U_ADMIT), margin=float(PAY.U_ADMIT - u), unit="utilisation", guarantee="sampled",
                    worst={**{k: v for k, v in det.items() if k in ("wp", "m", "c", "Fz", "twist")}, "u_max": float(u), "a": float(a), "n_samples": len(keys)},
-                   assumptions=dict(model=PAY.GUARANTEE + f" over the theta hull [{lo:.3f}, {hi:.3f}] kg x acceleration box at {len(keys)} path samples", **HONEST),
+                   assumptions=dict(model=PAY.GUARANTEE.replace("proof under MODEL", "exact under MODEL at each path sample", 1) + f" over the theta hull [{lo:.3f}, {hi:.3f}] kg x acceleration box at {len(keys)} path samples", **HONEST,
+                                    n_samples=len(keys), sampling="sampled at the path samples only (USER 2026-12-02: rows that check path samples say sampled; n differs case to case); between samples NOT covered"),
                    why="" if u <= PAY.U_ADMIT else f"utilisation {u:.3f} > {PAY.U_ADMIT} at a = {a:.3f} m/s^2")
 
     def open_row(self, theta, a, name) -> Row | None:

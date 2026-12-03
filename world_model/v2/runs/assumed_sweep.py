@@ -316,7 +316,9 @@ def _rule4_rows(task, cell):
         acc, log, tr = R4.run_trap(True, task=task, cell=tuple(cell), seg="carry", t=0.75)
     except Exception as e:
         return dict(rows=[dict(name="rule4[trap]", ok=False, margin=None, guarantee="missing", why=f"trap not buildable: {e!r}"[:400])], accepted=None)
-    rows = [dict(name="rule4[accepted]", ok=acc is not None, margin=None, guarantee="proof", why="" if acc is not None else "no target accepted")]
+    acc_g = [str(v.get("guarantee", "")) for e in log for v in e["verdicts"] if acc is not None and v.get("target") == acc and v.get("ok")]
+    rows = [dict(name="rule4[accepted]", ok=acc is not None, margin=None, guarantee=(acc_g[-1] if acc_g else ("refuted" if acc is None else "missing")),
+                 why="" if acc is not None else "no target accepted")]
     for e in log:
         for v in e["verdicts"]:
             rows.append(dict(name=f"rule4[{v['target']}@round{e['round']}]", ok=bool(v["ok"]), margin=None, guarantee=str(v.get("guarantee", "")), why="; ".join(str(f) for f in v.get("failing", [])[:3])[:400]))

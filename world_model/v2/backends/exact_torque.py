@@ -281,12 +281,13 @@ def _row(name, best, names, split, zero, rot_given, inertia_given, wall):
     worst = {k: v for k, v in best.items()}
     worst.update(u_max=float(u), split=split, pieces=names, wall_s=round(wall, 2))
     assumptions = dict(
-        model=("proof under MODEL (MJCF arms, mj_inverse with constraints/passive off, rigid weld, plan samples only; tau affine in pi10 for a split linear in the "
+        model=("exact under MODEL at each plan sample (MJCF arms, mj_inverse with constraints/passive off, rigid weld, plan samples only; tau affine in pi10 for a split linear in the "
                "load wrench; contents second moments in the entrywise outer box of hull(P)); not covered: between samples, tracking feedback, friction, impacts, slosh"),
         split=f"{split} (GUESS for rotation terms: rotation force split 50/50; identical to the legacy law at omega = alpha = 0)",
         motion=("qd = qdd = 0, object acceleration 0 (legacy-equivalent)" if zero else "plan qd, qdd, pdd (TOPP-RA, stored in the piece)"),
         object_rotation=("given by caller (rot)" if rot_given else "R = I, omega = alpha = 0 (the plan holds the tool orientation; D8 open)"),
         empty_inertia=("given by caller" if inertia_given else "ASSUMED 0 (ObjectSpec has no empty-body inertia; irrelevant while omega = alpha = 0)"),
         tau_limit=f"config.tau_limit() = {float(np.max(C.tau_limit())):g} Nm (MODEL)", u_admit=f"{PAY.U_ADMIT} (payload.U_ADMIT)")
-    return Row(name, ok, margin=float(PAY.U_ADMIT - u), unit="utilisation", guarantee="proof", worst=worst, assumptions=assumptions,
+    assumptions.update(n_samples=int(best.get("n_samples", 0)), sampling="sampled at the path samples only (USER 2026-12-02: rows that check path samples say sampled; n differs case to case); between samples NOT covered")
+    return Row(name, ok, margin=float(PAY.U_ADMIT - u), unit="utilisation", guarantee="sampled", worst=worst, assumptions=assumptions,
                why="" if ok else f"exact-ID utilisation {u:.3f} > {PAY.U_ADMIT}")
