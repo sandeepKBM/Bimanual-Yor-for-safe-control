@@ -138,3 +138,33 @@ def test_curved_spread_is_rejected():
             return 0.5 * (alpha ** 2 + w2 ** 2)
     with pytest.raises(ValueError):
         BM.a_claw_dynamic(CurvedClaw(), CD)
+
+
+def test_a_tip_box_roundtrip_random():
+    """the tip row's turn inverse (a_tip_box): margin 0 at the bound, passes at 0.99 x, refuses at 1.01 x, for line, alpha at fixed w, w at fixed alpha;
+    off-centre masses so n . Szr != 0 on some edge."""
+    rng = np.random.default_rng(7)
+    poly = T.Polygon(-0.25, 0.3, -0.22, 0.2)
+    for _ in range(NDRAW):
+        k = 4
+        mm = T.MassModel(rng.uniform(2.0, 20.0, k), np.c_[rng.uniform(-0.1, 0.12, k), rng.uniform(-0.08, 0.08, k), rng.uniform(0.1, 1.2, k)],
+                         np.eye(3), np.array([0.05, 0.0, 0.8]))
+        cont = Contents(0.5, 3.0, np.array([[0.03, -0.02, 0.05], [-0.03, 0.02, 0.10]]))
+        polys = {"line": poly, "turn": poly}
+        w, alpha = 0.6, 0.4
+        b = T.a_tip_box(mm, cont, polys, w=w, alpha=alpha)
+        _roundtrip(lambda accs: T.tip_row(mm, cont, {k_: polys[k_] for k_ in accs}, accs), b, 1.0, w, alpha, 1e-6)
+
+
+def test_a_tip_box_line_equals_a_tip():
+    mm = T.MassModel(np.array([10.0]), np.array([[0.02, 0.0, 0.5]]), np.eye(3), np.zeros(3))
+    cont = Contents(0.0, 0.0, np.array([[0.0, 0.0, 0.0]]))
+    poly = T.Polygon(-0.1, 0.1, -0.15, 0.15)
+    assert T.a_tip_box(mm, cont, {"line": poly})["line"] == pytest.approx(T.a_tip(mm, 0.0, [0, 0, 0], poly), rel=1e-8)
+
+
+def test_a_tip_box_refuses_outside():
+    mm = T.MassModel(np.array([10.0]), np.array([[0.5, 0.0, 0.5]]), np.eye(3), np.zeros(3))      # COM outside the polygon
+    cont = Contents(0.0, 0.0, np.array([[0.0, 0.0, 0.0]]))
+    b = T.a_tip_box(mm, cont, {"line": T.Polygon(-0.1, 0.1, -0.15, 0.15)})
+    assert b["line"] == -np.inf

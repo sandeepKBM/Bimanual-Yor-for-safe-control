@@ -131,6 +131,49 @@ def a_tip(model: MassModel, contents_m: float, contents_obj_xyz, poly: Polygon) 
     return float(base * M * G / Sz)
 
 
+def a_tip_box(model: MassModel, contents, polys: dict, w: float = 0.0, alpha: float = 0.0) -> dict:
+    """Closed-form inverse of `tip_row` (MODEL), same vertex set (contents.m_lo / m_hi x contents.P) and edges:
+    {"line": a_lin_max [m/s^2], "alpha": alpha_max [rad/s^2] with w fixed [rad/s], "w": w_max [rad/s] with alpha fixed [rad/s^2]}.
+    Per vertex and edge (n, d), base = d - n . c:
+      line:  base - Sz a / (M g) >= 0                                       ->  a = base M g / Sz
+      turn:  base + (s A n.(z x Szr) - x n.Szr) / (M g) >= 0 for s = +-1, x in {0, w^2}; worst s gives |n.(z x Szr)|, worst x gives max(0, n.Szr) x:
+             alpha: A = (base M g - w^2 max(0, n.Szr)) / |n.(z x Szr)|       w: x = (base M g - A |n.(z x Szr)|) / n.Szr when n.Szr > 0 (else +inf)
+    The margin is affine in (A, x) at each vertex, so the pass set is an interval [0, bound] in each component.  -inf: the row refuses at zero (base < 0);
+    +inf: unbounded.  Bounds are shrunk by base_motion.BACKOFF (relative) so the row passes at the returned value.  The "alpha" and "w" entries are
+    NOT jointly admissible: fix one component, read the other at that value.  A `shift` kind is not modelled: ValueError (tip_row gives MISSING)."""
+    from world_model.v2.checks.base_motion import BACKOFF
+    if "shift" in polys:
+        raise ValueError("a_tip_box: a shift piece has no wheel contact polygon model (tip_row gives MISSING)")
+    w2, A0 = float(w) ** 2, abs(float(alpha))
+    out = dict(line=np.inf, alpha=np.inf, w2=np.inf)
+    for mm in sorted({contents.m_lo, contents.m_hi}):
+        for v in contents.P:
+            pc = model.obj_R @ np.asarray(v, float) + model.obj_p
+            M, c, Sz, Szr = _sums(np.append(model.m, mm), np.vstack([model.p, pc]))
+            zx = np.array([-Szr[1], Szr[0]])
+            for kind, poly in polys.items():
+                for n, d in poly.edges():
+                    L = (d - float(n @ c[:2])) * M * G
+                    if L < 0.0:
+                        return dict(line=-np.inf, alpha=-np.inf, w=-np.inf)
+                    if kind == "line":
+                        out["line"] = min(out["line"], L / Sz if Sz > 0.0 else np.inf)
+                    elif kind == "turn":
+                        ga, gw = abs(float(n @ zx)), float(n @ Szr)
+                        num = L - w2 * max(0.0, gw)
+                        out["alpha"] = min(out["alpha"], -np.inf if num < 0.0 else (num / ga if ga > 0.0 else np.inf))
+                        num2 = L - A0 * ga
+                        out["w2"] = min(out["w2"], -np.inf if num2 < 0.0 else (num2 / gw if gw > 0.0 else np.inf))
+                    else:
+                        raise ValueError(kind)
+
+    def shrink(x):
+        return x if not np.isfinite(x) else max(0.0, x * (1.0 - BACKOFF))
+
+    return dict(line=shrink(out["line"]), alpha=shrink(out["alpha"]),
+                w=-np.inf if out["w2"] == -np.inf else (np.inf if out["w2"] == np.inf else float(np.sqrt(shrink(out["w2"])))))
+
+
 def pick_level(model: MassModel, contents, polys: dict, accs_by_level: dict):
     """(highest level whose tip row passes, {level: Row}); levels in increasing order of accs_by_level.  None = no level passes -> refuse.
     The row is monotone in the level when every acceleration bound grows with it (it does for the LEVELS grid and the measured card)."""
