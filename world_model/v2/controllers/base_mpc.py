@@ -31,9 +31,9 @@ import numpy as np
 from world_model.v2.core.base_box import INSCRIBED, K, CommandBox, segment_limits, trap  # noqa: F401  (the box and the reference profile live in core)
 
 DT = 0.005          # s: control period (= carry.DT, the arm FL-MPC rate); unchanged
-DT_P = 0.05         # s ASSUMED: knot spacing of the plan
-N = 10              # ASSUMED: knots (horizon N * DT_P = 0.5 s)
-Q_P = 100.0         # ASSUMED weights (sim tuning 2026-12-03, docs/status/base_peak_diag_2026-12-03.md: Q_P 4 ended 25-37 mm short on a servo model and timed out
+DT_P = 0.05         # s USER 2026-12-03 (accepted; sim tuning): knot spacing of the plan
+N = 10              # USER 2026-12-03 (accepted): knots (horizon N * DT_P = 0.5 s)
+Q_P = 100.0         # USER 2026-12-03 (accepted) weights, sim tuning ( docs/status/base_peak_diag_2026-12-03.md: Q_P 4 ended 25-37 mm short on a servo model and timed out
 Q_V = 20.0          # in sim; 100 / 20 / R_D 5 ended within 1.4 mm with a 0.3 s lag, static friction at 0.05 m/s, or neither)
 Q_YAW = 100.0
 Q_W = 20.0

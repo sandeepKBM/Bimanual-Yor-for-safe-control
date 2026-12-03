@@ -5,7 +5,7 @@ yaw acceleration alpha [rad/s^2].  Admission picks the box (backends/base_envelo
 achieved-vs-commanded card whose achieved peaks pass the joint rows).  The speed levels L1-L3 are removed (USER 2026-12-03 "Delete; git keeps it").
 
   CARD_GRID                          the commands x the MPC cards measure
-  box_of(x)                          the card's box at command x: v = a = x, w = alpha = min(2x, YAW_CAP)        (ASSUMED grid shape)
+  box_of(x)                          the card's box at command x: v = a = x, w = alpha = min(2x, YAW_CAP)        (grid shape USER 2026-12-03)
   segment_time(kind, amount, box)    duration of one segment's reference (the MPC's trapezoid): line / shift at INSCRIBED v, INSCRIBED a; turn at w, alpha
   route_duration(route, box, gap)    sum of segment_time + gap per segment (the nominal timeline of the driver, the stop rows and the route checks)
   trap(dist, vmax, amax)             (T, f(t) -> (s, v)) of the rest-to-rest trapezoid / triangle profile
@@ -18,9 +18,8 @@ from dataclasses import dataclass
 
 K = 8                                   # MODEL: sides of the polygon inscribed in the planar norm disc (the MPC's |a_xy|, |v_xy| rows)
 INSCRIBED = math.cos(math.pi / K)       # MODEL: the line reference runs at INSCRIBED v / INSCRIBED a, inside the polygon in every direction
-YAW_CAP = 1.57                          # MEASURED (read from the) YOR source: teleop yaw rate preset 1.57 rad/s (joystick.py:52-56); the grid's cap on w and alpha is ASSUMED
-CARD_GRID = (0.1, 0.15, 0.25, 0.35, 0.5, 0.7, 1.0)    # ASSUMED: the command grid of the MPC cards (runs/base_accel_card.py); old L1 / L2 / L3 = 0.25 / 0.5 / 1.0
-DEFAULT_X = 0.25                        # ASSUMED: the command of runs that do not go through admission (diagnosis runs, tests); box_of(0.25) = (0.25, 0.25, 0.5, 0.5)
+YAW_CAP = 1.57                          # MEASURED (read from the) YOR source: teleop yaw rate preset 1.57 rad/s (joystick.py:52-56); the grid's cap on w and alpha is USER 2026-12-03 (accepted)
+CARD_GRID = (0.1, 0.15, 0.25, 0.35, 0.5, 0.7, 1.0)    # USER 2026-12-03 (accepted): the command grid of the MPC cards (runs/base_accel_card.py); old L1 / L2 / L3 = 0.25 / 0.5 / 1.0
 
 
 @dataclass(frozen=True)
@@ -40,13 +39,9 @@ class CommandBox:
 
 
 def box_of(x: float, src: str | None = None) -> CommandBox:
-    """the card's command box at command x (ASSUMED grid shape: v = a = x, w = alpha = min(2x, YAW_CAP))."""
+    """the card's command box at command x (grid shape USER 2026-12-03, accepted: v = a = x, w = alpha = min(2x, YAW_CAP))."""
     x = float(x)
     return CommandBox(v=x, a=x, w=min(2.0 * x, YAW_CAP), alpha=min(2.0 * x, YAW_CAP), src=src if src is not None else f"card command x={x:g}")
-
-
-def default_box() -> CommandBox:
-    return box_of(DEFAULT_X, src=f"DEFAULT_X={DEFAULT_X:g} (ASSUMED; no admission)")
 
 
 def as_dict(box: CommandBox) -> dict:

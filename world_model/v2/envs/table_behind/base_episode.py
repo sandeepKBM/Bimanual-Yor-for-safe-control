@@ -280,8 +280,8 @@ def _noload_ep(dz):
     return ep, sb, drv
 
 
-def smoke_noload(dz=0.02, box=None):
-    box = BX.default_box() if box is None else BX.from_dict(box)
+def smoke_noload(box, dz=0.02):
+    box = BX.from_dict(box)
     out = {}
     t0 = time.time()
     for name, route in (("rest5s", []), ("route", [("line", -BS.RETREAT_M), ("turn", np.pi), ("line", BS.ADVANCE_M)]),
@@ -315,11 +315,11 @@ def _contents_kg(w):
     return float(sum(w.layout()[1])) if hasattr(w, "n_cups") else float(w.contents_kg)
 
 
-def run_loaded(world, base="swerve", turn=True, T_lift=1.0, dz=0.02, box=None, g0=False, video=None):
-    """box: the command box of the route (core/base_box.CommandBox; None = BX.default_box(), ASSUMED).  tray welded at the hold pose, lifted 2 cm (T_lift), 0.5 s hold; then (turn) the base turns 180 deg + 1 s settle (swerve) -- or the same hold time
+def run_loaded(world, box, base="swerve", turn=True, T_lift=1.0, dz=0.02, g0=False, video=None):
+    """box: the command box of the route (core/base_box.CommandBox or its dict; required: no default command, USER 2026-12-03).  tray welded at the hold pose, lifted 2 cm (T_lift), 0.5 s hold; then (turn) the base turns 180 deg + 1 s settle (swerve) -- or the same hold time
     with the base still (base='fixed', or turn=False).  Returns the metrics of the post-lift window."""
     ep = make_ep(world, base=base)
-    box = BX.default_box() if box is None else BX.from_dict(box)
+    box = BX.from_dict(box)
     sb = SW.SwerveBase(ep.m, ep.d) if base == "swerve" else None
     out = dict(F_cap=ep.F_cap, mass_total=ep.truth0["total_mass"], fills_kg=list(map(float, world.layout()[1])) if hasattr(world, "layout") else None, contents_kg=_contents_kg(world))
     if sb is not None:

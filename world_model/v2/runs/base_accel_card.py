@@ -61,7 +61,7 @@ def run_unit(uid, task, kind, x):
     BE.make_ep = make_ep
     t0 = time.time()
     try:
-        res = BE.run_loaded(w, base="swerve", turn=True, dz=0.02, level="L1", g0=True)
+        res = BE.run_loaded(w, box, base="swerve", turn=True, dz=0.02, g0=True)
     finally:
         BE.make_ep = orig
     lg = logs[0]

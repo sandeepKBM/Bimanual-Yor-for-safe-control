@@ -1,5 +1,6 @@
 """controllers/base_mpc: exact prediction, box rows hold for random states / references, brake fallback inside the box, closed loop on an ideal
 double integrator (no catch-up above the box after a lag).  No sim."""
+import copy
 import math
 
 import numpy as np
@@ -135,3 +136,53 @@ def test_line_reference_inside_the_polygon():
     T = f.drive_line(2.0, 0.3)
     vs = [abs(f.f(t)[1]) for t in np.linspace(0, T, 400)]
     assert max(vs) <= M.INSCRIBED * BOX.v * (1 + 1e-9)
+
+
+def test_copy_keeps_solver_state_per_copy():
+    """a snapshot copy (CarryEpisode.snapshot / restore) does not share the plan state with the episode it was copied from."""
+    f = M.MPCFollower(_SB([0, 0, 0], False), BOX)
+    f.drive_line(0.5)
+    f.step(M.DT)
+    c = copy.copy(f)
+    a0, v0 = f.mpc.a_prev.copy(), f.vcmd.copy()
+    for _ in range(5):
+        c.step(M.DT)
+    assert np.array_equal(f.mpc.a_prev, a0) and np.array_equal(f.vcmd, v0)
+    assert c.mpc is not f.mpc and c.sb is f.sb
+
+
+def test_track_commands_inside_the_box():
+    """whole-body tracking: a reference far outside the box still gives a commanded acceleration inside it."""
+    sb = _SB([0, 0, 0], False)
+    f = M.MPCFollower(sb, BOX)
+    tk = f.horizon()
+    rp = np.c_[5.0 * tk, 2.0 * tk, 3.0 * tk]
+    rv = np.tile([5.0, 2.0, 3.0], (len(tk), 1))
+    v_old = f.vcmd.copy()
+    for _ in range(20):
+        f.track(rp, rv)
+        d = (f.vcmd - v_old) / M.DT
+        assert math.hypot(d[0], d[1]) <= BOX.a * (1 + 1e-6) and abs(d[2]) <= BOX.alpha * (1 + 1e-6)
+        assert math.hypot(f.vcmd[0], f.vcmd[1]) <= BOX.v * (1 + 1e-6) and abs(f.vcmd[2]) <= BOX.w * (1 + 1e-6)
+        v_old = f.vcmd.copy()
+
+
+def test_box_refuses_a_level_and_bad_values():
+    import pytest
+    from world_model.v2.core import base_box as BX
+    with pytest.raises(ValueError):
+        BX.from_dict("L1")
+    for bad in (dict(v=0.0, a=1, w=1, alpha=1), dict(v=float("nan"), a=1, w=1, alpha=1)):
+        with pytest.raises(ValueError):
+            BX.from_dict(bad)
+    assert BX.from_dict(BX.as_dict(BX.box_of(0.5))) == BX.box_of(0.5)
+    assert (BX.box_of(0.25).v, BX.box_of(0.25).w, BX.box_of(1.0).w) == (0.25, 0.5, 1.57)        # old L1 / L3 numbers at x = 0.25 / 1.0
+
+
+def test_segment_time_is_the_follower_reference_time():
+    """one law: the driver's nominal timeline (core/base_box.segment_time) equals the follower's reference duration."""
+    from world_model.v2.core import base_box as BX
+    for kind, amt in (("line", 0.4), ("line", -2.0), ("turn", math.pi), ("turn", -0.2)):
+        f = M.MPCFollower(_SB([0, 0, 0], False), BOX)
+        T = f.drive_line(amt) if kind == "line" else f.turn_in_place(amt)
+        assert math.isclose(T, BX.segment_time(kind, amt, BOX), rel_tol=1e-12)
