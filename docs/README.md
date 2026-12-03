@@ -107,10 +107,11 @@ Status: **current** = use it; **superseded by X** = use X instead; **history** =
 | `nero/results/{assumed_sweep,tilt_table,speed_mono,z3_box,z3_stage0,box_place_video}_2026-11-16/` | sweeps of ASSUMED values, tilt tables, monotonicity, Z3 prototype, place video |
 | gate tests | `world_model/v2/tests/fast/test_base_stop_rows.py`, `world_model/v2/tests/fast/test_remaining_route_gate.py`, `world_model/v2/tests/fast/test_base_stop_card_gate.py`, `world_model/v2/tests/sim/test_base_stop_gate.py`, `world_model/v2/tests/sim/test_vref_gate.py`, `world_model/v2/tests/sim/test_support_exempt_gate.py`; `world_model/v2/tests/sim/test_gjk_numba_gate.py` |
 
-### docs/design (all Sept-Oct; none current)
+### docs/design (current: the 11-30 HPP recovery plan; the Sept-Oct docs are not current)
 
 | Path | Purpose | Status | Date |
 |---|---|---|---|
+| `design/hpp_recovery_plan_2026-11-30.md` | HPP plans in the recovery pipeline (Rule 1/3/4, cascade) + the mid-carry weight-change scenario on world 6; the 11-30 HPP probe results; open questions §7 | current (plan, not built) | 11-30 |
 | `design/MASTER.md` | old single source of truth (cooperative safety + learned WM) | superseded by `claims_2026-11-02.md`; history | 09-29 |
 | `design/world_facts_interface_2026-10-22.md` | world-facts interface proposal | superseded; idea used in `world_model/v2/stack/` | 10-22 |
 | `design/teleop_safeset_direction.md` | teleop safe-set direction | superseded (learned HJ dropped 10-15, teleop 11-04) | 09-18 |

@@ -29,6 +29,7 @@ The runs (calibrate, end-to-end, one-poke ablation) are runs/probe_run.py.
 """
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import os
@@ -173,11 +174,25 @@ def _c_admit_max_on(task, tol, planner, wp, world):
 
 
 _REST = {}
+_REST_OVERRIDE = []        # stack of (tag, Envelope): rest_pose()
+
+
+@contextlib.contextmanager
+def rest_pose(env, tag):
+    """inside: the probe's rest-pose rows (rung_torque_u, rung_tau_u, claw_cap_kg, l_admit_max, l_tau_admit_max) use `env` (an Envelope with path key "p0")
+    instead of the planner's start configuration, e.g. the HPP grasp arms (backends/hpp_static.rest_envelope).  `tag` keys the load caches."""
+    _REST_OVERRIDE.append((str(tag), env))
+    try:
+        yield env
+    finally:
+        _REST_OVERRIDE.pop()
 
 
 def _rest_envelope(task, planner=None, world=None):
     """rest-pose envelope of the planner's start configuration.  world (11-19): the RUN world (claws on its tabs = nyu_hold.hold_pose via the planner's inputs, object
     reference point of that world); None = the nominal scene.  Only the closed_chain planner follows the world (the scripted legacy path stays on the captured pose)."""
+    if _REST_OVERRIDE:
+        return _REST_OVERRIDE[-1][1]
     from world_model.v2.backends.carry import nyu_hold as NH
     pl = CR.carry_planner(planner)
     k = (task, pl, None if (world is None or pl != "closed_chain") else NH._hold_key(world))
@@ -499,7 +514,9 @@ _L_ADMIT = {}
 
 
 def _wk(world):
-    """cache key of the world's hold geometry (None = nominal)."""
+    """cache key of the world's hold geometry (None = nominal); inside rest_pose(): its tag."""
+    if _REST_OVERRIDE:
+        return ("rest_pose", _REST_OVERRIDE[-1][0])
     from world_model.v2.backends.carry import nyu_hold as NH
     return None if world is None else NH._hold_key(world)
 

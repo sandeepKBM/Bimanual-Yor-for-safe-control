@@ -59,21 +59,26 @@ def support_geo_for(world, goal):
     return dict(geo, bounds=fb(world, goal)) if callable(fb) else geo
 
 
-def admit_static(task: str, cell, world, spec, path: AD.PathSamples, planner: str, wp=None) -> dict:
-    """A set world (GeomWorld) goes to static_cell_set (the per-member rows, G2); a sim world runs the single admission (truth runs unchanged)."""
+def admit_static(task: str, cell, world, spec, path: AD.PathSamples, planner: str, wp=None, be=None, end_xy=None) -> dict:
+    """A set world (GeomWorld) goes to static_cell_set (the per-member rows, G2); a sim world runs the single admission (truth runs unchanged).
+    be: the envelope backend (None -> payload_envelope.EnvelopeBackend of the world); end_xy: the world xy of the object at the plan's end (None -> plan_end_xy(wp)).
+    Both are for a plan that is not a waypoint plan (backends/hpp_static: an HPP plan); a set world takes neither."""
     if CS.is_set_world(world):
+        if be is not None or end_xy is not None:
+            raise ValueError("admit_static: be / end_xy are not supported on a set world")
         return static_cell_set(task, cell, world, spec, path, planner, wp)
-    return _admit_one(task, cell, world, spec, path, planner, wp)
+    return _admit_one(task, cell, world, spec, path, planner, wp, be=be, end_xy=end_xy)
 
 
-def _admit_one(task: str, cell, world, spec, path: AD.PathSamples, planner: str, wp=None, pw=None) -> dict:
-    """one admission.  world = what the support / plan readers take (a sim world, or the GeomWorld of a set); pw = the sim world the envelope's o_ref reads (None -> world)."""
+def _admit_one(task: str, cell, world, spec, path: AD.PathSamples, planner: str, wp=None, pw=None, be=None, end_xy=None) -> dict:
+    """one admission.  world = what the support / plan readers take (a sim world, or the GeomWorld of a set); pw = the sim world the envelope's o_ref reads (None -> world).
+    be / end_xy: see admit_static."""
     t = TK.task(task)
-    be = PE.EnvelopeBackend(world if pw is None else pw)
+    be = PE.EnvelopeBackend(world if pw is None else pw) if be is None else be
     sup = support_top(task, world)
     if t.base:
         d = np.asarray(path.disp, float).copy()
-        end_xy = plan_end_xy(task, world, wp)                               # USER 11-17: the support row at the PLAN's end pose
+        end_xy = plan_end_xy(task, world, wp) if end_xy is None else np.asarray(end_xy, float)    # USER 11-17: the support row at the PLAN's end pose
         if end_xy is None:                                                  # no plan end pose = MISSING = refused (never an admission)
             from world_model.v2.backends.carry import carry_cert as CCT
             return CCT.refused_static(task, cell, spec, "support_dest: the plan's end pose is not available (MISSING): " + ("no waypoint plan" if wp is None else "no base move in the plan"))
