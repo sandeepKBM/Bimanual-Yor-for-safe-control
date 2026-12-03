@@ -42,6 +42,8 @@ class BaseBound:
     why: str = ""
     guarantee: str = "proof"
     assumptions: dict = field(default_factory=dict)
+    rows: dict = field(default_factory=dict)       # the UNCAPPED row bounds: line, w_hi (alpha = 0), alpha at the chosen w.  The rows limit the ACHIEVED
+                                                   # acceleration (the card's peaks are compared with these); the caps limit only the command.
 
 
 def _bad(x):
@@ -66,6 +68,8 @@ def bound(inverses: dict, cap: Caps, turn_rad: float = math.pi) -> BaseBound:
         for comp in ("line", "alpha", "w"):
             if _bad(float(b[comp])):
                 return BaseBound(False, 0.0, 0.0, 0.0, 0.0, binding={comp: k}, why=f"{k}: {comp} bound {b[comp]} (refused at zero acceleration or NaN)", assumptions=asm)
+    r_lin = min(float(b["line"]) for b in z.values())
+    r_w = min(float(b["w"]) for b in z.values())
     a_lin, b_lin = cap.a, "cap"
     for k, b in z.items():
         if float(b["line"]) < a_lin:
@@ -91,5 +95,6 @@ def bound(inverses: dict, cap: Caps, turn_rad: float = math.pi) -> BaseBound:
     T, w, al, b_al = best
     ok = a_lin > 0.0 and w > 0.0 and al > 0.0 and math.isfinite(T)
     why = "" if ok else f"no admissible box: a_lin {a_lin:.4g} ({b_lin}), w_hi {w_hi:.4g} ({b_w}), alpha {al:.4g} ({b_al})"
+    r_al = min(float(f(w, 0.0)["alpha"]) for f in inverses.values()) if w > 0.0 else -math.inf
     return BaseBound(bool(ok), float(a_lin), float(al), float(w), float(cap.v), binding=dict(line=b_lin, w=b_w, alpha=b_al), why=why,
-                     assumptions=dict(asm, turn_time_s=T))
+                     assumptions=dict(asm, turn_time_s=T), rows=dict(line=r_lin, w_hi=r_w, alpha_at_w=r_al))

@@ -61,3 +61,9 @@ def test_turn_choice_is_admissible_on_a_grid():
     for w in np.linspace(0.05, b.w, 7):
         al = min([CAP.alpha] + [f(w, 0.0)["alpha"] for f in inv.values()])
         assert BB._turn_time(math.pi, w, al) >= T_best - 1e-12
+
+
+def test_rows_report_uncapped_bounds():
+    loose = {"r": lambda w, al: dict(line=3.0, alpha=5.0, w=4.0)}
+    b = BB.bound(loose, CAP)
+    assert b.a_lin == CAP.a and b.rows["line"] == 3.0 and b.rows["w_hi"] == 4.0 and b.rows["alpha_at_w"] == 5.0

@@ -142,7 +142,7 @@ class BaseDriver(CT.BaseDriver):
             self.queue.pop(0)
             self.pre_left, self._pre_ok = None, False
             self.seg_idx, self.seg_kind = self.seg_idx + 1, kind
-            self.pf = SW.PathFollower(self.sb)
+            self.pf = SW.PathFollower(self.sb) if getattr(self, "make_follower", None) is None else self.make_follower(self.sb)     # make_follower: the injected route follower (controllers/base_mpc.MPCFollower)
             if kind == "shift":                                    # holonomic sideways drive, yaw held (USER 11-17): a line at rel_heading +pi/2 (a > 0 = left)
                 self.pf.drive_line(a, rel_heading=np.pi / 2)
             else:
@@ -251,7 +251,7 @@ class BaseDriver(CT.BaseDriver):
                 self.sb.pre_steer(float(np.sign(self.queue[0][1])) * np.pi / 2, DT)
             else:
                 self.gap_left -= DT
-                tw = self.last.hold_twist(DT) if self.last is not None else SW.PathFollower(self.sb)._limit(np.zeros(3), DT)      # rest gap: P on the last goal
+                tw = self.last.hold_twist(DT) if self.last is not None else (SW.PathFollower(self.sb)._limit(np.zeros(3), DT) if getattr(self, "make_follower", None) is None else self.make_follower(self.sb).zero_twist(DT))      # rest gap: P on the last goal
             if tw is not None:
                 self.sb.apply(tw, DT)
         else:

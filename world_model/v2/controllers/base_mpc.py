@@ -1,0 +1,278 @@
+"""controllers/base_mpc.py -- acceleration-planning MPC of the YOR swerve base (Part C, USER 2026-12-03 "Build base MPC (Rec.)").  SIMULATION ONLY.
+
+Replaces the level-driven PathFollower (trapezoid feed-forward + P feedback + a rate limit on the OPEN-LOOP commanded twist).  The diagnosis
+(docs/status/base_peak_diag_2026-12-03.md) showed the achieved peaks are a catch-up: the base lags the rate-limited command, then closes the lag
+faster than the limit.  This MPC re-plans from the MEASURED pose and velocity at every control step, so a lag is never caught up faster than the box.
+
+Model (MODEL, exact for the planner): world-frame (x, y, yaw) double integrator, piecewise-constant acceleration on N knots of DT_P.
+  v_{k+1} = v_k + DT_P a_k,   p_{k+1} = p_k + DT_P v_k + DT_P^2 / 2 a_k
+Rows (hard):  |a_xy| <= a, |alpha| <= alpha, |v_xy| <= v, |w| <= w of the command box (checks/base_bound), the planar norms as the K-gon INSCRIBED in the
+disc (n_i . x <= r cos(pi / K): every point of the polygon has |x| <= r, so the rows are sound and conservative by at most 1 - cos(pi / K)).
+Cost: Q_P |p - r_p|^2 + Q_V |v - r_v|^2 + R |a|^2 + R_D |a_k - a_{k-1}|^2 over the horizon (a_{-1} = the last applied acceleration).
+Output: the body twist command v_meas + LEAD_S * a_0 (and w_meas + LEAD_S * alpha_0) to the unchanged module layer (swerve.SwerveBase.apply).
+Infeasible QP (the measured velocity already outside the box): brake inside the box (a = -a v/|v|, alpha = -sign(w) alpha), recorded in n_fallback.
+Control rate: one solve per 5 ms control step (DT = carry.DT, unchanged).
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+DT = 0.005          # s: control period (= carry.DT, the arm FL-MPC rate); unchanged
+DT_P = 0.05         # s ASSUMED: knot spacing of the plan
+N = 10              # ASSUMED: knots (horizon N * DT_P = 0.5 s)
+K = 8               # MODEL: sides of the inscribed polygon of the planar norm rows (conservative by 1 - cos(pi / 8) = 7.6 %)
+Q_P = 4.0           # ASSUMED weights: closed-loop bandwidth about (Q_P / R)^(1/4) = 1.4 rad/s (PathFollower's P gain is 1 /s; 400 gave steer chatter in the turn)
+Q_V = 4.0
+Q_YAW = 4.0
+Q_W = 4.0
+R = 1.0
+R_D = 1.0
+LEAD_S = 0.05       # s ASSUMED: lead of the velocity command over the measured velocity (the wheel velocity servos follow a setpoint, not an acceleration)
+
+
+@dataclass(frozen=True)
+class CommandBox:
+    """the admitted command box: speed v [m/s], acceleration a [m/s^2], yaw rate w [rad/s], yaw acceleration alpha [rad/s^2] (checks/base_bound.bound)."""
+    v: float
+    a: float
+    w: float
+    alpha: float
+    src: str = ""
+
+    def __post_init__(self):
+        for k in ("v", "a", "w", "alpha"):
+            x = float(getattr(self, k))
+            if not (math.isfinite(x) and x > 0.0):
+                raise ValueError(f"CommandBox.{k} = {x}: must be finite and > 0 (a refused bound is never a box)")
+
+
+def _polygon(k=K):
+    th = 2.0 * np.pi * np.arange(k) / k
+    return np.c_[np.cos(th), np.sin(th)], math.cos(math.pi / k)
+
+
+def _solve(H, f, A, b):
+    """min 0.5 x'Hx + f'x s.t. A x <= b (OSQP).  None when infeasible."""
+    import osqp
+    from scipy import sparse
+    Hs = 0.5 * (H + H.T)
+    prob = osqp.OSQP()
+    prob.setup(P=sparse.csc_matrix(np.triu(Hs)), q=f, A=sparse.csc_matrix(A), l=np.full(len(b), -np.inf), u=b,
+               eps_abs=1e-7, eps_rel=1e-7, max_iter=20000, polishing=False, verbose=False)
+    res = prob.solve()
+    if res.info.status_val not in (1, 2) or res.x is None or not np.all(np.isfinite(res.x)):
+        return None
+    return np.asarray(res.x, float)
+
+
+class BaseMPC:
+    """one QP per control step.  Decision vector x = [a_x (N), a_y (N), alpha (N)] (world frame)."""
+
+    def __init__(self, box: CommandBox):
+        self.box = box
+        self.a_prev = np.zeros(3)
+        self.n_solve = 0
+        self.n_fallback = 0
+        L = np.tril(np.ones((N, N)))
+        self.Sv = DT_P * L                                               # v_{1..N} - v_0 = Sv a
+        self.Sp = DT_P * DT_P * (L @ L - 0.5 * L)                         # p_{1..N} - p_0 - t v_0 = Sp a: entry (i, j <= i) = DT_P^2 (i - j + 1/2)
+        self.tk = DT_P * np.arange(1, N + 1)
+        self._G, self._c = _polygon()
+
+    def plan(self, p0, v0, ref_p, ref_v):
+        """p0, v0: measured (x, y, yaw), (vx, vy, w) world.  ref_p, ref_v: (N, 3) references at t + tk (yaw unwrapped near p0[2]).
+        -> (a0 (3,) world acceleration for this step, info)."""
+        b = self.box
+        Sv, Sp, tk = self.Sv, self.Sp, self.tk
+        n3 = 3 * N
+        H = np.zeros((n3, n3))
+        f = np.zeros(n3)
+        for ax in range(3):
+            qp, qv = (Q_P, Q_V) if ax < 2 else (Q_YAW, Q_W)
+            sl = slice(ax * N, (ax + 1) * N)
+            ep = p0[ax] + tk * v0[ax] - ref_p[:, ax]                         # free response minus reference
+            ev = v0[ax] - ref_v[:, ax]
+            D = np.eye(N) - np.eye(N, k=-1)
+            H[sl, sl] += 2 * (qp * Sp.T @ Sp + qv * Sv.T @ Sv + R * np.eye(N) + R_D * D.T @ D)
+            d0 = np.zeros(N)
+            d0[0] = self.a_prev[ax]
+            f[sl] += 2 * (qp * Sp.T @ ep + qv * Sv.T @ ev - R_D * D.T @ d0)
+        rows, rhs = [], []
+        G, c = self._G, self._c
+        I = np.eye(N)
+        for gx, gy in G:                                                     # |a_xy| <= a (inscribed K-gon)
+            rows.append(np.hstack([gx * I, gy * I, np.zeros((N, N))]))
+            rhs.append(np.full(N, c * b.a))
+        for gx, gy in G:                                                     # |v_xy| <= v: v_k = v0 + Sv a
+            rows.append(np.hstack([gx * Sv, gy * Sv, np.zeros((N, N))]))
+            rhs.append(np.full(N, c * b.v - (gx * v0[0] + gy * v0[1])))
+        rows += [np.hstack([np.zeros((N, 2 * N)), I]), np.hstack([np.zeros((N, 2 * N)), -I])]                     # |alpha| <= alpha
+        rhs += [np.full(N, b.alpha), np.full(N, b.alpha)]
+        rows += [np.hstack([np.zeros((N, 2 * N)), Sv]), np.hstack([np.zeros((N, 2 * N)), -Sv])]                   # |w| <= w
+        rhs += [b.w - v0[2] * np.ones(N), b.w + v0[2] * np.ones(N)]
+        A, bb = np.vstack(rows), np.concatenate(rhs)
+        self.n_solve += 1
+        x = _solve(H, f, A, bb)
+        if x is None:
+            self.n_fallback += 1
+            a0 = self.brake(v0)
+            info = dict(fallback=True)
+        else:
+            a0 = np.array([x[0], x[N], x[2 * N]])
+            info = dict(fallback=False)
+        self.a_prev = a0
+        return a0, info
+
+    def brake(self, v0):
+        """inside the box: planar deceleration along -v (|a| <= a), yaw deceleration toward 0 (|alpha| <= alpha)."""
+        b = self.box
+        sp = float(np.hypot(v0[0], v0[1]))
+        axy = np.zeros(2) if sp < 1e-12 else -min(b.a, sp / DT) * np.array([v0[0], v0[1]]) / sp
+        al = -float(np.sign(v0[2])) * min(b.alpha, abs(float(v0[2])) / DT)
+        return np.array([axy[0], axy[1], al])
+
+    @staticmethod
+    def twist_command(p0, v0, a0):
+        """body twist (vx, vy, wz) = R(yaw)^T (v_meas + LEAD_S a0)_xy, w_meas + LEAD_S alpha0."""
+        vw = np.asarray(v0[:2], float) + LEAD_S * np.asarray(a0[:2], float)
+        c, s = math.cos(p0[2]), math.sin(p0[2])
+        return np.array([c * vw[0] + s * vw[1], -s * vw[0] + c * vw[1], float(v0[2]) + LEAD_S * float(a0[2])])
+
+
+def trap(dist, vmax, amax):
+    """(T, f(t) -> (s, v)) of a trapezoid / triangle profile for a signed distance (the MPC's reference; feasible for the box by construction)."""
+    D = abs(float(dist))
+    sg = 1.0 if dist >= 0 else -1.0
+    if D == 0.0:
+        return 0.0, lambda t: (0.0, 0.0)
+    if D >= vmax * vmax / amax:
+        t1 = vmax / amax
+        T = 2 * t1 + (D - vmax * t1) / vmax
+    else:
+        t1 = math.sqrt(D / amax)
+        vmax = amax * t1
+        T = 2 * t1
+
+    def f(t):
+        t = min(max(t, 0.0), T)
+        if t < t1:
+            return sg * 0.5 * amax * t * t, sg * amax * t
+        if t > T - t1:
+            r = T - t
+            return sg * (D - 0.5 * amax * r * r), sg * amax * r
+        return sg * (0.5 * amax * t1 * t1 + vmax * (t - t1)), sg * vmax
+
+    return T, f
+
+
+# ---- the route follower on the swerve base (same interface as robots/yor_base/swerve.PathFollower) ----------------------------------------------
+def measured_velocity(sb):
+    """(vx, vy, w) world velocity of the module-pivot centre (the point SwerveBase.pose() reads): v_origin + w x (c - origin) of the base body (sim truth)."""
+    import mujoco
+    m, d = sb.m, sb.d
+    b = m.body("base").id
+    res = np.zeros(6)
+    mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, b, res, 0)
+    w, v = res[:3], res[3:]
+    c = np.array([*sb.pose()[:2], d.xpos[b][2]])
+    vc = v + np.cross(w, c - d.xpos[b])
+    return np.array([vc[0], vc[1], w[2]])
+
+
+class MPCFollower:
+    """turn_in_place(dyaw) / drive_line(dist, heading_rel) / hold on the goal, tracked by BaseMPC from the measured state.  The reference is the trapezoid
+    of the command box (feasible for the box).  End test and wall cap as PathFollower (YOR MOVE_TO tolerance, T + SEG_TIMEOUT_S)."""
+
+    def __init__(self, sb, box: CommandBox):
+        self.sb, self.box = sb, box
+        self.mpc = BaseMPC(box)
+        self.kind, self.wall, self.timed_out, self.t, self.T = None, 0.0, False, 0.0, 0.0
+
+    def _start(self, p):
+        if self.sb.yaw_nom is None:
+            self.sb.yaw_nom = p[2]
+        p = p.copy()
+        p[2] = self.sb.yaw_nom
+        return p
+
+    def turn_in_place(self, dyaw):
+        p = self._start(self.sb.pose())
+        self.kind, self.p0 = "turn", p
+        self.T, self.f = trap(dyaw, self.box.w, self.box.alpha)
+        self.t = 0.0
+        self.goal = p.copy(); self.goal[2] = p[2] + dyaw
+        self.sb.yaw_nom = float(self.goal[2])
+        return self.T
+
+    def drive_line(self, dist, rel_heading=0.0):
+        p = self._start(self.sb.pose())
+        self.kind, self.p0 = "line", p
+        self.dir = np.array([math.cos(p[2] + rel_heading), math.sin(p[2] + rel_heading)])
+        self.T, self.f = trap(dist, self.box.v, self.box.a)
+        self.t = 0.0
+        self.goal = p.copy(); self.goal[:2] = p[:2] + dist * self.dir
+        return self.T
+
+    def _refs(self, t0, yaw_now):
+        from world_model.v2.robots.yor_base import swerve as SW
+        rp, rv = np.zeros((N, 3)), np.zeros((N, 3))
+        for k, tk in enumerate(t0 + self.mpc.tk):
+            s, v = self.f(tk) if self.kind is not None and tk < self.T else (self.f(self.T)[0] if self.kind is not None else 0.0, 0.0)
+            if self.kind == "turn":
+                rp[k] = (self.p0[0], self.p0[1], self.p0[2] + s); rv[k] = (0.0, 0.0, v)
+            else:
+                rp[k, :2] = self.p0[:2] + s * self.dir; rp[k, 2] = self.p0[2]; rv[k, :2] = v * self.dir
+        rp[:, 2] = yaw_now + np.array([float(SW._wrap(y - yaw_now)) for y in rp[:, 2]])      # unwrap near the measured yaw
+        return rp, rv
+
+    def _twist(self, rp, rv):
+        sb = self.sb
+        p0, v0 = sb.pose(), measured_velocity(sb)
+        a0, info = self.mpc.plan(p0, v0, rp, rv)
+        tw = BaseMPC.twist_command(p0, v0, a0)
+        g = sb.align_gate(tw) if sb.lim.gate_e1 > 0 else 1.0       # steer alignment: the speed is reduced while a module swings (no catch-up: the next plan starts from the measured state)
+        tw = tw * g
+        sb._v = tw.copy()                                          # the commanded twist (recorded by the monitors)
+        return tw
+
+    def step(self, dt):
+        self.wall += dt
+        rp, rv = self._refs(self.t, self.sb.pose()[2])
+        self.t += dt
+        return self._twist(rp, rv)
+
+    def hold_twist(self, dt):
+        """after the profile (rest gap): hold the segment's goal (the reference at T)."""
+        rp, rv = self._refs(self.T, self.sb.pose()[2])
+        return self._twist(rp, rv)
+
+    def zero_twist(self, dt):
+        """no segment and no goal (abort / first rest gap): brake inside the box from the measured velocity."""
+        sb = self.sb
+        p0, v0 = sb.pose(), measured_velocity(sb)
+        a0 = self.mpc.brake(v0)
+        tw = BaseMPC.twist_command(p0, v0, a0)
+        sb._v = tw.copy()
+        return tw
+
+    def within_tol(self):
+        from world_model.v2.robots.yor_base import swerve as SW
+        e, ey = self.error()
+        return bool(e < SW.POS_TOL_M and abs(ey) < SW.THETA_TOL_RAD)
+
+    def done(self):
+        from world_model.v2.robots.yor_base import swerve as SW
+        if self.t >= self.T and self.within_tol():
+            return True
+        if self.wall >= self.T + SW.SEG_TIMEOUT_S - 1e-9:
+            self.timed_out = True
+            return True
+        return False
+
+    def error(self):
+        from world_model.v2.robots.yor_base import swerve as SW
+        p = self.sb.pose()
+        return float(np.linalg.norm(p[:2] - self.goal[:2])), float(SW._wrap(p[2] - self.goal[2]))
