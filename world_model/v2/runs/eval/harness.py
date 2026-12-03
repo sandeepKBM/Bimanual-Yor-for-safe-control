@@ -93,7 +93,7 @@ def _contents_job(uni, world, spec):
                                    metrics=dict(static=dict(action=st["action"], u_nom=st["u_nom"])), wall_s=time.time() - t0,
                                    verdicts=[dict(checker="static_cell", admit=False, guarantee=g, margins={}, why=st["action"])])
     from world_model.v2.backends import outcome_carry as OCC
-    ep = CR.CarryEpisode(world.native, a_plan=a, ctl=kw["ctl"], m_hat=0.5 * sum(st["contents_m"]), fric_comp=kw["fric_comp"], weld_solref=kw["weld_solref"])
+    ep = CR.CarryEpisode(world.native, a_plan=a, ctl=kw["ctl"], m_hat=0.5 * sum(st["contents_m"]), fric_comp=kw["fric_comp"], weld_solref=kw["weld_solref"], planner=planner)   # the planner the static admission ran, not the env default
     ep.run_phases([("hold", 0.4)])                            # = carry.world_trial, with the episode kept to measure the end state
     r = CR.run_segments(ep, dict(tag=world.world_id, task=ep.task, theta=CR._theta(world.native), truth=CR._jsonable(ep.truth0), a_plan=a, m_nom=ep.m_nom, ctl=kw["ctl"],
                                  strict_claw=False, fric_comp=ep.fc, coop=ep.coop, weld_solref=ep.weld_solref, physics=ep.physics_flags(), segments=[]),
@@ -135,7 +135,7 @@ def _job(args):
     except Exception as e:                                   # reported, never dropped
         import traceback
         rec = schema.build_record(universe=spec.universe, world_id=world.world_id, seed=world.seed, theta=world.theta,
-                                  task=world.theta.get("task", ""), planner=spec.planner or resolve_planner(None), proposer=spec.proposer, producers=spec.producers,
+                                  task=world.theta.get("task", ""), planner=resolve_planner(spec.planner), proposer=spec.proposer, producers=spec.producers,
                                   outcome="error", metrics=dict(error=repr(e), tb=traceback.format_exc()[-1500:]))
     tmp = path.with_suffix(f".tmp{os.getpid()}")
     tmp.write_text(json.dumps(rec, default=float))
