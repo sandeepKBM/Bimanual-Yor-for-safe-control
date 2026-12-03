@@ -22,3 +22,39 @@ not on the measured velocity), then closes the lag faster than the limit; the an
 any peak; steer error <= 0.2 rad except tray6_heavy_L2 (0.47 rad). At L3 the base does not follow the command (the lag stays). Ruled out as the main
 cause: steer swing, wheel reversal, drive-torque clipping. Consequence for the base MPC: plan from the MEASURED velocity each step (no catch-up), and
 keep the command box inside what the base follows (the L3 lag). Peaks are max over one run each (n = 1 per cell), in-sample; not bounds.
+
+## The base MPC on the same loads (Part C step 3, SIMULATION ONLY)
+Code: `controllers/base_mpc.py` (`MPCFollower`), driven through `runs/base_peak_diag.py --follower mpc` at each level's numbers as the command box.
+Scratch outputs (not kept): session scratchpad `peakdiag/g*`.
+
+- First version (velocity state = measured velocity, command v_meas + 0.05 s x a): fails. At rest the turn command is 0.025 rad/s, below what
+  moves the wheels; once the wheel-speed integral (`ki_wheel`) breaks the base free, the command follows the measured velocity (positive
+  feedback): 1.5 m/s in a 0.25 m/s box, 2 m off the route. Fixed in `9961fd7`: the velocity state is the last sent command, the pose is measured.
+- Weights: Q_P 4 ended 25-37 mm short on a servo model (time constant 0.03 s, fitted from the sim runs: gain 0.98); Q_P 100 / Q_V 20 / R_D 5
+  ended within 1.4 mm with a 0.3 s lag, static friction at 0.05 m/s, or neither (`tests/fast/test_base_mpc.py`). ASSUMED.
+
+| load, box | PathFollower ach lin / ang | MPC ach lin / ang | MPC cmd lin / ang | MPC segment end err mm | timeouts |
+|---|---|---|---|---|---|
+| box light L1 | 0.618 / 1.234 | 0.727 / 1.036 | 0.231 / 0.5 | 2.0, 1.7, 5.9 | 0 |
+| box light L2 | 1.294 / 1.521 | 1.008 / 1.105 | | 7.3, 2.1, 7.9 | 0 |
+| box light L3 | 1.801 / 1.477 | 1.508 / 1.555 | | 7.0, 2.9, 9.1 | 0 |
+| box heavy L1 | 0.797 / 1.193 | 0.637 / 1.137 | | 2.0, 3.8, 9.0 | 0 |
+| box heavy L2 | 1.557 / 1.472 | 1.028 / 1.360 | 0.462 / 1.0 | 7.3, 6.3, 9.3 | 0 |
+| box heavy L3 | 1.901 / 0.350 | 1.576 / 0.364 | | | 1 (164 mm) |
+| tray6 heavy L1 | 0.767 / 1.278 | 0.546 / 0.911 | | 2.1, 2.6, 8.3 | 0 |
+| tray6 heavy L2 | 1.401 / 1.323 | 0.837 / 1.363 | | 7.3, 4.7, 9.2 | 0 |
+| tray6 heavy L3 | 2.876 / 0.494 | 9.044 / 7.556 | | 12.7 | 1 (156 mm) |
+| tray6 light | GraspUnreachable (pre-existing; the default tray6_behind world refuses the grasp on this branch) | | | | |
+
+n = 1 per cell (examples, not rates). No MPC fallback in any run. The commanded acceleration stays inside the box (0.231 = 0.25 cos(pi/8) at L1).
+
+Where the remaining achieved peaks come from (falsify-and-bisect):
+- Angular: a 40-56 Hz yaw oscillation of the base (std 0.008-0.015 rad/s, peak-to-peak up to 0.075 rad/s), strongest after the turn; it reads as
+  about 1 rad/s^2 in the 0.05 s window while the angular command is constant. Present under the PathFollower too, so it belongs to the simulated
+  base, not to the follower. Not the wheel-speed integral: with `ki_wheel` 0 it is still there (seg0 std 0.0019 rad/s at 52 Hz) and the turn then
+  stops short and times out (2.7-5.2 mm); with 10 the peaks are 0.52-0.62 m/s^2 / 0.69-0.89 rad/s^2. `ki_wheel` stays 30.
+- Linear: the top peaks sit at a segment start with the steers realigning (steer error 0.16-0.26 rad) at a commanded speed under 0.1 m/s.
+- L3 box: the base does not follow it with either follower.
+
+Open: whether a 50 Hz oscillation of a few hundredths of a rad/s should count as base angular acceleration in the tip and claw rows (the rows
+are quasi-static). The achieved-vs-commanded card (`runs/base_accel_card.py`) measures it as it is.
