@@ -54,9 +54,11 @@
         friction="1.0 0.01 0.0001" condim="4" priority="1" solref="0.005 1" solimp="0.95 0.99 0.001" />
     </body>
 
-    <!-- Fixed head camera for world-model observation (NOT targetbody-tracking):
-         mode defaults to "fixed" when unset, i.e. a rigid world-frame pose. -->
-    <camera name="head_cam" mode="fixed" pos="1.1 -0.21 1.05" xyaxes="0 1 0 -0.5924 0 0.8057" fovy="55" />
+    <!-- Head ZED = perception/cameras.py ZED_HEAD at lift 0 (proposed mount, confirm on hardware): robot frame (0.05, -0.20955, 1.15),
+         looks along +x pitched down 36.3 deg, fovy 70. The robot base is at the world origin in this scene. -->
+    <camera name="head_cam" mode="fixed" pos="0.05 -0.20955 1.15" xyaxes="0 -1 0 0.5920 0 0.8059" fovy="70" />
+    <!-- Legacy view from 1.1 m in front of the robot looking back at it (diagnostic renders only; no code defaults to it). -->
+    <camera name="head_cam_legacy_front" mode="fixed" pos="1.1 -0.21 1.05" xyaxes="0 1 0 -0.5924 0 0.8057" fovy="55" />
   </worldbody>
 
   <keyframe>

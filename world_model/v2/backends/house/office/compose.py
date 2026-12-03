@@ -19,10 +19,11 @@ import mujoco
 from world_model.v2.backends.house import build as B
 from world_model.v2.backends.house import lift as L
 from world_model.v2.backends.house.office import scene as S
+from world_model.v2.perception.cameras import ZED_HEAD
 
-HEAD_POS_LIFT0 = (0.05, -0.209550, 1.15)    # ASSUMED torso/mast head (robot frame, lift 0): perception_bridge.HEAD_NEW_POS_LIFT0 (proposed, confirm on hardware)
-HEAD_PITCH_DEG = 36.3                       # pitch down (perception_bridge.HEAD_PITCH_CURRENT)
-HEAD_FOVY = 55.0                            # depth_sim head spec
+HEAD_POS_LIFT0 = ZED_HEAD.pos               # perception/cameras.py ZED_HEAD (proposed mount, confirm on hardware): robot frame, lift 0
+HEAD_PITCH_DEG = ZED_HEAD.pitch_deg         # pitch down
+HEAD_FOVY = ZED_HEAD.fovy_deg
 
 
 def _head_cam(root, pos=HEAD_POS_LIFT0, pitch_deg=HEAD_PITCH_DEG, fovy=HEAD_FOVY, name="head_cam"):

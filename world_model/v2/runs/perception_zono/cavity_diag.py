@@ -47,7 +47,7 @@ def one(args):
 
 if __name__ == "__main__":
     from multiprocessing import Pool
-    jobs = list(product(["cup", "mug", "dish", "L", "box", "bottle"], ["head_aim", "head_aim+wrist", "head_hi"], ["nominal", "n3mm"], range(4)))
+    jobs = list(product(["cup", "mug", "dish", "L", "box", "bottle"], ["head_aim", "head_aim+wrist", "whatif_head_hi"], ["nominal", "n3mm"], range(4)))
     with Pool(8) as p:
         res = [r for r in p.map(one, jobs) if r]
     out = R.OUT / "cavity_diag.jsonl"

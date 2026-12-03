@@ -4,6 +4,7 @@
 from dataclasses import replace
 
 import numpy as np
+from world_model.v2.perception.cameras import ZED_HEAD
 import pytest
 import mujoco
 
@@ -44,7 +45,7 @@ def test_head_camera_follows_base_and_ball_distance_exact(sc):
         sc.place_base(xy, yaw)
         o, R = cam.pose()
         Rb = np.array([[np.cos(yaw), -np.sin(yaw), 0], [np.sin(yaw), np.cos(yaw), 0], [0, 0, 1]])
-        assert np.allclose(o, np.array([*xy, 0.0]) + Rb @ np.array([1.1, -0.21, 1.05]), atol=1e-9)
+        assert np.allclose(o, np.array([*xy, 0.0]) + Rb @ np.array(ZED_HEAD.pos), atol=1e-9)   # head_aim sits at the ZED_HEAD position
         tp, tR = sc.tray_pose()
         f = cam.capture(sc, tp, tR, 0, 0, True, self_filter=False)
         bw = sc.d.xpos[sc.body_ball]

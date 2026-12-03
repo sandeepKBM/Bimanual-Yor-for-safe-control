@@ -247,7 +247,7 @@ def cmd_survey(a):
 BIG = {'Chair', 'Sofa', 'Bed', 'DiningTable', 'Desk', 'CounterTop', 'Fridge', 'ShelvingUnit', 'Dresser', 'TVStand', 'Doorway', 'Window',
        'Painting', 'Wall', 'Floor', 'Television', 'SideTable', 'CoffeeTable', 'Cabinet', 'Shelf', 'Bathtub', 'Toilet', 'Sink', 'Stool',
        'ArmChair', 'Ottoman', 'GarbageCan', 'HousePlant', 'Doorframe'}
-ZRIGS = ["head_aim", "head_aim+wrist", "wrist_both", "head_hi"]
+ZRIGS = ["head_aim", "head_aim+wrist", "wrist_both", "whatif_head_hi"]
 ZCONDS = ["nominal", "n3mm"]
 ZMETH = ["ubox", "hz2", "split_pa_fs"]
 

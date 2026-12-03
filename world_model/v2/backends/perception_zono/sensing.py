@@ -4,6 +4,9 @@ Reuses tray_rep.perception.depth_sim: CamSpec / CAMERAS / RIGS (head_aim, wrist_
 sigma_z(z), grazing mask, dropout, outliers, quantisation. The capture here is a re-implementation of DepthCamera.capture that ALSO returns
 the dense z-depth map of each camera (inf = ray hit nothing = free, nan = invalid pixel = unknown), for free-space carving.
 
+Cameras: head_aim = the ZED_HEAD position (perception/cameras.py) aimed at the tray; whatif_head_hi is a PLACEMENT WHAT-IF (45 deg elevation, not a mount
+and not a default).
+
 Noise conditions (noise_spec):
   ideal    no noise, no dropout, no outliers, no quantisation, no grazing mask
   nominal  the repo's camera specs as they are (head ~1.1 mm at 0.7 m; wrist 2 mm floor + virtual 6 cm stereo; 2 % dropout; 0.2 % outliers)
@@ -37,10 +40,10 @@ def _lookat_spec(name, pos, target, base="head_aim"):
 
 # what-if: the head_aim optics, 0.45 m up and 0.45 m back from the tray (45 deg elevation); shows how much the 8-degree grazing view costs
 _CAMS = dict(CAMERAS)
-_CAMS["head_hi"] = _lookat_spec("head_hi", TRAY_POS + [0.45, 0.0, 0.45], TRAY_POS + [0.0, 0.0, 0.03])
+_CAMS["whatif_head_hi"] = _lookat_spec("whatif_head_hi", TRAY_POS + [0.45, 0.0, 0.45], TRAY_POS + [0.0, 0.0, 0.03])
 _RIGS = dict(RIGS)
-_RIGS["head_hi"] = ("head_hi",)
-_RIGS["head_hi+wrist"] = ("head_hi", "wrist_l", "wrist_r")
+_RIGS["whatif_head_hi"] = ("whatif_head_hi",)
+_RIGS["whatif_head_hi+wrist"] = ("whatif_head_hi", "wrist_l", "wrist_r")
 
 
 def noise_spec(spec, cond, W=480, H=270):

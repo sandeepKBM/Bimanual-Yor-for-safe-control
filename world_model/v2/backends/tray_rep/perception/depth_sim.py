@@ -34,6 +34,7 @@ import mujoco
 
 from world_model.v2.backends.tray_rep import common  # noqa: F401  (thread pins, sys.path)
 from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY, TRAY_T, LIP_H, LIP_T, DT_WM
+from world_model.v2.perception.cameras import WRIST_L, WRIST_R, ZED_HEAD, ZED_NAV
 
 RADIUS = 0.03
 
@@ -52,32 +53,20 @@ def _xyaxes_to_R(xy):
     return np.stack([x, y, np.cross(x, y)], 1)
 
 
-# (a) proposed ZED, scenes/scene_yor_canonical.xml line 59: pos 1.1 -0.21 1.05, xyaxes 0 1 0 -0.5924 0 0.8057, fovy 55
-_HEAD_POS_ROBOT = np.array([1.1, -0.21, 1.05])
-_HEAD_R = _xyaxes_to_R([0, 1, 0, -0.5924, 0, 0.8057])
+# (a) the proposed head ZED (perception/cameras.py ZED_HEAD), robot frame at lift 0.
+_HEAD_POS_ROBOT = np.array(ZED_HEAD.pos)
+_HEAD_R = ZED_HEAD.rot()
 
-# (b) YOR wrist cameras, piper_{left,right}.xml <camera name="egocentric" fovy="53.1">, forward kinematics of the front/mid_mid
-# carry pose (authority/robot_authority.py Rig, YOR/robot/yor-description/robot-welded-base-and-lift.mjcf). In a rigid
-# grasp the camera pose in the tray frame is the same for every carry pose (verified for 7 front poses: identical).
-_WRIST = {
-    "wrist_l": (np.array([-0.123004, 0.088512, 0.014978]),
-                np.array([[-0.000011, -0.258800, -0.965931], [-0.000804, -0.965931, 0.258800], [-1.0, 0.000780, -0.000197]])),
-    "wrist_r": (np.array([-0.123000, -0.088500, -0.014972]),
-                np.array([[0.0, -0.258819, -0.965926], [0.000796, 0.965926, -0.258819], [1.0, -0.000769, 0.000206]])),
-}
+# (b) YOR wrist cameras (perception/cameras.py WRIST_L / WRIST_R): pose in the tray frame of a rigid grasp, the same for every
+# front carry pose.
+_WRIST = {"wrist_l": (np.array(WRIST_L.pos), WRIST_L.rot()), "wrist_r": (np.array(WRIST_R.pos), WRIST_R.rot())}
 
-# (c) real ZED nav camera (scripts/zed_camera.py MOUNT NOTE, derived from YOR/robot/zed_pub_node.py): low forward camera,
-# 0.2143 m forward, 0.0603 m left of the base origin, ~0.2 m up (ASSUMED height), pitched down 23.8 deg. Diagnostic only.
-_NAV_POS_ROBOT = np.array([0.2143, -0.209550 + 0.0603, 0.25])
-_pit = np.deg2rad(23.8)
+# (c) the real ZED nav camera (perception/cameras.py ZED_NAV). Diagnostic only.
+_NAV_POS_ROBOT = np.array(ZED_NAV.pos)
 
 
 def _nav_R():
-    """camera looks along +x pitched DOWN by 23.8 deg; image right = -y (robot left is +y)."""
-    fwd = np.array([np.cos(_pit), 0.0, -np.sin(_pit)])
-    right = np.array([0.0, -1.0, 0.0])
-    up = np.cross(right, fwd)
-    return np.stack([right, up, -fwd], 1)
+    return ZED_NAV.rot()
 
 
 @dataclass(frozen=True)
@@ -124,8 +113,8 @@ def _head_spec(carry="mid_mid", name="head", **kw):
     """the head camera is fixed in the robot frame; the testbed world is the robot frame shifted so that the tray home
     sits at the chosen carry pose (mid_mid: tray centre 0.95 m high; mid_low: 0.80 m)."""
     pos = _HEAD_POS_ROBOT - CARRY_O_ROBOT[carry] + TRAY_HOME
-    base = dict(name=name, mount="world", pos=tuple(pos), R=tuple(_HEAD_R.ravel()), fovy=55.0,
-                note="proposed torso ZED (scene_yor_canonical.xml line 59); mount is a proposal; model/baseline ASSUMED")
+    base = dict(name=name, mount="world", pos=tuple(pos), R=tuple(_HEAD_R.ravel()), fovy=ZED_HEAD.fovy_deg, baseline=ZED_HEAD.baseline_m,
+                note="proposed head ZED (perception/cameras.py ZED_HEAD): mount is a proposal, confirm on hardware; baseline ASSUMED")
     base.update(kw)
     return CamSpec(**base)
 
@@ -138,15 +127,15 @@ def _head_aim_spec(carry="mid_mid", name="head_aim", **kw):
     right = np.cross(fwd, np.array([0.0, 0.0, 1.0])); right /= np.linalg.norm(right)
     up = np.cross(right, fwd)
     R = np.stack([right, up, -fwd], 1)
-    base = dict(name=name, mount="world", pos=tuple(pos), R=tuple(R.ravel()), fovy=55.0,
-                note="what-if: the proposed ZED position, pitched to look at the tray (the scene camera looks at the table)")
+    base = dict(name=name, mount="world", pos=tuple(pos), R=tuple(R.ravel()), fovy=ZED_HEAD.fovy_deg, baseline=ZED_HEAD.baseline_m,
+                note="placement what-if: the ZED_HEAD position, aimed at the tray")
     base.update(kw)
     return CamSpec(**base)
 
 
 def _wrist_spec(side, **kw):
     p, R = _WRIST[side]
-    base = dict(name=side, mount="tray", pos=tuple(p), R=tuple(R.ravel()), fovy=53.1, native_H=720, baseline=0.06,
+    base = dict(name=side, mount="tray", pos=tuple(p), R=tuple(R.ravel()), fovy=WRIST_L.fovy_deg, native_H=720, baseline=WRIST_L.baseline_m,
                 sigma_disp_px=0.25, sigma_floor=2e-3, z_min=0.10, z_max=2.0, assumed_depth=True,
                 note="YOR wrist camera 'egocentric' (iPhone mesh in the MJCF). Depth is NOT documented: ASSUMED depth-capable; "
                      "noise = 2 mm floor + virtual 6 cm stereo; min range 10 cm ASSUMED")
@@ -156,8 +145,8 @@ def _wrist_spec(side, **kw):
 
 def _nav_spec(**kw):
     pos = _NAV_POS_ROBOT - TRAY_O_ROBOT + TRAY_HOME
-    base = dict(name="zed_nav", mount="world", pos=tuple(pos), R=tuple(_nav_R().ravel()), fovy=70.0, W=160, H=90,
-                note="real ZED nav mount derived from zed_pub_node.py extrinsic (height ASSUMED 0.25 m); diagnostic: expected blind")
+    base = dict(name="zed_nav", mount="world", pos=tuple(pos), R=tuple(_nav_R().ravel()), fovy=ZED_NAV.fovy_deg, baseline=ZED_NAV.baseline_m, W=160, H=90,
+                note="real ZED nav mount (perception/cameras.py ZED_NAV, YOR zed_pub_node.py extrinsic; height ASSUMED 0.25 m); diagnostic: expected blind")
     base.update(kw)
     return CamSpec(**base)
 

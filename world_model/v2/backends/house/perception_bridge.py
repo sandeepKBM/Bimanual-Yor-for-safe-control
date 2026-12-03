@@ -11,7 +11,7 @@ What it adds (docs/status/molmospaces_integration_plan.md 3.5, 9.3):
                    `place_base` moves the mocap base AND the welded tray + ball with it (the weld relpose stays satisfied),
                    without stepping the physics.
   * `HouseCamera`  subclass of `depth_sim.DepthCamera` (depth_sim itself is untouched).  Mounts: 'base' (rigid in the robot frame:
-                   the head camera, pose = mocap base pose composed with depth_sim's _HEAD_POS_ROBOT/_HEAD_R), 'model' (an MJCF camera
+                   the head camera, pose = mocap base pose composed with ZED_HEAD), 'model' (an MJCF camera
                    of the composed model: the YOR wrist cameras left/right_arm_egocentric).  `capture` has the depth_sim interface
                    and returns a `depth_sim.Frame`, plus a geom-group mask, bodyexclude, a ray cutoff of 1.2 x z_max and an optional
                    arbitrary ROI sphere (so the same class serves the object-zonotope study).
@@ -20,9 +20,8 @@ What it adds (docs/status/molmospaces_integration_plan.md 3.5, 9.3):
   * `MeshObj`      truth object for perception_zono.score.Truth built from the g4 collision hulls of annotated house objects.
   * `capture_cloud` perception_zono.sensing.Cloud (noisy points, GT object labels, dense depth maps) for house objects.
 
-Head camera note (VERIFIED from scene_yor_canonical.xml line 59): depth_sim's head camera sits 1.1 m AHEAD of the base origin and looks
-back toward the robot (it is a world camera in the canonical scene).  Composing it with the base pose (as asked) gives a camera that
-floats 1.1 m in front of the robot.  `head_aim` is the same position re-aimed at the tray (the rig's winning placement).
+Head camera: `head` (= `headN`) is perception/cameras.py ZED_HEAD (robot frame (0.05, -0.20955, 1.15) at lift 0, rides the lift, pitch
+36.3 deg, fovy 70).  `head_aim` is the same position re-aimed at the tray.
 """
 from __future__ import annotations
 
@@ -42,6 +41,7 @@ from world_model.v2.backends.testbeds.b_tray_ball.tray_env import HX, HY
 from world_model.v2.backends.house import build as B
 from world_model.v2.backends.house import assets as A
 from world_model.v2.backends.house.phase1 import geom_class
+from world_model.v2.perception.cameras import ZED_HEAD
 
 G_TRAY = 5            # free group for tray, ball and floor
 G_HIDE = 1            # unused group: geoms parked here are invisible to every mask below
@@ -246,28 +246,32 @@ class HouseScene:
 
 # ------------------------------------------------------------------------------------------------------------- camera
 def _spec_head(scene_tray_local, aim=False, **kw):
-    pos = D._HEAD_POS_ROBOT
-    R = _lookat_R(pos, np.asarray(scene_tray_local, float) + [0, 0, 0.02]) if aim else D._HEAD_R
-    base = D.CAMERAS["head_aim" if aim else "head"]
-    return replace(base, name="head_aim" if aim else "head", mount="base", pos=tuple(pos), R=tuple(np.asarray(R).ravel()), **kw)
+    """`head`: the ZED_HEAD camera (pose, pitch, fovy, baseline from perception/cameras.py), riding the lift.  `head_aim`: the ZED_HEAD
+    position re-aimed at the tray (look-at), fixed in the base frame."""
+    if not aim:
+        return _spec_head_new("lift", ZED_HEAD.pitch_deg, **kw)
+    pos = np.array(ZED_HEAD.pos)
+    R = _lookat_R(pos, np.asarray(scene_tray_local, float) + [0, 0, 0.02])
+    return replace(D.CAMERAS["head_aim"], name="head_aim", mount="base", pos=tuple(pos), R=tuple(np.asarray(R).ravel()),
+                   fovy=ZED_HEAD.fovy_deg, baseline=ZED_HEAD.baseline_m, **kw)
 
 
-HEAD_NEW_POS_LIFT0 = np.array([0.05, -0.209550, 1.15])   # ASSUMED torso/mast head, robot frame at lift 0: over the lift column (y = column
-                                                         # centreline), 0.05 m ahead of it, 1.15 m high = ~0.3 m above the tray at lift 0
+HEAD_NEW_POS_LIFT0 = np.array(ZED_HEAD.pos)              # ZED_HEAD (proposed mount, confirm on hardware): robot frame at lift 0
 H_MAX = 0.416
-HEAD_PITCH_CURRENT = float(np.degrees(np.arcsin(0.5924)))   # pitch of the scene head_cam (xyaxes 0 1 0 -0.5924 0 0.8057): 36.3 deg down
+HEAD_PITCH_CURRENT = float(ZED_HEAD.pitch_deg)           # ZED_HEAD pitch, deg down
 
 
 def _spec_head_new(mount="lift", pitch_deg=HEAD_PITCH_CURRENT, **kw):
-    """ASSUMED head on a torso mast, looking straight ahead (+x) and pitched `pitch_deg` down.  mount 'lift': rides the lift with the
-    arms (z = 1.15 + lift); 'mast': fixed to the base on a mast whose top is 1.15 + 0.416 m (clears the fully raised arm block)."""
+    """ZED_HEAD looking straight ahead (+x) and pitched `pitch_deg` down.  mount 'lift': rides the lift with the arms (z = 1.15 + lift);
+    'mast': fixed to the base on a mast whose top is 1.15 + 0.416 m (clears the fully raised arm block)."""
     pos = HEAD_NEW_POS_LIFT0.copy()
     if mount == "mast":
         pos[2] += H_MAX
     th = np.deg2rad(pitch_deg)
     R = _lookat_R(pos, pos + np.array([np.cos(th), 0.0, -np.sin(th)]))
     return replace(D.CAMERAS["head"], name="head", mount=mount, pos=tuple(pos), R=tuple(R.ravel()),
-                   note=f"ASSUMED mast head ({mount}, pitch {pitch_deg:.1f} deg down)", **kw)
+                   fovy=ZED_HEAD.fovy_deg, baseline=ZED_HEAD.baseline_m,
+                   note=f"ZED_HEAD: proposed head ZED ({mount}, pitch {pitch_deg:.1f} deg down), confirm on hardware", **kw)
 
 
 def _spec_wrist(side, **kw):
@@ -413,10 +417,8 @@ def make_rig(scene: HouseScene, rig="head_aim+wrist", head_mount="lift", head_pi
     tl = np.asarray(scene.C.info["tray_local"], float)
     out = []
     for nm in RIG_CAMS[rig]:
-        if nm == "headN":
+        if nm in ("headN", "head"):                       # both are ZED_HEAD
             sp = _spec_head_new(head_mount, head_pitch)
-        elif nm == "head":
-            sp = _spec_head(tl)
         elif nm == "head_aim":
             sp = _spec_head(tl, aim=True)
         else:
@@ -619,7 +621,7 @@ class ObjView:
 
 
 def rig_in_frame(rig, tray_pos, yaw, W=480, H=270, cond="nominal"):
-    """The tabletop rig (perception_zono.sensing views head_aim, head_aim+wrist, wrist_both, head_hi) expressed relative to a
+    """The tabletop rig (perception_zono.sensing views head_aim, head_aim+wrist, wrist_both, whatif_head_hi) expressed relative to a
     virtual tray frame at `tray_pos` (origin on the supporting surface, tray_R = Rz(yaw)).  Returns list[CamSpec] in WORLD coordinates
     (mount 'world').  The rig's cameras live in a testbed world where the tray home is (0,0,1); wrist cameras sit in the tray frame."""
     from world_model.v2.backends.perception_zono import sensing as S

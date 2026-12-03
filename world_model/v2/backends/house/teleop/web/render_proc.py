@@ -24,11 +24,12 @@ GH0 = 9              # header: [seq, base_x, base_y, base_yaw, cam_i, inset, sim
 HDR = GH0 + GH.G_LEN
 CAMERAS = ("ego", "chase", "top", "wrist_l", "wrist_r")
 WRIST = {"wrist_l": "left_arm_egocentric", "wrist_r": "right_arm_egocentric"}
-# ego view = the torso ZED head camera (PROPOSED mount, confirm on hardware): same constants as ocs/fp_render (HEAD_POS / HEAD_PITCH_DEG / HEAD_FOVY), duplicated here so the
-# renderer child imports nothing heavy.  The teleop rig has no head camera body, so the view is a free camera placed from the base pose + lift (rides the lift).
-EGO_POS = (0.05, -0.20955, 1.15)       # base frame at lift 0 [m]
-EGO_PITCH_DEG = 36.3                   # looks along base +x, pitched down
-EGO_FOVY = 70.0                        # vertical field of view [deg]
+# ego view = the head ZED (perception/cameras.py ZED_HEAD, PROPOSED mount, confirm on hardware); cameras.py is numpy-only, so the renderer child imports nothing heavy.
+# The teleop rig has no head camera body, so the view is a free camera placed from the base pose + lift (rides the lift).
+from world_model.v2.perception.cameras import ZED_HEAD as _ZH
+EGO_POS = _ZH.pos                      # base frame at lift 0 [m]
+EGO_PITCH_DEG = _ZH.pitch_deg          # looks along base +x, pitched down
+EGO_FOVY = _ZH.fovy_deg                # vertical field of view [deg]
 
 
 def ego_cam(cam, x, y, yaw, lift):

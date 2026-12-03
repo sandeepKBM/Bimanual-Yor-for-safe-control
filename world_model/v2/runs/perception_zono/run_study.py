@@ -29,7 +29,7 @@ from world_model.v2.backends.perception_zono import fit as F
 
 OUT = Path("/common/users/ss5772/bimanual_data/zono_pc/results")
 KINDS = ["ball", "item", "box", "block", "bottle", "mug", "L", "cup", "dish", "tray"]
-VIEWS = ["head_aim", "head_aim+wrist", "wrist_both", "head_hi"]
+VIEWS = ["head_aim", "head_aim+wrist", "wrist_both", "whatif_head_hi"]
 CONDS = ["ideal", "nominal", "n3mm"]
 
 

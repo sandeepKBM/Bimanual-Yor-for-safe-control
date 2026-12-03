@@ -1,6 +1,6 @@
 """grounding/make_tabletop.py -- tabletop rig scenes (perception_zono geometry) rendered with MuJoCo (RGB + per-pixel object-id) from the
 head camera (head_aim: the proposed ZED position re-aimed at the tray; the as-mounted 'head' looks at the table) and one oblique view
-(head_hi, 45 deg), plus the SAME scene's point clouds from perception_zono.sensing (n3mm and nominal noise) for the downstream test.
+(whatif_head_hi, 45 deg), plus the SAME scene's point clouds from perception_zono.sensing (n3mm and nominal noise) for the downstream test.
 SIMULATION ONLY. Run in mujoco_ur5e env with MUJOCO_GL=egl and CUDA_VISIBLE_DEVICES=<bimanual GPU 4-7>.
 
   python -m world_model.v2.proposer.vlm.grounding.make_tabletop --out $DATA/tab
@@ -25,7 +25,7 @@ from world_model.v2.perception.perception_zono.geometry import mix_scene  # noqa
 from world_model.v2.proposer.vlm.grounding import common as C  # noqa: E402
 
 W, H = C.IMG_W, C.IMG_H
-VIEWS = {"head": "head_aim", "obl": "head_hi"}          # name used in ids -> perception_zono rig
+VIEWS = {"head": "head_aim", "obl": "whatif_head_hi"}          # name used in ids -> perception_zono rig
 PALETTE = {"red": (0.85, 0.12, 0.10), "green": (0.15, 0.65, 0.20), "blue": (0.15, 0.30, 0.85), "yellow": (0.95, 0.85, 0.15),
            "orange": (0.95, 0.50, 0.10), "purple": (0.55, 0.20, 0.70), "cyan": (0.10, 0.75, 0.80), "pink": (0.95, 0.45, 0.70),
            "white": (0.95, 0.95, 0.95), "gold": (0.90, 0.75, 0.20)}

@@ -22,6 +22,8 @@ import zlib
 
 import numpy as np
 
+from world_model.v2.perception.cameras import ZED_HEAD
+
 FLIP = np.diag([1.0, -1.0, -1.0])            # MuJoCo camera (x right, y up, looks -z)  <->  OpenCV camera (x right, y down, looks +z): R_cv = R_mj @ FLIP
 CAM_NAME = {"left": "left_arm_egocentric", "right": "right_arm_egocentric"}
 SPEC_NAME = {"left": "wrist_l", "right": "wrist_r"}
@@ -174,10 +176,10 @@ class RGBDRenderer:
 
 
 # ---- ZED head camera (proposed torso mount; people_track/camera.py head spec, zed_demo/rig._zed_cams convention) ----
-HEAD_POS = np.array([0.05, -0.20955, 1.15])      # robot (base) frame at lift 0; rides the lift: z = 1.15 + lift
-HEAD_PITCH_DEG = 36.3
-HEAD_FOVY = 70.0
-HEAD_BASELINE = 0.12
+HEAD_POS = np.array(ZED_HEAD.pos)                 # robot (base) frame at lift 0; rides the lift (perception/cameras.py ZED_HEAD)
+HEAD_PITCH_DEG = ZED_HEAD.pitch_deg
+HEAD_FOVY = ZED_HEAD.fovy_deg
+HEAD_BASELINE = ZED_HEAD.baseline_m
 HEAD_SIGMA_DISP_PX = 0.176                        # stereo/cfg refit (coordinator-supplied)
 HEAD_SIGMA_FLOOR = 4.8e-3
 

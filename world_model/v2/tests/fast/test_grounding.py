@@ -57,7 +57,7 @@ def test_tabletop_render_aligned_with_cloud():
         import mujoco
         d = mujoco.MjData(rm)
         mujoco.mj_forward(rm, d)
-        cl = S.capture(sc, "head_hi", "n3mm", 0)
+        cl = S.capture(sc, "whatif_head_hi", "n3mm", 0)
         v = cl.views[0]
         rgb, seg = MT.render_rgb_seg(rm, d, MT.free_cam(v.origin, v.R), gl)
     except Exception as e:                              # no EGL/GPU

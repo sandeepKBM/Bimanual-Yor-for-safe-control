@@ -1,6 +1,6 @@
 """stereo/cfg.py -- configuration of the simulated head ZED stereo sensor.  SIMULATION ONLY.
 
-Geometry = zed_demo/rig.py (rectified pair, parallel axes, baseline 0.12 m ASSUMED ZED 2 nominal, fovy 70 deg) on the head mount of people_track/camera.py
+Geometry = zed_demo/rig.py (rectified pair, parallel axes, baseline and fovy from perception/cameras.py ZED_HEAD) on the head mount of people_track/camera.py
 (robot frame (0.05, -0.20955, 1.15 + lift), pitched down; PROPOSED mount, confirm on hardware).  Resolution is the knob that sets the cost:
 SGBM time scales with W*H*numDisparities.
 """
@@ -11,10 +11,12 @@ from dataclasses import dataclass, asdict, field
 
 import numpy as np
 
-HEAD_POS = (0.05, -0.20955, 1.15)       # robot frame at lift 0 (office compose HEAD_POS_LIFT0)
-HEAD_PITCH_DEG = 36.3                   # perception_bridge.HEAD_PITCH_CURRENT (the people tracker / teleop head)
-ZED_FOVY = 70.0
-ZED_BASELINE = 0.12
+from world_model.v2.perception.cameras import ZED_HEAD
+
+HEAD_POS = ZED_HEAD.pos                 # robot frame at lift 0 (perception/cameras.py ZED_HEAD)
+HEAD_PITCH_DEG = ZED_HEAD.pitch_deg     # the people tracker / teleop head
+ZED_FOVY = ZED_HEAD.fovy_deg
+ZED_BASELINE = ZED_HEAD.baseline_m
 
 
 @dataclass

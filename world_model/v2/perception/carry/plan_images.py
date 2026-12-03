@@ -5,9 +5,8 @@
 
 Rendered from the world's INITIAL state (arms at their reset pose, base at rest, objects settled 0.5 s), BEFORE any probe: no probe reading, no hidden truth is in the picture
 beyond what a camera sees (the box lid is closed; the mugs' fill is not visible).  Only cameras the real robot has:
-  zed    the torso ZED (left imager).  Mount = scripts/zed_camera.py: Lift_Top, position PROPOSED (not hardware-documented; confirm on hardware), fovy 70 (ZED nominal vertical FOV,
-         datasheet default).  The PITCH is ASSUMED: ZED_PITCH_DEG (the doc'd 44 deg frames the old canonical table; with the table-behind scene's table top at 0.8 m it cuts the
-         object off).  Intrinsics, depth and the right imager are NOT modelled (left RGB only; no noise, no lens model).
+  zed    the torso ZED (left imager).  Mount = perception/cameras.py ZED_HEAD (rides the lift; position and pitch PROPOSED, not hardware-documented; confirm on hardware), fovy 70 (ZED
+         nominal vertical FOV, datasheet default).  Intrinsics, depth and the right imager are NOT modelled (left RGB only; no noise, no lens model).
   wrist  left_arm_wrist_rgb: the RealSense D435i RGB of the left NYU gripper (nero/nyu_gripper.d435i_body_xml; mount/tilt ASSUMED, see nyu_gripper CAM_*).
 Image: 640x360 PNG (ZED HD720 is 1280x720; this is a 2x downscale in size, not a re-render of the real image pipeline).  Files: <out_dir>/<sha256[:16] of the PNG bytes>.png, so a
 changed render is a new file and the CachedVLM key (which hashes the file bytes) changes with it.  Rendering is CPU (MUJOCO_GL=osmesa) or EGL; it is deterministic for a world.
@@ -21,12 +20,14 @@ from pathlib import Path
 
 import numpy as np
 
+from world_model.v2.perception.cameras import ZED_HEAD, lift_top_local_pos
+
 MODES = ("none", "zed", "zed+wrist", "zed+look", "room4")
 LOOK_BACK_M = 0.0                      # ASSUMED (zed+look, USER 11-17): the look-turn stand-in turns about the base rotation centre with NO retreat.
 SIZE = (640, 360)                      # (width, height) ASSUMED: modest, keeps the request small
-ZED_FOVY_DEG = 70.0                    # scripts/zed_camera.ZED_FOVY_DEG (ZED nominal vertical FOV; datasheet default, not read from the SDK)
-ZED_LOCAL_POS = (0.049604, 0.000450, 0.385865)   # scripts/zed_camera._ZED_POS_LOCAL, in Lift_Top's frame: PROPOSED torso mount, confirm-on-hardware
-ZED_PITCH_DEG = 28.0                   # ASSUMED pitch down (scripts/zed_camera uses 44 for the old canonical table); framed by eye on box_behind / tray6_behind
+ZED_FOVY_DEG = ZED_HEAD.fovy_deg       # perception/cameras.py ZED_HEAD (ZED nominal vertical FOV; datasheet default, not read from the SDK)
+ZED_LOCAL_POS = lift_top_local_pos(ZED_HEAD)     # ZED_HEAD in Lift_Top's frame: PROPOSED head mount, confirm-on-hardware
+ZED_PITCH_DEG = ZED_HEAD.pitch_deg     # ASSUMED pitch down (ZED_HEAD, proposed mount)
 WRIST_CAMERA = "left_arm_wrist_rgb"    # RealSense D435i RGB on the left NYU gripper (mount ASSUMED)
 SETTLE_S = 0.5                         # as CarryEpisode: objects at rest
 ROOM_MARGIN_M = 1.0                    # ASSUMED (11-19, USER approved framing): the room = the work-area xy box grown by this on every side
@@ -251,7 +252,7 @@ def render_views(task, i, mode, out_dir, size=None):
                    cameras={c["label"]: dict(pos=[float(x) for x in c["pos"]], look_at=[float(x) for x in c["look_at"]]) for c in info["cameras"]},
                    noise="none: clean sim render, RGB only, no depth")
         return PlanImages(mode=mode, paths=paths, note=image_note(mode), cameras=cams, size=tuple(size), task=task, i=i, assumptions=ass)
-    ass = dict(zed_mount="PROPOSED torso mount (Lift_Top, scripts/zed_camera.py), confirm on hardware", zed_pitch_deg=dict(value=ZED_PITCH_DEG, tag="ASSUMED"),
+    ass = dict(zed_mount="PROPOSED head mount (perception/cameras.py ZED_HEAD, rides the lift), confirm on hardware", zed_pitch_deg=dict(value=ZED_PITCH_DEG, tag="ASSUMED"),
                zed_fovy_deg=dict(value=ZED_FOVY_DEG, tag="ASSUMED (ZED nominal vertical FOV)"), left_image_only=True, wrist_mount="ASSUMED (nyu_gripper CAM_*)",
                noise="none: clean sim render, no lens model, no depth")
     return PlanImages(mode=mode, paths=paths, note=image_note(mode), cameras=cams, size=tuple(size), task=task, i=i, assumptions=ass)

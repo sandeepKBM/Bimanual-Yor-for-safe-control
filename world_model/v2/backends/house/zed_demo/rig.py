@@ -18,12 +18,13 @@ from pathlib import Path
 
 import numpy as np
 import mujoco
+from world_model.v2.perception.cameras import ZED_HEAD
 
-ZED_BASELINE = 0.12                         # m   ASSUMED (ZED 2 datasheet nominal 120 mm)
-ZED_FOVY = 70.0                             # deg scripts/zed_camera.ZED_FOVY_DEG
+ZED_BASELINE = ZED_HEAD.baseline_m          # m   perception/cameras.py ZED_HEAD
+ZED_FOVY = ZED_HEAD.fovy_deg                # deg perception/cameras.py ZED_HEAD
 ZED_W, ZED_H = 1280, 720                    # HD720
-HEAD_POS = (0.05, -0.20955, 1.15)           # robot frame, lift 0 (office compose HEAD_POS_LIFT0)
-HEAD_PITCH_DEG = 36.3                       # overridden by the caller
+HEAD_POS = ZED_HEAD.pos                     # robot frame, lift 0 (perception/cameras.py ZED_HEAD)
+HEAD_PITCH_DEG = ZED_HEAD.pitch_deg         # overridden by the caller
 OUT = Path(os.environ.get("ZED_DEMO_OUT", "/data/local/ss5772/molmospaces/zed_demo"))
 
 
