@@ -59,13 +59,14 @@ def missing(name: str, why: str) -> Row:
 
 
 def combine(rows, checker: str = "check") -> Verdict:
-    """rows -> Verdict.  admit = every non-missing, non-runtime row ok.  guarantee = weakest over the admission rows (a missing row downgrades
-    it to "missing"); runtime rows are listed under assumptions["runtime_rows"] and do not enter the guarantee."""
+    """rows -> Verdict.  admit = at least one admission row, every admission row ok, and NO missing row (a row that could not be built
+    blocks admission, USER 2026-12-02).  guarantee = weakest over the admission rows ("missing" when a row is missing); runtime rows are
+    listed under assumptions["runtime_rows"] and do not enter the guarantee."""
     rows = list(rows)
     adm = [r for r in rows if r.guarantee not in ("runtime", "missing")]
     miss = [r for r in rows if r.guarantee == "missing"]
     run = [r for r in rows if r.guarantee == "runtime"]
-    ok = bool(adm) and all(r.ok for r in adm)
+    ok = bool(adm) and all(r.ok for r in adm) and not miss
     kinds = [r.guarantee for r in adm + miss]
     g = min(kinds, key=ORDER.index) if kinds else "missing"
     if any(not r.ok for r in adm):          # a failed row is a counterexample (exact corner or sampled world)
@@ -75,6 +76,7 @@ def combine(rows, checker: str = "check") -> Verdict:
         ass[r.name] = r.assumptions
     ass["missing_rows"] = [r.name for r in miss]
     ass["runtime_rows"] = [r.name for r in run]
-    why = "; ".join(f"{r.name}: {r.why}" for r in rows if (not r.ok) and r.why)
+    why = "; ".join([f"{r.name}: {r.why}" for r in rows if (not r.ok) and r.why and r.guarantee != "missing"]
+                    + [f"{r.name}: missing ({r.why})" for r in miss])
     return Verdict(checker=checker, admit=ok, guarantee=g, margins={r.name: r.margin for r in rows if r.margin is not None},
                    assumptions=ass, why=why)

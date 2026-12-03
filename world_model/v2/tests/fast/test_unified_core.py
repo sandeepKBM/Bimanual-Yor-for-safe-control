@@ -72,7 +72,8 @@ def test_row_sign_and_combine():
     v = combine([r1, Row("c", False, -0.1, guarantee="proof", why="bad")])
     assert not v.admit and v.guarantee == "refuted" and "bad" in v.why
     v = combine([r1, TL.tilt_row()])
-    assert v.admit and v.guarantee == "missing" and v.assumptions["missing_rows"] == ["obj_tilt"]   # K4 (11-16): row renamed obj_tilt
+    assert not v.admit and v.guarantee == "missing" and v.assumptions["missing_rows"] == ["obj_tilt"]   # a missing row blocks admission (USER 2026-12-02)
+    assert "obj_tilt: missing" in v.why
     v = combine([r1, Row("m", False, -1.0, guarantee="runtime")])
     assert v.admit and v.guarantee == "proof" and v.assumptions["runtime_rows"] == ["m"]
     with pytest.raises(ValueError):
