@@ -55,7 +55,7 @@ class _C:
 
 def _row(geo):
     import world_model.v2.core.tasks as TK
-    return SUP.support_row(TK.task("box"), (0.0, 0.0), (-1.0, 1.0), (-1.0, 1.0), 0.0, (0, 0, 0), _C(), geo=geo)
+    return SUP.support_row(TK.task("box"), (0.0, 0.0), (-1.0, 1.0), (-1.0, 1.0), 0.5, (0, 0, 0), _C(), geo=geo)
 
 
 def test_support_row_geo_needs_yaws():
@@ -65,6 +65,12 @@ def test_support_row_geo_needs_yaws():
     with pytest.raises(ValueError, match="sup_yaw"):
         _row(dict(obj_yaw=0.0, sup_centre=(0.0, 0.0), sup_half=(1.0, 1.0)))
     assert _row(dict(obj_yaw=0.0, sup_yaw=0.0, sup_centre=(0.0, 0.0), sup_half=(1.0, 1.0))).ok
+
+
+def test_support_row_zero_total_mass_raises():
+    import world_model.v2.core.tasks as TK
+    with pytest.raises(ValueError, match="total mass"):
+        SUP.support_row(TK.task("box"), (0.0, 0.0), (-1.0, 1.0), (-1.0, 1.0), 0.0, (0, 0, 0), _C(), geo=None)
 
 
 # ---- F18

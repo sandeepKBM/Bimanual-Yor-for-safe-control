@@ -71,6 +71,8 @@ def support_row(t: TaskDef, dest_xy, sup_x, sup_y, empty_mass, empty_com, conten
     worst, worst_v = np.inf, None
     for pi in contents.pi_vertices():
         M = empty_mass + pi[0]
+        if not M > 0.0:
+            raise ValueError(f"support_row: total mass {M} (empty {empty_mass} + contents {pi[0]}); the COM is undefined")
         c = dest + R_obj @ ((empty_mass * com_e[:2] + pi[1:3]) / M)          # the COM offset is in the object frame: it turns with the object (USER 2026-12-02)
         marg = min(_dist(planes, c)) if oriented else min(c[0] - x0, x1 - c[0], c[1] - y0, y1 - c[1])
         if disc is not None:
@@ -182,6 +184,8 @@ def _support_row_set(t, dest, sup_x, sup_y, empty_mass, empty_com, contents, geo
     worst, worst_v = np.inf, None
     for pi in contents.pi_vertices():
         M = empty_mass + pi[0]
+        if not M > 0.0:
+            raise ValueError(f"support_row: total mass {M} (empty {empty_mass} + contents {pi[0]}); the COM is undefined")
         off = (empty_mass * com_e[:2] + pi[1:3]) / M                                        # c_tot - dest in the OBJECT frame
         arc = 2.0 * float(np.linalg.norm(off)) * math.sin(yhw / 2.0)                        # MODEL: R(yaw) off over yaw0 +- yhw stays within this of R(yaw0) off, per axis
         m_sup = rect_margin(dest + _rot(obj_yaw) @ off - sup_c, e_sup + arc, hs, sup_yaw, float(b["sup_yaw_hw"]))
