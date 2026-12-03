@@ -50,7 +50,9 @@ Status: **current** = use it; **superseded by X** = use X instead; **history** =
 | Path | Purpose | Status | Date |
 |---|---|---|---|
 | `status/current_state_2026-11-17.md` | built / wired / tested / not built; open findings; pending work | **current** | 11-17 |
-| `status/decisions.md` | ledger of user rulings (one table, with status) and open questions | **current** | 11-17 |
+| `status/decisions.md` | ledger of user rulings (one table, with status) and open questions | **current** | 12-02 |
+| `design/architecture_2026-12-02.md` | the stack as built: layers, core types, the carry flow, where the code splits, target order | **current** | 12-02 |
+| `design/house_attach_2026-12-02.md` | how the house stack attaches to the current architecture (design, not built) | **current** | 12-02 |
 | `status/geometry_probe_design_2026-11-19.md` | Codex establishes scene geometry by probes: four lab cameras (photos to Codex, depth to the robot software), geometry structure, probe catalog, checker over the geometry set | draft design, not built; 6 ASSUMED values to rule | 11-19 |
 | `status/checker_measured_set_plan_2026-11-19.md` | plan for the checker over the measured set (M1-M8) and the retire/delete list; for the user to read and tune | plan, not built (USER 11-19: later) | 11-19 |
 | `status/2026-11-19_handoff_auto.md` | machine-written handoff | snapshot | 11-19 |
