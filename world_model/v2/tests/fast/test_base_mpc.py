@@ -53,24 +53,40 @@ def test_box_refuses_non_positive():
             M.CommandBox(**dict(dict(v=0.5, a=0.5, w=1.0, alpha=1.0), **bad))
 
 
-def test_closed_loop_ideal_integrator_line_with_lag():
-    """a 1 m line on a perfect double integrator that first lags (frozen for 0.3 s): the applied acceleration never leaves the box and the base
-    reaches the goal (no catch-up spike)."""
+def _servo_line(stick=0.0, lag_s=0.0, tau=0.03):
+    """a 1 m line: the MPC (velocity state = its own last command, position measured) drives a first-order velocity servo (time constant tau,
+    MEASURED-like 0.03 s in sim) that does not move while |command| < stick (static friction) or for the first lag_s seconds."""
     mpc = M.BaseMPC(BOX)
     T, f = M.trap(1.0, BOX.v, BOX.a)
-    p, v, t, amax = np.zeros(3), np.zeros(3), 0.0, 0.0
-    while t < T + 2.0:
-        tk = t + mpc.tk
-        sv = [f(x) for x in tk]
+    p, v, vc, t, dmax = np.zeros(3), np.zeros(3), np.zeros(3), 0.0, 0.0
+    while t < T + 4.0:
+        sv = [f(x) for x in t + mpc.tk]
         rp = np.c_[[s for s, _ in sv], np.zeros(M.N), np.zeros(M.N)]
         rv = np.c_[[w for _, w in sv], np.zeros(M.N), np.zeros(M.N)]
-        a0, _ = mpc.plan(p, v, rp, rv)
-        amax = max(amax, math.hypot(a0[0], a0[1]))
-        if t >= 0.3:                                     # lag: the base does not move for the first 0.3 s
-            p, v = p + M.DT * v + 0.5 * M.DT ** 2 * a0, v + M.DT * a0
+        a0, _ = mpc.plan(p, vc, rp, rv)
+        vn, _ = M.BaseMPC.twist_command(p, vc, a0)
+        dmax = max(dmax, math.hypot(*(vn - vc)[:2]) / M.DT)
+        vc = vn
+        target = vc if (t >= lag_s and math.hypot(vc[0], vc[1]) >= stick) else np.zeros(3)
+        v = v + (target - v) * M.DT / tau
+        p = p + M.DT * v
         t += M.DT
-    assert amax <= BOX.a + 1e-6
-    assert abs(p[0] - 1.0) < 0.01 and abs(v[0]) < 0.02
+    return p, v, vc, dmax
+
+
+def test_closed_loop_servo_line_with_lag():
+    """the commanded acceleration never leaves the box and the base reaches the goal after a 0.3 s lag (no catch-up spike of the command)."""
+    p, v, vc, dmax = _servo_line(lag_s=0.3)
+    assert dmax <= BOX.a * (1 + 1e-6)
+    assert abs(p[0] - 1.0) < 0.02 and abs(v[0]) < 0.02          # the YOR MOVE_TO tolerance (swerve.POS_TOL_M)
+
+
+def test_closed_loop_static_friction_starts():
+    """a base that does not move below |command| 0.05 m/s: the command keeps ramping (its state is the command, not the measured velocity), the base
+    starts and reaches the goal (the measured-velocity state of the first version stalled here in sim)."""
+    p, v, vc, dmax = _servo_line(stick=0.05)
+    assert dmax <= BOX.a * (1 + 1e-6)
+    assert abs(p[0] - 1.0) < 0.02
 
 
 def test_trap_profile():

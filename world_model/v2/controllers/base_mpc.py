@@ -2,15 +2,23 @@
 
 Replaces the level-driven PathFollower (trapezoid feed-forward + P feedback + a rate limit on the OPEN-LOOP commanded twist).  The diagnosis
 (docs/status/base_peak_diag_2026-12-03.md) showed the achieved peaks are a catch-up: the base lags the rate-limited command, then closes the lag
-faster than the limit.  This MPC re-plans from the MEASURED pose and velocity at every control step, so a lag is never caught up faster than the box.
+faster than the limit.  This MPC re-plans from the MEASURED pose at every control step; its velocity state is the COMMANDED velocity (the
+command the wheel servos follow), so the command changes at most by the box acceleration per step and a position lag is closed by a new plan
+inside the box, not by a catch-up of the open-loop command.
 
 Model (MODEL, exact for the planner): world-frame (x, y, yaw) double integrator, piecewise-constant acceleration on N knots of DT_P.
   v_{k+1} = v_k + DT_P a_k,   p_{k+1} = p_k + DT_P v_k + DT_P^2 / 2 a_k
 Rows (hard):  |a_xy| <= a, |alpha| <= alpha, |v_xy| <= v, |w| <= w of the command box (checks/base_bound), the planar norms as the K-gon INSCRIBED in the
 disc (n_i . x <= r cos(pi / K): every point of the polygon has |x| <= r, so the rows are sound and conservative by at most 1 - cos(pi / K)).
 Cost: Q_P |p - r_p|^2 + Q_V |v - r_v|^2 + R |a|^2 + R_D |a_k - a_{k-1}|^2 over the horizon (a_{-1} = the last applied acceleration).
-Output: the body twist command v_meas + LEAD_S * a_0 (and w_meas + LEAD_S * alpha_0) to the unchanged module layer (swerve.SwerveBase.apply).
-Infeasible QP (the measured velocity already outside the box): brake inside the box (a = -a v/|v|, alpha = -sign(w) alpha), recorded in n_fallback.
+State: p0 = the measured pose (module-pivot centre, SwerveBase.pose()), v0 = the last commanded velocity in the world frame.  (A velocity state taken
+from the measured velocity was tried first and fails in sim: a command v_meas + lead * a cannot start the base against the wheel friction, and once the
+wheel-speed integral breaks it free the command follows the measured velocity, a positive feedback that ran the base at 1.5 m/s in a 0.25 m/s box;
+docs/status/base_peak_diag_2026-12-03.md.)
+Output: the body twist command v0 + DT * a_0 (world -> body by the measured yaw) to the unchanged module layer (swerve.SwerveBase.apply); the
+commanded acceleration is a_0, inside the box.  The steer-alignment gate (SwerveBase.align_gate) may lower the sent twist; the sent twist is the next v0.
+Infeasible QP (v0 outside the box after a gate change cannot happen: the gate only lowers the speed; kept as a guard): brake inside the box
+(a = -min(a, |v|/DT) v/|v|, alpha likewise), recorded in n_fallback.
 Control rate: one solve per 5 ms control step (DT = carry.DT, unchanged).
 """
 from __future__ import annotations
@@ -24,13 +32,12 @@ DT = 0.005          # s: control period (= carry.DT, the arm FL-MPC rate); uncha
 DT_P = 0.05         # s ASSUMED: knot spacing of the plan
 N = 10              # ASSUMED: knots (horizon N * DT_P = 0.5 s)
 K = 8               # MODEL: sides of the inscribed polygon of the planar norm rows (conservative by 1 - cos(pi / 8) = 7.6 %)
-Q_P = 4.0           # ASSUMED weights: closed-loop bandwidth about (Q_P / R)^(1/4) = 1.4 rad/s (PathFollower's P gain is 1 /s; 400 gave steer chatter in the turn)
-Q_V = 4.0
-Q_YAW = 4.0
-Q_W = 4.0
+Q_P = 100.0         # ASSUMED weights (sim tuning 2026-12-03, docs/status/base_peak_diag_2026-12-03.md: Q_P 4 ended 25-37 mm short on a servo model and timed out
+Q_V = 20.0          # in sim; 100 / 20 / R_D 5 ended within 1.4 mm with a 0.3 s lag, static friction at 0.05 m/s, or neither)
+Q_YAW = 100.0
+Q_W = 20.0
 R = 1.0
-R_D = 1.0
-LEAD_S = 0.05       # s ASSUMED: lead of the velocity command over the measured velocity (the wheel velocity servos follow a setpoint, not an acceleration)
+R_D = 5.0
 
 
 @dataclass(frozen=True)
@@ -135,11 +142,11 @@ class BaseMPC:
         return np.array([axy[0], axy[1], al])
 
     @staticmethod
-    def twist_command(p0, v0, a0):
-        """body twist (vx, vy, wz) = R(yaw)^T (v_meas + LEAD_S a0)_xy, w_meas + LEAD_S alpha0."""
-        vw = np.asarray(v0[:2], float) + LEAD_S * np.asarray(a0[:2], float)
+    def twist_command(p0, v0, a0, dt=DT):
+        """(world velocity command v0 + dt a0, body twist (vx, vy, wz) = R(yaw)^T of it)."""
+        vw = np.asarray(v0, float) + dt * np.asarray(a0, float)
         c, s = math.cos(p0[2]), math.sin(p0[2])
-        return np.array([c * vw[0] + s * vw[1], -s * vw[0] + c * vw[1], float(v0[2]) + LEAD_S * float(a0[2])])
+        return vw, np.array([c * vw[0] + s * vw[1], -s * vw[0] + c * vw[1], float(vw[2])])
 
 
 def trap(dist, vmax, amax):
@@ -190,6 +197,10 @@ class MPCFollower:
         self.sb, self.box = sb, box
         self.mpc = BaseMPC(box)
         self.kind, self.wall, self.timed_out, self.t, self.T = None, 0.0, False, 0.0, 0.0
+        y = float(sb.pose()[2])                                     # v0: the last sent body twist (continuous across segments), in the world frame
+        c, s = math.cos(y), math.sin(y)
+        b = np.asarray(sb._v, float)
+        self.vcmd = np.array([c * b[0] - s * b[1], s * b[0] + c * b[1], b[2]])
 
     def _start(self, p):
         if self.sb.yaw_nom is None:
@@ -230,11 +241,11 @@ class MPCFollower:
 
     def _twist(self, rp, rv):
         sb = self.sb
-        p0, v0 = sb.pose(), measured_velocity(sb)
-        a0, info = self.mpc.plan(p0, v0, rp, rv)
-        tw = BaseMPC.twist_command(p0, v0, a0)
-        g = sb.align_gate(tw) if sb.lim.gate_e1 > 0 else 1.0       # steer alignment: the speed is reduced while a module swings (no catch-up: the next plan starts from the measured state)
-        tw = tw * g
+        p0 = sb.pose()
+        a0, info = self.mpc.plan(p0, self.vcmd, rp, rv)
+        vw, tw = BaseMPC.twist_command(p0, self.vcmd, a0)
+        g = sb.align_gate(tw) if sb.lim.gate_e1 > 0 else 1.0       # steer alignment: the speed is reduced while a module swings (only lowers the speed)
+        self.vcmd, tw = vw * g, tw * g
         sb._v = tw.copy()                                          # the commanded twist (recorded by the monitors)
         return tw
 
@@ -250,11 +261,11 @@ class MPCFollower:
         return self._twist(rp, rv)
 
     def zero_twist(self, dt):
-        """no segment and no goal (abort / first rest gap): brake inside the box from the measured velocity."""
+        """no segment and no goal (abort / first rest gap): brake inside the box from the last command."""
         sb = self.sb
-        p0, v0 = sb.pose(), measured_velocity(sb)
-        a0 = self.mpc.brake(v0)
-        tw = BaseMPC.twist_command(p0, v0, a0)
+        p0 = sb.pose()
+        a0 = self.mpc.brake(self.vcmd)
+        self.vcmd, tw = BaseMPC.twist_command(p0, self.vcmd, a0)
         sb._v = tw.copy()
         return tw
 

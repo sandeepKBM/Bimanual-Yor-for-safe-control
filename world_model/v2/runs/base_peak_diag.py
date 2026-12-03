@@ -30,7 +30,7 @@ class StepLog:
     """read-only step hook; finds the base driver among the episode's hooks on the first call."""
 
     def __init__(self, ep, box=None):
-        self.ep, self.drv, self.rows, self.on, self.box = ep, None, [], False, box
+        self.ep, self.drv, self.rows, self.on, self.box, self.ki = ep, None, [], False, box, None
         m = ep.m
         self.dof = m.jnt_dofadr[m.joint("floating_base").id]
 
@@ -39,6 +39,8 @@ class StepLog:
             self.drv = next((h for h in ep.step_hooks if hasattr(h, "sb") and hasattr(h, "phase")), None)
             if self.drv is None:
                 return
+            if self.ki is not None:
+                self.drv.sb.lim = __import__("dataclasses").replace(self.drv.sb.lim, ki_wheel=float(self.ki))
             if self.box is not None:                         # --follower mpc: the base MPC at the level's own numbers (same box as the PathFollower)
                 from world_model.v2.controllers import base_mpc as BM_
                 self.drv.make_follower = lambda sb: BM_.MPCFollower(sb, self.box)
@@ -113,6 +115,13 @@ def main(argv):
         return default
 
     level, task, out_dir, follower = opt("--level", "L1"), opt("--task", "tray6"), opt("--out", None), opt("--follower", "path")
+    ki, qset = opt("--ki", None), opt("--set", None)     # tuning sweep: Limits.ki_wheel [1/s], base_mpc constants NAME=V,... (diagnosis only)
+    if qset:
+        from world_model.v2.controllers import base_mpc as BM_
+        for kv in qset.split(","):
+            k_, v_ = kv.split("=")
+            assert hasattr(BM_, k_), k_
+            setattr(BM_, k_, float(v_))
     kind = argv[1] if len(argv) > 1 else "light"
     assert kind in ("light", "heavy") and out_dir, argv
     w = task_world(task, None if kind == "light" else heaviest_seed(task=task)[1])
@@ -128,6 +137,7 @@ def main(argv):
             v, a, w_, al = SW.LEVELS[level]
             box = BM_.CommandBox(v=v, a=a, w=w_, alpha=al, src=f"swerve.LEVELS[{level}] (comparison at the same box)")
         lg = StepLog(ep, box)
+        lg.ki = ki
         ep.step_hooks.append(lg)
         logs.append(lg)
         return ep
@@ -140,7 +150,7 @@ def main(argv):
     lg = logs[0]
     summ, A = analyse(lg.rows, lg.phases)
     os.makedirs(out_dir, exist_ok=True)
-    tag = f"{task}_{kind}_{level}_{follower}"
+    tag = f"{task}_{kind}_{level}_{follower}" + (f"_ki{ki}" if ki else "") + (f"_{qset.replace('=', '').replace(',', '_')}" if qset else "")
     np.savez_compressed(os.path.join(out_dir, tag + ".npz"), rows=A, cols=np.array(["t", "phase_id", "vcmd_x", "vcmd_y", "vcmd_wz", "v_x", "v_y", "wz",
                                                                                      "steer_err_max", "n_reversal", "n_clipped"]),
                         phases=np.array([f"{k}:{v}" for k, v in lg.phases.items()]))
