@@ -81,8 +81,7 @@ FF_T_HOLD = float(os.environ.get("PL_FF_T_HOLD", T_HOLD_POSLIFT))   # ASSUMED (n
 _RESULTS = pathlib.Path(__file__).resolve().parents[2] / "nero" / "results"
 JUMP_FILE = _RESULTS / "probe_jump_2026-11-12" / "JUMP.json"       # MEASURED per-task max per-rung load jump of the height ladder (kstep_calib_2026-11-09, n=20/task); not a bound
 NEW_CALIB = {"poslift_ff": _RESULTS / "probe_calib_poslift_ff_2026-11-12" / "CALIB.json",          # poslift_ff: not copied into the repo (run copy under bimanual_data/contents/probe_fix_2026-11-12/)
-             "claw_guard": _RESULTS / "probe_calib_claw_guard_2026-11-12" / "CALIB.json"}   # repo copy (README next to it), MEASURED n=20/task, box / pot / tray6 only
-CLAW_GUARD_CALIB_1203 = pathlib.Path("/common/users/ss5772/bimanual_data/contents/probe_calib_claw_guard_2026-12-03/CALIB.json")   # MEASURED n=20/task, every probe task (probe_run calibrate, 12-03 run); NEW_CALIB["claw_guard"] moves here when that run is checked
+             "claw_guard": _RESULTS / "probe_calib_claw_guard_2026-12-03" / "CALIB.json"}   # repo copy (README next to it), MEASURED n=20/task: box, tray2, tray4, tray6, pot (USER 2026-12-03)
 PL_ENV = ("PL_DZ", "PL_Z_MAX", "PL_FREE_TOL", "PL_T_HOLD", "PL_DZ_MIN", "PL_DM_FINE", "PL_FF_FREE_RATIO", "PL_FF_T_HOLD", "PL_CLAW_CALIB", "PL_JUMP_FILE")   # every env override the probe reads
 
 
