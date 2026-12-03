@@ -9,8 +9,8 @@ Bimanual YOR in simulation: classical planning, formal safety checkers and VLM p
 - What is built, wired and tested: `docs/status/current_state_2026-11-17.md`. Status facts live there, not here.
 - Claims and scope: `docs/paper/claims_2026-11-02.md`; the problem statement is its §3. Formulation:
   `docs/paper/proposal_2026-10-27.md` (needs revision).
-- Work branch: `basestop-1116` (worktree `.claude/worktrees/basestop-1116`). The new layout, `world_model/v2/stack/` and the
-  docs from 11-02 on exist only on this branch, not on `master`.
+- Work branch: `route-1126` (worktree `.claude/worktrees/route-1126`); the 12-02 audit fixes are on `fix-1202` until merged. The new
+  layout and the docs from 11-02 on are not on `master`.
 
 ## Code layout
 Folder names are under `world_model/v2/`.
@@ -86,8 +86,8 @@ Folder names are under `world_model/v2/`.
   reproduces the 11-09..11-13 runs.
 - **Proposer:** Claude Sonnet, `claude:claude-sonnet-5-5:high` (`world_model/v2/proposer/pan/llm.py` `ClaudeCodeVLM`), for
   planning and run-time call-backs. Pass the spec explicitly; `llm.DEFAULT` stays Codex for the pan layers. Codex only for the
-  step-10 comparison. Per world: 8 planning requests and 4 call-backs. Live Sonnet and Codex calls are pre-approved for this
-  work; offline replay uses the request cache.
+  step-10 comparison. Per world: 8 planning requests and 4 call-backs. Live Sonnet and Codex calls are pre-approved (standing
+  rule, USER 2026-12-02); offline replay uses the request cache.
 - **Tasks:** per-task facts live only in `world_model/v2/core/tasks.py` (TaskDef: goals, priors, U/R bounds, rows). `stack/`
   core imports no physics; only `adapters/` does.
 - **Base-move task:** `box_bookcase`. YOR base: `robots/yor_base/` (`swerve.py` controller and speed-level table, `drive.py`,
