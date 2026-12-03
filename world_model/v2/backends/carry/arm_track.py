@@ -265,7 +265,7 @@ def aggregate(results, settle=None):
 
     def st(v):
         x = stats(v)
-        return dict(max_m=x["max"], p50=x["p50"], p95=x["p95"], n=x["n"], statistic="max over n")
+        return dict(max_m=x["max"], p50=x["p50"], p95=x["p95"], n=x["n"], n_total=x["n_total"], n_nonfinite=x["n_nonfinite"], statistic="max over n")
     legs = sorted({l for r in rs for l in r["by_leg"]})
     sides = ("left", "right")
     ad = st([r["arm_dev_max_m"] for r in rs])

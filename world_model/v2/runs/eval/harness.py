@@ -27,7 +27,7 @@ class EvalSpec:
     world_set: str = "cert"
     n: int | None = 1
     seed: int = 0
-    planner: str = "scripted"
+    planner: str | None = None                                # None -> config().planner (resolved once by resolve_planner)
     proposer: dict = field(default_factory=lambda: dict(spec=None, model=None, reasoning=None))
     producers: list = field(default_factory=lambda: ["truth"])
     run_kwargs: dict = field(default_factory=dict)            # per-universe job kwargs (contents: branch_backups, ctl, a_plan override)
@@ -37,6 +37,28 @@ class EvalSpec:
 
 def safe_name(world_id: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", world_id).strip("_") + "-" + hashlib.sha1(world_id.encode()).hexdigest()[:6]
+
+
+def resolve_planner(planner=None):
+    """-> the planner name a job runs: the spec's, or config().planner when None."""
+    from world_model.v2.backends.carry import carry as CR
+    return CR.resolve_planner(planner)
+
+
+def refusal_guarantee(st):
+    """-> guarantee of a static_cell refusal: "none" when the planner refused (no rows), "proof" when every row it read is a proof, else "sampled"."""
+    gs = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            if isinstance(x.get("guarantee"), str):
+                gs.append(x["guarantee"])
+            for y in x.values():
+                walk(y)
+    walk(st.get("rows"))
+    if not gs:
+        return "none"
+    return "proof" if all(g.startswith("proof") for g in gs) else "sampled"
 
 
 def _universe(spec):
@@ -55,19 +77,21 @@ def _contents_job(uni, world, spec):
     task, cell = world.theta["task"], tuple(world.theta["cell"])
     rk = dict(spec.run_kwargs)
     world0 = SC.TrayWorld(n_cups=int(task[4:])) if task.startswith("tray") else SC.BoxWorld()
-    st = CC.static_cell(task, cell, world0)
+    planner = resolve_planner(spec.planner)
+    st = CC.static_cell(task, cell, world0, planner=planner)
     a = rk.pop("a_plan", None) or st["a_admit"]
     cp = C.carry_physics()
     kw = dict(branch_backups=rk.pop("branch_backups", True), ctl=rk.pop("ctl", "lever"), fric_comp=rk.pop("fric_comp", cp["fric_comp"]),
               weld_solref=rk.pop("weld_solref", cp["weld_solref"]))
     assum = dict(uni.assumptions(), static_action=st["action"], a_admit=a, u_nom=st["u_nom"], run_kwargs=dict(spec.run_kwargs),
                  route="legacy carry.world_trial (ScriptedPlanner not wired yet)", proposer="none (scripted plan; no LLM)")
-    base = dict(universe=uni.name, world_id=world.world_id, seed=world.seed, theta=world.theta, task=task, planner=spec.planner,
+    base = dict(universe=uni.name, world_id=world.world_id, seed=world.seed, theta=world.theta, task=task, planner=planner,
                 proposer=spec.proposer, producers=spec.producers, assumptions=assum)
     if a is None:
-        return schema.build_record(**base, outcome="refused", guarantee="proof",
+        g = refusal_guarantee(st)
+        return schema.build_record(**base, outcome="refused", guarantee=g,
                                    metrics=dict(static=dict(action=st["action"], u_nom=st["u_nom"])), wall_s=time.time() - t0,
-                                   verdicts=[dict(checker="static_cell", admit=False, guarantee="proof", margins={}, why=st["action"])])
+                                   verdicts=[dict(checker="static_cell", admit=False, guarantee=g, margins={}, why=st["action"])])
     from world_model.v2.backends import outcome_carry as OCC
     ep = CR.CarryEpisode(world.native, a_plan=a, ctl=kw["ctl"], m_hat=0.5 * sum(st["contents_m"]), fric_comp=kw["fric_comp"], weld_solref=kw["weld_solref"])
     ep.run_phases([("hold", 0.4)])                            # = carry.world_trial, with the episode kept to measure the end state
@@ -111,7 +135,7 @@ def _job(args):
     except Exception as e:                                   # reported, never dropped
         import traceback
         rec = schema.build_record(universe=spec.universe, world_id=world.world_id, seed=world.seed, theta=world.theta,
-                                  task=world.theta.get("task", ""), planner=spec.planner, proposer=spec.proposer, producers=spec.producers,
+                                  task=world.theta.get("task", ""), planner=spec.planner or resolve_planner(None), proposer=spec.proposer, producers=spec.producers,
                                   outcome="error", metrics=dict(error=repr(e), tb=traceback.format_exc()[-1500:]))
     tmp = path.with_suffix(f".tmp{os.getpid()}")
     tmp.write_text(json.dumps(rec, default=float))
@@ -148,13 +172,14 @@ def run(spec: EvalSpec, out_dir, procs: int = 1) -> list[dict]:
 
 
 def main(argv=None):
+    from world_model.v2.core import registry
     ap = argparse.ArgumentParser()
     ap.add_argument("--universe", default="contents")
     ap.add_argument("--set", default="cert", dest="world_set")
     ap.add_argument("--tasks", default="tray2,tray4,tray6,box", help="contents only")
     ap.add_argument("--n", type=int, default=1)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--planner", default="scripted")
+    ap.add_argument("--planner", default=None, choices=tuple(registry.PLANNERS), help="default: config().planner")
     ap.add_argument("--out", required=True)
     ap.add_argument("--procs", type=int, default=1)
     ap.add_argument("--max-worlds", type=int, default=None)

@@ -53,6 +53,8 @@ def test_aggregate_card():
     assert abs(pgm["max_m"] - 0.04) < 1e-12 and pgm["n"] == 4 and pgm["statistic"] == "max over n" and abs(ad["per_geom"]["travel"]["left_arm_link1_col"]["max_m"] - 0.001) < 1e-12
     assert abs(ad["per_geom"]["final"]["right_arm_finger1_col4"]["p95_m"] - 0.002) < 1e-12
     assert c["tag"].startswith("MEASURED world_model/v2/nero/results/arm_track_2026-11-21") and c["n_with_contact"] == 0
+    assert ad["n_total"] == 4 and ad["n_nonfinite"] == 0 and ad["by_leg"]["final"]["n_total"] == ad["by_leg"]["final"]["n"]
+    assert c["min_clear_exec_m"]["n_total"] == 4 and "n_nonfinite" in c["min_clear_exec_m"]
 
 
 def test_grasp_settle_skips_a_refused_cell(monkeypatch):
