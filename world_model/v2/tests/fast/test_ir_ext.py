@@ -191,4 +191,4 @@ def test_clear_egress_dict_roundtrip_and_no_rows():
     with pytest.raises(ir.NotConvex):
         sp.rows(st, {"u0": np.zeros(1)})
     c2 = ir.from_dict({"clear": {"a": "a", "b": "b", "d": 0.0, "exact": True}}, {"a": a, "b": b}, {})
-    assert isinstance(c2, ir.Clear) and c2.exact and not ir.from_dict({"clear": {"a": "a", "b": "b"}}, {"a": a, "b": b}, {}).exact
+    assert isinstance(c2, ir.Clear) and c2.exact and not ir.from_dict({"clear": {"a": "a", "b": "b", "d": 0.0}}, {"a": a, "b": b}, {}).exact

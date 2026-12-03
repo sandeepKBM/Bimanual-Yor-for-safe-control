@@ -660,8 +660,8 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
     """base_sweep.sweep on the GROWN scene (crate at its upper size; arms at hold_q(world) of the point world unless q_hold is given).  M3: the load group's distances are reduced by
     load_margin(world) (the crate's position half-widths and its yaw swept at the half diagonal), so a pass means every member of the set clears by the same margin (MODEL).
     **kw: load_rides, q_per_pose, claw_frac (as base_sweep.sweep); a caller-given load_margin is ADDED to the set's."""
+    qh = q_hold if q_hold is not None else hold_q(world)         # raises nyu_hold.GraspUnreachable when the hold pose cannot be solved (the episode's capture arm pose is a geometry carrier only)
     _episode(world)
-    qh = q_hold if q_hold is not None else hold_q(world)
     kw["load_margin"] = float(kw.get("load_margin", 0.0)) + load_margin(world)
     return BSW.sweep(grown_world(world), poses, q_hold=qh, obj_off=obj_off, clearance_min=clearance_min, **kw)
 

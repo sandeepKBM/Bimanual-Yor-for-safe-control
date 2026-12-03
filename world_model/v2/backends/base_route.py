@@ -21,6 +21,7 @@ clearance 5 mm = nero/clearance.CLEARANCE_MIN (ASSUMED, read from the backend), 
 """
 from __future__ import annotations
 
+import contextlib
 import importlib
 import math
 
@@ -38,7 +39,19 @@ END_CARD = "nero/results/base_end_error_2026-11-22/CARD.json"                   
 
 
 _BACKEND_OVERRIDE = None       # use_backend(): a module with base_sweep's calls (the measured-set backend adapters/geom_world); None = the truth backend
-REVIEW_BASE_CLEARANCE_M = None # DIAGNOSTIC ONLY (USER 11-23 "Search + review the 5 mm"): set per run from GeoCfg.review_base_clearance_m; None = the backend CLEARANCE_MIN (ASSUMED 5 mm)
+REVIEW_BASE_CLEARANCE_M = None # DIAGNOSTIC ONLY (USER 11-23 "Search + review the 5 mm"): set ONLY through review_clearance(); None = the backend CLEARANCE_MIN (ASSUMED 5 mm)
+
+
+@contextlib.contextmanager
+def review_clearance(m):
+    """inside the block the base-move sweep clearance is `m` [m] (None = the backend CLEARANCE_MIN); the previous value is restored on exit, also on an exception.
+    DIAGNOSTIC ONLY (USER 11-23): `m` is never the adopted value."""
+    global REVIEW_BASE_CLEARANCE_M
+    old, REVIEW_BASE_CLEARANCE_M = REVIEW_BASE_CLEARANCE_M, (None if m is None else float(m))
+    try:
+        yield REVIEW_BASE_CLEARANCE_M
+    finally:
+        REVIEW_BASE_CLEARANCE_M = old
 
 
 def _base_clr(be):
@@ -79,7 +92,6 @@ def default_backend():
     return importlib.import_module("world_model.v2.backends.base_sweep")
 
 
-import contextlib
 
 
 @contextlib.contextmanager

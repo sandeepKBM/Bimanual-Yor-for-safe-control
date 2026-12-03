@@ -29,7 +29,7 @@ def test_measure_reads_truth_goal_under_set_override(monkeypatch):
     seen = {}
     es = SimpleNamespace(now=dict(obj_tilt_deg=0.0, cup_tilt_deg=0.0))
     monkeypatch.setattr(OCM, "from_carry", lambda ep, finished, pre_hold_viol: es)
-    monkeypatch.setattr(OCM.GL, "check_goal", lambda goal, s: seen.setdefault("goal", goal) and OCM.Row("goal", True))
+    monkeypatch.setattr(OCM.GL, "check_goal", lambda goal, s: seen.setdefault("goal", goal) and OCM.Row("goal", True, guarantee="runtime"))
     monkeypatch.setattr(OCM.GL, "derive", lambda goal, now: dict(xy_err=0.0))
     monkeypatch.setattr(OCM.OC, "classify", lambda *a, **k: SimpleNamespace(record=lambda: {}))
     ep = SimpleNamespace(world=w, in_R=lambda: (True, ""))

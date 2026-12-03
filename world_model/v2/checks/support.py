@@ -2,7 +2,7 @@
 
 The object's contact shape comes from TaskDef.shape: Rect(lx, ly) (box, tray) or Disc(r) (pot, pan: bottom disc, MODEL r = pan_radius + pan_wall_t).
 For every vertex pi = (m, m c) of the contents set the total COM is  c_tot = dest + R(obj_yaw) (M_empty com_empty + m c)_xy / (M_empty + m),  M = M_empty + m;
-com_empty and c are in the object frame, so the offset turns with the object (R(obj_yaw); obj_yaw = 0 when the geometry gives none).
+com_empty and c are in the object frame, so the offset turns with the object (R(obj_yaw); no geo = yaw 0; a geo dict must carry obj_yaw).
 Rect:  c_tot inside (rect around dest) intersected with the support top.
 Disc:  also || c_tot - dest || <= r (the test is convex in pi, so its worst case over the contents polytope is at a vertex: exact).
 Guarantee: proof under MODEL (rigid object on a flat support, at rest iff the total COM is over the contact shape).  The placement error is NOT covered.
@@ -56,15 +56,18 @@ def support_row(t: TaskDef, dest_xy, sup_x, sup_y, empty_mass, empty_com, conten
             hx, hy = float(geo["footprint"][0]) / 2, float(geo["footprint"][1]) / 2
     else:
         raise ValueError(f"task {t.name} has no support shape")
-    oriented = bool(geo and geo.get("sup_yaw") is not None and (abs(float(geo.get("sup_yaw", 0.0))) > 0.0 or abs(float(geo.get("obj_yaw", 0.0))) > 0.0))
+    obj_yaw = _need_yaw(geo, "obj_yaw") if geo else 0.0                  # no geo = the axis-aligned world (yaw 0); a geo dict must carry the yaw
+    if geo and (geo.get("sup_centre") is not None or geo.get("sup_half") is not None):
+        _need_yaw(geo, "sup_yaw")                                         # an oriented support rectangle without its yaw is not a rectangle
+    oriented = bool(geo and geo.get("sup_yaw") is not None and (abs(float(geo["sup_yaw"])) > 0.0 or abs(obj_yaw) > 0.0))
     if oriented:
-        planes = _planes(dest, hx, hy, float(geo.get("obj_yaw", 0.0)), geo.get("sup_centre"), geo.get("sup_half"), float(geo.get("sup_yaw", 0.0)), sup_x, sup_y)
+        planes = _planes(dest, hx, hy, obj_yaw, geo.get("sup_centre"), geo.get("sup_half"), float(geo["sup_yaw"]), sup_x, sup_y)
         x0 = x1 = y0 = y1 = 0.0
     else:
         x0, x1 = max(dest[0] - hx, sup_x[0]), min(dest[0] + hx, sup_x[1])
         y0, y1 = max(dest[1] - hy, sup_y[0]), min(dest[1] + hy, sup_y[1])
     com_e = np.asarray(empty_com, float)
-    R_obj = _rot(float(geo.get("obj_yaw", 0.0)) if geo else 0.0)
+    R_obj = _rot(obj_yaw)
     worst, worst_v = np.inf, None
     for pi in contents.pi_vertices():
         M = empty_mass + pi[0]
@@ -81,6 +84,14 @@ def support_row(t: TaskDef, dest_xy, sup_x, sup_y, empty_mass, empty_com, conten
     return Row("support_dest", bool(worst >= 0.0), margin=worst, unit="m", guarantee="proof", worst=dict(worst_v or {}, **reg),
                assumptions=dict(model=GUARANTEE, dest_xy=[float(dest[0]), float(dest[1])]),
                why="" if worst >= 0.0 else f"total COM leaves the contact shape by {-worst:.4f} m (contents m={worst_v['m']} kg)")
+
+
+def _need_yaw(geo, key):
+    """geo[key] as a float; a geo dict without it raises (a missing yaw is not 0: the COM offset and the contact rectangle would silently stay unrotated)."""
+    v = geo.get(key)
+    if v is None:
+        raise ValueError(f"support_row: geo has no {key!r} (have {sorted(geo)}); a yaw is never defaulted to 0")
+    return float(v)
 
 
 def _planes(dest, hx, hy, obj_yaw, sup_centre, sup_half, sup_yaw, sup_x, sup_y):
@@ -164,7 +175,7 @@ def _support_row_set(t, dest, sup_x, sup_y, empty_mass, empty_com, contents, geo
     hx, hy = fx / 2, fy / 2
     hs = np.asarray(b["sup_half_lo"], float)
     sup_c = np.asarray(geo.get("sup_centre") if geo.get("sup_centre") is not None else ((sup_x[0] + sup_x[1]) / 2, (sup_y[0] + sup_y[1]) / 2), float)
-    sup_yaw, obj_yaw = float(geo.get("sup_yaw", 0.0)), float(geo.get("obj_yaw", 0.0))
+    sup_yaw, obj_yaw = _need_yaw(geo, "sup_yaw"), _need_yaw(geo, "obj_yaw")
     e_sup = np.asarray(b["obj_pos_hw"], float) + np.asarray(b["sup_centre_hw"], float)        # the landing point and the support centre both move: one box of the summed half-widths
     com_e = np.asarray(empty_com, float)
     yhw = float(b["obj_yaw_hw"])

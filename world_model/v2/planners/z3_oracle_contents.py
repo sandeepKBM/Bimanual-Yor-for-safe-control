@@ -190,6 +190,23 @@ def _row(name, ok, margin=None, guarantee="", why=""):
     return dict(name=name, ok=bool(ok) if ok is not None else None, margin=None if margin is None or not math.isfinite(float(margin)) else float(margin), guarantee=str(guarantee), why=str(why)[:600])
 
 
+def _min_margin(rows_):
+    """-> (min over the finite numeric margins or None, number of NaN margins).  A NaN margin is no measurement: it is counted, never dropped silently."""
+    ms, nan = [], 0
+    for x in rows_:
+        m = x.get("margin")
+        if isinstance(m, (int, float)) and not isinstance(m, bool):
+            if math.isnan(m):
+                nan += 1
+            elif math.isfinite(m):
+                ms.append(m)
+    return (min(ms) if ms else None), nan
+
+
+def _nan_note(nan):
+    return f"{nan} NaN margin(s) not in the minimum" if nan else ""
+
+
 def _from_checker_row(r):
     return _row(r.name, r.ok, r.margin, r.guarantee, r.why)
 
@@ -397,6 +414,12 @@ class Oracle:
         wall["d_rule1"] = time.time() - ts
         prog = vals["recovery"]
         failing = []
+        if not recs:                                           # run_cell returned no record: no Rule 1 row exists, which is missing (never a pass)
+            nm = f"rule1[none:{prog}]"
+            rows.append(_row(nm, False, None, "missing", "run_cell returned no Rule 1 record"))
+            r_ = fail("d_rule1", [Learned("block_exact", dict(vals), theta, "MISSING row(s), no information: Rule 1 returned no record for this (plan, theta) (never a generalised block)", free=())], can_continue=True)
+            if r_ is not None:
+                return r_
         for rec in recs:
             nm = f"rule1[{rec['step']}:{rec['seg']}:{prog}]"
             pp = rec.get("per_program", {})
@@ -406,8 +429,8 @@ class Oracle:
             elif "all_rows" in rec and not pp:           # a base_move record (no per_program): judged on its own admitted / all_rows / guarantee (11-17)
                 bad = [x for x in rec["all_rows"] if not x.get("ok")]
                 if rec.get("admitted"):
-                    ms = [x.get("margin") for x in rec["all_rows"] if isinstance(x.get("margin"), (int, float)) and math.isfinite(x["margin"])]
-                    rows.append(_row(nm, True, min(ms) if ms else None, rec.get("guarantee", "")))
+                    m, nan = _min_margin(rec["all_rows"])
+                    rows.append(_row(nm, True, m, rec.get("guarantee", ""), _nan_note(nan)))
                 else:
                     why = "; ".join(f"{x['name']}: {(x.get('why') or x['guarantee'])[:140]}" for x in bad[:3])
                     rows.append(_row(nm, False, None, rec.get("guarantee") or "refuted", f"{len(rec['all_rows'])} rows, failing: {why}"))
@@ -421,11 +444,10 @@ class Oracle:
                     rows.append(_row(nm, False, None, "refuted", rec.get("refusal", "admitted only by a program the executor cannot run yet")))
                     failing.append(nm)
                 elif p["ok"]:
-                    m = None
+                    m, nan = None, 0
                     if rec.get("admitted") and rec.get("program") == prog:
-                        ms = [x.get("margin") for x in rec["admission"]["rows"] if isinstance(x.get("margin"), (int, float)) and math.isfinite(x["margin"])]
-                        m = min(ms) if ms else None
-                    rows.append(_row(nm, True, m, rec.get("guarantee", "")))
+                        m, nan = _min_margin(rec["admission"]["rows"])
+                    rows.append(_row(nm, True, m, rec.get("guarantee", ""), _nan_note(nan)))
                 else:
                     why = "; ".join(f"{f['name']}: {(f.get('why') or f['guarantee'])[:140]}" for f in p["failing"][:3])
                     rows.append(_row(nm, False, None, "refuted", f"{p['n_rows']} rows, failing: {why}"))

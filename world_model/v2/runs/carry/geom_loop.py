@@ -632,9 +632,12 @@ def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
     r = None
     from world_model.v2.proposer import mock as MK
     MK.set_current_world(i)                                                      # a mock re-ask through a new object uses THIS world, never the worker's previous world
-    BR.REVIEW_BASE_CLEARANCE_M = gcfg.review_base_clearance_m                    # None (the default) = the backend CLEARANCE_MIN
+    clr_stack = contextlib.ExitStack()                                           # restores the review clearance on every exit (finally below)
+    clr_stack.enter_context(BR.review_clearance(gcfg.review_base_clearance_m))   # None (the default) = the backend CLEARANCE_MIN
     if gcfg.review_base_clearance_m is not None:
         rec["assumptions"].append(f"DIAGNOSTIC review: base-move sweep clearance {gcfg.review_base_clearance_m * 1e3:g} mm in place of CLEARANCE_MIN (ASSUMED 5 mm); not the adopted value")
+    else:
+        rec["assumptions"].append("base-move sweep clearance in force: the backend CLEARANCE_MIN (ASSUMED 5 mm); no review value")
     try:
         if BR._BACKEND_OVERRIDE is not None:
             raise RuntimeError("a backend override is active at entry (a previous world leaked it)")
@@ -647,6 +650,7 @@ def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
     except Exception as e:
         rec.update(outcome="error", refused_by="error", refusal=dict(code="error", why=f"{task} w{i:02d}: {e!r}"[:400], phase=getattr(r, "phase", ""), tb=traceback.format_exc()[-1500:]))
     finally:
+        clr_stack.close()
         leaked = BR._BACKEND_OVERRIDE is not None
         if leaked:
             BR._BACKEND_OVERRIDE = None

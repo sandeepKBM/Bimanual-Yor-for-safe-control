@@ -23,7 +23,7 @@ class Row:
     ok: bool
     margin: float | None = None          # > 0 inside; None when not evaluated (missing)
     unit: str = ""
-    guarantee: str = "runtime"
+    guarantee: str | None = None        # required: one of KINDS (no default; a Row without it raises)
     worst: Any = None                    # the binding case / per-term margins
     n: int | None = None                 # samples behind a sampled row
     eps_upper: float | None = None       # one-sided upper bound on the failure rate (sampled rows)
@@ -31,6 +31,8 @@ class Row:
     why: str = ""
 
     def __post_init__(self):
+        if self.guarantee is None:
+            raise ValueError(f"Row {self.name!r}: guarantee= is required; have {KINDS}")
         if self.guarantee not in KINDS:
             raise ValueError(f"unknown guarantee {self.guarantee!r}; have {KINDS}")
 

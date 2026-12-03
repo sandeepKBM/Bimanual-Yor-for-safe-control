@@ -103,7 +103,7 @@ class NoCalibration(Exception):
 
 def claw_read_spec(task: str, nb: float) -> TH.ReadingSpec:
     """the claw_guard read of the TOTAL carried mass: y = M + n, |n| <= EPS_FREE + nb.
-      EPS_FREE  MEASURED: probe_calib_claw_guard_2026-11-12/CALIB.json eps.EPS_FREE (max over the calibration worlds of every calibrated task of the noise-free read residual,
+      EPS_FREE  MEASURED: probe_calib_claw_guard_2026-12-03/CALIB.json eps.EPS_FREE (max over the calibration worlds of every calibrated task of the noise-free read residual,
                 free-hanging at the probe pose).  Its transfer to a mid-carry read at another pose is ASSUMED.
       nb        ASSUMED: the probe's propagated joint-torque noise, TAU_NOISE (0.05 Nm per joint, ASSUMED, probe.py) through |pinv(J^T)_z| of both arms, summed over joints and arms,
                 = probe.read()'s nb formula, here the MAX over this task's path samples (Ctx.read_nb).
@@ -1115,13 +1115,8 @@ def _sweep_job(a):
     world, geo, prev, pose, rem = a[:5]
     be_name = a[5] if len(a) > 5 else None
     review = a[6] if len(a) > 6 else None
-    old = BR.REVIEW_BASE_CLEARANCE_M
-    BR.REVIEW_BASE_CLEARANCE_M = review
-    try:
-        with (BR.use_backend(importlib.import_module(be_name)) if be_name else contextlib.nullcontext()):
-            return BR.check_continuation(world, geo, prev, pose, rem, backend=BR.default_backend())
-    finally:
-        BR.REVIEW_BASE_CLEARANCE_M = old
+    with BR.review_clearance(review), (BR.use_backend(importlib.import_module(be_name)) if be_name else contextlib.nullcontext()):
+        return BR.check_continuation(world, geo, prev, pose, rem, backend=BR.default_backend())
 
 
 def base_stop_record(ctx: Ctx, model: PathModel, theta_t: TH.ThetaSet, ix: int, skills=None, card=None, level=None) -> dict:

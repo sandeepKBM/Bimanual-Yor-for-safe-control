@@ -248,10 +248,14 @@ def _qz(a):
     return np.array([np.cos(a / 2), 0.0, 0.0, np.sin(a / 2)])
 
 
-def _dist(m, d, a, b, dmax=DMAX):
+def _dist(m, d, a, b, dmax=DMAX, unverified=None):
+    """distance of two geoms [m] (capped at dmax): the convex-hull GJK (nero/clearance._dist); a geom type without a hull (sphere / capsule) takes MuJoCo's mj_geomDistance instead
+    (MODEL, compared with the analytic distance in tests/fast/test_cert_fail_closed.py).  `unverified` (a set, when given) receives (a, b) of every pair that took that branch."""
     try:
         return float(CL._dist(m, d, a, b, dmax))
-    except NotImplementedError:                                   # a geom type without a hull (sphere / capsule): the MuJoCo distance (not verified for these)
+    except NotImplementedError:
+        if unverified is not None:
+            unverified.add((int(a), int(b)))
         return float(mujoco.mj_geomDistance(m, d, a, b, dmax, np.zeros(6)))
 
 
@@ -270,11 +274,11 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
     pair_margin(geom_name) -> [m] (11-21, MEASURED arm path deviation): subtracted from the distance of every pair whose first geom is the named arm geom (so a pair must clear by clearance_min + its geom's deviation).
     load_margin: [m] subtracted from every distance of the group "load" (the carried crate can sit up to this far from its point pose: set backend, M3; 0 = unchanged).
     -> dict(min_dist, worst=dict(seg, pose, group, pair, dist), by_segment {seg: min}, n_poses, n_pairs, clearance_min, ok)."""
+    qh = q_hold if q_hold is not None else hold_q(world)         # raises nyu_hold.GraspUnreachable when the hold pose cannot be solved; the pot-capture arm pose of _episode is a geometry carrier only, never a hold
     ep = _episode(world)
     m = ep.m
     d = mujoco.MjData(m)
     d.qpos[:] = ep.d.qpos
-    qh = q_hold if q_hold is not None else hold_q(world)
     for s in C.SIDES:
         d.qpos[ep.addr[s]] = np.asarray(qh[s], float)
         if claw_frac is not None:
@@ -317,6 +321,7 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
     dmax = cutoff(clearance_min, load_margin, max(pm_max, 0.0))
     best = dict(dist=dmax)
     by_seg, n_pairs = {}, 0
+    unverified = set()                                            # pairs distanced by mj_geomDistance (no hull): reported in the result
     if q_per_pose is not None and len(q_per_pose) != len(poses):
         raise ValueError("sweep: q_per_pose needs one arm configuration per pose")
     for ip, (seg, x, y, yaw) in enumerate(poses):
@@ -344,7 +349,7 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
                     if g1 in rad and g2 in rad and np.linalg.norm(d.geom_xpos[g1] - d.geom_xpos[g2]) - rad[g1] - rad[g2] > dmax:
                         continue                                  # all hull points lie within rad of the geom origin: no pair closer than dmax (margins included in dmax)
                     n_pairs += 1
-                    dist = _dist(m, d, g1, g2, dmax)
+                    dist = _dist(m, d, g1, g2, dmax, unverified)
                     if load_margin and (grp == "load" or g2 in load_set):      # MODEL: the crate may sit up to load_margin from its point pose, whether it rides or stands (load_rides=False)
                         dist -= load_margin
                     if pair_margin is not None:
@@ -355,5 +360,6 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
                         best = dict(dist=float(dist), seg=int(seg), pose=[float(x), float(y), float(yaw)], group=grp, pair=[gname(g1), gname(g2)])
     md = float(best["dist"])
     return dict(min_dist=md, worst={k: v for k, v in best.items() if k != "dist"} | dict(dist=md), by_segment={int(k): v for k, v in sorted(by_seg.items())},
-                n_poses=len(poses), n_pairs=int(n_pairs), clearance_min=float(clearance_min), cutoff_m=float(dmax), ok=bool(md >= clearance_min),
+                n_poses=len(poses), n_pairs=int(n_pairs),
+                n_unverified_pairs=len(unverified), unverified_pairs=sorted([gname(a), gname(b)] for a, b in unverified), clearance_min=float(clearance_min), cutoff_m=float(dmax), ok=bool(md >= clearance_min),
                 tag="MODEL kinematic sweep; convex-hull GJK distance (nero/clearance._dist) on collision geoms; no path-tracking margin")

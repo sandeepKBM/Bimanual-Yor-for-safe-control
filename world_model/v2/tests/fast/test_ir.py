@@ -182,7 +182,7 @@ def test_two_box_stack_spec_uses_only_support_and_inside():
     bottom = ent("bottom", BoxShape([0.05, 0.05, 0.05]), unc=True)
     top = ent("top", BoxShape([0.05, 0.05, 0.05]), unc=True)
     spec = ir.from_dict({"and": [{"support": {"a": "top", "b": "bottom"}},
-                                 {"inside": {"a": "bottom", "b": "table"}},
+                                 {"inside": {"a": "bottom", "b": "table", "margin": 0.0}},
                                  {"upright": {"a": "top", "theta_max": 0.05}}]},
                         {"table": table, "bottom": bottom, "top": top}, {})
     zero = np.zeros(3)

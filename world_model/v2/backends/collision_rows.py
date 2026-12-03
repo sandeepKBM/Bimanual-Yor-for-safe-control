@@ -219,6 +219,7 @@ class _Scene:
         self.load_g = load
         self.cap = dict(arm_arm=CL._DMAX, arm_world=CL._DMAX, obj_world=carry._OBJ_WORLD_DMAX)
         self.moving = set(allrobot) | set(load)                                  # world geoms never move (speed 0)
+        self.static = set(world) | set(wld)                                      # world geoms: speed 0 in _pair_speed (every other pair geom must be in `moving`)
         self.rad = {g: _radius(m, g) for g in self.moving | set(world) | set(wld)}
         self.free = [(int(m.jnt_qposadr[j]), j) for j in range(m.njnt) if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE and (m.joint(j).name or "") != "floating_base"]
         jb = [j for j in range(m.njnt) if (m.joint(j).name or "") == "floating_base"]
@@ -469,11 +470,15 @@ def _geom_speeds(sc, X, R, dt):
 
 
 def _pair_speed(sc, c, sp, nint):
+    def speed(g):
+        if g < 0 or g in sc.static:
+            return np.zeros(nint)                                         # a world geom / the floor does not move
+        if g not in sp:
+            raise KeyError(f"_pair_speed: robot/load geom {g} of a {c} pair is not in sc.moving (its speed would be 0)")
+        return sp[g]
     cols = []
     for a, b in sc.pairs[c]:
-        sa = sp.get(a, np.zeros(nint))
-        sb = sp.get(b, np.zeros(nint)) if b >= 0 else np.zeros(nint)      # a world geom / the floor does not move
-        cols.append(sa + sb)
+        cols.append(speed(a) + speed(b))
     return np.array(cols).T if cols else np.zeros((nint, 0))
 
 

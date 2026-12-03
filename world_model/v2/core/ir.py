@@ -310,6 +310,9 @@ def _dist_bvls(c, G):
     return float(np.linalg.norm(G @ res.x + c))
 
 
+FAR_DEFAULT_M = 3.0     # ASSUMED [m]: a clear distance above this is returned as a lower bound (a speed cut-off, not a safety bound; same value as Clear.far)
+
+
 def sd_exact(c, G, tol=1e-9, far=np.inf):
     """EXACT signed distance of the origin to the 3-D zonotope Z = c + G [-1,1]^m (> 0 outside: the distance; < 0 inside: minus the distance to the boundary).
     Full-dimensional Z: the facets of Z are among the planes n_ij = g_i x g_j / |.|, so with h(n) = n.c + sum_l |n.g_l| (support function) the origin is inside iff
@@ -467,7 +470,7 @@ class Clear(Node):
     d: float = 0.0
     tag: str = ""
     exact: bool = False
-    far: float = 3.0
+    far: float = FAR_DEFAULT_M
 
     def _sets(self, state, robust):
         """A and B as zonotopes in the common (world or shared parent) frame."""
@@ -765,6 +768,11 @@ def from_dict(d, ents: dict, params: dict) -> Node:
             return shrink(ent(x["shrink"]["of"]), float(val(x["shrink"]["by"])))
         raise ValueError(x)
 
+    def need(v, key, form):
+        if key not in v:
+            raise ValueError(f"spec form {form!r} has no {key!r} (have {sorted(v)}); no default: 0 would be a weaker spec than the author may intend")
+        return v[key]
+
     (k, v), = d.items()
     if k == "and":
         return And(*[from_dict(c, ents, params) for c in v])
@@ -776,13 +784,13 @@ def from_dict(d, ents: dict, params: dict) -> Node:
         cls = G if k == "G" else F
         return cls(from_dict(v["of"], ents, params), val(v.get("lo", 0)), val(v.get("hi")))
     if k == "inside":
-        return Inside(ent(v["a"]), ent(v["b"]), float(val(v.get("margin", 0.0))), tag=v.get("tag", ""))
+        return Inside(ent(v["a"]), ent(v["b"]), float(val(need(v, "margin", "inside"))), tag=v.get("tag", ""))
     if k == "upright":
         return Upright(ent(v["a"]), float(val(v["theta_max"])), tag=v.get("tag", ""))
     if k in ("clear", "clear_egress"):
         cls = Clear if k == "clear" else ClearEgress
-        return cls(ent(v["a"]), ent(v["b"]), float(val(v.get("d", 0.0))), tag=v.get("tag", ""), exact=bool(v.get("exact", k == "clear_egress")),
-                   far=float(val(v.get("far", 3.0))))
+        return cls(ent(v["a"]), ent(v["b"]), float(val(need(v, "d", k))), tag=v.get("tag", ""), exact=bool(v.get("exact", k == "clear_egress")),
+                   far=float(val(v.get("far", FAR_DEFAULT_M))))
     if k == "support":
         return Support(ent(v["a"]), ent(v["b"]), tag=v.get("tag", ""))
     raise ValueError(f"unknown spec form {k!r}")
