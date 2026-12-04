@@ -8,8 +8,17 @@ from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.backends.carry import nyu_hold as NH
 from world_model.v2.core.geometry import GeometryMissing
 
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
 TASK = "box_bookcase"
 _W = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    """step 5: BASE_END_ERROR_CARD is None until re-measured, so path_clear (carrying) answers MISSING; stand-in card (test data, not a measurement): margin 0, tagged SYNTHETIC TEST FIXTURE.
+    These tests check the answer's equality with the direct sweep, not a margin value."""
+    return synthetic_loaded_card_module
 
 
 def _world(i):

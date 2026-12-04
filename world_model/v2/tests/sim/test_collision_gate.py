@@ -91,3 +91,12 @@ from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_modu
 @pytest.fixture(scope="module", autouse=True)
 def _synthetic_loaded_card(synthetic_loaded_card_module):
     return synthetic_loaded_card_module
+
+
+from world_model.v2.stack.tests.synthetic_card import default_plan_cmd_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _default_plan_cmd(default_plan_cmd_module):
+    """step 5: the default plan carries no base command; stand-in command 0.25 (test data, see stack/tests/synthetic_card.py)."""
+    return default_plan_cmd_module

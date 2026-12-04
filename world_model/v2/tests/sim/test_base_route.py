@@ -239,3 +239,12 @@ def test_carry_end_error_worst_corner(tmp_path):
     assert err == pytest.approx(math.hypot(0.03, 0.04)) and tag.startswith("MEASURED ") and src == str(p)
     assert BR.carry_end_error(0.5, "box_bookcase", R1, str(p))[0] is None
     assert BR.carry_end_error(0.25, "box_bookcase", (("line", 1.5),), str(p))[0] is None            # outside the card's line range
+
+
+from world_model.v2.stack.tests.synthetic_card import default_plan_cmd_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _default_plan_cmd(default_plan_cmd_module):
+    """step 5: the default plan carries no base command; stand-in command 0.25 (test data, see stack/tests/synthetic_card.py)."""
+    return default_plan_cmd_module

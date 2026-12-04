@@ -41,6 +41,7 @@ pytestmark = pytest.mark.skipif(STUDY is None, reason="scene-study runs/ not fou
 TASK, CRATE, START, GOAL = "box_bookcase", "crate", "counter", "bookcase_l1_floor"
 F7 = G.FIELDS
 CMDS = (0.25, 1.0)             # the base commands the rows are compared at (grid points 0.25 and 1.0 of core/base_box.CARD_GRID)
+ACC_SOURCE = "measured"      # the installed MPC acceleration card (core/results.BASE_ACCEL_CARD)
 N_WORLDS = 5                    # study worlds (sets) in the gate; the owner run uses --worlds
 N_RANDOM = 4                    # random members per set in the pytest run (ASSUMED, cost: a build is ~5 s); the owner run uses 200
 SEED = 20261120                 # rng seed of the random sizes: default_rng(SEED + world index)
@@ -96,7 +97,7 @@ def _eval_member(args):
         return dict(error=str(e)[:80])
     out = {}
     for L in CMDS:
-        acc = BT.accels(L, "measured")
+        acc = BT.accels(L, ACC_SOURCE)
         out[L] = {f"{row}@{k}": f(ctr) for k, ctr in ctrs.items()
                   for row, f in (("base_tip", lambda c: BTIP.tip_row(mm, c, BT.polygons(TASK), acc).margin), ("base_torque", lambda c: BM.torque_row(env, c, acc).margin))}
     return out
@@ -221,7 +222,7 @@ def test_wrappers_return_the_worst():
 
     def tip_worst(L):
         from world_model.v2.checks import base_tip as BTIP
-        acc, vals = BT.accels(L, "measured"), []
+        acc, vals = BT.accels(L, ACC_SOURCE), []
         for _, w in sv:
             mm0, c0 = BT.mass_model(TASK, w), CS.contents_at(contents, w)
             for _, sh in shifts:
@@ -229,16 +230,16 @@ def test_wrappers_return_the_worst():
                 vals.append(BTIP.tip_row(BT.shift_mass_model(mm0, sh), c, BT.polygons(TASK), acc).margin)
         return min(vals)
     tipw = {L: tip_worst(L) - BT_ALLOW for L in CMDS}
-    lvl, rows = BE.pick_command(TASK, type("S", (), {"contents": contents})(), CMDS, "measured", world=gw)
+    lvl, rows = BE.pick_command(TASK, type("S", (), {"contents": contents})(), CMDS, ACC_SOURCE, world=gw)
     for L in CMDS:
         for row in ("base_tip", "base_torque"):
             want = tipw[L] if row == "base_tip" else min(p[L][f"{row}@light"] for p in per)      # base_envelope.pick_command: base_tip = base_tip_model's row (size vertices x 8 COM corners, minus the ASSUMED allowance); base_torque = size vertices
             assert rows[L][row].margin == pytest.approx(want, abs=1e-9), (L, row)
             sv_info = rows[L][row].assumptions["size_vertices"]
             assert sv_info["n_vertices"] == len(sv) * (len(shifts) if row == "base_tip" else 1) and rows[L][row].guarantee in ("sampled",)
-    tq = BE.torque_row(TASK, contents, 1.0, "measured", world=gw)
+    tq = BE.torque_row(TASK, contents, 1.0, ACC_SOURCE, world=gw)
     assert tq.margin == pytest.approx(min(p[1.0]["base_torque@light"] for p in per), abs=1e-9)
-    l2, trows = BT.pick_command(TASK, type("S", (), {"contents": contents})(), CMDS, "measured", world=gw)
+    l2, trows = BT.pick_command(TASK, type("S", (), {"contents": contents})(), CMDS, ACC_SOURCE, world=gw)
     for L in CMDS:
         assert trows[L].margin == pytest.approx(tipw[L], abs=1e-9)
         assert trows[L].assumptions["size_vertices"]["allowance_m"] == BT_ALLOW and "ASSUMED" in trows[L].assumptions["size_vertices"]["allowance_tag"]

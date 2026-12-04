@@ -34,3 +34,12 @@ def test_base_height_refusal_over_set_is_planrefused_not_nameerror(synthetic_loa
         BR.check(inp.world, "box_behind", inp.wp, g, CCP.CLEAR_M["box"], backend=_WideSet(0.5))
     assert e.value.info["reason"] == "base_height"
     assert "worst end of the measured set" in str(e.value)
+
+
+from world_model.v2.stack.tests.synthetic_card import default_plan_cmd_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _default_plan_cmd(default_plan_cmd_module):
+    """step 5: the default plan carries no base command; stand-in command 0.25 (test data, see stack/tests/synthetic_card.py)."""
+    return default_plan_cmd_module

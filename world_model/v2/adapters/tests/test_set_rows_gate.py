@@ -381,6 +381,9 @@ def test_default_route_compiles_with_cold_cache(tmp_path):
     card.write_text(json.dumps(synthetic_card()))
     code = ("from world_model.v2.planners import closed_chain as CCP, base_route as BR\n"
             f"BR.END_CARD = {str(card)!r}\n"
+            "import dataclasses\n"                                      # step 5: the default plan carries no base command; stand-in 0.25 (test data, see stack/tests/synthetic_card.py)
+            "_o = CCP.default_waypoint_form\n"
+            "CCP.default_waypoint_form = lambda *a, **k: (lambda r: (r[0], dataclasses.replace(r[1], base=tuple((b[0], b[1], 0.25) for b in r[1].base))))(_o(*a, **k))\n"
             "inp = CCP._nominal_inputs('box_behind')\n"
             "print('OK', inp.task_name, BR.default_backend().__name__)\n")
     r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=900)

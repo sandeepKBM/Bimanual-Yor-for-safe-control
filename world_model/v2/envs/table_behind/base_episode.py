@@ -370,7 +370,7 @@ def run_loaded(world, box, base="swerve", turn=True, T_lift=1.0, dz=0.02, g0=Fal
         if e_m > ROUTE_TOL_M or abs(e_deg) > ROUTE_TOL_DEG:
             mon._flag("route_unfinished", ep.k * DT, err_mm=1e3 * e_m, yaw_err_deg=e_deg, tol=f"{1e3 * ROUTE_TOL_M:.0f} mm / {ROUTE_TOL_DEG} deg ASSUMED")
         out["g0"] = dict(box=BX.as_dict(box), route_end_err_mm=1e3 * e_m, route_end_yaw_err_deg=e_deg, strict_claw=ep.strict_claw,
-                         U_first=tr["viol"], U_base_flags=sorted(mon.flagged), wheels_off_max=mon.bm.max_off, **mon.finalize(box, ep.F_cap, "ep.track tau_ratio = commanded joint torque / config.tau_limit() (100 Nm per joint, USER 11-05)"))
+                         U_first=tr["viol"], U_base_flags=sorted(mon.flagged), wheels_off_max=mon.bm.max_off, n_hover_steps=mon.bm.n_hover_steps, hover_tilt_max_deg=mon.bm.hover_tilt_max_deg, **mon.finalize(box, ep.F_cap, "ep.track tau_ratio = commanded joint torque / config.tau_limit() (100 Nm per joint, USER 11-05)"))
         if video:
             import imageio
             imageio.mimwrite(video, mon.frames, fps=30, macro_block_size=1)

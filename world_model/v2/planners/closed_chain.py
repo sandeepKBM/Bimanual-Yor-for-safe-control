@@ -270,6 +270,17 @@ def roof_room_worst(be, world, goal_support, zc):
     return roof_lo - (float(gbs["counter"]["top"][1]) + zc + hz)
 
 
+def route_select_cmd() -> float:
+    """the base command the default plan's route is SELECTED at (the whole-route check needs one; admission picks the command later): the highest usable command of the
+    MEASURED acceleration card (USER 2026-12-03 "Highest usable card cmd").  Not an admission: every driven plan is compiled again at the admitted command
+    (proposer/compile.compile_plan(cmd=)), and the route check runs again there.  No usable card command -> PlanRefused (missing_card)."""
+    from world_model.v2.backends import base_tip_model as BTM
+    u = BTM.usable_commands()
+    if not u:
+        raise PlanRefused("route selection: no usable command in the base acceleration card (core/results.BASE_ACCEL_CARD)", reason="missing_card")
+    return max(u)
+
+
 def default_waypoint_form(task, world, backend=None, skip_forms=(), lift_extra_m=0.0):
     """-> (route form, WaypointPlan).  skip_forms: route forms the caller found to fail the whole-route check.  The default plan of a table-behind task (ASSUMED shape, design section 2): lift CLEAR_M -> base_move (TaskDef route R1) -> straight down onto the goal support
     (the route puts the place pose of the object at the pick pose in the robot frame: scene.place_pose_xy), then release.  Arm-space deltas, base frame."""
@@ -293,13 +304,14 @@ def default_waypoint_form(task, world, backend=None, skip_forms=(), lift_extra_m
                               reason="roof_clearance", room_m=float(room))
     be.hold_q(world)                                                   # the default grasp must exist in this world: GraspUnreachable (a PlanRefused, reason grasp_unreachable) fails closed here, before a route is picked
     form, route, _ = BR.default_route_form(td, world, be, skip=skip_forms)
+    sel = route_select_cmd()
     if td.insert_m > 0:        # box_bookcase (USER 11-16): lift -> base route (+ turn) -> insert straight into the compartment at lift height (base-frame +x = toward the bookcase after the turn) -> lower -> release
         # backups (USER 11-17): set_down for every step (landing on the plinth).
         bk = ("set_down", "set_down", "set_down")
         return form, WaypointPlan(("s0_lift", "s1_insert", "s2_place"), ((0.0, 0.0, zc), (ins, 0.0, 0.0), (0.0, 0.0, round(dz, 9))), bk, True,
-                                  ((1, route, None),))
+                                  ((1, route, sel),))
     return form, WaypointPlan(("s0_lift", "s2_place"), ((0.0, 0.0, zc), (0.0, 0.0, round(dz, 9))), ("set_down", "hold"), True,
-                              ((1, route, None),))
+                              ((1, route, sel),))
 
 
 _WORLD_INPUTS = {}

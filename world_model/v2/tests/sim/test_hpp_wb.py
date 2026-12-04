@@ -34,11 +34,11 @@ def wb_run(tmp_path_factory):
     from world_model.v2.runs import hpp_wb_smoke as WS
     tmp_path = tmp_path_factory.mktemp("wb")
     _, w = behind_world("box_bookcase", 3, nominal=False)
-    pj = HPR.build_problem(tmp_path / "p", w, BSW, seed=0, grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
+    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, seed=0, grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
                            budget={k: SHORT_BUDGET_S for k in ("G0", "G1", "P1", "P2", "P3")})
     HPL.run(pj, parts=["G0", "G1", "G2", "P1", "P2", "P3"], cache_dir=str(tmp_path / "cache"))
     out = tmp_path / "wb.json"                                   # load_solution reads <dir>/workers/*/solution.json, then <dir>/solution.json
-    assert WS.main(["--world", "3", "--solution-dir", str(tmp_path / "p"), "--out", str(out)]) == 0
+    assert WS.main(["--world", "3", "--cmd", "0.25", "--solution-dir", str(tmp_path / "p"), "--out", str(out)]) == 0
     r = json.loads(out.read_text())
     r["_dir"] = str(tmp_path / "p")
     return r
@@ -82,3 +82,12 @@ def test_wb_track_runs(wb_run):
 @pytest.mark.xfail(strict=False, reason="one world, plans differ between runs; measured over worlds in H6")
 def test_wb_track_ends_in_R(wb_run):
     assert wb_run["in_R"] is True and wb_run["viol"] is None, (wb_run["R_fail"], wb_run["viol"])
+
+
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    """step 5: BASE_END_ERROR_CARD is None until re-measured; stand-in card (test data, not a measurement): margin 0, tagged SYNTHETIC TEST FIXTURE (stack/tests/synthetic_card.py)."""
+    return synthetic_loaded_card_module

@@ -120,8 +120,8 @@ def _merge(rs):
 def problems(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("hpp_equiv")
     _, w = behind_world("box_bookcase", 0, nominal=True)
-    pe = HPR.build_problem(tmp / "exact", w, BSW, seed=0, grow_mode="exact", robot_convex=False)
-    pf = HPR.build_problem(tmp / "fast", w, BSW, seed=0)                            # the defaults: swept + convex
+    pe = HPR.build_problem(tmp / "exact", w, BSW, cmd=0.25, seed=0, grow_mode="exact", robot_convex=False)
+    pf = HPR.build_problem(tmp / "fast", w, BSW, cmd=0.25, seed=0)                            # the defaults: swept + convex
     return tmp, pe, pf
 
 
@@ -164,3 +164,12 @@ def test_fast_scene_equals_exact_scene(problems, sc, anchor):
     assert r["truth_flips_fast_out_of_band"] == 0                                   # (the exact scene is reported above, not asserted)
     assert max(r["max_dd_free"].values()) <= TOL_DD
     assert r["pairs_fast"] * 5 < r["pairs_exact"] and r["time_ms_fast"]["p50"] < r["time_ms_exact"]["p50"]
+
+
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    """step 5: BASE_END_ERROR_CARD is None until re-measured; stand-in card (test data, not a measurement): margin 0, tagged SYNTHETIC TEST FIXTURE (stack/tests/synthetic_card.py)."""
+    return synthetic_loaded_card_module

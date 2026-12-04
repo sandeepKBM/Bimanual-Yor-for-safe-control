@@ -427,3 +427,12 @@ def test_compile_set_mode_support_without_set_geometry(monkeypatch):
         with pytest.raises(S.PlanRejected) as e:
             PC.compile_plan(plan, TASK, world=gw, build=False, cmd=0.25)
     assert "no crate" in " ".join(e.value.reasons)
+
+
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    """step 5: BASE_END_ERROR_CARD is None until re-measured; stand-in card (test data, not a measurement): margin 0, tagged SYNTHETIC TEST FIXTURE (stack/tests/synthetic_card.py)."""
+    return synthetic_loaded_card_module

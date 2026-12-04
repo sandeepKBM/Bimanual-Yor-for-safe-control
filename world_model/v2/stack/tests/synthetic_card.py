@@ -44,6 +44,36 @@ def synthetic_loaded_card_module(tmp_path_factory):
         yield str(p)
 
 
+# ---- default plan with an explicit base command (step 5, contract rule 1: no default command) ----------------------------------------------------------------------------------------
+# closed_chain.default_waypoint_form selects the table-behind default plan's route at closed_chain.route_select_cmd() (the highest usable command of the INSTALLED acceleration card).
+# These fixtures pin the command of the default plan's base move to a fixed grid command instead, so a test does not move when a card is re-measured: a test stand-in (test data, not
+# an admission); 0.25 = the command the old default level L1 had.
+STAND_IN_CMD = 0.25
+
+
+def _stamp_default_cmd(mp, cmd):
+    import dataclasses
+    from world_model.v2.planners import closed_chain as CCP
+    orig = CCP.default_waypoint_form
+
+    def default_waypoint_form(*a, **k):
+        form, wp = orig(*a, **k)
+        return form, dataclasses.replace(wp, base=tuple((b[0], b[1], cmd) for b in wp.base))
+    mp.setattr(CCP, "default_waypoint_form", default_waypoint_form)
+
+
+@pytest.fixture
+def default_plan_cmd(monkeypatch):
+    _stamp_default_cmd(monkeypatch, STAND_IN_CMD)
+
+
+@pytest.fixture(scope="module")
+def default_plan_cmd_module():
+    with pytest.MonkeyPatch.context() as mp:
+        _stamp_default_cmd(mp, STAND_IN_CMD)
+        yield
+
+
 # ---- arm path-tracking card (nero/arm_track_card): SYNTHETIC TEST FIXTURE (11-21) -------------------------------------------------------------------------------------------------------
 # The measured card (nero/results/arm_track_2026-11-21/CARD.json, n = 53, final leg max 36.4 mm) makes world 2's grasp approach refuse (pinned in adapters/tests/test_arm_track_margin.py).  Plumbing tests
 # that need world 2 to compile use this card instead: margin ARM_DEV_M per leg (0 = the pre-card behaviour).  Not a measurement: tag "SYNTHETIC TEST FIXTURE"; no production fallback.

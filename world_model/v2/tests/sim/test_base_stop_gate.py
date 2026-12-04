@@ -20,8 +20,13 @@ EXPECT_ROWS = {"base_stop.recovery", "base_stop.in_route", "base_stop.at_rest", 
                "base_stop.continuation", "base_stop.goal_support", "base_stop.next_step"}
 
 
+_OLD_LEVEL_CMD = {"L1": 0.25, "L2": 0.5, "L3": 1.0}              # step 5 (contract rule 1): the stored 11-16 plan json predates the card commands; its level strings map to the old L1/L2/L3 commands
+
+
 def _wp():
-    return CCP.WaypointPlan.from_data(json.loads(PLAN.read_text())["compiled"]["wp"])
+    d = json.loads(PLAN.read_text())["compiled"]["wp"]
+    d["base"] = [list(b[:2]) + [_OLD_LEVEL_CMD.get(b[2], b[2])] if len(b) > 2 else b for b in d.get("base", ())]
+    return CCP.WaypointPlan.from_data(d)
 
 
 def _run(tmp_path, env=None):

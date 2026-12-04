@@ -1,8 +1,10 @@
 """robots/yor_base/monitors.py -- base U flags of the table-behind tasks (SIMULATION ONLY).  Moved from smoke.G0Monitor (11-09); the semantics are unchanged.
 
-  wheel_liftoff      MODEL: the two wheels of one support EDGE (same axle or same side) have no floor contact for LIFTOFF_STEPS consecutive steps:
-                     the base pivots about the opposite edge (tip onset).  Not flagged: one wheel off (a rigid 4-wheel base on a plane often stands on 3
-                     wheels) and a diagonal pair off (rocking / hop; seen 11-09 with 2 wheels off at 0.01-0.04 deg base tilt).
+  wheel_liftoff      MODEL: the two wheels of one support EDGE (same axle or same side) have no floor contact for LIFTOFF_STEPS consecutive steps AND the
+                     base is tilted by >= LIFTOFF_TILT_DEG from its start orientation: the base pivots about the opposite edge (tip onset).  Not flagged:
+                     one wheel off (a rigid 4-wheel base on a plane often stands on 3 wheels), a diagonal pair off (rocking / hop; seen 11-09 with 2 wheels
+                     off at 0.01-0.04 deg base tilt), and an edge off with the base level (a hover: the rigid chassis on soft contact pitches by microns;
+                     USER 2026-12-03 "Flag only with tilt").  A hover is recorded (n_hover_steps, hover_tilt_max_deg), not flagged.
   base_world_contact MODEL: a base/torso geom (robot, not an arm, not a wheel) penetrates a world geom other than the floor
   load_world_contact MODEL: the carried object / a mug / the contents penetrate a world geom.  `load_ok` = world geoms the load may touch right now
                      (the episode passes the support tops while the base stands still; the G0 smoke passes none)
@@ -18,6 +20,7 @@ from world_model.v2.robots.yor_base import swerve as SW
 
 EDGES = ((0, 2), (1, 3), (0, 1), (2, 3))   # MODEL: swerve.MODULES = (front_left, back_left, front_right, back_right): front axle, back axle, left side, right side
 LIFTOFF_STEPS = 10        # ASSUMED: 0.05 s debounce of single-step contact flicker
+LIFTOFF_TILT_DEG = 0.1    # ASSUMED, USER 2026-12-03 ("Flag only with tilt"): 2.5 x the largest level-hover tilt seen (0.04 deg, 11-09); a lifted edge below it is a hover
 ROUTE_TOL_M = 0.02        # ASSUMED m (raised to the user 11-09; the place step has no base-error correction yet)
 ROUTE_TOL_DEG = 2.0       # ASSUMED deg
 
@@ -38,17 +41,21 @@ class BaseMonitors:
         self.flagged = set()
         self.flagged_ever = set()                  # 11-12: never reset (reset() clears only the per-window `flagged`); recorded per run
         self.max_off = 0
+        self.n_hover_steps = 0                     # steps with an edge off and the base below LIFTOFF_TILT_DEG (recorded, not a flag)
+        self.hover_tilt_max_deg = 0.0
 
     def reset(self):
         """new window (CarryEpisode.reset_track): flags may be emitted again; the wheel debounce counters keep running."""
         self.flagged = set()
 
     def state(self):
-        return dict(off_floor=self.off_floor.copy(), flagged=set(self.flagged), flagged_ever=set(self.flagged_ever), max_off=self.max_off)
+        return dict(off_floor=self.off_floor.copy(), flagged=set(self.flagged), flagged_ever=set(self.flagged_ever), max_off=self.max_off,
+                    n_hover_steps=self.n_hover_steps, hover_tilt_max_deg=self.hover_tilt_max_deg)
 
     def set_state(self, s):
         self.off_floor, self.flagged, self.max_off = s["off_floor"].copy(), set(s["flagged"]), s["max_off"]
-        self.flagged_ever = set(s.get("flagged_ever", s["flagged"]))     # in the state so a backup branch's flags do not leak into the nominal run's record
+        self.flagged_ever = set(s.get("flagged_ever", s["flagged"]))
+        self.n_hover_steps, self.hover_tilt_max_deg = int(s.get("n_hover_steps", 0)), float(s.get("hover_tilt_max_deg", 0.0))     # in the state so a backup branch's flags do not leak into the nominal run's record
 
     def step(self, d, t, flag, load_ok=frozenset(), base_tilt_deg=float("nan")):
         m = self.m
@@ -72,4 +79,8 @@ class BaseMonitors:
         if edge:
             if base_tilt_deg != base_tilt_deg:                                  # NaN = not given: tilt of the base z axis since the start (as the G0 smoke)
                 base_tilt_deg = float(np.degrees(np.arccos(np.clip((d.xmat[self.base_id].reshape(3, 3) @ self.R0.T)[2, 2], -1.0, 1.0))))
-            flag("wheel_liftoff", t, wheels_off=n_off, edge="+".join(SW.MODULES[i] for i in edge[0]), base_tilt_deg=base_tilt_deg)
+            if base_tilt_deg >= LIFTOFF_TILT_DEG:
+                flag("wheel_liftoff", t, wheels_off=n_off, edge="+".join(SW.MODULES[i] for i in edge[0]), base_tilt_deg=base_tilt_deg)
+            else:
+                self.n_hover_steps += 1
+                self.hover_tilt_max_deg = max(self.hover_tilt_max_deg, float(base_tilt_deg))

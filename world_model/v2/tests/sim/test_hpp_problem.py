@@ -175,3 +175,12 @@ def test_set_problem_uses_point_crate(nom, tmp_path):
     assert np.allclose(Ps["crate_pose"], nom["P"]["crate_pose"], atol=1e-6)
     assert abs(Ps["crate_pose"][2] - grown_T[2, 3]) > 1e-3                           # and not the grown crate
     assert np.allclose(Ps["q_robot"], nom["P"]["q_robot"], atol=1e-6)
+
+
+from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _synthetic_loaded_card(synthetic_loaded_card_module):
+    """step 5: BASE_END_ERROR_CARD is None until re-measured; stand-in card (test data, not a measurement): margin 0, tagged SYNTHETIC TEST FIXTURE (stack/tests/synthetic_card.py)."""
+    return synthetic_loaded_card_module

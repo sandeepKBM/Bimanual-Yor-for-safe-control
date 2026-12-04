@@ -151,6 +151,12 @@ def card_commands() -> tuple:
     return tuple(sorted(float(x) for x in c)) if c else tuple(BX.CARD_GRID)
 
 
+def usable_commands() -> tuple:
+    """the card commands whose entry is usable (PREREG pass rule of the card), sorted; no card -> ()."""
+    c = card().get("commands") or {}
+    return tuple(sorted(float(x) for x, e in c.items() if isinstance(e, dict) and e.get("usable") is True))
+
+
 def accels(cmd: float, source: str = "measured"):
     """dict(line=Accel, turn=Accel) at command `cmd`, or None (source "measured": card entry missing, not usable, or a value not finite -> the caller's row is MISSING).
     "command": both kinds carry the whole command box (a, alpha, w): the MPC commands all three at once (joint rows), ASSUMED caps.
