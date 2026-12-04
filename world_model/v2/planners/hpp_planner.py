@@ -254,7 +254,7 @@ def run(problem_json, timeout_s=None, cache_dir=None, hpp_python=HPP_PYTHON, par
 
 
 NAME = "hpp"
-A_PLAN_DEFAULT = 1.0             # ASSUMED: the acceleration scale a_plan when the task names none (the smoke default of runs/hpp_wb_smoke)
+A_PLAN_DEFAULT = 1.0             # USER 2026-12-04 ("third is good okay"): the acceleration scale a_plan when the task names none (the smoke default of runs/hpp_wb_smoke)
 
 
 class HPPPlanner:
@@ -292,4 +292,4 @@ class HPPPlanner:
         segs, summ = HP.segments(sol, (box.v, box.a, box.w, box.alpha), a_plan=a_plan, cmd=cmd)
         return BimanualPlan(segments=segs, planner=NAME,
                             provenance=dict(base_cmd=cmd, box=BX.as_dict(box), a_plan=a_plan, problem=str(pj), meta=sol.get("_meta"), timing=summ),
-                            assumptions=dict(base_cmd=dict(value=cmd, tag="ASSUMED"), a_plan=dict(value=a_plan, tag="ASSUMED")))
+                            assumptions=dict(base_cmd=dict(value=cmd, tag="ASSUMED"), a_plan=dict(value=a_plan, tag="ASSUMED" if "a_plan" in args else "USER 2026-12-04")))
