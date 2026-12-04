@@ -237,8 +237,8 @@ def test_wrappers_return_the_worst():
             assert rows[L][row].margin == pytest.approx(want, abs=1e-9), (L, row)
             sv_info = rows[L][row].assumptions["size_vertices"]
             assert sv_info["n_vertices"] == len(sv) * (len(shifts) if row == "base_tip" else 1) and rows[L][row].guarantee in ("sampled",)
-    tq = BE.torque_row(TASK, contents, 1.0, ACC_SOURCE, world=gw)
-    assert tq.margin == pytest.approx(min(p[1.0]["base_torque@light"] for p in per), abs=1e-9)
+    tq = BE.torque_row(TASK, contents, CMDS[-1], ACC_SOURCE, world=gw)
+    assert tq.margin == pytest.approx(min(p[CMDS[-1]]["base_torque@light"] for p in per), abs=1e-9)
     l2, trows = BT.pick_command(TASK, type("S", (), {"contents": contents})(), CMDS, ACC_SOURCE, world=gw)
     for L in CMDS:
         assert trows[L].margin == pytest.approx(tipw[L], abs=1e-9)
