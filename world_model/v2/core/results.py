@@ -7,11 +7,12 @@ BASE_END_ERROR_V2_CARD = "/common/users/ss5772/bimanual_data/results/base_end_er
 # MEASURED in sim (runs/base_accel_card.py, base MPC, PREREG.md there): per command x of core/base_box.CARD_GRID, the joint achieved base acceleration peaks per segment
 # kind and the usable flag.  backends/base_tip_model.accels(cmd, "measured") reads it.
 BASE_ACCEL_CARD = "/common/users/ss5772/bimanual_data/results/base_accel_card_2026-12-03d/CARD.json"     # MEASURED: round tyres + MPC (PREREG there); 0.1-0.5 usable, 0.7 and 1 not
-# The MPC cards of the unloaded base (per arms pose), the stop overshoot and the route end error are not measured yet: None = no card (the rows that read
-# them give MISSING, never a substitute).  The per-level cards under nero/results/ measured the removed PathFollower and are not read.
-BASE_UNLOADED_CARD = None
+# MEASURED in sim (runs/end_error_card.py, base MPC, code ac7106d, PREREG.md and MANIFEST.sha256 there; USER 2026-12-04 "Do a"): the unloaded base card per arms pose and
+# the route end-error card, keys <arms>/<cmd:g> and loaded:box_bookcase/<cmd:g>.  The stop overshoot is not measured yet: None = no card (the rows that read it give
+# MISSING, never a substitute).  The per-level cards under nero/results/ measured the removed PathFollower and are not read.
+BASE_UNLOADED_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_2026-12-03/CARD_unloaded.json"
 BASE_STOP_CARD = None
-BASE_END_ERROR_CARD = None
+BASE_END_ERROR_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_2026-12-03/CARD_end_error.json"
 
 # the restructure golden store runs/goldens.py checks against by default (OSMesa; README.txt there names the commit, and per smoke the cause and ruling of each change).
 GOLDEN_STORE = "/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-12-03_fix"

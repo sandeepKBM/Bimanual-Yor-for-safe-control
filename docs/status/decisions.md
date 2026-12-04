@@ -28,6 +28,7 @@ full. What is built and tested: `docs/status/current_state_2026-11-17.md`. Rulin
 
 | Date | Ruling | Status | Code / record |
 |---|---|---|---|
+| 2026-12-04 | **Base MPC cards: install the current-code (12-03) unloaded and end-error cards; the segment-end settle comes at the end of the plan** (USER: "Do a plus the settle in the end"). Owner reading: "a" = install `base_end_error_2026-12-03` (code ac7106d) and keep the line pre-steer fix on branch `presteer-1204`, not merged; "the settle" = option b's settle in the segment end test, built as the last plan item. | ruled | `core/results.py` `BASE_UNLOADED_CARD`, `BASE_END_ERROR_CARD` |
 | 2026-12-04 | **ZED nav camera values stand as built** (USER: "second one what we have works"): the "within arm operational limits" condition of the 2026-12-03 approval needs no change to `ZED_NAV`. | ruled | `perception/cameras.py` `ZED_NAV` |
 | 2026-12-04 | **HPP acceleration scale default `A_PLAN_DEFAULT = 1.0`** (USER: "third is good okay"): used when a task names no `a_plan`. | ruled | `planners/hpp_planner.py` `A_PLAN_DEFAULT` |
 | 2026-12-03 | **The end-error card's approach poses are the 2026-11-21 run's** (USER: "Reuse 11-21 poses (Rec.)"): a fresh prep refuses (the pre-grasp row reads the card being measured); the 18 poses (pregrasp arm pose, C-family routes) are geometry, independent of the base controller. | ruled | `bimanual_data/results/base_end_error_2026-12-03/poses.json` |
