@@ -40,7 +40,7 @@ pytestmark = pytest.mark.skipif(STUDY is None, reason="scene-study runs/ not fou
 
 TASK, CRATE, START, GOAL = "box_bookcase", "crate", "counter", "bookcase_l1_floor"
 F7 = G.FIELDS
-CMDS = (0.25, 1.0)             # the base commands the rows are compared at (grid points 0.25 and 1.0 of core/base_box.CARD_GRID)
+CMDS = (0.25, 0.5)             # the base commands the rows are compared at (grid points of core/base_box.CARD_GRID, both usable in the installed acceleration card)
 ACC_SOURCE = "measured"      # the installed MPC acceleration card (core/results.BASE_ACCEL_CARD)
 N_WORLDS = 5                    # study worlds (sets) in the gate; the owner run uses --worlds
 N_RANDOM = 4                    # random members per set in the pytest run (ASSUMED, cost: a build is ~5 s); the owner run uses 200

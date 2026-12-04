@@ -153,8 +153,8 @@ def card_commands() -> tuple:
 
 def usable_commands() -> tuple:
     """the card commands whose entry is usable (PREREG pass rule of the card), sorted; no card -> ()."""
-    c = card().get("commands") or {}
-    return tuple(sorted(float(x) for x, e in c.items() if isinstance(e, dict) and e.get("usable") is True))
+    from world_model.v2.core.card import usable_commands as _usable
+    return _usable(card())
 
 
 def accels(cmd: float, source: str = "measured"):

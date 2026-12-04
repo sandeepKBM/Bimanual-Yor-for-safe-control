@@ -1,4 +1,4 @@
-"""runs/base_stop_card.py -- MEASURED base-stop card at one card command (port of nero/results/base_stop_card_2026-11-16/measure_base_stop.py to the command-box API).  SIMULATION ONLY,
+"""runs/base_stop_card.py -- MEASURED base-stop card at one card command (port of the frozen 11-16 stop-card script measure_base_stop.py to the command-box API).  SIMULATION ONLY,
 offline, CPU, no VLM, no network, no hardware.
 
 What it measures.  The CURRENT behind-task plan (USER 2026-12-03: the mock proposer's fixture plan, runs/carry/same_worlds._fixture_behind_plan; box_behind | tray6_behind; no proposer call) is carried in world i of

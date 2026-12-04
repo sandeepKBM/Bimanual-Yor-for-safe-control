@@ -45,7 +45,9 @@ def test_pick_command_rows_and_monotone_in_mass(task, bt):
         assert set(rows) == set(BTM.card_commands())
         names = {"base_tip", "base_torque", "claw_dynamic"} | ({"base_open_content"} if task.startswith("tray") else set())
         assert all(set(r) == names for r in rows.values())
-        assert all(r.guarantee == "sampled" for rr in rows.values() for k, r in rr.items() if k in ("base_tip", "base_torque", "claw_dynamic"))     # measured card = sampled
+        usable = set(BTM.usable_commands())
+        assert all(r.guarantee == "sampled" for x, rr in rows.items() if x in usable for k, r in rr.items() if k in ("base_tip", "base_torque", "claw_dynamic"))  # measured card = sampled
+        assert all(not rr["base_tip"].ok and rr["base_tip"].guarantee == "missing" for x, rr in rows.items() if x not in usable)    # no measured box: MISSING, refuses
     assert (lv_hi or 0.0) <= (lv_lo or 0.0)                              # a heavier contents set never gets a higher command
     best = lv_lo
     assert best is None or all(r.ok for r in rows_lo[best].values())

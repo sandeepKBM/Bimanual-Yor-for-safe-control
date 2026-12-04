@@ -52,22 +52,29 @@ def test_hover_counters_round_trip_through_state():
     assert (c.n_hover_steps, c.hover_tilt_max_deg) == (b.n_hover_steps, b.hover_tilt_max_deg)
 
 
-def _card(mp, commands):
-    from world_model.v2.backends import base_tip_model as BTM
-    mp.setattr(BTM, "card", lambda: {"commands": commands})
+def _card(mp, tmp_path, commands):
+    import json
+    from world_model.v2.core import results as RES
+    p = tmp_path / "CARD.json"
+    p.write_text(json.dumps({"commands": commands}))
+    mp.setattr(RES, "BASE_ACCEL_CARD", str(p))
 
 
-def test_route_select_cmd_is_the_highest_usable(monkeypatch):
+def test_route_select_cmd_is_the_highest_usable(monkeypatch, tmp_path):
     from world_model.v2.planners import closed_chain as CCP
-    _card(monkeypatch, {"0.25": {"usable": True}, "0.5": {"usable": True}, "0.7": {"usable": False}, "1": {"usable": False}})
+    _card(monkeypatch, tmp_path, {"0.25": {"usable": True}, "0.5": {"usable": True}, "0.7": {"usable": False}, "1": {"usable": False}})
     assert CCP.route_select_cmd() == 0.5
 
 
-def test_route_select_cmd_without_a_usable_command_refuses(monkeypatch):
+def test_route_select_cmd_without_a_usable_command_refuses(monkeypatch, tmp_path):
+    from world_model.v2.core import results as RES
     from world_model.v2.planners import closed_chain as CCP
-    _card(monkeypatch, {"0.7": {"usable": False}})
+    _card(monkeypatch, tmp_path, {"0.7": {"usable": False}})
     with pytest.raises(PlanRefused):
         CCP.route_select_cmd()
-    _card(monkeypatch, {})
+    _card(monkeypatch, tmp_path, {})
+    with pytest.raises(PlanRefused):
+        CCP.route_select_cmd()
+    monkeypatch.setattr(RES, "BASE_ACCEL_CARD", None)
     with pytest.raises(PlanRefused):
         CCP.route_select_cmd()

@@ -274,8 +274,12 @@ def route_select_cmd() -> float:
     """the base command the default plan's route is SELECTED at (the whole-route check needs one; admission picks the command later): the highest usable command of the
     MEASURED acceleration card (USER 2026-12-03 "Highest usable card cmd").  Not an admission: every driven plan is compiled again at the admitted command
     (proposer/compile.compile_plan(cmd=)), and the route check runs again there.  No usable card command -> PlanRefused (missing_card)."""
-    from world_model.v2.backends import base_tip_model as BTM
-    u = BTM.usable_commands()
+    from world_model.v2.core import results as RES
+    from world_model.v2.core.card import read_card, usable_commands
+    try:
+        u = usable_commands(read_card(RES.BASE_ACCEL_CARD)) if RES.BASE_ACCEL_CARD else ()
+    except (OSError, ValueError):
+        u = ()
     if not u:
         raise PlanRefused("route selection: no usable command in the base acceleration card (core/results.BASE_ACCEL_CARD)", reason="missing_card")
     return max(u)
