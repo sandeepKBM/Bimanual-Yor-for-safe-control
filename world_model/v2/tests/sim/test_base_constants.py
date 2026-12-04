@@ -13,6 +13,7 @@ from world_model.v2.backends import base_route as BR
 
 def test_pre_steer_max_s_equal():
     assert DR.PRE_STEER_MAX_S == BR.PRE_STEER_MAX_S == BS.PRE_STEER_MAX_S
+    assert DR.PRE_STEER_KINDS == BS.PRE_STEER_KINDS
 
 
 def test_seg_timeout_s_equal():

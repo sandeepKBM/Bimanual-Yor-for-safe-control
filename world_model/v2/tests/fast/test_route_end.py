@@ -143,14 +143,15 @@ def test_driver_t_max_bounds_duration_and_t_rel_is_nominal_and_monotone():
     route = [("line", 0.4), ("turn", math.radians(30)), ("line", -0.2)]
     T_max = ep.driver.start_route(route, BOX)
     T_nom = ep.driver.T_nom
-    exp_nom = BX.route_duration(route, BOX, DR.GAP_S)
+    exp_nom = BX.route_duration(route, BOX, DR.GAP_S) + DR.PRE_STEER_MAX_S * sum(k in DR.PRE_STEER_KINDS for k, _ in route)   # + the pre-steer rest of each line
     assert (BOX.v, BOX.a, BOX.w, BOX.alpha) == (0.25, 0.25, 0.5, 0.5)
-    assert exp_nom == sum(BX.trap(a, *BX.segment_limits(k, BOX))[0] for k, a in route) + 3 * DR.GAP_S
+    assert exp_nom == sum(BX.trap(a, *BX.segment_limits(k, BOX))[0] for k, a in route) + 3 * DR.GAP_S + 2 * DR.PRE_STEER_MAX_S
     assert abs(T_nom - exp_nom) < 1e-9 and abs(T_max - (T_nom + 3 * SW.SEG_TIMEOUT_S)) < 1e-9
     seen = []
     el = ep.driver.drive_until_done(ep, lambda e, t: seen.append(t))
     assert ep.driver.T_run_s <= T_max + 1e-9 and el <= T_max + DR.END_SETTLE_S + 1e-9
-    assert ep.driver.T_run_s > T_nom                         # the lagging base needed longer than the plan
+    pre_unused = sum(DR.PRE_STEER_MAX_S - t for t in ep.driver.pre_times)    # T_nom counts each line's pre-steer rest at its max; FakeSB aligns at once
+    assert ep.driver.T_run_s > T_nom - pre_unused                # the lagging base needed longer than the plan
     assert all(b >= a for a, b in zip(seen, seen[1:])) and seen and max(seen) <= T_nom + DR.END_SETTLE_S + 1e-9
     assert not ep.flags and not ep.driver.timeouts
 
@@ -197,7 +198,8 @@ def test_route_duration_is_an_upper_bound_of_the_driver():
     segs = DR.route_to_segments(route)
     D_nom = BX.route_duration(segs, BOX, DR.GAP_S)
     T_max = ep.driver.start_route(segs, BOX)
-    assert abs(D_nom + len(route) * SW.SEG_TIMEOUT_S - T_max) < 1e-9
+    n_pre = sum(k in DR.PRE_STEER_KINDS for k, _ in segs)
+    assert abs(D_nom + len(route) * SW.SEG_TIMEOUT_S + n_pre * DR.PRE_STEER_MAX_S - T_max) < 1e-9
     ep.driver.drive_until_done(ep)
     assert ep.driver.T_run_s <= T_max + 1e-9
     nominal = BS.segment_table(tuple(route), BOX, BR.GAP_S)

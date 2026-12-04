@@ -42,8 +42,8 @@ def test_trap_duration():
     box = BX.box_of(0.25)
     iv, ia = BX.INSCRIBED * 0.25, BX.INSCRIBED * 0.25                                                  # the line reference runs at INSCRIBED v, a
     T = BR.route_horizon(R1, box)
-    assert abs(T - (BX.trap(0.5, iv, ia)[0] * 2 + BX.trap(math.pi, box.w, box.alpha)[0] + 3 * BR.GAP_S + 3 * BR.SEG_TIMEOUT_S)) < 1e-9      # 11-22: an upper bound (every segment may run to its wall cap)
-    assert abs(BX.route_duration([("line", -0.5), ("turn", math.pi), ("line", 0.5)], box, BR.GAP_S) - (T - 3 * BR.SEG_TIMEOUT_S)) < 1e-9      # the nominal timeline = the horizon without the wall caps
+    assert abs(T - (BX.trap(0.5, iv, ia)[0] * 2 + BX.trap(math.pi, box.w, box.alpha)[0] + 3 * BR.GAP_S + 3 * BR.SEG_TIMEOUT_S + 2 * BR.PRE_STEER_MAX_S)) < 1e-9      # + the pre-steer rest of the 2 lines; 11-22: an upper bound (every segment may run to its wall cap)
+    assert abs(BX.route_duration([("line", -0.5), ("turn", math.pi), ("line", 0.5)], box, BR.GAP_S) - (T - 3 * BR.SEG_TIMEOUT_S - 2 * BR.PRE_STEER_MAX_S)) < 1e-9      # the nominal timeline = the horizon without the wall caps
     shift = (("shift", 0.1),)
     assert abs(BR.route_horizon(shift, box) - (BX.segment_time("shift", 0.1, box) + BR.GAP_S + BR.SEG_TIMEOUT_S + BR.PRE_STEER_MAX_S)) < 1e-9
 

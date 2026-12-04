@@ -71,11 +71,13 @@ def test_row_model_matches_rows():
     from world_model.v2.core import base_box as BX
     box = BX.box_of(0.25)
     segs = BS.segment_table((("line", 0.5), ("turn", 90.0)), box, 0.5)
-    kind, v, am, d = SC.row_model(segs, 0.3)
-    sg, _s, v0 = BS.stop_state(segs, 0.3)
+    t = segs[0]["t0"] + 0.3                                                   # t0 = the pre-steer rest before the line (BS.PRE_STEER_KINDS)
+    kind, v, am, d = SC.row_model(segs, t)
+    sg, _s, v0 = BS.stop_state(segs, t)
     assert kind == "line" and v == v0 > 0 and am == sg["amax"] and d == pytest.approx(v0 ** 2 / (2 * sg["amax"]))
     assert SC.row_model(segs, None)[3] == 0.0
     assert SC.row_model(segs, segs[0]["t1"] + 0.25)[:2] == (None, 0.0)       # rest gap
+    assert SC.row_model(segs, 0.5 * segs[0]["t0"])[:2] == (None, 0.0)         # the pre-steer rest before the line
 
 
 def test_per_cmd_is_max_over_tasks_and_by_task_kept(tmp_path):

@@ -41,6 +41,8 @@ def _trk_copy(tr):
 TRACK_STILL = 1e-9         # MODEL: a tracked base reference whose pose spread is below this stands still (moving() False: the load may rest on its support)
 PRE_STEER_MAX_S = 1.0      # ASSUMED s (USER 11-17 "wait for wheels"): the base stands STILL (twist 0) while the steer modules swing to +-90 deg before a "shift"; the shift starts when every module is within the swerve gate's
                            # gate_e0 (0.30 rad, existing ASSUMED) of that direction; after PRE_STEER_MAX_S without it the shift and the rest of the route are ABORTED and reported (flag shift_misaligned), never driven misaligned
+PRE_STEER_KINDS = ("shift", "line")   # segment kinds with the pre-steer REST phase before them: shift (USER 11-17 "wait for wheels"); line (owner fix
+                                     # 2026-12-04, PENDING the user's ruling: the line start after a turn lagged the reference while the modules swung)
 ACC_WIN_STEPS = 10         # ASSUMED: achieved base acceleration = |v(t) - v(t - 0.05 s)| / 0.05 s of the base freejoint xy velocity (recording only; one step is contact-noisy)
 
 
@@ -79,7 +81,7 @@ class BaseDriver(CT.BaseDriver):
         self.box = BX.from_dict(box)
         self.pre_left, self._pre_ok, self.pre_times, self.shift_aborted = None, False, [], False
         for kind, a in route:
-            if kind == "shift":
+            if kind in PRE_STEER_KINDS:
                 T_nom += PRE_STEER_MAX_S                      # upper bound: the pre-steer phase before a shift (ends early once aligned); a REST phase of the nominal timeline
                 T_max += PRE_STEER_MAX_S
             Ts = BX.segment_time(kind, a, self.box)                # the follower's reference duration (core/base_box: one law for the driver, the stop rows, the route checks)
@@ -128,13 +130,16 @@ class BaseDriver(CT.BaseDriver):
             self._pend = False
         if self.pf is None and self.gap_left <= 0.0 and self.queue:
             kind, a = self.queue[0]
-            if kind == "shift" and not self._pre_ok:             # pre-steer phase (11-17): creep sideways at PRE_STEER_MPS until the modules point along +-y (the swerve gate would hold a short shift while they swing)
+            if kind in PRE_STEER_KINDS and not self._pre_ok:             # pre-steer phase (11-17): creep sideways at PRE_STEER_MPS until the modules point along +-y (the swerve gate would hold a short shift while they swing)
                 if self.pre_left is None:
                     self.pre_left = PRE_STEER_MAX_S
-                if self.sb.align_gate(np.array([0.0, float(np.sign(a)) * 0.05, 0.0])) >= 1.0:
+                d = np.array([0.0, float(np.sign(a)) * 0.05, 0.0]) if kind == "shift" else np.array([float(np.sign(a)) * 0.05, 0.0, 0.0])
+                if self.sb.align_gate(d) >= 1.0:
                     self.pre_times.append(PRE_STEER_MAX_S - self.pre_left)
                 elif self.pre_left > 0.0:
                     return
+                elif kind == "line":                               # line: after PRE_STEER_MAX_S drive anyway (the swerve gate holds the speed while a module swings)
+                    self.pre_times.append(float("inf"))
                 else:                                              # timeout: never drive the shift misaligned
                     self.shift_aborted = True
                     self.pre_times.append(float("inf"))
@@ -256,10 +261,10 @@ class BaseDriver(CT.BaseDriver):
             self._advance()
             if self.pf is not None:
                 tw = self.pf.step(DT)
-            elif self.gap_left <= 0.0 and self.queue and self.queue[0][0] == "shift" and not self._pre_ok:
+            elif self.gap_left <= 0.0 and self.queue and self.queue[0][0] in PRE_STEER_KINDS and not self._pre_ok:
                 self.pre_left -= DT
                 tw = None
-                self.sb.pre_steer(float(np.sign(self.queue[0][1])) * np.pi / 2, DT)
+                self.sb.pre_steer(float(np.sign(self.queue[0][1])) * np.pi / 2 if self.queue[0][0] == "shift" else 0.0, DT)
             else:
                 self.gap_left -= DT
                 tw = self.last.hold_twist(DT) if self.last is not None else self.make_follower(self.sb, self.box).zero_twist(DT)      # rest gap: P on the last goal

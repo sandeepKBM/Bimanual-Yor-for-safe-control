@@ -9,7 +9,7 @@ Arms hold their joint references during it (ASSUMED A4); the carried object is w
   normalize_route(route)            [{"line": d}, ["turn", deg], ("line", d)] -> (("line", d), ("turn", deg), ...)       (raises ValueError)
   route_poses(p0, route)            sampled base poses along the route (1 cm per line step, 2 deg per turn step: ASSUMED A7)
   route_end(p0, route)              nominal end pose (x, y, yaw)
-  route_horizon(route, box, gap)    upper bound of the driver's time (core/base_box.route_duration at gap + SEG_TIMEOUT_S, plus the pre-steer rest of a shift)
+  route_horizon(route, box, gap)    upper bound of the driver's time (core/base_box.route_duration at gap + SEG_TIMEOUT_S, plus the pre-steer rest of a shift or a line, base_stop.PRE_STEER_KINDS)
   check(world, task, wp, geo, backend)        the checks of a planned geometry (what closed_chain.geometry_for calls):
         (a) swept clearance of base, arms, object, mugs vs the world (convex-hull distance) >= backend CLEARANCE_MIN + margin   -> PlanRefused naming segment + geom pair + distance
         (b) table-2 reach: the arm path after the base move is part of the planned geometry (SRS IK + DP in the base frame: the object keeps its base-frame
@@ -310,10 +310,10 @@ assert PRE_STEER_MAX_S == _BS.PRE_STEER_MAX_S, "PRE_STEER_MAX_S must be equal in
 
 def route_horizon(route, box, gap=GAP_S):
     """seconds, an UPPER BOUND of what the driver runs (USER 11-22): every segment's reference at the command box (core/base_box.segment_time) plus its wall cap SEG_TIMEOUT_S (the driver ends a segment
-    inside the YOR tolerance or at T_seg + SEG_TIMEOUT_S), plus the rest gap after each; a shift also adds the driver's pre-steer REST phase at its MAX (PRE_STEER_MAX_S, no motion), so the timeline is
+    inside the YOR tolerance or at T_seg + SEG_TIMEOUT_S), plus the rest gap after each; a shift or a line also adds the driver's pre-steer REST phase at its MAX (PRE_STEER_MAX_S, no motion), so the timeline is
     never shorter than what the driver runs (fail closed).  route = [(kind, value)] with turns in degrees.  The checker rows stay on the NOMINAL timeline (base_stop.segment_table); this is the horizon of the branch times."""
     r = [(k, math.radians(x) if k == "turn" else float(x)) for k, x in route]
-    return float(BX.route_duration(r, box, gap + SEG_TIMEOUT_S) + PRE_STEER_MAX_S * sum(1 for k, _ in route if k == "shift"))
+    return float(BX.route_duration(r, box, gap + SEG_TIMEOUT_S) + PRE_STEER_MAX_S * sum(1 for k, _ in route if k in _BS.PRE_STEER_KINDS))
 
 
 def rot(a):
