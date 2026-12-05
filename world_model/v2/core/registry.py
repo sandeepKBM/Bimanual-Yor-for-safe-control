@@ -1,0 +1,111 @@
+"""core/registry.py -- name -> "module:attr" import strings per component kind, resolved lazily by get(kind, name).  SIMULATION ONLY.
+
+None = placeholder (not built yet): get() raises NotImplementedError.  Add an entry here when a component lands; no component imports another
+by path, so universes/skills/planners stay swappable from an EvalSpec.
+"""
+from __future__ import annotations
+
+import importlib
+
+UNIVERSES = {
+    "contents": "world_model.v2.envs.universes.contents:ContentsUniverse",
+    "democ": "world_model.v2.envs.universes.democ:DemoCUniverse",
+    "pot": "world_model.v2.envs.universes.pot:PotUniverse",
+    "house": None,    # placeholder: not built
+}
+SKILLS = {
+    "pregrasp": "world_model.v2.backends.skills.pregrasp:PreGrasp",
+}
+MEASURE = {                        # measuring skills of the probe-selection build (11-09): id -> adapter class; None = design only (skills/catalog.py status "design")
+    "weigh": "world_model.v2.backends.skills_contents:Weigh",      # adapter layer (drives the carry sim); lands in build step 3
+    "hold_moment": None,
+    "shake_listen": None,
+    "watch_item": None,
+}
+PLANNERS = {
+    "scripted": "world_model.v2.planners.scripted:ScriptedPlanner",
+    "closed_chain": "world_model.v2.planners.closed_chain:ClosedChainPlanner",
+    "hpp": "world_model.v2.planners.hpp_planner:HPPPlanner",
+}
+TARGET_PROPOSERS = {                # Rule 4 target proposers: class(task, allow_set_down) -> callable(state, theta_t, failing_rows) -> [Target]
+    "mock": "world_model.v2.proposer.mock:MockTargetProposer",
+}
+FACTS = {                           # fact tables the skill cards render: name -> function() -> {key: (value, unit, tag, src)}
+    "robot": "world_model.v2.proposer.robot_facts:facts",
+}
+GRASP_APPROACH = {                  # the closed-chain planner's grasp approach: name -> function(PlanInputs) -> Approach
+    "default": "world_model.v2.planners.approach:approach_for",
+}
+WORLD_LISTS = {                     # task world lists: name -> function(task, i) -> (seed, world)
+    "table_behind": "world_model.v2.envs.table_behind.worlds:behind_world",
+}
+TRAY_FILTERS = {                    # tray_rep safety filters built on bridge/filters.Filter (tray_rep/bridge/filters.make_filter resolves these names)
+    "F5": "world_model.v2.backends.tray_rep.sets.filter:F5SetFilter",                 # analytic set-reachability filter
+    "F5P": "world_model.v2.backends.tray_rep.sets.vlmprior.filter:F5PFilter",        # F5 + synthetic VLM prior / online belief resistance set
+}
+PRODUCERS = {
+    "truth": "world_model.v2.envs.producers:ContentsTruthProducer",
+}
+CHECKERS = {                       # unified rows (11-09): each is a function returning checks.row.Row (see the module docstrings for the arguments)
+    "payload": "world_model.v2.checks.payload:torque_row",
+    "payload_rest": "world_model.v2.checks.payload:rest_row",
+    "support": "world_model.v2.checks.support:support_row",
+    "open_content": "world_model.v2.checks.open_content:open_content_row",
+    "probe_rung": "world_model.v2.checks.probe_rung:rung_row",
+    "plan_shape": "world_model.v2.checks.plan_shape:check",
+    "dynamic": "world_model.v2.checks.dynamic:family_row",
+    "tilt": "world_model.v2.checks.tilt:tilt_row",           # MISSING row (not built)
+    "monitors_U": "world_model.v2.checks.monitors:u_row",
+    "monitors_R": "world_model.v2.checks.monitors:recoverable",
+    "admit": "world_model.v2.checks.admit:admit",
+    "rule1_admit": "world_model.v2.checks.rule1:admit_step",
+    "goal": "world_model.v2.backends.goal:check_goal",
+}
+
+_KINDS = {"universes": UNIVERSES, "skills": SKILLS, "measure": MEASURE, "planners": PLANNERS, "producers": PRODUCERS, "checkers": CHECKERS,
+          "target_proposers": TARGET_PROPOSERS, "tray_filters": TRAY_FILTERS,
+          "world_lists": WORLD_LISTS, "grasp_approach": GRASP_APPROACH, "facts": FACTS}
+
+
+def get(kind: str, name: str):
+    """resolve registry[kind][name] to the object (class / function).  Imports lazily."""
+    if kind not in _KINDS:
+        raise KeyError(f"unknown registry kind {kind!r}; have {sorted(_KINDS)}")
+    table = _KINDS[kind]
+    if name not in table:
+        raise KeyError(f"{kind}: unknown name {name!r}; have {sorted(table)}")
+    spec = table[name]
+    if spec is None:
+        raise NotImplementedError(f"{kind}/{name} is a registered placeholder (not built yet)")
+    mod, attr = spec.split(":")
+    return getattr(importlib.import_module(mod), attr)
+
+
+PLANNER_MODULES = {                # the planner modules whose plan geometry the rows and the episode read (plan_for, static_path, approach_for, ...)
+    "closed_chain": "world_model.v2.planners.closed_chain",
+    "scripted": "world_model.v2.planners.scripted",
+    "approach": "world_model.v2.planners.approach",
+    "hpp": "world_model.v2.planners.hpp_planner",
+}
+HPP_PROBLEM = "world_model.v2.backends.hpp_problem"          # adapter modules the HPP planner builds its problem from (planners/ may not import backends/)
+HPP_BASE_BACKEND = "world_model.v2.backends.base_sweep"
+EXECUTOR = "world_model.v2.executor.executor"      # the phase / segment loop (run_phases, run_segments)
+
+
+def planner_module(planner):
+    """the planner a caller passed in: a module (or any object with the planner's functions) is returned as given; a name resolves through
+    PLANNER_MODULES.  Lower layers (rows, the episode) take the planner this way and never import planners/ by path."""
+    if not isinstance(planner, str):
+        return planner
+    if planner not in PLANNER_MODULES:
+        raise KeyError(f"planner_module: unknown planner {planner!r}; have {sorted(PLANNER_MODULES)}")
+    return importlib.import_module(PLANNER_MODULES[planner])
+
+
+def executor(ex=None):
+    """the executor a caller passed in (a module with run_phases / run_segments), or the default one."""
+    return importlib.import_module(EXECUTOR) if ex is None else ex
+
+
+def names(kind: str) -> list[str]:
+    return sorted(_KINDS[kind])

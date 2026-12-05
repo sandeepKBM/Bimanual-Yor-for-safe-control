@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import argparse
 
-from world_model.v2.tray_rep.al import run_al as RA
-from world_model.v2.tray_rep.boed import plan_cl as PC
-from world_model.v2.tray_rep.boed import run_cl as RCL
-from world_model.v2.tray_rep.wrongpoint import run_cl_wp as WP
+from world_model.v2.runs.tray_rep.al import run_al as RA
+from world_model.v2.backends.tray_rep.boed import plan_cl as PC
+from world_model.v2.backends.tray_rep.boed import run_cl as RCL
+from world_model.v2.runs.tray_rep.wrongpoint import run_cl_wp as WP
 
 KEYS = ("dropped", "n_ticks", "goal_tick", "n_interv", "t_complete_s", "cl_t_arrive_s", "mu", "x_f5_backup", "x_f5_true", "x_f5_false", "x_f5_unknown", "x_p_lo_end", "x_p_hi_end", "x_p_cov_end",
         "x_p_lo_t1s", "x_p_hi_t1s")

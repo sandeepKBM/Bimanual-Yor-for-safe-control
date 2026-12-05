@@ -7,6 +7,7 @@ Usage (run from the worktree root):
 from __future__ import annotations
 
 import ast
+import re
 import json
 import sys
 from collections import Counter, defaultdict, deque
@@ -20,18 +21,19 @@ SKIP_DIRS = {"tests", "results", "archive", "__pycache__", "scratch", "tmp", "go
 DEFAULT_REASON = "pre-unification 11-09; remove in switch step"
 
 # ---------------------------------------------------------------- rules (data)
-STACK_PURE_PARTS = {"types", "tasks", "goal", "state", "outcome", "registry", "checks"}
+STACK_PURE_PARTS = {"types", "tasks", "goal", "state", "outcome", "registry", "checks", "theta"}   # theta: K1 belief sets (11-16), pure
 STACK_ENGINE_PARTS = {"planners", "kin", "proposer", "eval", "executor", "producers", "skills"}
 # the only nero modules stack_engine may import (robot / scene model); exact module or its submodules
 ROBOT_MODEL = {
-    "world_model.v2.nero.config",
-    "world_model.v2.nero.democ.scene",
-    "world_model.v2.nero.contents.scenes",
-    "world_model.v2.nero.contents.envelope",
-    "world_model.v2.nero.nyu_gripper",
+    "world_model.v2.robots.nero_arm.config",
+    "world_model.v2.backends.democ.scene",
+    "world_model.v2.backends.scenes.contents",
+    "world_model.v2.backends.carry.envelope",
+    "world_model.v2.robots.nero_arm.nyu_gripper",
+    "world_model.v2.robots.nero_arm.chain_kin",
 }
 # LLM backend modules: stack may reach at most ONE (rule single_llm_backend; today two -> exceptions)
-LLM_BACKENDS = {"world_model.v2.house.lang.backend", "world_model.v2.nero.pan.llm"}
+LLM_BACKENDS = {"world_model.v2.proposer.house.lang.backend", "world_model.v2.proposer.pan.llm"}
 FORBIDDEN_FOR_ENGINE = {"nero_base", "nero_contents", "nero_pan", "agentchord_nero", "agentchord_coffee",
                         "house", "vlm", "flmpc", "teleop", "adapters"}
 FORBIDDEN_FOR_NERO_CONTENTS = {"agentchord_nero", "agentchord_coffee", "flmpc", "teleop"}
@@ -39,10 +41,10 @@ FORBIDDEN_FOR_ADAPTERS = {"flmpc", "teleop"}
 TRANSITIVE_TARGETS = {"flmpc", "teleop"}
 # agentchord_nero -> nero_contents modules that are allowed: {imported module: reason}
 ALLOW_AGENTCHORD_NERO_TO_CONTENTS: dict[str, str] = {}
-PROBE_MODULE_FILE = "nero/contents/probe.py"        # the only file that may assign PROBE_METHOD
+PROBE_MODULE_FILE = "backends/carry/probe.py"        # the only file that may assign PROBE_METHOD
 
 RULES = {
-    "stack_pure_no_outside": "stack_pure (types,tasks,goal,state,outcome,registry,checks) imports only stack_pure",
+    "stack_pure_no_outside": "stack_pure (types,tasks,goal,state,outcome,registry,checks,theta) imports only stack_pure",
     "stack_engine_no_episode": "stack_engine may import stack_pure + ROBOT_MODEL only; no episode/controller/checker/probe, agentchord, house, vlm, flmpc, teleop, adapters",
     "single_llm_backend": "stack may reach at most one LLM backend module",
     "adapters_no_flmpc_teleop": "adapters (adapters/**, stack/universes) must not import flmpc/teleop (direct)",
@@ -51,7 +53,62 @@ RULES = {
     "nero_contents_transitive": "nero/contents must not reach flmpc/teleop through other modules (flmpc.basic, the basic tracker skill, is the only allowed flmpc entry)",
     "agentchord_nero_no_contents": "agentchord_probe/nero must not import nero/contents internals (ALLOW table)",
     "probe_method_single_writer": "only nero/contents/probe.py may assign PROBE_METHOD",
+    "layer_order": "new top folders (layout_rules.json layers) import only same-or-lower layers; unmapped legacy trees are violations",
 }
+
+# ---- layer_order (USER 11-22 restructure plan): layers come from the shared layout rules
+LAYOUT_RULES_FILE = V2 / "tests" / "fast" / "layout_rules.json"
+LAYERS: list[list[str]] = json.loads(LAYOUT_RULES_FILE.read_text())["layers"]
+LAYER_INDEX = {folder: i for i, group in enumerate(LAYERS) for folder in group}
+NEW_TOP = set(LAYER_INDEX)
+# legacy module-path prefix (below world_model.v2) -> new folder; owner proposal 11-22, pending user review
+LEGACY_LAYER = {
+    **{p: "robots" for p in (
+        "nero.config", "nero.ik", "nero.gripper", "nero.nyu_gripper", "nero.urdf_fk", "nero.clearance", "nero.gjk_numba",
+        "nero.proxy", "nero.nullspace", "nero.weldcontact", "nero.base.swerve", "nero.base.drive", "nero.base.monitors",
+        "stack.kin")},
+    **{p: "controllers" for p in ("flmpc", "qp_safety")},
+    **{p: "checks" for p in ("stack.checks", "stack.types", "stack.goal", "stack.state", "stack.outcome", "stack.registry", "house.tamp.people_pred",
+                             "stack.theta")},
+    **{p: "backends" for p in ("adapters", "nero.adapters", "nero.fl_log", "nero.contents.carry", "house.tamp.world")},     # carry: the carry sim episode (placement survey)
+    **{p: "envs" for p in ("nero.contents", "nero.pan", "nero.democ", "nero.base.scene", "nero.base.geom_prior",
+                           "stack.tasks", "stack.universes")},
+    "stack": "planners",                  # all other stack modules (longest prefix wins)
+    **{p: "runs" for p in (
+        "eval", "nero.results", "nero.base.smoke", "nero.base.end_error_card", "nero.coffee_run", "nero.hold_test",
+        "nero.intrusion_test", "nero.verify_arm", "nero.build_variant", "nero.urdf_to_mjcf", "nero.arm_track_card")},
+}
+
+
+LEGACY_MODULES: dict[str, str] = json.loads((V2 / "tests" / "fast" / "legacy_layers.json").read_text())["modules"]
+
+
+def layer_of(mod: str):
+    """Layer index of a world_model.v2 module, or None (unmapped legacy tree).  An old module's planned layer
+    (tests/fast/legacy_layers.json) comes before the LEGACY_LAYER prefixes."""
+    rel = mod[len(PKG) + 1:]
+    parts = rel.split(".")
+    if parts[0] in NEW_TOP:
+        return LAYER_INDEX[parts[0]]
+    if rel in LEGACY_MODULES:
+        return LAYER_INDEX[LEGACY_MODULES[rel]]
+    best = None
+    for pre, folder in LEGACY_LAYER.items():
+        if (rel == pre or rel.startswith(pre + ".")) and (best is None or len(pre) > len(best[0])):
+            best = (pre, folder)
+    return LAYER_INDEX[best[1]] if best else None
+
+
+def in_tree(mod: str) -> bool:
+    """the module exists below world_model/v2.  An import of archived code (removed from the tree, guarded by
+    try/except ImportError) is no dependency, so the layer rule skips it.  Edge.dst is always a module path."""
+    global _KNOWN
+    if _KNOWN is None:
+        _KNOWN = known_modules()
+    return mod in _KNOWN
+
+
+_KNOWN = None
 
 
 def in_robot_model(mod: str) -> bool:
@@ -59,10 +116,112 @@ def in_robot_model(mod: str) -> bool:
 
 
 # ---------------------------------------------------------------- buckets
+MOVED_PREFIX = {                                     # new-layout path -> old path, for the bucket rules above
+    ("controllers", "flmpc"): ("flmpc",),
+    ("controllers", "qp_safety"): ("qp_safety",),
+    ("robots", "nero_arm"): ("nero",),
+    ("robots", "yor_base"): ("nero", "base"),
+    ("core", "state"): ("stack", "state"),
+    ("core", "registry"): ("stack", "registry"),
+    ("core", "types"): ("stack", "types"),
+    ("core", "base_box"): ("stack", "types"),        # the base command box: a physics-free value type (math + dataclasses only)
+    ("core", "geometry"): ("stack", "geometry"),
+    ("core", "interval"): ("stack", "theta"),
+    ("core", "object_state"): ("house", "ocs", "state"),
+    ("core", "ir"): ("tray_rep", "sets", "ir"),
+    ("core", "zono"): ("tray_rep", "sets", "zono"),
+    ("core", "task_types"): ("stack", "tasks"),
+    ("checks", "outcome"): ("stack", "outcome"),
+    ("checks", "theta"): ("stack", "theta"),
+    ("checks", "levelset"): ("stack", "levelset"),
+    ("checks",): ("stack", "checks"),
+    ("planners", "z3plan"): ("stack", "z3plan"),
+    ("planners",): ("stack", "planners"),
+    ("executor", "executor"): ("stack", "executor"),
+    ("runs", "intrusion_test"): ("nero", "intrusion_test"),
+    ("runs", "variant_checks"): ("nero", "variant_checks"),
+    ("runs", "verify_arm"): ("nero", "verify_arm"),
+    ("runs", "arm_track_card"): ("nero", "arm_track_card"),
+    ("runs", "nullspace"): ("nero", "nullspace"),
+    ("runs", "end_error_card"): ("nero", "base", "end_error_card"),
+    ("runs", "u_groups"): ("stack", "u_groups"),
+    ("envs", "table_behind", "base_episode"): ("nero", "base", "smoke"),
+    ("envs", "table_behind", "worlds"): ("nero", "base", "smoke"),
+    ("runs", "base_smoke"): ("nero", "base", "smoke"),
+    ("core", "worlds", "pan"): ("nero", "pan", "scene"),
+    ("core", "worlds", "contents"): ("nero", "contents", "scenes"),
+    ("core", "worlds", "objects"): ("nero", "contents", "objects"),
+    ("core", "worlds", "base_scene"): ("nero", "base", "scene"),
+    ("backends", "scenes", "pan"): ("nero", "pan", "scene"),
+    ("backends", "scenes", "contents"): ("nero", "contents", "scenes"),
+    ("backends", "scenes", "base_scene"): ("nero", "base", "scene"),
+    ("backends", "base_route"): ("stack", "planners", "base_route"),
+}
+
+
+OLD_TREES = {"adapters", "agentchord_probe", "bead_rep", "constraints", "data", "eval", "flmpc", "house", "latent_hj", "nero",
+             "perception_zono", "qp_safety", "stack", "testbeds", "tray_rep", "vlm", "wm_audit"}
+
+
+NERO_SUBTREES = {"pan", "democ", "contents", "base"}
+
+
+_SHIM_RX = re.compile(r'(?:importlib\.import_module|alias_package\(__name__,)\s*\(?"world_model\.v2\.([\w.]+)"')
+_SHIM_MAP = None
+
+
+def shim_map() -> dict[tuple[str, ...], tuple[str, ...]]:
+    """new path parts -> old path parts, read from the shims move.py leaves at old paths (a whole-file redirect).  When two
+    shims point at one module (a module moved twice), the old place outside the new top folders wins."""
+    global _SHIM_MAP
+    if _SHIM_MAP is None:
+        _SHIM_MAP = {}
+        for f in iter_files():
+            t = f.read_text(errors="replace")
+            if len(t) > 600 or "Moved to" not in t:
+                continue
+            m = _SHIM_RX.search(t)
+            if not m:
+                continue
+            old = tuple(module_of(f)[len(PKG) + 1:].split("."))
+            new = tuple(m.group(1).split("."))
+            if new not in _SHIM_MAP or (_SHIM_MAP[new][0] in NEW_TOP and old[0] not in NEW_TOP):
+                _SHIM_MAP[new] = old
+    return _SHIM_MAP
+
+
+def old_place(p: tuple[str, ...], depth: int = 0) -> tuple[str, ...]:
+    """the path parts a moved module had before the move.  An explicit MOVED_PREFIX entry of two or more parts wins; then a
+    batch move <layer>/<old tree>/... or runs/data/<old tree>/... (USER 2026-11-23: one subfolder per old tree inside each
+    layer folder; <layer>/pan, /democ, ... came from nero/<sub>/); then the one-part MOVED_PREFIX entries (checks/ = stack/checks)."""
+    sm = shim_map()
+    for k in range(len(p), 0, -1):
+        if p[:k] in sm:
+            q = sm[p[:k]] + p[k:]
+            return old_place(q, depth + 1) if q[0] in NEW_TOP and depth < 5 else q     # moved twice: follow the chain
+    for new, old in MOVED_PREFIX.items():
+        if len(new) > 1 and p[:len(new)] == new:
+            return old + p[len(new):]
+    if len(p) > 1 and p[0] in NEW_TOP:
+        q = p[1:]
+        if len(q) > 1 and q[0] == "data" and q[1] in OLD_TREES:
+            q = q[1:]
+        if len(q) > 1 and q[0] in OLD_TREES:
+            return q
+        if len(q) > 1 and q[0] in NERO_SUBTREES:
+            return ("nero",) + q
+    for new, old in MOVED_PREFIX.items():
+        if len(new) == 1 and p[:1] == new:
+            return old + p[1:]
+    return p
+
+
 def bucket_of_parts(p: tuple[str, ...]) -> str:
-    """p = path parts below world_model/v2 with no .py suffix (package __init__ dropped)."""
+    """p = path parts below world_model/v2 with no .py suffix (package __init__ dropped).  A moved module keeps the bucket
+    (and so the rules) of its old place."""
     if not p:
         return "other"
+    p = old_place(p)
     top = p[0]
     if top == "adapters":
         return "adapters"
@@ -182,7 +341,7 @@ def violations() -> list[dict]:
 
     for e in edges:
         sb, db = e.src_bucket, e.dst_bucket
-        is_llm = e.dst in LLM_BACKENDS
+        is_llm = e.dst in LLM_BACKENDS or (e.dst.startswith(PKG + ".") and ".".join((PKG,) + old_place(tuple(e.dst[len(PKG) + 1:].split(".")))) in LLM_BACKENDS)
         if sb in ("stack_pure", "stack_engine") and is_llm:
             add("single_llm_backend", e, f"{sb} -> {e.dst}")
         elif sb == "stack_pure" and db != "stack_pure":
@@ -196,6 +355,12 @@ def violations() -> list[dict]:
             add("nero_contents_no_forbidden", e, f"{sb} -> {db}")
         if sb == "agentchord_nero" and db == "nero_contents" and e.dst not in ALLOW_AGENTCHORD_NERO_TO_CONTENTS:
             add("agentchord_nero_no_contents", e, f"{sb} -> {db}")
+        if e.file.split("/")[0] in NEW_TOP and e.dst.startswith(PKG + ".") and in_tree(e.dst):
+            li, di = LAYER_INDEX[e.file.split("/")[0]], layer_of(e.dst)
+            if di is None:
+                add("layer_order", e, "unmapped legacy tree")
+            elif di > li:
+                add("layer_order", e, f"layer {li} imports higher layer {di}")
 
     # transitive: <bucket> -> (module outside it) -> ... -> flmpc/teleop
     graph: dict[str, list[Edge]] = defaultdict(list)

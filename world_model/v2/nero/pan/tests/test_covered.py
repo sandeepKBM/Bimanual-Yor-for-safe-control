@@ -3,7 +3,7 @@ import numpy as np
 import mujoco
 import pytest
 
-from world_model.v2.nero.pan import covered as CV
+from world_model.v2.backends.pan import covered as CV
 
 
 @pytest.fixture(scope="module")

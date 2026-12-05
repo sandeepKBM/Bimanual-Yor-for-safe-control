@@ -1,6 +1,6 @@
 """cert/backups.py + cert/runtime.py: stored backups have no online choices and never drag the pan; the gate refuses."""
-from world_model.v2.nero.pan import segments as S
-from world_model.v2.nero.pan.cert import runtime as RT
+from world_model.v2.backends.pan import segments as S
+from world_model.v2.runs.pan.cert import runtime as RT
 
 NOMINAL = dict(placement="none", hidden_mass=None, perturb=dict(dx=0.0, dy=0.0, yaw_deg=0.0, mu_scale=1.0))
 

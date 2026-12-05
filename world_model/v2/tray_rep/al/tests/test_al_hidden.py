@@ -14,17 +14,19 @@ from pathlib import Path
 
 import numpy as np
 
-from world_model.v2.tray_rep.al import policies as POL
-from world_model.v2.tray_rep.al import run_al as RA
-from world_model.v2.tray_rep.boed import episode as EP
+from world_model.v2.planners.tray_rep.al import policies as POL
+from world_model.v2.runs.tray_rep.al import run_al as RA
+from world_model.v2.backends.tray_rep.boed import episode as EP
 
 HERE = Path(RA.__file__).parent
 FORBID = {"mu", "mu_roll", "hid", "_hid", "_l_true"}
 
 
-def scan(fn):
+def scan(mod):
+    """the hidden-mu attributes `mod`'s real source file touches (read through the module, not a path next to this test)."""
+    fn = Path(mod.__file__).name
     bad = []
-    for n in ast.walk(ast.parse((HERE / fn).read_text())):
+    for n in ast.walk(ast.parse(Path(mod.__file__).read_text())):
         if isinstance(n, ast.Attribute) and n.attr in FORBID:
             bad.append((fn, n.lineno, n.attr))
         if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) and n.slice.value in FORBID:
@@ -36,7 +38,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=1)
     a = ap.parse_args()
-    bad = sum((scan(f) for f in ("policies.py", "probe_v2.py", "belief_v2.py", "value.py", "probe_voi.py")), [])
+    from world_model.v2.backends.tray_rep.al import probe_v2, belief_v2, value, probe_voi
+    bad = sum((scan(m) for m in (POL, probe_v2, belief_v2, value, probe_voi)), [])
     assert not bad, f"decision-path files touch a hidden-mu attribute: {bad}"
     print("(1) ast scan clean")
     cfg = dict(policy="AL_static", regime="normal", auth=1.0, mu_range=None, rho=0.2, setup="piper_trk", seed=0, split="val", data=RA.DATA, value="placeholder", voi="",

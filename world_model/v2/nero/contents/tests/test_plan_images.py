@@ -11,10 +11,12 @@ import pytest
 
 os.environ.setdefault("MUJOCO_GL", "osmesa")
 
-from world_model.v2.house.lang.backend import Backend, CachedVLM
-from world_model.v2.nero.contents import plan_images as PI
-from world_model.v2.nero.pan import llm as LLM
-from world_model.v2.stack.proposer import mock as MK, propose as PP, prompt as PR
+from world_model.v2.proposer.house.lang.backend import Backend, CachedVLM
+from world_model.v2.perception.carry import plan_images as PI
+from world_model.v2.proposer.pan import llm as LLM
+from world_model.v2.proposer import propose as PP
+from world_model.v2.proposer import prompt as PR
+from world_model.v2.proposer import mock as MK
 
 
 @pytest.fixture(scope="module")
@@ -111,7 +113,7 @@ def test_reasks_carry_the_same_images(rec, tmp_path):
 
 def test_probe_select_passes_images_from_proposer_cfg():
     import inspect
-    from world_model.v2.nero.contents import probe_select as PS
+    from world_model.v2.runs.carry import probe_select as PS
     src = inspect.getsource(PS)
     assert 'images=cfg.get("images")' in src and 'image_note=cfg.get("image_note")' in src
 
@@ -127,7 +129,7 @@ def test_codex_backend_builds_data_url(monkeypatch, tmp_path):
             seen.update(body=body)
             return "{}", "stop", {}
 
-    import world_model.v2.agentchord_probe.gateway as GW
+    import world_model.v2.vlm_service.agentchord_probe.gateway as GW
     monkeypatch.setattr(GW, "Codex", FakeCodex)
     im = _png(tmp_path, "a.png", b"abc")
     b = LLM.CodexVLM("gpt-5.6-sol", "high")

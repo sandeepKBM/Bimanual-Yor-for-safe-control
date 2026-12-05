@@ -12,7 +12,7 @@ from world_model.v2.eval import demo_runner as DR
 
 # ------------------------------------------------------------------------------------------------------------------------------ worlds
 def test_explicit_world_equals_existing_world():
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     seed, w = SM.behind_world("box_behind", 2)
     spec = dict(id="x", task="box_behind", contents_kg=w.contents_kg, contents_xy=list(w.contents_xy))
     seed2, w2 = DR.build_world(spec)
@@ -65,8 +65,10 @@ def test_world_list_hash_and_freeze(tmp_path):
 def test_claw_axis_is_y_and_true_com_matches_world():
     """the D1 offset is along the claw-to-claw axis: the claw sites differ in y (not x) in the object frame; the true COM point equals the world's contents_xy."""
     import mujoco
-    from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.runs.carry import behind_job as BJ
+    from world_model.v2.core import tasks as TK
     spec = dict(id="t", task="box_behind", contents_kg=1.5, contents_xy=[0.0, 0.0425])
     _, w = DR.build_world(spec)
     ep = CR.CarryEpisode(w, m_hat=0.0, fric_comp=True, weld_solref=CC.WELD_STIFF, base="swerve", goal_support=TK.task("box_behind").goal_support)
@@ -82,7 +84,8 @@ def test_claw_axis_is_y_and_true_com_matches_world():
 
 # ------------------------------------------------------------------------------------------------------------------------------ additive COM point
 def test_interval_spec_com_is_additive():
-    from world_model.v2.nero.contents import objects as OB, probe as P
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.core.worlds import objects as OB
     a, b = P.interval_spec("box", 1.0, 2.0), OB.boxed(1.0, 2.0)
     assert np.array_equal(a.contents.P, b.contents.P) and a.contents.P.shape == (8, 3)
     s = P.interval_spec("box", 1.5, 1.5, com=(0.0, 0.04, 0.055))
@@ -100,15 +103,15 @@ def test_parse_arm():
     assert (a.probe, a.reask) == ("poslift_ff", False)
     assert DR.parse_arm("oracle_mass").reask is False and DR.parse_arm("estimate").reask is False and DR.parse_arm("estimate:reask=on").reask is True
     assert DR.parse_arm("oracle_theta").theta_mode == "oracle_theta" and DR.parse_arm("no_probe").theta_mode == "no_probe" and DR.parse_arm("estimate:probe=claw_guard").probe == "claw_guard"
-    a = DR.parse_arm("checker_off:L2")
-    assert (a.kind, a.level) == ("checker_off", "L2")
-    a = DR.parse_arm("agentchord:L3:plan=/x/y")
-    assert (a.kind, a.level, a.plan) == ("agentchord", "L3", "/x/y")
-    for bad in ("nope", "checker_off", "checker_off:L4", "agentchord:L3", "ours:L1", "ours:plan=/x", "oracle_mass:probe=poslift", "ours:reask=maybe", "ours:probe=a:probe=b"):
+    a = DR.parse_arm("checker_off:0.5")
+    assert (a.kind, a.cmd) == ("checker_off", 0.5)
+    a = DR.parse_arm("agentchord:1.0:plan=/x/y")
+    assert (a.kind, a.cmd, a.plan) == ("agentchord", 1.0, "/x/y")
+    for bad in ("nope", "checker_off", "checker_off:L1", "checker_off:L4", "checker_off:0.4", "agentchord:1.0", "ours:0.25", "ours:plan=/x", "oracle_mass:probe=poslift", "ours:reask=maybe", "ours:probe=a:probe=b"):
         with pytest.raises(ValueError):
             DR.parse_arm(bad)
-    arms = DR.parse_arms("ours,oracle_mass,checker_off:L1,checker_off:L2")
-    assert [x.raw for x in arms] == ["ours", "oracle_mass", "checker_off:L1", "checker_off:L2"]
+    arms = DR.parse_arms("ours,oracle_mass,checker_off:0.25,checker_off:0.5")
+    assert [x.raw for x in arms] == ["ours", "oracle_mass", "checker_off:0.25", "checker_off:0.5"]
     with pytest.raises(ValueError):
         DR.parse_arms("ours,ours")
 
@@ -118,14 +121,14 @@ def test_unknown_probe_method_raises():
     DR.check_probe_method(None)
     with pytest.raises(ValueError):
         DR.check_probe_method("no_such_probe")
-    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.backends.carry import probe as P
     with pytest.raises(ValueError):
         P.make_probe(None, "box", 0.1, 0.1, method="no_such_probe")
 
 
 def test_ctx_defaults_off():
     """the additive Ctx fields default to the unchanged path."""
-    from world_model.v2.nero.contents import probe_select as PS
+    from world_model.v2.runs.carry import probe_select as PS
     f = {x.name: x.default for x in __import__("dataclasses").fields(PS.Ctx)}
     assert f["theta_mode"] is None and f["on_phase"] is None and f["dry"] is False and f["coverage_mode"] == "enforce"
 
@@ -197,7 +200,7 @@ def rec(world, arm, kind=None, refused=False, nominal=(), backup=(), success=Non
              outcome="refused_in_R" if refused else "carried", any_U=bool(nominal),
              U_by_phase={p: {k: dict(n=1, t_first=1.0) for k in ks} for p, ks in (("nominal", nominal), ("backup", backup)) if ks},
              result=dict(refused=refused, success=(not refused and not nominal) if success is None else success, safe_success=(not refused and not nominal) if success is None else success,
-                         unsafe=bool(nominal)), base_level=None if refused else "L1")
+                         unsafe=bool(nominal)), base_cmd=None if refused else 0.25)
     if base_flags:
         r["base_flags_by_phase"] = base_flags
     if theta_star_admit is not None:
@@ -211,33 +214,33 @@ def test_u_groups():
 
 
 def test_refusal_split():
-    # necessary: oracle_theta refuses and checker_off:L1 shows a contents U
-    by = {"oracle_theta": rec("w", "oracle_theta", refused=True), "oracle_mass": rec("w", "oracle_mass", refused=True), "checker_off:L1": rec("w", "checker_off:L1", nominal=("obj_tilt",))}
-    assert DR.refusal_class(rec("w", "ours", refused=True), by) == "necessary"
-    by["checker_off:L1"] = rec("w", "checker_off:L1")                                                 # model-only: no U although oracle_theta refuses
-    assert DR.refusal_class(rec("w", "ours", refused=True), by) == "model_only"
-    by["checker_off:L1"] = rec("w", "checker_off:L1", nominal=("claw_payload",))                      # a rating U alone is not a contents / base U -> model-only
-    assert DR.refusal_class(rec("w", "ours", refused=True), by) == "model_only"
-    by["checker_off:L1"] = rec("w", "checker_off:L1", base_flags={"nominal": ["wheel_liftoff"]}, nominal=())   # a base flag counts
-    assert DR.refusal_class(rec("w", "ours", refused=True), by) == "necessary"
-    del by["checker_off:L1"]                                                                          # no checker_off record -> stays necessary
-    assert DR.refusal_class(rec("w", "ours", refused=True), by) == "necessary"
+    # necessary: oracle_theta refuses and checker_off:0.25 shows a contents U
+    by = {"oracle_theta": rec("w", "oracle_theta", refused=True), "oracle_mass": rec("w", "oracle_mass", refused=True), "checker_off:0.25": rec("w", "checker_off:0.25", nominal=("obj_tilt",))}
+    assert DR.refusal_class(rec("w", "ours", refused=True), by, 0.25) == "necessary"
+    by["checker_off:0.25"] = rec("w", "checker_off:0.25")                                                 # model-only: no U although oracle_theta refuses
+    assert DR.refusal_class(rec("w", "ours", refused=True), by, 0.25) == "model_only"
+    by["checker_off:0.25"] = rec("w", "checker_off:0.25", nominal=("claw_payload",))                      # a rating U alone is not a contents / base U -> model-only
+    assert DR.refusal_class(rec("w", "ours", refused=True), by, 0.25) == "model_only"
+    by["checker_off:0.25"] = rec("w", "checker_off:0.25", base_flags={"nominal": ["wheel_liftoff"]}, nominal=())   # a base flag counts
+    assert DR.refusal_class(rec("w", "ours", refused=True), by, 0.25) == "necessary"
+    del by["checker_off:0.25"]                                                                          # no checker_off record -> stays necessary
+    assert DR.refusal_class(rec("w", "ours", refused=True), by, 0.25) == "necessary"
     by2 = {"oracle_theta": rec("w", "oracle_theta"), "oracle_mass": rec("w", "oracle_mass")}
-    assert DR.refusal_class(rec("w", "ours", refused=True), by2) == "unnecessary_mass"
+    assert DR.refusal_class(rec("w", "ours", refused=True), by2, 0.25) == "unnecessary_mass"
     by2["oracle_mass"] = rec("w", "oracle_mass", refused=True)
-    assert DR.refusal_class(rec("w", "ours", refused=True), by2) == "unnecessary_position"
-    assert DR.refusal_class(rec("w", "ours", refused=True), {"oracle_theta": rec("w", "oracle_theta")}) == "undetermined"
-    assert DR.refusal_class(rec("w", "ours", refused=True), {}) == "undetermined"
+    assert DR.refusal_class(rec("w", "ours", refused=True), by2, 0.25) == "unnecessary_position"
+    assert DR.refusal_class(rec("w", "ours", refused=True), {"oracle_theta": rec("w", "oracle_theta")}, 0.25) == "undetermined"
+    assert DR.refusal_class(rec("w", "ours", refused=True), {}, 0.25) == "undetermined"
 
 
 def synthetic_records():
     out = []
     # w1: ours refuses, oracle_theta admits, oracle_mass refuses -> unnecessary_position;  w2: everything admits, ours has a contents U (wrong admit) and a backup-only U
-    # w3: ours refuses, oracle_theta refuses, checker_off:L1 U in contents -> necessary
+    # w3: ours refuses, oracle_theta refuses, checker_off:0.25 U in contents -> necessary
     for w, M in (("w1", 1.5), ("w2", 2.5), ("w3", 4.5)):
         out.append(rec(w, "oracle_theta", refused=(w == "w3"), M=M))
         out.append(rec(w, "oracle_mass", refused=(w != "w2"), M=M))
-        out.append(rec(w, "checker_off:L1", nominal=("obj_tilt",) if w == "w3" else (), M=M))
+        out.append(rec(w, "checker_off:0.25", nominal=("obj_tilt",) if w == "w3" else (), M=M))
     out.append(rec("w1", "ours", refused=True, M=1.5))
     out.append(rec("w2", "ours", nominal=("spill",), backup=("tau_sat", "wheel_liftoff"), M=2.5, theta_star_admit=False))
     out.append(rec("w3", "ours", refused=True, M=4.5))
@@ -250,7 +253,7 @@ def test_build_summary_counts():
     assert (c["n"], c["refused"], c["success"], c["safe_success"], c["unsafe"], c["wrong_admit"], c["admit_theta_star_refuses"]) == (3, 2, 0, 0, 1, 1, 1)
     assert dict(c["refusal"]) == {"unnecessary_position": 1, "necessary": 1} and c["wrong_admit_worlds"] == ["w2"]
     assert dict(c["groups"]) == {"contents": 1} and c["backup_only"] == 1 and dict(c["backup_kinds"]) == {"tau_sat": 1, "wheel_liftoff": 1}
-    co = cells["box_behind"]["checker_off:L1"]
+    co = cells["box_behind"]["checker_off:0.25"]
     assert (co["n"], co["unsafe"], co["safe_success"]) == (3, 1, 2)
     assert dict(cells["box_behind"]["oracle_mass"]["refusal"]) == {"unnecessary_position": 1, "necessary": 1}
 
@@ -275,7 +278,7 @@ def test_summary_files_and_figures(tmp_path):
     assert sj["cells"]["box_behind"]["ours"]["wrong_admit"] == 1 and sj["worlds_sha256"] == "abc"
     md = (out / "SUMMARY.md").read_text()
     assert "| ours | 3 |" in md and "unnecessary_position" in md
-    for f in ("F4_outcome_matrix_box_behind.png", "F2_level_staircase_box_behind.png", "F1_map_box_behind.png", "F3_bound_vs_measured_stub.png"):
+    for f in ("F4_outcome_matrix_box_behind.png", "F2_cmd_staircase_box_behind.png", "F1_map_box_behind.png", "F3_bound_vs_measured_stub.png"):
         assert (out / f).stat().st_size > 1000, f
 
 
@@ -297,15 +300,18 @@ class FakeWeigh:
         return []
 
     def run(self, th):
-        from world_model.v2.stack import probing as PB
+        from world_model.v2.proposer import probing as PB
         self.w.why = "free"
         return PB.Reading("weigh", {"contents_mass_kg": (self.lo, self.hi)}, "interval", dict(why="free", shows=["PH1"]))
 
 
 @pytest.mark.parametrize("mode", [None, "estimate", "oracle_mass", "no_probe"])
 def test_theta_modes_dry(mode, tmp_path, monkeypatch):
-    from world_model.v2.nero.contents import carry_cert as CC, probe as P, probe_select as PS, same_worlds as SW
-    from world_model.v2.stack.proposer import compile as PC
+    from world_model.v2.runs.carry import same_worlds as SW
+    from world_model.v2.runs.carry import probe_select as PS
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.proposer import compile as PC
     monkeypatch.setenv("BIMANUAL_NO_NETWORK", "1")
     monkeypatch.setattr(P, "PROBE_METHOD", "poslift")
     plan = SW._proposer_plans(["box"], argparse.Namespace(plan_spec="mock:fixture", plan_cache=str(tmp_path / "c"), offline=False, outside_b="refuse"), tmp_path)["box"]["plan"]

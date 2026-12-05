@@ -5,11 +5,13 @@ import sys
 import numpy as np
 import pytest
 
-from world_model.v2.tray_rep import common as K
-from world_model.v2.tray_rep import env as E
-from world_model.v2.tray_rep.store import Store
-from world_model.v2.tray_rep.bridge import episode as EP, filters as F, run as R
-from world_model.v2.tray_rep.sets.vlmprior import conformal as CF
+from world_model.v2.backends.tray_rep import common as K
+from world_model.v2.backends.tray_rep import env as E
+from world_model.v2.backends.tray_rep.store import Store
+from world_model.v2.backends.tray_rep.bridge import run as R
+from world_model.v2.backends.tray_rep.bridge import filters as F
+from world_model.v2.backends.tray_rep.bridge import episode as EP
+from world_model.v2.backends.tray_rep.sets.vlmprior import conformal as CF
 
 TIMING = ("wall_s", "filt_s", "sim_s", "x_f5_ms", "x_f5_ms_max", "x_f5_ms_mean", "x_p_ms", "x_p_ms_mean")
 
@@ -66,7 +68,7 @@ def test_arm_sets_on_a_carry():
 def test_prior_stats_match_generator_and_conf_q_is_loaded():
     st, renv = setup_env("piper_trk")
     r = run_n("F5P:arm=conf,rho=0.4,pseed=3", st, renv, 3)
-    from world_model.v2.tray_rep.sets.vlmprior import prior as PR
+    from world_model.v2.backends.tray_rep.sets.vlmprior import prior as PR
     for x in r:
         m, sg, cf = PR.draw_prior(np.log(x["mu"]), x["seed"], 0.4, 3)
         assert x["x_p_m"] == m and x["x_p_sigma"] == sg and x["x_p_conf"] == cf

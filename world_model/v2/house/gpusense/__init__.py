@@ -1,14 +1,15 @@
 """gpusense -- GPU depth sensing / mapping / distance field (SIMULATION ONLY).  See core.py, proc.py, mapping.py, adapters.py."""
 import os
+from world_model.v2.core.config import config
 
-GPUSENSE = os.environ.get("BIMANUAL_GPUSENSE", "0") == "1"      # master flag; defaults OFF (bit-identical CPU paths)
+GPUSENSE = config().gpusense      # master flag; defaults OFF (bit-identical CPU paths)
 
 HOOKS = """
 Hook lines (owner applies; every one is flag-gated by BIMANUAL_GPUSENSE=1 and OFF by default):
 
 1. people_track/perception.py  PerceptionStack.__init__
      - self.cam = CAM.HeadCamera(sim, CAM.head_spec(W=c.W, H=c.H, rate_hz=c.rate_hz, latency_ticks=c.latency_ticks))
-     + from world_model.v2.house.gpusense.adapters import make_head_camera
+     + from world_model.v2.backends.house.gpusense.adapters import make_head_camera
      + self.cam = make_head_camera(sim, CAM.head_spec(W=c.W, H=c.H, rate_hz=c.rate_hz, latency_ticks=c.latency_ticks))
    (make_head_camera returns the unchanged CPU HeadCamera when the flag is off; GpuHeadCamera.render() has the same dict + static_depth().)
    Optional async (hides the render inside latency_ticks): in PerceptionStack.step replace
@@ -18,7 +19,7 @@ Hook lines (owner applies; every one is flag-gated by BIMANUAL_GPUSENSE=1 and OF
 
 2. grasp/assist.py  GraspAssist.__init__ (and the two cam.capture sites unchanged)
      - self.cams = {s: WristCam(m, s) for s in SIDES}
-     + from world_model.v2.house.gpusense.adapters import get_hub, GpuWristCam
+     + from world_model.v2.backends.house.gpusense.adapters import get_hub, GpuWristCam
      + self.cams = ({s: GpuWristCam(m, s, get_hub(sim)) for s in SIDES} if GPUSENSE else {s: WristCam(m, s) for s in SIDES})
    async: fr = cam.capture(...)  ->  h = cam.submit_capture(sim.d, n, seed, sim.t, roi) at capture, fr = cam.finish_capture(h) at delivery.
 

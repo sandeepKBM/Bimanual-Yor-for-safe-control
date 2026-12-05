@@ -105,7 +105,7 @@ walker meshes.
 ### 6. Check the install
 
 ```bash
-python -m world_model.v2.house.selftest phase0 --ids 0 1 2     # compile + step + ray-cast 3 houses
+python -m world_model.v2.backends.house.selftest phase0 --ids 0 1 2     # compile + step + ray-cast 3 houses
 python -m pytest -q world_model/v2/house                       # unit tests for the house stack
 ```
 
@@ -116,7 +116,7 @@ python -m pytest -q world_model/v2/house                       # unit tests for 
 ### Browser teleop (keyboard / Xbox pad)
 
 ```bash
-python -m world_model.v2.house.teleop.web.server --scene h5 --task carry --shield --fast --split --render-mode process
+python -m world_model.v2.runs.house.teleop.web.server --scene h5 --task carry --shield --fast --split --render-mode process
 # prints:  open http://localhost:8765/?token=<token>
 ```
 
@@ -148,16 +148,16 @@ Useful flags:
 ### Headless teleop episode (raw vs shielded, same simulated operator)
 
 ```bash
-python -m world_model.v2.house.teleop.run --mode both --task carry --seed 0 --max-s 30 --out runs/teleop
-python -m world_model.v2.house.teleop.run --mode shield --task coffee --max-s 110 --video --out runs/teleop
+python -m world_model.v2.backends.house.teleop.run --mode both --task carry --seed 0 --max-s 30 --out runs/teleop
+python -m world_model.v2.backends.house.teleop.run --mode shield --task coffee --max-s 110 --video --out runs/teleop
 ```
 
 ### Flagship coffee run (record both sides, then render the side-by-side video)
 
 ```bash
-python -m world_model.v2.house.flagship.simulate --side raw    --seed 0 --perception off  --out runs/flagship
-python -m world_model.v2.house.flagship.simulate --side shield --seed 0 --perception live --out runs/flagship
-python -m world_model.v2.house.flagship.render   --seed 0 --dir runs/flagship --out runs/flagship/flagship_coffee_run.mp4   # 1920x1080, 25 fps
+python -m world_model.v2.runs.house.flagship.simulate --side raw    --seed 0 --perception off  --out runs/flagship
+python -m world_model.v2.runs.house.flagship.simulate --side shield --seed 0 --perception live --out runs/flagship
+python -m world_model.v2.runs.house.flagship.render   --seed 0 --dir runs/flagship --out runs/flagship/flagship_coffee_run.mp4   # 1920x1080, 25 fps
 ```
 
 `--perception cached` re-uses the saved perception pickles and runs CPU-only. Always give a **new** `--out` directory
@@ -184,17 +184,17 @@ and each one warms up before the run starts.
   - `pytorch3d` and `kaolin` are not installed: a `pytorch3d.transforms` shim plus `dense_octree.py` replace them.
 - On an 11 GB card, FoundationPose needs ≤ 640×360 inputs.
 
-**Neural person detector** — `world_model/v2/house/people_track/detect_server.py`
+**Neural person detector** — `world_model/v2/perception/house/people_track/detect_server.py`
 - Env: Python 3.11 with `torch==2.8.0` and `torchvision==0.23.0` (cu128). Uses torchvision Faster R-CNN (BSD) weights
   cached in `$TORCH_HOME`.
-- Start: `TORCH_HOME=<dir> <detect-env>/bin/python world_model/v2/house/people_track/detect_server.py --sock <path> --warm 20`
+- Start: `TORCH_HOME=<dir> <detect-env>/bin/python world_model/v2/perception/house/people_track/detect_server.py --sock <path> --warm 20`
 
 **VLM service** — `world_model/v2/vlm/`
 - Qwen3.5-9B through `transformers` (`AutoModelForImageTextToText`). Weights live on node-local disk and run offline
   (`HF_HUB_OFFLINE=1`). Needs ~20 GB VRAM.
-- `vlm/slurm/daemon.sbatch` runs `vlm/daemon.py` as a long-lived Slurm job that polls a shared-filesystem request queue.
+- `vlm/slurm/daemon.sbatch` runs `world_model/v2/vlm_service/vlm/daemon.py` as a long-lived Slurm job that polls a shared-filesystem request queue.
   Edit the node, env and queue paths in the script.
-- Client: `python -m world_model.v2.vlm.service status | ask "<question>" | stop`
+- Client: `python -m world_model.v2.vlm_service.vlm.service status | ask "<question>" | stop`
 
 ---
 
@@ -218,8 +218,9 @@ world_model/v2/vlm/          VLM runner, prompts, grounding, daemon + client
 world_model/v2/*             other research packages (latent HJ, world-model audits, testbeds, …)
 experiments/ab_smooth_vs_bangbang/   FL-MPC (mpc_fl.py), v4c HOCBF baseline, sim_common.py (on PYTHONPATH)
 experiments/realtime/        exact real-time QP + numba barriers for FL-MPC (on PYTHONPATH)
-control/ collection/ eval/ scripts/ hj_reachability/ teleop/ world_model/*.py
-                             earlier tabletop bimanual work (cup-collect task, data collection, HJ reachability)
+control/ collection/ eval/ scripts/ teleop/
+                             earlier tabletop bimanual work (cup-collect task, data collection)
+archive/                     learned world model + HJ reachability work, archived 2026-11-16 (see archive/README.md)
 scenes/                      MJCF / XML scenes, YOR derived model (camera mount = proposed torso ZED mount)
 YOR/                         upstream robot model (git submodule, unmodified)
 ```

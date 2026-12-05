@@ -7,12 +7,13 @@ import types
 import numpy as np
 import pytest
 
-from world_model.v2.house.teleop import geom as GM, shield as SH
+from world_model.v2.backends.house.teleop import shield as SH
+from world_model.v2.backends.house.teleop import geom as GM
 from world_model.v2.house.gatekeeper import GKConfig
-from world_model.v2.house.gatekeeper import belief as BL
+from world_model.v2.backends.house.gatekeeper import belief as BL
 from world_model.v2.house.gatekeeper.tests.test_gatekeeper import FakeSim
-from world_model.v2.house.ocs import producers as PR
-from world_model.v2.house.ocs.state import WorldState, Source
+from world_model.v2.backends.house.ocs import producers as PR
+from world_model.v2.core.object_state import WorldState, Source
 
 CFG = SH.ShieldCfg()
 DOCKS = ((1.0, 2.0), (3.5, 4.0))
@@ -61,7 +62,7 @@ class Stub(FakeSim):
 @pytest.fixture(scope="module", params=[dict(grasped=True), dict(grasped=False, counter=True, desk=True), dict(grasped=True, pose_source="est")],
                 ids=["grasped", "free", "grasped_est_pose"])
 def real_sim(request):
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     return TeleopSim("h5", seed=0, **request.param)
 
 

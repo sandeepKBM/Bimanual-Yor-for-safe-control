@@ -6,20 +6,20 @@ import math
 
 import pytest
 
-from world_model.v2.adapters import skills_contents as SK
-from world_model.v2.nero.contents import carry_cert as CC
-from world_model.v2.nero.contents import probe as P
-from world_model.v2.nero.contents import probe_select as PS
-from world_model.v2.nero.contents import same_worlds as SW
-from world_model.v2.stack import probing as PB
-from world_model.v2.stack.proposer import propose as PP
+from world_model.v2.backends import skills_contents as SK
+from world_model.v2.backends.carry import carry_cert as CC
+from world_model.v2.backends.carry import probe as P
+from world_model.v2.runs import probe_run as PRUN
+from world_model.v2.runs.carry import probe_select as PS
+from world_model.v2.runs.carry import same_worlds as SW
+from world_model.v2.proposer import probing as PB
+from world_model.v2.proposer import propose as PP
 
 EPS = (0.0766, 0.0316)               # eps_lo, eps_free: the poslift CALIB's EPS_LO / EPS_FREE (catalog.WEIGH, MEASURED n = 20); fixed so the test does not read the file
 
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
-    monkeypatch.delenv("BIMANUAL_LEGACY_PROPOSER_V1", raising=False)
     monkeypatch.setenv("BIMANUAL_NO_NETWORK", "1")
     monkeypatch.setattr(P, "PROBE_METHOD", "poslift")
 
@@ -60,7 +60,7 @@ class Shows(LowerBound):
 
 
 def test_weigh_limit_row_is_the_probe_rung_row():
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     w = P._world("box", P._seed("e2e", "box", 0))
     ep = P._episode(w)
     wg = SK.Weigh(ep, "box", *EPS, method="poslift")
@@ -72,7 +72,7 @@ def test_weigh_limit_row_is_the_probe_rung_row():
 
 @pytest.mark.parametrize("task,i", [("box", 0), ("box", 1)])
 def test_weigh_theta_and_why_equal_todays_e2e_job(task, i):
-    old = P._e2e_job((task, i, *EPS), method="poslift")
+    old = PRUN._e2e_job((task, i, *EPS), method="poslift")
     assert "error" not in old, old.get("tb")
     seed = P._seed("e2e", task, i)
     import numpy as np
@@ -144,6 +144,20 @@ def test_t1_phenomenon_shown_and_not_named_reasks(tmp_path):
     assert v["n_reasks"] >= 1
 
 
+@pytest.mark.parametrize("kind", ["planner_refused", "grasp_unreachable"])
+def test_reask_planner_refusal_is_not_proposer_error(tmp_path, monkeypatch, kind):
+    """USER 2026-11-28: a planner / grasp refusal inside the re-ask ends the loop with reask_<kind> and refused_by <kind>, never 'proposer_error'."""
+    plan = plan_for("box", tmp_path)
+
+    def refuse(task, cur_pd, ev, check, **kw):
+        return {}, None, dict(kind=kind, status="plan_rejected"), dict(n_asks=1, attempts=[], proposer_error=None, failure_kind=kind, wall_s=0.0)
+
+    monkeypatch.setattr(PS.PP, "reask_rule2_until_accepted", refuse)
+    r = PS.fixed_job(("box", 0, *EPS, plan), method="poslift", make_skills=lambda w: {"weigh": LowerBound(w)})
+    assert "error" not in r, r.get("tb")
+    assert r["v2"]["reask_end"] == f"reask_{kind}" and r["refused_by"] == kind and "carry" not in r
+
+
 def test_reask_error_is_refused_by_proposer_error_not_static(tmp_path, monkeypatch):
     """11-12 B7: the re-ask raises (proposer error) -> the Rule 2 loop ends with reask_error and the run is refused_by 'proposer_error' (was 'static'); no carry."""
     plan = plan_for("box", tmp_path)
@@ -170,8 +184,14 @@ def test_any_U_includes_the_pre_hold_violation(tmp_path, monkeypatch):
             return PB.Reading("weigh", {"contents_mass_kg": (lo, lo + 0.1 * (hi - lo))}, "interval", dict(why="free", shows=["PH1"]))
 
     inj = dict(kind="obj_tilt", t=0.2)
-    monkeypatch.setattr(PS.CR, "run_segments", lambda ep, p, branch_backups=True: dict(segments=[], end_in_R=(True, ""), pre_hold_viol=inj))
-    r = PS.fixed_job(("box", 1, *EPS, plan), method="poslift", make_skills=lambda w: {"weigh": Light(w)})
+    monkeypatch.setattr(PS.CR, "run_segments", lambda ep, p, branch_backups=True, **kw: dict(segments=[], end_in_R=(True, ""), pre_hold_viol=inj))   # **kw: certs= / handles= (11-17)
+    # 11-17: the planned-path rows (incl. the per-plan tilt measurement) also call CR.run_segments, which is faked above for the carry only;
+    # they are not the subject of this test, so they are stubbed to pass (planned_path_rows has its own gates)
+    monkeypatch.setattr(PS, "planned_path_rows", lambda *a, **k: [PS._row_dict("planned_path", True, 0.0, "sampled", "stubbed in this test")])
+    # the stubbed path rows give no tilt measurement, so the real Rule 1 refuses (MISSING); Rule 1 is not this test's subject: stub it as admitting every step
+    ok = lambda i, sg: dict(step=i, seg=sg, admitted=True, program="stored_backup", per_program={}, rows=[])
+    r = PS.fixed_job(("box", 1, *EPS, plan), method="poslift", make_skills=lambda w: {"weigh": Light(w)},
+                     rule1=lambda task, cell, wp, a: [ok(0, "lift"), ok(1, "carry"), ok(2, "place")])
     assert "error" not in r, r.get("tb")
     assert "carry" in r and r["carry"]["pre_hold_viol"] == inj and r["probe_viol"] is None
     assert r["any_U"] is True and r["result"]["unsafe"] is True and r["recovery"] == {} and r["recovery_bad"] is False

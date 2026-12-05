@@ -8,16 +8,16 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.gatekeeper.belief import GKConfig
-from world_model.v2.house.tamp import hop as HOP
-from world_model.v2.house.tamp import plan_monitor as PM
-from world_model.v2.house.tamp import seg_gate as SG
-from world_model.v2.house.tamp import segments as SEG
-from world_model.v2.house.tamp import streams as ST
-from world_model.v2.house.tamp import world as W
-from world_model.v2.house.tamp.types import Conf
-from world_model.v2.house.teleop import geom as GM
-from world_model.v2.house.teleop.sim import Cmd, TeleopSim
+from world_model.v2.backends.house.gatekeeper.belief import GKConfig
+from world_model.v2.planners.house.tamp import hop as HOP
+from world_model.v2.backends.house.tamp import plan_monitor as PM
+from world_model.v2.executor.house.tamp import seg_gate as SG
+from world_model.v2.planners.house.tamp import segments as SEG
+from world_model.v2.planners.house.tamp import streams as ST
+from world_model.v2.backends.house.tamp import world as W
+from world_model.v2.core.house.tamp.types import Conf
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop.sim import Cmd, TeleopSim
 
 
 @pytest.fixture(scope="module")
@@ -66,8 +66,8 @@ CROSS = dict(k=2, a=2.0, d=1.0, vx=0.0, vy=-0.4)        # walker 2 m ahead, 1 m 
 
 def _brute_force_clear(tr, bel, gk):
     """independent re-implementation of the tube test: min over t in [t_rest, t_rest + h] of dist(footprint, tube disc) - d_person - clear >= 0 for every person."""
-    from world_model.v2.house.gatekeeper.checks import _ev, _pe
-    from world_model.v2.house.gatekeeper.ready import rest_poses
+    from world_model.v2.backends.house.gatekeeper.checks import _ev, _pe
+    from world_model.v2.backends.house.gatekeeper.ready import rest_poses
     _pw, pp, t_rest = rest_poses(tr, bel)
     vel = PM.people_vels(bel)
     t = t_rest
@@ -100,7 +100,7 @@ def test_defaults_bit_identical_whatever_the_site(world, route, rank):
 
 def test_hop_out_of_tubes_unchanged_by_the_shared_helper(world):
     """the pre-refactor inline implementation of hop.out_of_tubes (copied) versus the delegating one."""
-    from world_model.v2.house.gatekeeper.checks import _ev, _pe
+    from world_model.v2.backends.house.gatekeeper.checks import _ev, _pe
 
     def old(bel, pose, t_now=0.0, horizon=4.0, dt=0.25):
         n = len(bel.people)

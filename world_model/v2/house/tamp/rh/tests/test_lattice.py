@@ -9,12 +9,12 @@ import os
 import numpy as np
 import pytest
 
-from world_model.v2.house.gatekeeper.checks import check1
-from world_model.v2.house.tamp import world as W
-from world_model.v2.house.tamp.rh import api
-from world_model.v2.house.tamp.rh import loop as LP
-from world_model.v2.house.tamp.rh.lattice import LatticeProposer, cost_field
-from world_model.v2.house.teleop import geom as GM
+from world_model.v2.backends.house.gatekeeper.checks import check1
+from world_model.v2.backends.house.tamp import world as W
+from world_model.v2.planners.house.tamp.rh import api
+from world_model.v2.runs.house.tamp.rh import loop as LP
+from world_model.v2.planners.house.tamp.rh.lattice import LatticeProposer, cost_field
+from world_model.v2.backends.house.teleop import geom as GM
 
 POSE0 = (2.14, 3.56, -1.578)                                    # sweep_1022c2 ours_r_s1 stand-off: robot at rest, remaining route = down the corridor
 WALKER = (np.array([2.6, 3.8]), np.zeros(2))
@@ -23,7 +23,7 @@ P_STAND = (np.array([2.13449 - 1.32, 3.5]), np.zeros(2))
 
 @pytest.fixture(scope="module")
 def sim():
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     return TeleopSim("h5", grasped=False, seed=0, with_people=False, counter=True, desk=True)
 
 

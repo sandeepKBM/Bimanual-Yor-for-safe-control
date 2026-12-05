@@ -7,11 +7,11 @@ import re
 import numpy as np
 import pytest
 
-from world_model.v2.house.pick import assign as A
-from world_model.v2.house.pick import planner as PL
-from world_model.v2.vlm.ftdata import labels as L
-from world_model.v2.vlm.ftdata import priors as P
-from world_model.v2.vlm.ftdata import split as S
+from world_model.v2.checks.house.pick import assign as A
+from world_model.v2.planners.house.pick import planner as PL
+from world_model.v2.proposer.vlm.ftdata import labels as L
+from world_model.v2.proposer.vlm.ftdata import priors as P
+from world_model.v2.runs.data.vlm.ftdata import split as S
 
 INVENTORY = "/data/local/ss5772/ft_study/inventory.json"
 # categories met by gen.enumerate_instances over all 21 local houses (OBB filter, freejoint, mesh visuals) -- 2026-10-16 scan, plus the earlier inventory's
@@ -120,9 +120,9 @@ def test_prompts_are_the_planners_own():
 
 
 def test_head_constants_match_fp_render():
-    from world_model.v2.house.ocs import fp_render as FR
+    from world_model.v2.backends.house.ocs import fp_render as FR
     assert (L.HEAD_X, L.HEAD_Y, L.HEAD_Z) == pytest.approx(tuple(FR.HEAD_POS))
-    from world_model.v2.vlm.ftdata import gen
+    from world_model.v2.runs.data.vlm.ftdata import gen
     assert gen.PITCH_DEG == FR.HEAD_PITCH_DEG and gen.FOVY == FR.HEAD_FOVY
 
 
@@ -152,7 +152,7 @@ def test_label_noise_kinds():
 
 # ---------------------------------------------------------------------------------------------------------------- geometry / drawing
 def test_camera_projection_conventions():
-    from world_model.v2.vlm.ftdata import gen
+    from world_model.v2.runs.data.vlm.ftdata import gen
     ctr = np.array([1.0, 2.0, 0.8])
     for az in (0, 37, 90, 200):
         cam = gen.make_cam(ctr, az, -36.3, 1.0, 0, 0)
@@ -172,7 +172,7 @@ def test_camera_projection_conventions():
 
 
 def test_sample_cam_hits_pixel_target():
-    from world_model.v2.vlm.ftdata import gen
+    from world_model.v2.runs.data.vlm.ftdata import gen
     rng = np.random.default_rng(5)
     Pw = np.random.default_rng(0).uniform(-0.5, 0.5, (500, 3)) * np.array([0.12, 0.08, 0.1]) + np.array([1, 1, 0.8])
     hs = []
@@ -188,8 +188,8 @@ def test_sample_cam_hits_pixel_target():
 
 def test_box_matches_session_crop_png(tmp_path):
     cv2 = pytest.importorskip("cv2")
-    from world_model.v2.house.pick import session as SE
-    from world_model.v2.vlm.ftdata import gen
+    from world_model.v2.executor.house.pick import session as SE
+    from world_model.v2.runs.data.vlm.ftdata import gen
     rng = np.random.default_rng(0)
     rgb = rng.integers(0, 255, (360, 640, 3), dtype=np.uint8)
     box = [120, 80, 260, 190]
@@ -210,7 +210,7 @@ def test_box_matches_session_crop_png(tmp_path):
 
 # ---------------------------------------------------------------------------------------------------------------- resume
 def test_resume_scan_and_seed(tmp_path):
-    from world_model.v2.vlm.ftdata import gen
+    from world_model.v2.runs.data.vlm.ftdata import gen
     os.makedirs(tmp_path / "shards")
     with open(tmp_path / "shards" / "h1_w0.jsonl", "w") as f:
         f.write(json.dumps({"meta": {"sample_id": "h1_i0001_v0", "task": "arms"}}) + "\n")

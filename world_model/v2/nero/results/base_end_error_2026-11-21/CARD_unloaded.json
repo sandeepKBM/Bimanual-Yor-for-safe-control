@@ -1,0 +1,73 @@
+{
+ "tag": "MEASURED",
+ "statistic": "max over n (not a bound)",
+ "filter": "0.05 s moving average (10 steps) of the finite-differenced base-centre velocity, then differenced (smoke.G0Monitor.finalize); stop peaks use the same filter with the 22 poses before the branch prepended",
+ "runs_rule": "all driven runs kept (as G0b), incl. route_unfinished",
+ "noise_model": "none: deterministic sim (n = distinct (world, route, arms, level) runs; stops = counterfactual base_stop every 0.25 s branch of the C runs)",
+ "leaves_out": "hardware; loaded base; routes outside the families run; stops of G / R / C_open runs (no stops there)",
+ "arms": {
+  "tucked": {
+   "q_arm": "approach.TUCKED_Q",
+   "levels": [
+    "L1",
+    "L2"
+   ],
+   "per_level": {
+    "L1": {
+     "n": 702,
+     "n_stops": 175,
+     "a_lin_route": 0.8650548801618382,
+     "alpha_route": 3.3481341623073924,
+     "a_lin_stop": 0.48155847053937145,
+     "alpha_stop": 2.202970810194732,
+     "U_kinds_runs": [
+      "route_unfinished"
+     ],
+     "tilt_max_deg": 179.9984620585919,
+     "wheels_off_max": 2,
+     "a_lin": 0.8650548801618382,
+     "alpha": 3.3481341623073924,
+     "extra_overshoot_m": 0.0003621919028996395,
+     "extra_overshoot_rad": 0.001715982282435905,
+     "settle_s": 0.27891723908747607,
+     "T_s_max": 1.0,
+     "n_not_at_rest": 0,
+     "acc_peak_max": 0.436515952778519,
+     "alpha_peak_max": 1.3974119351338743,
+     "extra_lateral_m": 0.0002183129832268647,
+     "extra_yaw_rad": 0.0,
+     "U_kinds": []
+    },
+    "L2": {
+     "n": 702,
+     "n_stops": 147,
+     "a_lin_route": 1.248154796034274,
+     "alpha_route": 4.311944207595175,
+     "a_lin_stop": 0.7723814205684122,
+     "alpha_stop": 2.1682461137985665,
+     "U_kinds_runs": [
+      "route_unfinished"
+     ],
+     "tilt_max_deg": 179.99541578319048,
+     "wheels_off_max": 2,
+     "a_lin": 1.248154796034274,
+     "alpha": 4.311944207595175,
+     "extra_overshoot_m": 0.00031744680575976326,
+     "extra_overshoot_rad": 0.002016314435174511,
+     "settle_s": 0.2836977955080166,
+     "T_s_max": 0.7000000000000001,
+     "n_not_at_rest": 0,
+     "acc_peak_max": 0.7482826031858023,
+     "alpha_peak_max": 1.735069930434463,
+     "extra_lateral_m": 0.00022830857205400116,
+     "extra_yaw_rad": 0.0,
+     "U_kinds": []
+    }
+   }
+  }
+ },
+ "src": "nero/base/end_error_card.py (sha256 d6b3c712968228b9), out dir /common/users/ss5772/bimanual/.claude/worktrees/g9/world_model/v2/nero/results/base_end_error_2026-11-21",
+ "assumptions": {
+  "accel_box": "ASSUMED A5: a_lin = max(route peak, stop peak) (G0b had route peaks only); a_lin_route / a_lin_stop recorded separately"
+ }
+}

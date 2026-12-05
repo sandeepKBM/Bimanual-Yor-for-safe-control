@@ -57,6 +57,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from world_model.v2.perception.cameras import ZED_HEAD, lift_top_local_pos
+
 ZED_CAMERA_NAME = "zed_cam"
 ZED_MOUNT_BODY = "Lift_Top"
 
@@ -65,7 +67,7 @@ ZED_MOUNT_BODY = "Lift_Top"
 # *vertical* field of view. This value is a datasheet default, NOT read from
 # `zed_pub_node.py` (which queries fx/fy/cx/cy live from the SDK at runtime
 # and does not hardcode FOV in degrees).
-ZED_FOVY_DEG = 70.0
+ZED_FOVY_DEG = ZED_HEAD.fovy_deg
 
 # Native ZED resolution options actually used in zed_pub_node.py: HD720
 # (1280x720, class default) and VGA (672x376, used in main()). We default the
@@ -73,19 +75,13 @@ ZED_FOVY_DEG = 70.0
 # keeping the real aspect ratio.
 ZED_RESOLUTION = (1280, 720)
 
-# --- Proposed mount pose, expressed in Lift_Top's LOCAL body frame ---------
-# Derived by: (1) picking a world-frame camera position/target that frames
-# the shared workspace (table center ~(0.42,-0.21,0.55), both arm mounts at
-# world z~0.67, y=-0.117/-0.302), then (2) transforming into Lift_Top's local
-# frame using Lift_Top's world pose at the `home` keyframe of
-# scenes/scene_yor_canonical.xml (xpos=(-0.0001,-0.2096,0.6142), a ~180 deg
-# yaw about world z relative to world axes -- base/lift are welded/rigid in
-# this scene, so this local pose is constant regardless of when it's added).
-# World-frame design point: cam at (-0.05, -0.21, 1.00), looking at
-# (0.42, -0.21, 0.55) -> ~44 deg pitch-down, camera y-axis (right) along
-# world -y, i.e. camera faces +x (forward) and down.
-_ZED_POS_LOCAL = (0.049604, 0.000450, 0.385865)
-_ZED_XYAXES_LOCAL = (0.0, 1.0, 0.0, -0.692147, 0.0, 0.721757)
+# --- Proposed mount pose: perception/cameras.py ZED_HEAD (robot frame (0.05, -0.20955, 1.15) at lift 0, pitched down), expressed in
+# Lift_Top's LOCAL body frame. Lift_Top is at (-0.0001, -0.20955, 0.6142) in the robot frame at the `home` keyframe of
+# scenes/scene_yor_canonical.xml with a 180 deg yaw about z (base/lift are welded/rigid in this scene, so the local pose is constant).
+# Local camera x axis = Lift_Top +y (world -y after the yaw), local y axis = (-sin p, 0, cos p).
+_ZED_POS_LOCAL = lift_top_local_pos(ZED_HEAD)
+_p = np.deg2rad(ZED_HEAD.pitch_deg)
+_ZED_XYAXES_LOCAL = (0.0, 1.0, 0.0, -float(np.sin(_p)), 0.0, float(np.cos(_p)))
 
 
 def add_zed_camera(

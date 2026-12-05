@@ -5,7 +5,7 @@ import numpy as np
 import mujoco
 import pytest
 
-from world_model.v2.nero.pan import scene as S
+from world_model.v2.backends.scenes import pan as S
 
 
 @pytest.fixture(scope="module")

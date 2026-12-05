@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.people_track.conformal import ConformalMargin, cq, bin_of
+from world_model.v2.perception.house.people_track.conformal import ConformalMargin, cq, bin_of
 
 
 def test_cq_is_split_conformal_quantile():
@@ -40,16 +40,16 @@ def test_cap_applies():
 
 @pytest.fixture(scope="module")
 def simenv():
-    from world_model.v2.house.people_track.sim_fix import TeleopSimWalking
-    from world_model.v2.house.people_track import perception as PC
+    from world_model.v2.backends.house.people_track.sim_fix import TeleopSimWalking
+    from world_model.v2.perception.house.people_track import perception as PC
     sim = TeleopSimWalking("h5", grasped=True, seed=0)
     perc = PC.PerceptionStack(sim, PC.PerceptionCfg(detector="param"))
     return sim, perc
 
 
 def test_conformal_inflation_replaces_ksigma_in_shield_rows(simenv):
-    from world_model.v2.house.people_track.perception import SimProxy
-    from world_model.v2.house.people_track.shield_pt import PerceivedShield, UncertaintyCfg
+    from world_model.v2.perception.house.people_track.perception import SimProxy
+    from world_model.v2.backends.house.people_track.shield_pt import PerceivedShield, UncertaintyCfg
     from world_model.v2.house.people_track.tests.test_people_track import _FakeTrack
     sim, perc = simenv
     pose = sim.pose()
@@ -68,9 +68,9 @@ def test_conformal_inflation_replaces_ksigma_in_shield_rows(simenv):
 
 
 def test_looker_glance_logic(simenv):
-    from world_model.v2.house.people_track import perception as PC
-    from world_model.v2.house.people_track.look import Looker, LookCfg, wrap
-    from world_model.v2.house.teleop.sim import Cmd
+    from world_model.v2.perception.house.people_track import perception as PC
+    from world_model.v2.backends.house.people_track.look import Looker, LookCfg, wrap
+    from world_model.v2.backends.house.teleop.sim import Cmd
     sim, _ = simenv
     perc = PC.PerceptionStack(sim, PC.PerceptionCfg(detector="param"))
     L = Looker(perc, LookCfg(lost_track=False))
@@ -99,12 +99,12 @@ def test_looker_glance_logic(simenv):
 
 
 def test_people_source_default_is_truth_shield(simenv):
-    from world_model.v2.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop import shield as SH
     sim, _ = simenv
     assert sim.people_source == "truth"
     sh = sim.make_shield()
     assert type(sh) is SH.Shield
-    from world_model.v2.house.people_track.shield_pt import PerceivedShield
+    from world_model.v2.backends.house.people_track.shield_pt import PerceivedShield
     sim.people_source = "tracker"
     try:
         sh2 = sim.make_shield(perception="param:0.1:3:0.0", look=True)
@@ -114,10 +114,10 @@ def test_people_source_default_is_truth_shield(simenv):
 
 
 def test_soft_floor_never_creates_an_instantaneous_violation(simenv):
-    from world_model.v2.house.people_track.perception import SimProxy
-    from world_model.v2.house.people_track.shield_pt import PerceivedShield, UncertaintyCfg
+    from world_model.v2.perception.house.people_track.perception import SimProxy
+    from world_model.v2.backends.house.people_track.shield_pt import PerceivedShield, UncertaintyCfg
     from world_model.v2.house.people_track.tests.test_people_track import _FakeTrack
-    from world_model.v2.house.teleop import geom as GM
+    from world_model.v2.backends.house.teleop import geom as GM
     sim, perc = simenv
     pose = sim.pose()
     c, s = math.cos(pose[2]), math.sin(pose[2])

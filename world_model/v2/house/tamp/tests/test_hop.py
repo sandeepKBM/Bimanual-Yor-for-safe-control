@@ -8,14 +8,14 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.gatekeeper.belief import GKConfig
-from world_model.v2.house.tamp import hop as HOP
-from world_model.v2.house.tamp import hop_e3 as E3
-from world_model.v2.house.tamp import run_tamp as RT
-from world_model.v2.house.tamp import seg_gate as SG
-from world_model.v2.house.tamp import segments as SEG
-from world_model.v2.house.tamp import world as W
-from world_model.v2.house.teleop.sim import Cmd, TICK, TeleopSim
+from world_model.v2.backends.house.gatekeeper.belief import GKConfig
+from world_model.v2.planners.house.tamp import hop as HOP
+from world_model.v2.runs.house.tamp import hop_e3 as E3
+from world_model.v2.runs.house.tamp import run_tamp as RT
+from world_model.v2.executor.house.tamp import seg_gate as SG
+from world_model.v2.planners.house.tamp import segments as SEG
+from world_model.v2.backends.house.tamp import world as W
+from world_model.v2.backends.house.teleop.sim import Cmd, TICK, TeleopSim
 
 H = 0.05
 
@@ -88,7 +88,7 @@ def test_hop_a_r_sources(world, gk):
 
 def test_hop_checks_use_the_unchanged_checker(world, gk):
     """the hop is certified by gatekeeper.checks.check1/check2 as they are: the rows' margins reproduce by calling them directly."""
-    from world_model.v2.house.gatekeeper.checks import check1, check2
+    from world_model.v2.backends.house.gatekeeper.checks import check1, check2
     bel = _bel(world, [(2.0, 0.0)], holding=True)
     r = HOP.longest_admissible(bel, gk, (1.0, 0.0), HOP.HOP_DURATIONS, HOP.HOP_MIN_M)
     assert r is not None

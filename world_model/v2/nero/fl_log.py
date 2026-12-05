@@ -24,11 +24,12 @@ import os
 import mujoco
 import numpy as np
 
-from . import adapters as A
+from world_model.v2.nero import adapters as A
+from world_model.v2.core.config import config
 
 ARMARM_DMAX = 0.5       # m, A.true_min_dist default
 STATIC_DMAX = 0.3       # m
-ENABLED = os.environ.get("BIMANUAL_FL_RESIDUAL", "1") != "0"
+ENABLED = config().fl_residual
 _CNT = ("n_relaxed", "n_zero_fallback", "n_scale_shrunk", "n_taumax_relaxed", "n_sat_steps", "n_tau_clipped", "n_speed_binding_steps", "n_speed_resolves", "n_a_bound_steps", "n_infeas_torque", "n_infeas_speed_only")
 
 

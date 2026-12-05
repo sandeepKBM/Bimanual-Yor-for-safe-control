@@ -26,9 +26,9 @@ def _wall(sim, dist):
 
 
 def test_arm_zono_rows_reach_flmpc():
-    from world_model.v2.house.flagship import scene as FS
-    from world_model.v2.house.office import scene as OS
-    from world_model.v2.house.teleop.sim import Cmd
+    from world_model.v2.backends.house.flagship import scene as FS
+    from world_model.v2.backends.house.office import scene as OS
+    from world_model.v2.backends.house.teleop.sim import Cmd
     wd = OS.office_meta()["waypoints"]["lab_desk_place"]
     sim = FS.new_sim(0, cafe_walker=False, spawn=(wd["xy"][0], wd["xy"][1] - 0.15, wd["heading"]), grasped=True, counter=False)
     ctl, d, fl = sim.ctl, sim.d, sim.ctl.fl

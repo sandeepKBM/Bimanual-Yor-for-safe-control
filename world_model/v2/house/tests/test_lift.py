@@ -3,8 +3,8 @@ import numpy as np
 import pytest
 import mujoco
 
-from world_model.v2.house import lift as L
-from world_model.v2.house import perception_bridge as PB
+from world_model.v2.backends.house import lift as L
+from world_model.v2.backends.house import perception_bridge as PB
 
 
 @pytest.fixture(scope="module")

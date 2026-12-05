@@ -6,8 +6,9 @@ import mujoco
 import numpy as np
 import pytest
 
-from world_model.v2.house.grasp import proprio as PR
-from world_model.v2.house.grasp.wrist import WristCam
+from world_model.v2.backends.house.grasp import proprio as PR
+from world_model.v2.backends.house.grasp.wrist import WristCam
+from world_model.v2.core.config import override
 
 
 class _FakeSim:
@@ -92,8 +93,8 @@ def test_rgb_cup_threshold_ignores_other_colours():
 # ---------------------------------------------------------------------------------------------------------------- assist logic (one friction rig build)
 @pytest.fixture(scope="module")
 def fric():
-    from world_model.v2.house.teleop import scene as SC
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     sc = SC.get_scene("h5")
     return TeleopSim("h5", counter=True, seed=0, spawn=sc.waypoints["cafe_counter_pick"], grasp_mode="friction", with_people=False)
 
@@ -127,7 +128,7 @@ def test_verify_gripper_gap_effort_logic(fric):
 
 
 def test_operator_cue_uses_estimate_not_tray_body(fric):
-    from world_model.v2.house.teleop.arm import ObjectFrame
+    from world_model.v2.controllers.house.teleop.arm import ObjectFrame
     sim, a = fric, fric.assist
     of = sim.of
     pt = sim.d.xpos[sim.tray].copy()
@@ -143,11 +144,10 @@ def test_operator_cue_uses_estimate_not_tray_body(fric):
     a.cfg.proprio = True
     try:
         assert sim._tray_obs_kw() == {}                                     # before the grasp the operator model keeps its own view (cameras are blind at the hold geometry)
-        os.environ["BIMANUAL_PROPRIO_OPERATOR"] = "1"
-        assert sim._tray_obs_kw() == dict(tray=None)                        # strict: no wrist-camera estimate -> no cue, can_grasp False
-        assert not sim.can_grasp()
-        assert a.tray_from_hands() is None                                  # no grasp offset before a grasp
+        with override(proprio_operator=True):
+            assert sim._tray_obs_kw() == dict(tray=None)                    # strict: no wrist-camera estimate -> no cue, can_grasp False
+            assert not sim.can_grasp()
+            assert a.tray_from_hands() is None                              # no grasp offset before a grasp
     finally:
-        os.environ.pop("BIMANUAL_PROPRIO_OPERATOR", None)
         a.cfg.proprio = False
     assert sim._tray_obs_kw() == {}                                         # default: the original privileged path

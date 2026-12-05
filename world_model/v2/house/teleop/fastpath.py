@@ -12,26 +12,20 @@ What FL-MPC (mpc_fl.FLMPC / rt_flmpc.RTFLMPC) + all_pair_barriers + the tilt con
 """
 from __future__ import annotations
 
-import os
-
 import numpy as np
 import mujoco
 
-ENV_FAST = "BIMANUAL_TELEOP_FAST"
-ENV_SPLIT = "BIMANUAL_TELEOP_SPLIT"
+from world_model.v2.core.config import setting
+
 _DERIVED = ("qM", "qfrc_bias", "qfrc_passive", "xpos", "xmat", "cdof", "cdof_dot", "cvel", "subtree_com")
 
 
-def _flag(name: str) -> bool:
-    return os.environ.get(name, "0").strip().lower() not in ("", "0", "false", "no", "off")
-
-
 def fast_enabled() -> bool:
-    return _flag(ENV_FAST)
+    return setting("teleop_fast")
 
 
 def split_enabled(m=None) -> bool:
-    if not _flag(ENV_SPLIT):
+    if not setting("teleop_split"):
         return False
     if m is not None and int(m.opt.integrator) == int(mujoco.mjtIntegrator.mjINT_RK4):
         raise RuntimeError("BIMANUAL_TELEOP_SPLIT=1 is invalid with the RK4 integrator (mj_step1/mj_step2)")
@@ -53,7 +47,7 @@ def refresh_dynamics(m, d):
 def fast_all_pair_barriers():
     """fast_barriers.all_pair_barriers (numba, 0.2 ms, bit-identical, returns a lazy PairList; RTFLMPC reads its arrays
     directly, FLMPC-py materialises the dicts on first iteration)."""
-    from ...qp_safety.impl import _paths
+    from world_model.v2.controllers.qp_safety.impl import _paths
     _paths()
     import fast_barriers
     return fast_barriers.all_pair_barriers
@@ -105,15 +99,13 @@ _HOOKS = (("mujoco.mj_copyData(self.dn, m, d)", "FP.begin(ctl, m, d, self.dn)"),
           ("mujoco.mj_step(m, d)", "FP.finish(ctl, m, d)"))
 
 
-def install_split_hook(cls=None) -> bool:
+def install_split_hook(cls) -> bool:
     """Standalone way to get the 2-line sim.py hook (for harnesses / the web server) BEFORE sim.py carries it: rewrites the source of
-    TeleopSim.tick (exactly the two substitutions in _HOOKS) and rebinds it.  No-op (returns False) if tick already uses FP.begin.
+    cls.tick (cls = house/teleop/sim.TeleopSim; exactly the two substitutions in _HOOKS) and rebinds it.  No-op (returns False) if tick already uses FP.begin.
     Raises if the expected source lines are not found (sim.py changed -> apply the hook by hand)."""
     import inspect
     import textwrap
     import sys
-    if cls is None:
-        from .sim import TeleopSim as cls
     if getattr(cls.tick, "_fp_hooked", False):
         return False
     src = inspect.getsource(cls.tick)

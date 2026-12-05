@@ -1,0 +1,340 @@
+{
+ "task": "box_bookcase_v2",
+ "world": 23,
+ "size": [
+  2208,
+  1242
+ ],
+ "segmentation": "privileged sim segmentation (ASSUMED stand-in)",
+ "photos": [
+  "room_front",
+  "room_left",
+  "room_back",
+  "room_right"
+ ],
+ "entities": [
+  {
+   "name": "bookcase_back",
+   "kind": "obstacle",
+   "roles": [],
+   "boxes": {
+    "room_front": [
+     974,
+     321,
+     1240,
+     613
+    ],
+    "room_left": [
+     1647,
+     234,
+     2208,
+     1030
+    ],
+    "room_back": [
+     659,
+     700,
+     1552,
+     1242
+    ],
+    "room_right": [
+     0,
+     231,
+     650,
+     1022
+    ]
+   }
+  },
+  {
+   "name": "bookcase_l1_base",
+   "kind": "obstacle",
+   "roles": [],
+   "boxes": {
+    "room_front": [
+     974,
+     497,
+     1231,
+     538
+    ],
+    "room_left": [
+     1495,
+     528,
+     1780,
+     872
+    ],
+    "room_right": [
+     402,
+     528,
+     727,
+     880
+    ]
+   }
+  },
+  {
+   "name": "bookcase_l1_floor",
+   "kind": "support",
+   "roles": [
+    "goal_support"
+   ],
+   "boxes": {
+    "room_front": [
+     1069,
+     470,
+     1136,
+     506
+    ],
+    "room_left": [
+     1563,
+     580,
+     1762,
+     671
+    ],
+    "room_right": [
+     425,
+     581,
+     647,
+     673
+    ]
+   }
+  },
+  {
+   "name": "bookcase_mid",
+   "kind": "obstacle",
+   "roles": [],
+   "boxes": {
+    "room_front": [
+     966,
+     401,
+     1239,
+     434
+    ],
+    "room_left": [
+     1548,
+     377,
+     1901,
+     704
+    ],
+    "room_right": [
+     273,
+     377,
+     676,
+     713
+    ]
+   }
+  },
+  {
+   "name": "bookcase_plinth",
+   "kind": "obstacle",
+   "roles": [],
+   "boxes": {
+    "room_front": [
+     1069,
+     478,
+     1136,
+     533
+    ],
+    "room_left": [
+     1547,
+     587,
+     1786,
+     712
+    ],
+    "room_right": [
+     411,
+     592,
+     663,
+     712
+    ]
+   }
+  },
+  {
+   "name": "bookcase_side_left",
+   "kind": "obstacle",
+   "roles": [],
+   "boxes": {
+    "room_front": [
+     1216,
+     324,
+     1250,
+     654
+    ],
+    "room_left": [
+     1564,
+     510,
+     2208,
+     1029
+    ],
+    "room_back": [
+     666,
+     570,
+     790,
+     701
+    ],
+    "room_right": [
+     444,
+     232,
+     778,
+     682
+    ]
+   }
+  },
+  {
+   "name": "bookcase_side_right",
+   "kind": "obstacle",
+   "roles": [],
+   "boxes": {
+    "room_front": [
+     955,
+     322,
+     996,
+     649
+    ],
+    "room_left": [
+     1444,
+     231,
+     1790,
+     681
+    ],
+    "room_back": [
+     1437,
+     582,
+     1546,
+     721
+    ],
+    "room_right": [
+     0,
+     513,
+     620,
+     1030
+    ]
+   }
+  },
+  {
+   "name": "bookcase_top",
+   "kind": "obstacle",
+   "roles": [],
+   "boxes": {
+    "room_front": [
+     960,
+     322,
+     1245,
+     347
+    ],
+    "room_left": [
+     1597,
+     234,
+     2208,
+     522
+    ],
+    "room_back": [
+     679,
+     571,
+     1531,
+     721
+    ],
+    "room_right": [
+     0,
+     234,
+     628,
+     530
+    ]
+   }
+  },
+  {
+   "name": "counter",
+   "kind": "support",
+   "roles": [
+    "start_support"
+   ],
+   "boxes": {
+    "room_front": [
+     1022,
+     815,
+     1236,
+     967
+    ],
+    "room_left": [
+     470,
+     553,
+     710,
+     682
+    ],
+    "room_back": [
+     1044,
+     463,
+     1141,
+     528
+    ],
+    "room_right": [
+     1490,
+     528,
+     1706,
+     652
+    ]
+   }
+  },
+  {
+   "name": "crate",
+   "kind": "object",
+   "roles": [
+    "carried"
+   ],
+   "boxes": {
+    "room_front": [
+     1022,
+     820,
+     1236,
+     932
+    ],
+    "room_left": [
+     470,
+     553,
+     643,
+     682
+    ],
+    "room_back": [
+     1044,
+     463,
+     1141,
+     503
+    ],
+    "room_right": [
+     1549,
+     528,
+     1706,
+     652
+    ]
+   }
+  },
+  {
+   "name": "pan_table",
+   "kind": "obstacle",
+   "roles": [],
+   "boxes": {
+    "room_front": [
+     876,
+     869,
+     1379,
+     1115
+    ],
+    "room_left": [
+     301,
+     556,
+     730,
+     820
+    ],
+    "room_back": [
+     996,
+     488,
+     1194,
+     536
+    ],
+    "room_right": [
+     1469,
+     539,
+     1880,
+     788
+    ]
+   }
+  }
+ ]
+}

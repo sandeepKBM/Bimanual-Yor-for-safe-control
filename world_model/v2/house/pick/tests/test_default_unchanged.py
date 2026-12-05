@@ -3,7 +3,8 @@ import inspect
 
 import numpy as np
 
-from world_model.v2.house.teleop import scene as SC, sim as S
+from world_model.v2.backends.house.teleop import sim as S
+from world_model.v2.backends.house.teleop import scene as SC
 
 
 def test_signatures_default_off():
@@ -32,5 +33,5 @@ def test_pick_task_is_additive():
     assert sim.task == "pick" and not sim.grasped
     assert m.body("pp_bottle").id > 0 and m.body("pickt_table").id > 0
     assert sim.d.eq_active[sim.eq["left"]] == 0                       # nothing welded: free arms
-    from world_model.v2.house.pick import props as PP
+    from world_model.v2.backends.house.pick import props as PP
     assert np.allclose(sim.ctl.q_hold[0], PP.READY_Q["left"])

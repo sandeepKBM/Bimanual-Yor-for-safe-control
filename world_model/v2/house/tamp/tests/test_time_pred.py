@@ -9,16 +9,16 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.tamp import people_pred as PP
-from world_model.v2.house.tamp import segments as SEG
-from world_model.v2.house.tamp import streams as ST
-from world_model.v2.house.tamp import world as W
-from world_model.v2.house.tamp.types import Conf
+from world_model.v2.checks.house.tamp import people_pred as PP
+from world_model.v2.planners.house.tamp import segments as SEG
+from world_model.v2.planners.house.tamp import streams as ST
+from world_model.v2.backends.house.tamp import world as W
+from world_model.v2.core.house.tamp.types import Conf
 
 
 @pytest.fixture(scope="module")
 def sim():
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     return TeleopSim("h5", grasped=False, seed=0, with_people=False, counter=True, desk=True)
 
 

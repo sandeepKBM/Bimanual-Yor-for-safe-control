@@ -4,12 +4,13 @@
 from dataclasses import replace
 
 import numpy as np
+from world_model.v2.perception.cameras import ZED_HEAD
 import pytest
 import mujoco
 
-from world_model.v2.house import perception_bridge as PB
-from world_model.v2.house import phase1 as P1
-from world_model.v2.tray_rep.perception import ball_estimator as BE
+from world_model.v2.backends.house import perception_bridge as PB
+from world_model.v2.backends.house import phase1 as P1
+from world_model.v2.backends.tray_rep.perception import ball_estimator as BE
 
 IDEAL = dict(sigma_floor=0.0, sigma_disp_px=0.0, p_drop=0.0, p_out=0.0, quant_m=0.0, cos_min=0.0)
 
@@ -44,7 +45,7 @@ def test_head_camera_follows_base_and_ball_distance_exact(sc):
         sc.place_base(xy, yaw)
         o, R = cam.pose()
         Rb = np.array([[np.cos(yaw), -np.sin(yaw), 0], [np.sin(yaw), np.cos(yaw), 0], [0, 0, 1]])
-        assert np.allclose(o, np.array([*xy, 0.0]) + Rb @ np.array([1.1, -0.21, 1.05]), atol=1e-9)
+        assert np.allclose(o, np.array([*xy, 0.0]) + Rb @ np.array(ZED_HEAD.pos), atol=1e-9)   # head_aim sits at the ZED_HEAD position
         tp, tR = sc.tray_pose()
         f = cam.capture(sc, tp, tR, 0, 0, True, self_filter=False)
         bw = sc.d.xpos[sc.body_ball]

@@ -20,6 +20,7 @@ checkpoints/
 ckpts/
 wandb/
 runs/
+!world_model/v2/runs/
 logdir/
 world_model/logdir/
 data/
@@ -105,12 +106,17 @@ from_viam5/
 
 # ─── Source packages whose names match the data/ and skills/ rules above (they were never committed until 2026-11-03) ───
 !world_model/v2/data/
+!world_model/v2/runs/data/
 !world_model/v2/nero/pan/skills/
 
 # ClosedChainPlanner geometry cache (regenerated on demand)
+world_model/v2/planners/plan_cache/
 world_model/v2/stack/planners/plan_cache/
 
 # P8 cleanup 2026-11-08: test cache and LaTeX build leftovers
 .pytest_cache/
 docs/paper/**/*.aux
 docs/paper/**/*.out
+
+# run logs and scratch of agent sessions (11-20)
+/logs/

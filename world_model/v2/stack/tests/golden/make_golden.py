@@ -22,6 +22,7 @@ import subprocess
 import sys
 import time
 import traceback
+from world_model.v2.core.config import env_snapshot, override
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[4]          # worktree root: golden -> tests -> stack -> v2 -> world_model -> ROOT  (parents[4] of .../world_model/v2/stack/tests/golden)
@@ -70,7 +71,7 @@ def meta():
     return dict(git_sha=sh("git", "rev-parse", "HEAD") or os.environ.get("GOLDEN_GIT_SHA"), git_branch=sh("git", "rev-parse", "--abbrev-ref", "HEAD"),
                 git_dirty_tracked=(bool(sh("git", "status", "--porcelain", "--untracked-files=no")) if sh("git", "rev-parse", "HEAD") else None),
                 date=time.strftime("%Y-%m-%d %H:%M:%S"), python=sys.version.split()[0],
-                env_flags={k: v for k, v in sorted(os.environ.items()) if k.startswith(("BIMANUAL", "PL_", "OMP_", "OPENBLAS_", "MKL_", "NUMBA_", "MUJOCO_"))},
+                env_flags=dict(sorted({**dict(env_snapshot()), **{k: v for k, v in os.environ.items() if k.startswith(("PL_", "OMP_", "OPENBLAS_", "MKL_", "NUMBA_", "MUJOCO_"))}}.items())),
                 make_golden="world_model/v2/stack/tests/golden/make_golden.py")
 
 
@@ -89,8 +90,10 @@ def guarded(fn, *a, **k):
 
 # ------------------------------------------------------------------------------------------------- 1. contents admission
 def admission():
-    from world_model.v2.nero.contents import carry as CR, carry_cert as CC, probe as P
-    from world_model.v2.stack.planners import closed_chain as CCP
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.planners import closed_chain as CCP
     out = dict(planners=list(PLANNERS), tasks=list(TASKS), cells={}, support_row={}, c_admit_max={})
     for task in TASKS:
         cs = CC.cells(task)
@@ -120,13 +123,12 @@ def admission():
 # ------------------------------------------------------------------------------------------------- 2. probe admission
 def probe_admission():
     import types
-    from world_model.v2.nero.contents import envelope as E, probe as P
-    from world_model.v2.stack.planners import closed_chain as CCP  # noqa: F401 (import side effects as in the probe)
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import envelope as E
+    from world_model.v2.planners import closed_chain as CCP  # noqa: F401 (import side effects as in the probe)
     out = dict(consts=dict(U_ADMIT=E.U_ADMIT, A_NOM=E.A_NOM, O_MAX=P.O_MAX), rung_torque_u={}, admissible={}, interval={})
-    old = os.environ.get("BIMANUAL_PLANNER")
-    try:
-        for planner in PLANNERS:
-            os.environ["BIMANUAL_PLANNER"] = planner                       # rung_torque_u reads the process default planner
+    for planner in PLANNERS:
+        with override(planner=planner):                       # rung_torque_u reads the process default planner
             for task in TASKS:
                 me = P.empty_mass(task)
                 lo, hi = P.prior_contents(task)
@@ -141,11 +143,6 @@ def probe_admission():
                         rows.append(dict(M_lo=m_lo, m_to=m_to, admissible=ok, detail=det))
                 out["admissible"][f"{task}|{planner}"] = dict(task=task, planner=planner, rows=rows)
                 print("probe_admission", task, planner, flush=True)
-    finally:
-        if old is None:
-            os.environ.pop("BIMANUAL_PLANNER", None)
-        else:
-            os.environ["BIMANUAL_PLANNER"] = old
     for task in TASKS:
         lo, hi = P.prior_contents(task)
         ivs = [(lo, lo + 0.5 * (hi - lo)), (lo + 0.5 * (hi - lo), hi)]       # 2 intervals per task
@@ -187,7 +184,7 @@ def _instrument(log):
     SAMPLE_EVERY-th call and at every first U entry; also in_R at the sampled steps.  Reads only; the original runs unchanged."""
     import mujoco
     import numpy as np
-    from world_model.v2.nero.contents import carry as CR
+    from world_model.v2.backends.carry import carry as CR
     base = CR.CarryEpisode
     orig_check, orig_init = base._check, base.__init__
     if getattr(base, "_golden", False):
@@ -229,8 +226,10 @@ def episode_job(args):
     try:
         import mujoco
         import numpy as np
-        from world_model.v2.nero.contents import carry as CR, probe as P, same_worlds as SW
-        from world_model.v2.agentchord_probe.nero import execute as X
+        from world_model.v2.runs.carry import same_worlds as SW
+        from world_model.v2.backends.carry import probe as P
+        from world_model.v2.backends.carry import carry as CR
+        from world_model.v2.proposer.agentchord_probe.nero import execute as X
         log = []
         SW._init_worker()                                                  # strict_claw payload row in U, as both methods run in same_worlds
         _instrument(log)
@@ -318,7 +317,7 @@ def _pan_instrument(ep, log):
 
 
 def _pan_run(tag, world, obj, segs):
-    from world_model.v2.nero.pan import segments as S
+    from world_model.v2.backends.pan import segments as S
     rec = dict(tag=tag, world=world, obj=obj, steps=[])
     ep = S.Episode(world, observe=None, obj=obj)
     log = []
@@ -345,11 +344,11 @@ def _pan_run(tag, world, obj, segs):
 def pan_job(which):
     try:
         os.environ.setdefault("MUJOCO_GL", "osmesa")
-        from world_model.v2.nero.pan import segments as S
+        from world_model.v2.backends.pan import segments as S
         if which == "pan_corner":     # the world of nero/pan/tests/test_segments.py, obj "pan"
             world = dict(placement="far_left", hidden_mass=0.4, perturb=dict(dx=0.015, dy=-0.015, yaw_deg=8.0, mu_scale=0.6))
             return san(_pan_run(which, world, "pan", ("pinch", "push")))
-        from world_model.v2.stack.universes.pot import PotUniverse
+        from world_model.v2.envs.universes.pot import PotUniverse
         w = PotUniverse().worlds("nominal")[0]
         return san(dict(_pan_run("pot_nominal", w.native, "pot", S.SEGMENTS), theta=w.theta))
     except Exception as e:
@@ -358,7 +357,7 @@ def pan_job(which):
 
 def pan_certify():
     """cert/admit.certify (sampled) on stored world_trials records (tracked in git: nero/results/pan_cert_v2_2026-10-29/smokeB2/raw, world_trials format with a family per segment)."""
-    from world_model.v2.nero.pan.cert import admit as AD
+    from world_model.v2.backends.pan.cert import admit as AD
     d = ROOT / "world_model/v2/nero/results/pan_cert_v2_2026-10-29/smokeB2/raw"
     out = dict(source=str(d.relative_to(ROOT)), files={}, certify={})
     recs = []

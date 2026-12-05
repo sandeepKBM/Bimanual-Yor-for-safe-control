@@ -5,9 +5,13 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.scenarios import (ScenSim, ScenarioError, corridor as C, occlusion as O, patched, dist_to_route, run_scen as RS)
-from world_model.v2.house.teleop import run as RUN, scene as SC
-from world_model.v2.house.teleop.sim import Cmd, TeleopSim
+from world_model.v2.house.scenarios import ScenSim, ScenarioError, patched, dist_to_route
+from world_model.v2.runs.house.scenarios import run_scen as RS
+from world_model.v2.envs.house.scenarios import occlusion as O
+from world_model.v2.envs.house.scenarios import corridor as C
+from world_model.v2.backends.house.teleop import scene as SC
+from world_model.v2.backends.house.teleop import run as RUN
+from world_model.v2.backends.house.teleop.sim import Cmd, TeleopSim
 
 ROUTE = SC.get_scene("h5").out_route
 
@@ -120,7 +124,7 @@ def test_occlusion_person_initially_hidden_then_visible(occ_run):
 
 def test_occlusion_hide_point_hidden_from_every_approach_pose(occ_run):
     import mujoco
-    from world_model.v2.house import build as B
+    from world_model.v2.backends.house import build as B
     sim = occ_run[0]
     vis = sim._visibility()
     hide = np.array(O.OcclusionSpec().hide)

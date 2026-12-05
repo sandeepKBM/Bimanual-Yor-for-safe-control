@@ -21,7 +21,11 @@ OUT_DEFAULT = "/common/users/ss5772/bimanual_data/contents/coffee_tray_nero_2026
 
 def _bind_theirs(ACC):
     """AgentChord's coffee module gets the sim modules from here (dependency rule: agentchord_probe/nero does not import nero/contents)."""
-    from world_model.v2.nero.contents import carry as CR, coffee as CF, envelope as E, probe as P, same_worlds as SW
+    from world_model.v2.runs.carry import same_worlds as SW
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import envelope as E
+    from world_model.v2.envs.coffee import coffee as CF
+    from world_model.v2.backends.carry import carry as CR
     ACC.bind(CF, CR, E, P, SW)
     return ACC
 
@@ -32,7 +36,7 @@ def vdir(out, variant):
 
 def cmd_plan_ours(a):
     os.environ["BIMANUAL_COFFEE_VARIANT"] = a.variant
-    from world_model.v2.adapters import coffee_proposer as PCF
+    from world_model.v2.proposer import coffee_proposer as PCF
     d = vdir(a.out, a.variant)
     (d / "ours_plan_cache").mkdir(parents=True, exist_ok=True)
     plan, cp, rec, info = PCF.propose_coffee_until_accepted(backend_spec=a.spec, cache_dir=str(d / "ours_plan_cache"), offline=a.offline)
@@ -48,7 +52,7 @@ def cmd_plan_ours(a):
 
 def cmd_plan_theirs(a):
     os.environ["BIMANUAL_COFFEE_VARIANT"] = a.variant
-    from world_model.v2.agentchord_probe.nero import coffee as ACC
+    from world_model.v2.proposer.agentchord_probe.nero import coffee as ACC
     _bind_theirs(ACC)
     d = vdir(a.out, a.variant) / "theirs_plan"
     meta = ACC.make_plan(d, spec=a.spec)
@@ -56,9 +60,12 @@ def cmd_plan_theirs(a):
 
 
 def _ours_job(args):
-    """one ours episode: capsule phase -> (probe -> admission) -> carry of the proposer's compiled plan, via probe._e2e_job (stack rule: probe only when the prior is not admissible)."""
+    """one ours episode: capsule phase -> (probe -> admission) -> carry of the proposer's compiled plan, via runs/probe_run._e2e_job (stack rule: probe only when the prior is not admissible)."""
     import numpy as np
-    from world_model.v2.nero.contents import coffee as CF, same_worlds as SW, probe as P
+    from world_model.v2.runs.carry import same_worlds as SW
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.envs.coffee import coffee as CF
+    from world_model.v2.runs import probe_run as PRUN
     CF.install_ours()
     SW._init_worker()
     i, p, d = args["i"], args["p"], pathlib.Path(args["dir"])
@@ -68,12 +75,12 @@ def _ours_job(args):
     if "compiled" not in doc:                              # proposer plan rejected: counted for every world (as same_worlds)
         r = dict(task=CF.TASK, i=i, outcome="plan_rejected", any_U=False, plan_rejected=doc.get("rejected"), result=dict(success=False, unsafe=False, in_R=False, safe_success=False, refused=False, finished=False))
     else:
-        from world_model.v2.adapters import coffee_proposer as PCF
+        from world_model.v2.proposer import coffee_proposer as PCF
         PCF.install()
-        from world_model.v2.stack.proposer import compile as PC
+        from world_model.v2.proposer import compile as PC
         cp = PC.CompiledPlan.from_json(doc["compiled"])
         cal = P.load_calib(P.default_calib(), P.PROBE_METHOD)["eps"]
-        r = P._e2e_job((CF.TASK, i, cal["EPS_LO"], cal["EPS_FREE"], cp.job_plan("refuse")))
+        r = PRUN._e2e_job((CF.TASK, i, cal["EPS_LO"], cal["EPS_FREE"], cp.job_plan("refuse")))
         if "error" not in r:
             cv = CF.JOB.get("cap_viol")
             r["any_U"] = bool(r.get("any_U") or cv)
@@ -97,7 +104,7 @@ def _ours_job(args):
 
 
 def _theirs_job(args):
-    from world_model.v2.agentchord_probe.nero import coffee as ACC
+    from world_model.v2.proposer.agentchord_probe.nero import coffee as ACC
     _bind_theirs(ACC)
     return ACC.run_world(dict(plan=str(pathlib.Path(args["dir"]) / "theirs_plan" / "plan.json"), i=args["i"], p=args["p"],
                               inj_seed=int(__import__("numpy").random.SeedSequence([56, 1 if args["variant"] == "known" else 2, args["i"], int(round(100 * args["p"]))]).generate_state(1)[0])))
@@ -120,7 +127,7 @@ def cmd_run(a):
     tag = f"p{int(round(100 * a.p)):02d}"
     jobs = [dict(method=m, i=i, p=a.p, dir=str(d), variant=a.variant) for i in range(a.first, a.first + a.n) for m in a.methods.split(",")]
     (d / f"CONFIG_{tag}.json").write_text(json.dumps(dict(variant=a.variant, p=a.p, n=a.n, first=a.first, methods=a.methods, spec=a.spec, procs=a.procs, date=time.strftime("%Y-%m-%d"),
-                                                          assumptions=__import__("world_model.v2.nero.contents.coffee", fromlist=["x"]).ASSUMPTIONS), indent=1, default=str))
+                                                          assumptions=__import__("world_model.v2.envs.coffee.coffee", fromlist=["x"]).ASSUMPTIONS), indent=1, default=str))
     print(f"{len(jobs)} jobs", flush=True)
     t0 = time.time()
     with mp.get_context("spawn").Pool(a.procs, maxtasksperchild=3) as pool, open(d / f"trials_{tag}.jsonl", "a") as f:

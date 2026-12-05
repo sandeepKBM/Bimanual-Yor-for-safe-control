@@ -8,8 +8,8 @@ import pytest
 
 os.environ.setdefault("MUJOCO_GL", "osmesa")
 
-from world_model.v2.house.teleop import ghost as GH
-from world_model.v2.house.teleop import base as BS
+from world_model.v2.backends.house.teleop import ghost as GH
+from world_model.v2.robots.yor_base.house.teleop import base as BS
 
 
 def test_pass_through_ghost_coincides_and_is_hidden():
@@ -75,7 +75,7 @@ def test_track_reanchors_on_the_recorded_pose():
 # ------------------------------------------------------------------------------------------------ with the MuJoCo model
 @pytest.fixture(scope="module")
 def sim():
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     return TeleopSim("h5", grasped=True, seed=0, with_people=False)
 
 

@@ -1,0 +1,104 @@
+{
+ "adapters/tests/test_arm_track_margin.py": {
+  "results/arm_track_2026-11-21": 2
+ },
+ "adapters/tests/test_geom_bind.py": {
+  "results.geom_noise_2026-11-19": 1
+ },
+ "adapters/tests/test_geom_probe_fill_gate.py": {
+  "results.geom_noise_2026-11-19": 2,
+  "results/geom_noise_2026-11-19": 1
+ },
+ "backends/carry/arm_track.py": {
+  "results/arm_track_2026-11-21": 1
+ },
+ "backends/carry/baseline_ungated.py": {
+  "results/contents_carry_cert_2026-11-02": 1
+ },
+ "backends/carry/nyu_hold.py": {
+  "results/contents_envelope_2026-11-01": 1
+ },
+ "backends/geom_probe_run.py": {
+  "results/geom_noise_2026-11-19": 1
+ },
+ "backends/grasp_rows.py": {
+  "results/arm_track_2026-11-21": 2,
+  "results/base_card_unloaded_2026-11-22": 1
+ },
+ "backends/pan/payload_obs.py": {
+  "results/contact_model_2026-11-01": 1
+ },
+ "backends/pan/segcert.py": {
+  "results/pan_fair_box_2026-10-29": 1
+ },
+ "backends/skills_contents.py": {
+  "results/probe_calib_poslift_adaptive_2026-11-09": 1
+ },
+ "checks/base_stop.py": {
+  "results/base_stop_card_2026-11-16": 1
+ },
+ "nero/results/base_stop_card_2026-11-16/measure_base_stop.py": {
+  "results/base_stop_card_2026-11-16": 1
+ },
+ "nero/results/bookcase_codex_2026-11-16/render_bookcase.py": {
+  "results/bookcase_codex_2026-11-16": 1
+ },
+ "nero/results/bookcase_codex_2026-11-16/run_bookcase.py": {
+  "results/bookcase_codex_2026-11-16": 1
+ },
+ "nero/results/contact_audit_2026-10-30/scene_contacts.py": {
+  "results/pan_cert_v2_2026-10-29": 1
+ },
+ "nero/results/geom_noise_2026-11-19/aggregate.py": {
+  "results.geom_noise_2026-11-19": 1
+ },
+ "nero/results/geom_noise_2026-11-19/diagnose_faces.py": {
+  "results.geom_noise_2026-11-19": 2
+ },
+ "nero/results/geom_noise_2026-11-19/study.py": {
+  "results.geom_noise_2026-11-19": 1
+ },
+ "nero/results/geom_noise_2026-11-19/study_fill.py": {
+  "results.geom_noise_2026-11-19": 2
+ },
+ "nero/results/pan_baseline_scripted_2026-10-29/cmp_baseline.py": {
+  "results/pan_baseline_scripted_2026-10-29": 1,
+  "results/pan_segments_2026-10-29": 1
+ },
+ "planners/z3_oracle_contents.py": {
+  "results/tilt_table_2026-11-16": 1,
+  "results/z3_stage0_2026-11-16": 1
+ },
+ "proposer/skills/catalog.py": {
+  "results/geom_noise_2026-11-19": 1,
+  "results/probe_calib_poslift_2026-11-09": 1
+ },
+ "robots/nero_arm/arm_track_card.py": {
+  "results/arm_track_2026-11-21": 3
+ },
+ "runs/carry/assumed_sweep.py": {
+  "results.geom_noise_2026-11-19": 2,
+  "results/geom_noise_2026-11-19": 3
+ },
+ "runs/carry/geo_box_fixtures.py": {
+  "results.geom_noise_2026-11-19": 1
+ },
+ "runs/carry/geom_loop.py": {
+  "results/geom_noise_2026-11-19": 2
+ },
+ "runs/carry/levelset_maps.py": {
+  "results.geom_noise_2026-11-19": 1
+ },
+ "runs/pan/drake_spike/unit_tests.py": {
+  "results/drake_spike_2026-10-30": 1
+ },
+ "stack/tests/golden/make_golden.py": {
+  "results/pan_cert_v2_2026-10-29": 2
+ },
+ "tests/fast/test_arm_track.py": {
+  "results/arm_track_2026-11-21": 1
+ },
+ "tests/sim/test_geom_world_gate.py": {
+  "results/geom_noise_2026-11-19": 1
+ }
+}

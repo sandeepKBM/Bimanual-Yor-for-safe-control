@@ -11,23 +11,23 @@ World list JSON (frozen: its sha256 is written to OUT/WORLDS.sha256 and a later 
   spec = {"id", "task", "i"}                                    existing list (nero/base/smoke.behind_world(task, i): the world of run_n20_v2b)
        | {"id", "task": "box_behind", "contents_kg", "contents_xy": [x, y]}     explicit; built exactly as carry_cert.sample_world builds a box (scenes.BoxWorld(contents_kg,
                                                                  contents_xy), then the task's world_kw: shelf=False); seed = f(id) (probe noise only).  Tray: NotImplementedError.
-Arms (string ids; "kind[:LEVEL][:key=value ...]"):
-  ours[:probe=<method>][:reask=off]    today's v2 path (behind_job.v2_job -> probe_select.run_world): probe -> Theta -> coverage -> static rows + base level -> carry / refuse.  Default probe
+Arms (string ids; "kind[:CMD][:key=value ...]", CMD = a base command, a float of core/base_box.CARD_GRID):
+  ours[:probe=<method>][:reask=off]    today's v2 path (behind_job.v2_job -> probe_select.run_world): probe -> Theta -> coverage -> static rows + base command -> carry / refuse.  Default probe
                                        poslift; any other name goes to probe.make_probe (unknown -> raises).  reask=off: Rule 2 re-asks are not run (a refusal ends the run).  Default: on for `ours`, OFF for
                                        the other ours-family arms (their re-ask evidence differs from every cached request).  A re-ask replays from the plan cache; an offline cache
                                        miss RAISES (ProposerCacheMiss -> an error record, retried on resume); the network is never touched.
   oracle_mass                          NO probe; Theta = the TRUE contents point [c, c]; the load position is unknown (COM set = the whole box interior).  Coverage in report mode.
   oracle_theta                         NO probe; true mass AND true load position: the COM set P of the static rows and of the base rows is the ONE point scenes.object_truth(...)["contents_com"]
                                        (objects.boxed(com=), probe.interval_spec(com=), behind_job._static(com=)).  Box only.  An ORACLE: its admission is for this world, not a deployable bound.
-  no_probe                             NO probe; Theta = Theta_0 (the prior); static rows + base level on the whole prior (generalises the "no_probe_needed" path: coverage in report mode).
+  no_probe                             NO probe; Theta = Theta_0 (the prior); static rows + base command on the whole prior (generalises the "no_probe_needed" path: coverage in report mode).
   estimate                             the probe runs, then the admission runs on the POINT [mid, mid] of its interval (guarantee: none -- a point estimate; if the probe gave only a lower
                                        bound the midpoint is taken of [lower bound, prior hi], recorded in rec["estimate"]["lower_bound_only"]).
-  checker_off:L1|L2|L3                 no admission: the probe runs (Theta recorded), belief = the TRUE contents mass, a_plan = A_PLAN (ASSUMED), base level forced; as forced_admit "true:Lk".
-  agentchord:L1|L2|L3:plan=<dir>       AgentChord's cached graph (agentchord_probe.nero.execute.same_world_trial / behind.run_world) with base speed cap = level.
+  checker_off:<cmd>                    no admission: the probe runs (Theta recorded), belief = the TRUE contents mass, a_plan = A_PLAN (ASSUMED), base command forced; as forced_admit "true:<cmd>".
+  agentchord:<cmd>:plan=<dir>          AgentChord's cached graph (agentchord_probe.nero.execute.same_world_trial / behind.run_world) with base speed cap = box_of(cmd).
 All ours-family arms and checker_off use the SAME offline plan cache (PLAN_CACHE, spec PLAN_SPEC) = the proposer's accepted plan of the source run; the record names the plan id and the proposer.
 
 Record per (world, arm): everything the job record carries (v2 / checker_off / agentchord fields) plus world_id, arm, spec, verdicts on Theta / the true mass / theta* (recorded for every arm, obeyed
-only by the arm that should), base level used, U_by_phase (probe | ramp_hold | nominal | backup | refused_fallback -> kind -> {n, t_first}), base_flags_by_phase, FL-MPC counters summed over the
+only by the arm that should), base command used, U_by_phase (probe | ramp_hold | nominal | backup | refused_fallback -> kind -> {n, t_first}), base_flags_by_phase, FL-MPC counters summed over the
 carry segments, plan id + proposer model / reasoning / caveats (bounds rule 9), track["viol_all"] if the episode keeps it.
 """
 from __future__ import annotations
@@ -44,6 +44,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
+
+from world_model.v2.core import base_box as BX
 
 DATA = Path("/common/users/ss5772/bimanual_data/contents/table_behind_same_2026-11-09")
 SRC = DATA / "run_n20_v2b"
@@ -62,7 +64,7 @@ D1_TOTAL_KG = (1.0, 1.75, 2.25, 2.5, 2.75, 3.0, 3.5, 4.5)      # ASSUMED (N1): t
 D1_OFFSETS = ("centre", "half", "wall")                         # ASSUMED (N1): load offset along the claw-to-claw axis (y of the box frame) = 0, half, full interior reach
 
 # U kind -> group (plan Stage 1 Metrics)
-U_CONTENTS = ("obj_tilt", "obj_drop", "spill", "cup_tipped", "cup_off_tray", "lid_off", "lid_slide", "load_world_contact", "collision")
+U_CONTENTS = ("obj_tilt", "obj_drop", "spill", "cup_tipped", "cup_off_tray", "lid_off", "lid_slide", "load_world_contact", "collision", "obj_world")
 U_BASE = ("wheel_liftoff", "base_world_contact", "route_unfinished")
 U_RATING = ("claw_payload", "tau_sat", "claw_twist")
 
@@ -114,29 +116,29 @@ def build_world(spec):
     """-> (seed, world).  Existing: smoke.behind_world(task, i).  Explicit box_behind: BoxWorld(contents_kg, contents_xy) then the task's world_kw (shelf=False), as carry_cert.sample_world +
     smoke.task_world build it; the contents must lie inside the box interior (the block must fit in the crate)."""
     validate_spec(spec)
-    from world_model.v2.nero.base import smoke as SM
+    from world_model.v2.envs.table_behind import worlds as SM
     if "i" in spec:
         return SM.behind_world(spec["task"], int(spec["i"]))
-    from world_model.v2.nero.contents import scenes as SC
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.backends.scenes import contents as SC
+    from world_model.v2.core import tasks as TK
     kg = float(spec["contents_kg"])
     x, y = (float(v) for v in spec["contents_xy"])
     lo, hi = TK.prior_box("box")
     if not (lo <= kg <= hi):
         raise ValueError(f"{spec['id']}: contents {kg} kg outside the prior box {lo}..{hi}")
-    b0 = SC.BoxWorld()
-    hx = b0.box_outer[0] / 2 - b0.wall_t - b0.contents_half[0]
-    hy = b0.box_outer[1] / 2 - b0.wall_t - b0.contents_half[1]
+    w = dataclasses.replace(SC.BoxWorld(contents_kg=kg, contents_xy=(x, y)), **dict(TK.task("box_behind").world_kw))
+    hx = w.box_outer[0] / 2 - w.wall_t - w.contents_half[0]                    # the interior reach of THIS world's crate
+    hy = w.box_outer[1] / 2 - w.wall_t - w.contents_half[1]
     if abs(x) > hx + 1e-9 or abs(y) > hy + 1e-9:
         raise ValueError(f"{spec['id']}: contents_xy {(x, y)} outside the interior reach (+-{hx:.4f}, +-{hy:.4f})")
-    w = dataclasses.replace(SC.BoxWorld(contents_kg=kg, contents_xy=(x, y)), **dict(TK.task("box_behind").world_kw))
     return seed_of(spec["id"]), w
 
 
 def d1_grid():
     """the D1 box grid: total mass x load offset along the claw axis -> list of explicit specs.  The claw-to-claw axis of the box carry is y of the box frame (scenes.py shelf comment: claws at
     |dy| = 0.186); a test checks the claw sites.  Offsets: 0, half and the full interior reach hy (block touching the wall)."""
-    from world_model.v2.nero.contents import objects as OB, scenes as SC
+    from world_model.v2.core.worlds import objects as OB
+    from world_model.v2.backends.scenes import contents as SC
     b0 = SC.BoxWorld()
     hy = b0.box_outer[1] / 2 - b0.wall_t - b0.contents_half[1]
     off = dict(centre=0.0, half=0.5 * hy, wall=hy)
@@ -162,7 +164,7 @@ def write_worlds(out):
 class Arm:
     raw: str
     kind: str
-    level: str | None = None
+    cmd: float | None = None
     probe: str | None = None
     reask: bool = True
     plan: str | None = None
@@ -175,13 +177,20 @@ class Arm:
 _OPTS = dict(ours=("probe", "reask"), estimate=("probe", "reask"), oracle_mass=("reask",), oracle_theta=("reask",), no_probe=("reask",), checker_off=("probe",), agentchord=("plan",))
 
 
+def _is_cmd(t):
+    try:
+        return float(t) in BX.CARD_GRID
+    except ValueError:
+        return False
+
+
 def parse_arm(s):
     s = s.strip()
     toks = s.split(":")
     kind = toks[0]
     if kind not in KINDS:
         raise ValueError(f"unknown arm kind {kind!r} in {s!r}; kinds: {KINDS}")
-    level, opts = None, {}
+    cmd, opts = None, {}
     for t in toks[1:]:
         if "=" in t:
             k, v = t.split("=", 1)
@@ -190,20 +199,22 @@ def parse_arm(s):
             if k in opts:
                 raise ValueError(f"arm {s!r}: option {k!r} twice")
             opts[k] = v
-        elif kind in ("checker_off", "agentchord") and level is None and t in ("L1", "L2", "L3"):
-            level = t
+        elif t in ("L1", "L2", "L3"):
+            raise ValueError(f"arm {s!r}: speed levels are removed; give a base command from core/base_box.CARD_GRID {BX.CARD_GRID} (old L1 / L2 / L3 = 0.25 / 0.5 / 1.0)")
+        elif kind in ("checker_off", "agentchord") and cmd is None and _is_cmd(t):
+            cmd = float(t)
         else:
             raise ValueError(f"arm {s!r}: cannot read token {t!r}")
-    if kind in ("checker_off", "agentchord") and level is None:
-        raise ValueError(f"arm {s!r}: a level L1|L2|L3 is required")
-    if kind not in ("checker_off", "agentchord") and level is not None:
-        raise ValueError(f"arm {s!r}: no level for {kind}")
+    if kind in ("checker_off", "agentchord") and cmd is None:
+        raise ValueError(f"arm {s!r}: a base command from {BX.CARD_GRID} is required")
+    if kind not in ("checker_off", "agentchord") and cmd is not None:
+        raise ValueError(f"arm {s!r}: no base command for {kind}")
     if kind == "agentchord" and not opts.get("plan"):
         raise ValueError(f"arm {s!r}: agentchord needs plan=<dir>")
     if opts.get("reask", "on") not in ("on", "off"):
         raise ValueError(f"arm {s!r}: reask=on|off")
     reask = (kind == "ours") if "reask" not in opts else opts["reask"] == "on"          # default: only `ours` re-asks (its evidence = the source run's, so the cache can hold the reply)
-    return Arm(raw=s, kind=kind, level=level, probe=opts.get("probe"), reask=reask, plan=opts.get("plan"))
+    return Arm(raw=s, kind=kind, cmd=cmd, probe=opts.get("probe"), reask=reask, plan=opts.get("plan"))
 
 
 def parse_arms(spec):
@@ -216,7 +227,7 @@ def parse_arms(spec):
 
 def check_probe_method(name):
     """unknown probe method -> ValueError (probe.METHODS is the factory's own list; methods built on other branches appear there when merged)."""
-    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.backends.carry import probe as P
     if name is not None and name not in P.METHODS:
         raise ValueError(f"probe method {name!r} not in {P.METHODS}")
 
@@ -293,7 +304,8 @@ _ACTIVE = [None]          # the tracker the next CarryEpisode of this process at
 
 def install_tracking():
     """wrap carry.CarryEpisode (on top of same_worlds._init_worker's strict_claw wrapper) so that every episode built while _ACTIVE[0] is set gets the tracker.  Idempotent."""
-    from world_model.v2.nero.contents import carry as CR, same_worlds as SW
+    from world_model.v2.runs.carry import same_worlds as SW
+    from world_model.v2.backends.carry import carry as CR
     SW._init_worker()
     base = CR.CarryEpisode
     if getattr(base, "_demo_tracked", False):
@@ -315,7 +327,7 @@ PLAN_ITEMS = {}           # task -> same_worlds._proposer_plans item; filled in 
 
 def load_plans(tasks, out, plan_cache=None, plan_spec=None):
     """the proposer's accepted plan per task from the OFFLINE cache (same_worlds._proposer_plans with offline=True: a miss raises, never the network)."""
-    from world_model.v2.nero.contents import same_worlds as SW
+    from world_model.v2.runs.carry import same_worlds as SW
     ns = argparse.Namespace(plan_spec=plan_spec or PLAN_SPEC, plan_cache=str(plan_cache or PLAN_CACHE), offline=True, outside_b="refuse", reask_limit=None)
     need = [t for t in tasks if t not in PLAN_ITEMS]
     if need:
@@ -328,7 +340,7 @@ def load_plans(tasks, out, plan_cache=None, plan_spec=None):
 
 
 def calib_eps(method):
-    from world_model.v2.nero.contents import probe as P
+    from world_model.v2.backends.carry import probe as P
     cal = P.load_calib(P.default_calib(method), method)["eps"]
     return float(cal["EPS_LO"]), float(cal["EPS_FREE"])
 
@@ -338,20 +350,24 @@ _VERDICTS = {}
 
 
 def _verdict(task, w, wp, c_lo, c_hi, com=None):
-    from world_model.v2.adapters import base_envelope as BE
-    from world_model.v2.nero.contents import behind_job as BJ, carry as CR, probe as P
+    from world_model.v2.backends import base_envelope as BE
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.runs.carry import behind_job as BJ
     bt = BJ.base_task(task)
     st = BJ._static(task, c_lo, c_hi, w, wp, com=com)
-    lvl = None
+    cmd = None
     if st["a_admit"] is not None:
-        lvl, _ = BE.pick_level(task, P.interval_spec(bt, c_lo, c_hi, com=com), BJ.LEVELS, BJ.SOURCE)
-    return CR._jsonable(dict(action=st["action"], a_admit=st["a_admit"], u_nom=st["u_nom"], base_level=lvl, admit=bool(st["a_admit"] is not None and lvl is not None), contents=[c_lo, c_hi]))
+        cmd, _ = BE.pick_command(task, P.interval_spec(bt, c_lo, c_hi, com=com, world=w), None, BJ.SOURCE, world=w)
+    return CR._jsonable(dict(action=st["action"], a_admit=st["a_admit"], u_nom=st["u_nom"], base_cmd=cmd, admit=bool(st["a_admit"] is not None and cmd is not None), contents=[c_lo, c_hi]))
 
 
 def _world_com(task, w):
     """true contents COM [x, y, z] (object frame) of the world, from a fresh episode (no physics stepped)."""
-    from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.runs.carry import behind_job as BJ
+    from world_model.v2.core import tasks as TK
     ep = CR.CarryEpisode(w, m_hat=0.0, fric_comp=True, weld_solref=CC.WELD_STIFF, wp=PLAN_ITEMS[task]["plan"]["wp"], base="swerve", goal_support=TK.task(task).goal_support)
     return list(BJ.true_com(ep))
 
@@ -359,7 +375,8 @@ def _world_com(task, w):
 def verdicts(spec, task, w, wp, theta_total, M_true):
     """the checker's verdict on (a) the arm's Theta (prior COM set), (b) the TRUE contents mass (prior COM set), (c) theta* = true mass AND the true COM point (box only).  On the plan the
     ours-arms run (wp); recorded for every arm, obeyed only by the arm that should.  (b) and (c) are cached per world within a process."""
-    from world_model.v2.nero.contents import behind_job as BJ, probe as P
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.runs.carry import behind_job as BJ
     bt = BJ.base_task(task)
     e = P.empty_mass(bt)
     c_true = M_true - e
@@ -371,7 +388,7 @@ def verdicts(spec, task, w, wp, theta_total, M_true):
     out["theta"] = None
     if theta_total is not None and all(np.isfinite(theta_total)):
         out["theta"] = _verdict(task, w, wp, max(theta_total[0] - e, 0.0), theta_total[1] - e)
-    out["note"] = ("static rows (arm + support) + base level on the proposer's first accepted plan; COM set = the prior box interior except theta_star (the true point); "
+    out["note"] = ("static rows (arm + support) + base command on the proposer's first accepted plan; COM set = the prior box interior except theta_star (the true point); "
                    "guarantee: proof under MODEL for the static rows, sampled for the base rows")
     return out
 
@@ -383,7 +400,7 @@ def _fl(segments):
 
 
 def run_ours_family(arm, spec, seed, w, tr, dry=False):
-    from world_model.v2.nero.contents import behind_job as BJ
+    from world_model.v2.runs.carry import behind_job as BJ
     task = spec["task"]
     method = arm.probe or DEFAULT_PROBE
     check_probe_method(method)
@@ -402,12 +419,15 @@ def run_ours_family(arm, spec, seed, w, tr, dry=False):
 
 
 def run_checker_off(arm, spec, seed, w, tr, dry=False):
-    """forced_admit.job's body on an arbitrary world: the probe runs (Theta recorded), no admission, belief = the true contents mass, a_plan = A_PLAN, base level forced."""
-    from world_model.v2.adapters import outcome_carry as OCC
-    from world_model.v2.nero.contents import behind_job as BJ, carry as CR, carry_cert as CC, probe as P
-    from world_model.v2.stack import tasks as TK
-    from world_model.v2.stack.proposer import compile as PC
-    task, level = spec["task"], arm.level
+    """forced_admit.job's body on an arbitrary world: the probe runs (Theta recorded), no admission, belief = the true contents mass, a_plan = A_PLAN, base command forced."""
+    from world_model.v2.backends import outcome_carry as OCC
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.backends.carry import carry_cert as CC
+    from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.runs.carry import behind_job as BJ
+    from world_model.v2.core import tasks as TK
+    from world_model.v2.proposer import compile as PC
+    task, cmd = spec["task"], arm.cmd
     method = arm.probe or DEFAULT_PROBE
     check_probe_method(method)
     bt = BJ.base_task(task)
@@ -421,8 +441,8 @@ def run_checker_off(arm, spec, seed, w, tr, dry=False):
     c_true = M - e
     cm = BJ.c_admit_max(task, wp0)
     pr = P.make_probe(ep, bt, eps_lo, eps_free, rng=np.random.default_rng(seed), noise=True, method=method, adaptive=True)
-    rec = dict(task=task, i=spec.get("i"), seed=seed, belief_kind="true", level=level, a_plan=A_PLAN, plan_id=item.get("plan_id"), plan_record=item.get("plan_record"), method="checker_off",
-               M_true=M, c_true=c_true, probe_method=P.method_of(pr), probe_method_arm=method, base_level=level)
+    rec = dict(task=task, i=spec.get("i"), seed=seed, belief_kind="true", base_cmd=cmd, box=BX.as_dict(BX.box_of(cmd)), a_plan=A_PLAN, plan_id=item.get("plan_id"), plan_record=item.get("plan_record"), method="checker_off",
+               M_true=M, c_true=c_true, probe_method=P.method_of(pr), probe_method_arm=method)
     if dry:
         rec.update(outcome="probe_only", dry=True)
         return rec
@@ -430,7 +450,7 @@ def run_checker_off(arm, spec, seed, w, tr, dry=False):
     probe_viol = CR._jsonable(ep.track["viol"])
     rec.update(Theta=[pr.M_lo, pr.M_hi], why=why, peak_u=round(getattr(pr, "peak_u", 0.0), 4), probe_viol=probe_viol, theta_sound=bool(pr.M_lo - 1e-9 <= M <= pr.M_hi + 1e-9))
     tr.set("ramp_hold")
-    ep.wp, ep.cc = PC.compile_plan(plan, task, build=False, level=level).wp, None
+    ep.wp, ep.cc = PC.compile_plan(plan, task, build=False, cmd=cmd).wp, None
     ep.set_belief(c_true, a_plan=A_PLAN)
     m_nom = ep.m_nom
     ep.ctl.mass = pr.m_ff
@@ -444,7 +464,7 @@ def run_checker_off(arm, spec, seed, w, tr, dry=False):
     rec.update(belief=c_true, carry=dict(segments=carry["segments"], end_in_R=carry["end_in_R"], pre_hold_viol=carry["pre_hold_viol"]), outcome=outcome, any_U=any_U)
     rec.update(OCC.measure(ep, task, True, any_U, carry["pre_hold_viol"], refused=False, reason=outcome, end_in_R=tuple(carry["end_in_R"])))
     bl = getattr(ep, "base_log", [])
-    rec["base"] = dict(level=level, n_base_edges=len(bl), n_aborted=sum(1 for b in bl if b.get("aborted")), route_end_err_mm=[b.get("err_mm") for b in bl],
+    rec["base"] = dict(base_cmd=cmd, n_base_edges=len(bl), n_aborted=sum(1 for b in bl if b.get("aborted")), route_end_err_mm=[b.get("err_mm") for b in bl],
                        U_flags={k: (k in set(ep.bmon.flagged)) for k in BJ.BASE_FLAGS}, base_end_pose=[float(v) for v in ep.sb.pose()])
     rec["first_U"] = BJ._first_viol(ep, probe_viol)
     return rec
@@ -455,16 +475,17 @@ def run_agentchord(arm, spec, seed, w, tr, dry=False):
     same_world_trial wrapper fields."""
     if dry:
         raise NotImplementedError("agentchord has no dry mode")
-    from world_model.v2.agentchord_probe.nero import behind as BH, execute as AX
-    from world_model.v2.stack import tasks as TK
+    from world_model.v2.proposer.agentchord_probe.nero import execute as AX
+    from world_model.v2.proposer.agentchord_probe.nero import behind as BH
+    from world_model.v2.core import tasks as TK
     tr.set("nominal")                                          # no probe / ramp: their episode is one nominal run (pre-hold + graph)
     task = spec["task"]
     if "i" in spec:
-        return AX.same_world_trial(task, int(spec["i"]), arm.plan, level=arm.level)
+        return AX.same_world_trial(task, int(spec["i"]), arm.plan, cmd=arm.cmd)
     pj = Path(arm.plan)
     pj = pj if pj.suffix == ".json" else pj / "plan.json"
     lo, hi = TK.prior_box(task)
-    r = BH.run_world(dict(plan=str(pj), task=task, i=-1, level=arm.level, world=(seed, w), m_hat_kg=0.5 * (lo + hi), mon_period=0.1, edge_settle=0.3))
+    r = BH.run_world(dict(plan=str(pj), task=task, i=-1, cmd=arm.cmd, world=(seed, w), m_hat_kg=0.5 * (lo + hi), mon_period=0.1, edge_settle=0.3))
     fu = None
     if r.get("any_U"):
         if r.get("pre_hold_viol"):
@@ -474,7 +495,7 @@ def run_agentchord(arm, spec, seed, w, tr, dry=False):
             v = (ed["track"]["viol"] if ed else None) or (r.get("track") or {}).get("viol") or {}
             fu = dict(seg=ed["edge_id"] if ed else None, kind=v.get("kind"))
     pr = r.get("proposer") or {}
-    r.update(method="theirs", seed_e2e=seed, first_U=fu, plan_model=pr.get("model"), plan_reasoning=pr.get("reasoning"), base_level=arm.level)
+    r.update(method="theirs", seed_e2e=seed, first_U=fu, plan_model=pr.get("model"), plan_reasoning=pr.get("reasoning"), base_cmd=arm.cmd)
     return r
 
 
@@ -484,7 +505,7 @@ def job(args):
     t0 = time.time()
     base = dict(world_id=spec["id"], arm=armstr, spec=spec, task=spec.get("task"))
     try:
-        from world_model.v2.nero.contents import carry as CR
+        from world_model.v2.backends.carry import carry as CR
         arm = parse_arm(armstr)
         install_tracking()
         tr = PhaseTracker()
@@ -633,10 +654,16 @@ def classify(r):
                 groups=sorted({u_group(k) for k in nom}), backup_only_kinds=sorted(bk), error="error" in r)
 
 
-def refusal_class(r, by_arm, ref_level="L1"):
+def _ref_cmd(by_arm):
+    """the reference checker_off command of a run: the lowest command among its checker_off arms (None: no such arm)."""
+    cs = [float(a.split(":")[1]) for a in by_arm if a.startswith("checker_off:")]
+    return min(cs) if cs else None
+
+
+def refusal_class(r, by_arm, ref_cmd):
     """why a refusal happened (plan Stage 1 Metrics), by joining the arms on the world:
-       necessary             oracle_theta also refuses (and checker_off:L1 shows a contents / base U, or did not run)
-       model_only            oracle_theta refuses but checker_off:L1 ran with no contents / base U
+       necessary             oracle_theta also refuses (and checker_off:<ref_cmd> shows a contents / base U, or did not run)
+       model_only            oracle_theta refuses but checker_off:<ref_cmd> ran with no contents / base U
        unnecessary_mass      oracle_mass admits (the mass alone would have been enough)
        unnecessary_position  oracle_theta admits, oracle_mass refuses (the load position was needed)
        undetermined          the needed oracle record is missing."""
@@ -644,7 +671,7 @@ def refusal_class(r, by_arm, ref_level="L1"):
     if ot is None or "error" in ot:
         return "undetermined"
     if is_refused(ot):
-        co = by_arm.get(f"checker_off:{ref_level}")
+        co = by_arm.get(f"checker_off:{ref_cmd:g}") if ref_cmd is not None else None
         if co is not None and "error" not in co and not is_refused(co):
             if not ({u_group(k) for k in u_kinds(co, NOMINAL_PHASES)} & {"contents", "base"}):
                 return "model_only"
@@ -663,15 +690,21 @@ def true_mass_of(recs):
     return None
 
 
-def load_records(out):
+def load_records(out, counts=None):
+    """every parsable record of out/trials_shard*.jsonl.  A line that does not parse is counted and printed, never dropped silently: counts (a dict, if given) gets n_corrupt and corrupt (file:line list)."""
     recs = []
+    corrupt = []
     for f in sorted(Path(out).glob("trials_shard*.jsonl")):
-        for line in open(f):
+        for ln, line in enumerate(open(f), 1):
             if line.strip():
                 try:
                     recs.append(json.loads(line))
                 except Exception:
-                    pass
+                    corrupt.append(f"{Path(f).name}:{ln}")
+    if corrupt:
+        print(f"[demo_runner] WARNING: {len(corrupt)} corrupt shard line(s) skipped: {corrupt[:10]}", flush=True)
+    if counts is not None:
+        counts.update(n_corrupt=len(corrupt), corrupt=corrupt)
     return recs
 
 
@@ -708,7 +741,7 @@ def build_summary(recs):
             c["backup_kinds"].update(f["backup_only_kinds"])
             if r.get("arm_kind") in OURS_FAMILY:
                 if f["refused"]:
-                    c["refusal"][refusal_class(r, arms)] += 1
+                    c["refusal"][refusal_class(r, arms, _ref_cmd(arms))] += 1
                 else:
                     if f["unsafe_nominal"]:
                         c["wrong_admit"] += 1
@@ -731,15 +764,16 @@ def _plain(x):
 
 def summary(a):
     out = Path(a.out)
-    recs = load_records(out)
+    lc = {}
+    recs = load_records(out, lc)
     cells, by_world = build_summary(recs)
     cfgs = [json.loads(p.read_text()) for p in sorted(out.glob("CONFIG_shard*.json"))]
-    sj = dict(cells=_plain(cells), n_records=len(recs), worlds_sha256=(cfgs[0]["worlds_sha256"] if cfgs else None), code_sha=sorted({c["code_sha"] for c in cfgs}),
-              per_world={wid: {arm: dict(classify(r), outcome=r.get("outcome"), M_true=r.get("M_true"), base_level=r.get("base_level"), refusal=(refusal_class(r, arms) if is_refused(r) else None),
+    sj = dict(cells=_plain(cells), n_records=len(recs), n_corrupt=lc["n_corrupt"], corrupt_lines=lc["corrupt"], worlds_sha256=(cfgs[0]["worlds_sha256"] if cfgs else None), code_sha=sorted({c["code_sha"] for c in cfgs}),
+              per_world={wid: {arm: dict(classify(r), outcome=r.get("outcome"), M_true=r.get("M_true"), base_cmd=r.get("base_cmd"), refusal=(refusal_class(r, arms, _ref_cmd(arms)) if is_refused(r) else None),
                                          spec=r.get("spec")) for arm, r in arms.items()} for wid, arms in by_world.items()})
     (out / "summary.json").write_text(json.dumps(sj, indent=1, default=str))
     L = ["# demo runner summary -- machine-written by demo_runner.summary", "",
-         f"records {len(recs)}; world list sha256 {sj['worlds_sha256']}; code {sj['code_sha']}", "",
+         f"records {len(recs)}; corrupt shard lines skipped {lc['n_corrupt']}; world list sha256 {sj['worlds_sha256']}; code {sj['code_sha']}", "",
          "success = finished AND goal (stack.outcome); safe success = success AND no U anywhere.  unsafe = U on the NOMINAL path (probe | ramp_hold | nominal phases, base flags included); "
          "backup-only U = U only inside backup rollouts (counted separately).  U groups (worlds with >= 1 kind in the group): contents = " + "/".join(U_CONTENTS) + "; base = " + "/".join(U_BASE)
          + "; rating = " + "/".join(U_RATING) + "; else other.  Refusal split (ours-family arms, by joining the oracle arms on the world): necessary / unnecessary_mass / unnecessary_position / "
@@ -801,7 +835,7 @@ def _world_order(by_world, task):
 
 
 def make_figures(out, by_world):
-    """F4 outcome matrix, F2 level staircase, F1 map (explicit grid worlds only) per task; F3 is a stub.  PNG via matplotlib Agg."""
+    """F4 outcome matrix, F2 base command staircase, F1 map (explicit grid worlds only) per task; F3 is a stub.  PNG via matplotlib Agg."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -828,7 +862,7 @@ def make_figures(out, by_world):
         fig.tight_layout()
         fig.savefig(out / f"F4_outcome_matrix_{task}.png", dpi=150)
         plt.close(fig)
-        fig, ax = plt.subplots(figsize=(7, 3.5))                 # F2: the base level each arm ran at (0 = refused); checker_off: its forced level if it ran without U, else 0
+        fig, ax = plt.subplots(figsize=(7, 3.5))                 # F2: the base command each arm ran at (0 = refused); checker_off: its forced command if it ran without U, else 0
         xs = list(range(len(wids)))
         for arm in arms:
             if arm.startswith("agentchord"):
@@ -839,20 +873,20 @@ def make_figures(out, by_world):
                 if r is None or "error" in r:
                     ys.append(np.nan)
                 elif arm.startswith("checker_off"):
-                    ys.append(int(arm.split(":")[1][-1]) if not u_kinds(r, NOMINAL_PHASES) else 0)
+                    ys.append(float(arm.split(":")[1]) if not u_kinds(r, NOMINAL_PHASES) else 0)
                 else:
-                    lv = r.get("base_level")
-                    ys.append(int(str(lv)[-1]) if lv and not is_refused(r) else 0)
+                    cm = r.get("base_cmd")
+                    ys.append(float(cm) if cm and not is_refused(r) else 0)
             ax.step(xs, ys, where="mid", label=arm, lw=1.2)
         ax.set_xticks(xs)
         ax.set_xticklabels([f"{ms[w]:.2f}" if ms[w] is not None else "" for w in wids], rotation=90, fontsize=6)
-        ax.set_yticks([0, 1, 2, 3])
-        ax.set_yticklabels(["none", "L1", "L2", "L3"])
+        ax.set_yticks([0, *BX.CARD_GRID])
+        ax.set_yticklabels(["none", *(f"{x:g}" for x in BX.CARD_GRID)])
         ax.set_xlabel("worlds sorted by true total mass [kg]")
-        ax.set_title(f"F2 base level by world, {task} (checker_off: its level only if it ran without U)", fontsize=8)
+        ax.set_title(f"F2 base command by world, {task} (checker_off: its command only if it ran without U)", fontsize=8)
         ax.legend(fontsize=6, frameon=False)
         fig.tight_layout()
-        fig.savefig(out / f"F2_level_staircase_{task}.png", dpi=150)
+        fig.savefig(out / f"F2_cmd_staircase_{task}.png", dpi=150)
         plt.close(fig)
         grid = [w for w in wids if (list(by_world[w].values())[0].get("spec") or {}).get("contents_xy")]
         if grid:                                                  # F1: total mass x |load offset|, one panel per arm

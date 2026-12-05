@@ -76,7 +76,7 @@ def main():
     scene_option = mujoco.MjvOption()
     scene_option.geomgroup[3] = 1  # show "collision" class geoms
     scene_option.geomgroup[2] = 1  # keep visual meshes too
-    renderer.update_scene(data, camera="head_cam", scene_option=scene_option)
+    renderer.update_scene(data, camera="head_cam_legacy_front", scene_option=scene_option)
     img = renderer.render()
 
     import imageio.v2 as imageio

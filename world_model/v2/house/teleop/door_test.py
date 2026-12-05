@@ -48,7 +48,7 @@ class PadDriver:
     """emulates the browser pad: builds 'standard'-mapping messages (axes +right/+down, buttons 0..1) and feeds the hub with the SIM clock."""
 
     def __init__(self, hub):
-        from .web import inputs as IN
+        from world_model.v2.backends.house.teleop.web import inputs as IN
         self.hub, self.IN, self.seq = hub, IN, 0
         self.btn = np.zeros(17)
 
@@ -69,9 +69,11 @@ class PadDriver:
 
 
 def run(a):
-    from . import geom as GM, shield as SH, scene as SC
-    from .sim import TeleopSim, TICK
-    from .web import inputs as IN
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop import scene as SC
+    from world_model.v2.backends.house.teleop import geom as GM
+    from world_model.v2.backends.house.teleop.sim import TeleopSim, TICK
+    from world_model.v2.backends.house.teleop.web import inputs as IN
     t_start = time.time()
     kw = dict(scene_name="h5", grasped=True, seed=a.seed, with_people=a.people != "off")
     if a.people == "on":
@@ -110,7 +112,7 @@ def run(a):
         now = sim.t
         pad.send(now, vx, vy, wz, lb, press)
         obs = sim.observe()
-        from .arm import _log_R
+        from world_model.v2.controllers.house.teleop.arm import _log_R
         obs["tray_offset"] = (sim.of.dp.copy(), float(_log_R(sim.of.dR)[2]))
         cmd = hub.step(obs, now=now, dt=dt)
         safe, info = shield.filter(sim, cmd)
@@ -164,7 +166,7 @@ def run(a):
                beads_after_tuck=int(sim.bead_check()), cup_tilt_after_tuck=float(sim.cup_rel()[1]))
     # ---- drive
     V = IN.CONFIG["presets"][IN.CONFIG["preset_default"]]
-    from .base import V_STICK, wrap
+    from world_model.v2.robots.yor_base.house.teleop.base import V_STICK, wrap
     vmax = dict(vx=0.45, vy=0.25, wz=0.55)
     result = "ok"
     for wi, (wx, wy, wyaw, nm, tol) in enumerate(wps):
@@ -234,7 +236,7 @@ class VideoRig:
     def __init__(self, sim, path, fps=15, size=(480, 360)):
         import cv2
         import mujoco
-        from .web import render_proc as RP
+        from world_model.v2.backends.house.teleop.web import render_proc as RP
         self.cv2, self.mj, self.RP = cv2, mujoco, RP
         self.m = sim.m
         W, H = size

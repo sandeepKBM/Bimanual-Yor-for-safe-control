@@ -8,15 +8,15 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.tamp import segments as SEG
-from world_model.v2.house.tamp import streams as ST
-from world_model.v2.house.tamp import world as W
-from world_model.v2.house.tamp.types import Conf, to_json
+from world_model.v2.planners.house.tamp import segments as SEG
+from world_model.v2.planners.house.tamp import streams as ST
+from world_model.v2.backends.house.tamp import world as W
+from world_model.v2.core.house.tamp.types import Conf, to_json
 
 
 @pytest.fixture(scope="module")
 def sim():
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     return TeleopSim("h5", grasped=False, seed=0, with_people=False, counter=True, desk=True)
 
 
@@ -123,7 +123,7 @@ def test_replan_from_predicted_state_reproduces_and_recertifies(world, sim):
 
 def test_gatekeeper_boundary_recertifies_planned_segment_from_set_state(world, sim):
     """SegmentGatekeeper at a mid-route boundary: base state set to the planned predicted state -> the rebuilt segment is committed (not refused)."""
-    from world_model.v2.house.tamp.seg_gate import make_seg_filter
+    from world_model.v2.executor.house.tamp.seg_gate import make_seg_filter
     qa, qb, _ = _confs(sim)
     st = ST.Streams(world, cert_mode="segments")
     r, why = st.build_route(qa, qb, _out_pts(world), False, False, None, "scene:out_route")
@@ -149,7 +149,7 @@ def test_gatekeeper_boundary_recertifies_planned_segment_from_set_state(world, s
 
 
 def test_gatekeeper_boundary_refuses_when_the_state_is_not_certifiable(world, sim):
-    from world_model.v2.house.tamp.seg_gate import make_seg_filter
+    from world_model.v2.executor.house.tamp.seg_gate import make_seg_filter
     qa, qb, _ = _confs(sim)
     st = ST.Streams(world, cert_mode="segments")
     r, _ = st.build_route(qa, qb, _out_pts(world), False, False, None, "scene:out_route")

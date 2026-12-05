@@ -11,17 +11,17 @@ import numpy as np
 import pytest
 
 from world_model.v2.house.gatekeeper import GKConfig, check1, check2, plan_candidate
-from world_model.v2.house.tamp import plan_cert as PC
-from world_model.v2.house.tamp import run_tamp as RT
-from world_model.v2.house.tamp import segments as SEG
-from world_model.v2.house.tamp import streams as ST
-from world_model.v2.house.tamp import world as W
-from world_model.v2.house.tamp.types import Conf
+from world_model.v2.planners.house.tamp import plan_cert as PC
+from world_model.v2.runs.house.tamp import run_tamp as RT
+from world_model.v2.planners.house.tamp import segments as SEG
+from world_model.v2.planners.house.tamp import streams as ST
+from world_model.v2.backends.house.tamp import world as W
+from world_model.v2.core.house.tamp.types import Conf
 
 
 @pytest.fixture(scope="module")
 def sim():
-    from world_model.v2.house.teleop.sim import TeleopSim
+    from world_model.v2.backends.house.teleop.sim import TeleopSim
     return TeleopSim("h5", grasped=False, seed=0, with_people=False, counter=True, desk=True)
 
 
@@ -179,8 +179,8 @@ def test_streams_pred_checks_the_whole_route_no_near_m_cutoff(world, sim):
 
 # ------------------------------------------------------------------------------------------------ executor: cup mode refuses the route, no Shield
 def test_segment_gatekeeper_cup_mode_pose_falsification_refuses_route_and_never_enters_the_shield(world, sim, monkeypatch):
-    from world_model.v2.house.teleop import shield as SH
-    from world_model.v2.house.tamp.seg_gate import SegmentGatekeeper
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.executor.house.tamp.seg_gate import SegmentGatekeeper
     qa, qb = _confs(sim)
     r, why = ST.Streams(world, cert_mode="segments").build_route(qa, qb, _pts(world), False, False, None, "scene:out_route")
     assert r is not None, why

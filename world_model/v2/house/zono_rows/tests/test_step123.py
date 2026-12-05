@@ -14,10 +14,10 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_
 import numpy as np
 import mujoco
 
-from world_model.v2.house import phase2 as P2
-from world_model.v2.house.zono_rows import rows as R
-from world_model.v2.house.zono_rows.ctl import ZonoCtl
-from world_model.v2.house.zono_rows.relax import relax_search
+from world_model.v2.backends.house import phase2 as P2
+from world_model.v2.controllers.house.zono_rows import rows as R
+from world_model.v2.controllers.house.zono_rows.ctl import ZonoCtl
+from world_model.v2.controllers.house.zono_rows.relax import relax_search
 
 REPORT = {}
 A1 = A2 = 10.0
@@ -77,7 +77,8 @@ def test_relax_step_wrapper():
 # ------------------------------------------------------------------------------------------------------------ 2. finite differences (S2 scene)
 @functools.lru_cache(maxsize=1)
 def _scene():
-    from world_model.v2.house.zed_demo import rig as Z, execute as EX
+    from world_model.v2.backends.house.zed_demo import rig as Z
+    from world_model.v2.backends.house.zed_demo import execute as EX
     C, _gt = Z.build_composed(pitch_deg=30.0, dt=EX.DT, textures=False)
     mujoco.mj_forward(C.m, C.d)
     ctl = ZonoCtl(C, zonos=None, tray_level=True, track_bodies=["tray", "ball"], tilt=True)

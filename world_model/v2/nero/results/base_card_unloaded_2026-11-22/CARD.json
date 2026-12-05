@@ -1,0 +1,189 @@
+{
+ "tag": "MEASURED",
+ "statistic": "max over n (not a bound)",
+ "filter": "0.05 s moving average (10 steps) of the finite-differenced base-centre velocity, then differenced (smoke.G0Monitor.finalize); stop peaks use the same filter with the 22 poses before the branch prepended",
+ "runs_rule": "all driven runs kept (as G0b), incl. route_unfinished",
+ "noise_model": "none: deterministic sim (n = distinct (world, route, arms, level) runs; stops = counterfactual base_stop every 0.25 s branch of the C runs)",
+ "leaves_out": "hardware; loaded base; routes outside the families run; stops of G / R / C_open runs (no stops there)",
+ "arms": {
+  "tucked": {
+   "q_arm": "approach.TUCKED_Q",
+   "levels": [
+    "L1",
+    "L2",
+    "L3"
+   ],
+   "per_level": {
+    "L1": {
+     "n": 702,
+     "n_stops": 175,
+     "a_lin_route": 0.8001866599305589,
+     "alpha_route": 2.975474633662323,
+     "a_lin_stop": 0.48155847492137643,
+     "alpha_stop": 1.9916614093615226,
+     "U_kinds_runs": [
+      "route_unfinished"
+     ],
+     "tilt_max_deg": 0.016643322054472224,
+     "wheels_off_max": 2,
+     "a_lin": 0.8001866599305589,
+     "alpha": 2.975474633662323,
+     "extra_overshoot_m": 0.00029340930787340744,
+     "extra_overshoot_rad": 0.0011666322152956432,
+     "settle_s": 0.28298893823012,
+     "T_s_max": 1.0,
+     "n_not_at_rest": 0,
+     "acc_peak_max": 0.43651595498935297,
+     "alpha_peak_max": 1.3247716767494921,
+     "extra_lateral_m": 0.0001746085870900474,
+     "extra_yaw_rad": 0.0,
+     "U_kinds": []
+    },
+    "L2": {
+     "n": 702,
+     "n_stops": 147,
+     "a_lin_route": 1.1956605139370973,
+     "alpha_route": 3.9512136767907435,
+     "a_lin_stop": 0.7723814208396528,
+     "alpha_stop": 2.288600494889853,
+     "U_kinds_runs": [
+      "route_unfinished"
+     ],
+     "tilt_max_deg": 0.021609837245517925,
+     "wheels_off_max": 2,
+     "a_lin": 1.1956605139370973,
+     "alpha": 3.9512136767907435,
+     "extra_overshoot_m": 0.0003043078501080935,
+     "extra_overshoot_rad": 0.0018686773049735842,
+     "settle_s": 0.3877570376461046,
+     "T_s_max": 0.7000000000000001,
+     "n_not_at_rest": 0,
+     "acc_peak_max": 0.7482826028281615,
+     "alpha_peak_max": 1.6790051586541566,
+     "extra_lateral_m": 0.0001437705351922889,
+     "extra_yaw_rad": 0.0,
+     "U_kinds": []
+    },
+    "L3": {
+     "n": 702,
+     "n_stops": 129,
+     "a_lin_route": 1.8856391395689864,
+     "alpha_route": 7.262558286424525,
+     "a_lin_stop": 1.5657742568896327,
+     "alpha_stop": 2.7828329353808967,
+     "U_kinds_runs": [
+      "route_unfinished",
+      "wheel_liftoff"
+     ],
+     "tilt_max_deg": 0.03174615324376744,
+     "wheels_off_max": 2,
+     "a_lin": 1.8856391395689864,
+     "alpha": 7.262558286424525,
+     "extra_overshoot_m": 0.00045018058435068037,
+     "extra_overshoot_rad": 0.002331689550266441,
+     "settle_s": 0.28832858755255136,
+     "T_s_max": 0.6,
+     "n_not_at_rest": 0,
+     "acc_peak_max": 1.401111850822086,
+     "alpha_peak_max": 2.3738613710616363,
+     "extra_lateral_m": 0.00010032928008533754,
+     "extra_yaw_rad": 0.0,
+     "U_kinds": []
+    }
+   }
+  },
+  "pregrasp": {
+   "q_arm": "planned q_pre of the C (world, cell) pairs (POSES), cycled over G / R",
+   "levels": [
+    "L1",
+    "L2",
+    "L3"
+   ],
+   "per_level": {
+    "L1": {
+     "n": 676,
+     "n_stops": 35,
+     "a_lin_route": 0.8557846266032936,
+     "alpha_route": 2.527852572580702,
+     "a_lin_stop": 0.48674507883236084,
+     "alpha_stop": 0.002738953622045113,
+     "U_kinds_runs": [
+      "route_unfinished",
+      "wheel_liftoff"
+     ],
+     "tilt_max_deg": 0.024307012121803872,
+     "wheels_off_max": 2,
+     "a_lin": 0.8557846266032936,
+     "alpha": 2.527852572580702,
+     "extra_overshoot_m": 5.2858094536676475e-05,
+     "extra_overshoot_rad": 8.02551069588904e-05,
+     "settle_s": 0.2010041194213969,
+     "T_s_max": 0.6,
+     "n_not_at_rest": 0,
+     "acc_peak_max": 0.4314908418454523,
+     "alpha_peak_max": 0.002480251595216032,
+     "extra_lateral_m": 2.7402791278222577e-06,
+     "extra_yaw_rad": 0.0,
+     "U_kinds": []
+    },
+    "L2": {
+     "n": 676,
+     "n_stops": 30,
+     "a_lin_route": 1.4106607424992221,
+     "alpha_route": 3.8409975160149656,
+     "a_lin_stop": 0.8067381294779563,
+     "alpha_stop": 0.007037411439162573,
+     "U_kinds_runs": [
+      "route_unfinished"
+     ],
+     "tilt_max_deg": 0.04248211607384366,
+     "wheels_off_max": 2,
+     "a_lin": 1.4106607424992221,
+     "alpha": 3.8409975160149656,
+     "extra_overshoot_m": 0.0003172573282215641,
+     "extra_overshoot_rad": 8.759514375221005e-05,
+     "settle_s": 0.2550131556353175,
+     "T_s_max": 0.5,
+     "n_not_at_rest": 0,
+     "acc_peak_max": 0.7699456148479679,
+     "alpha_peak_max": 0.004997747232593497,
+     "extra_lateral_m": 3.5604729053736715e-06,
+     "extra_yaw_rad": 0.0,
+     "U_kinds": []
+    },
+    "L3": {
+     "n": 676,
+     "n_stops": 25,
+     "a_lin_route": 3.292510736982613,
+     "alpha_route": 6.542308142223341,
+     "a_lin_stop": 1.4893662882243617,
+     "alpha_stop": 0.18405008026146208,
+     "U_kinds_runs": [
+      "route_unfinished",
+      "wheel_liftoff"
+     ],
+     "tilt_max_deg": 0.20376513396392695,
+     "wheels_off_max": 2,
+     "a_lin": 3.292510736982613,
+     "alpha": 6.542308142223341,
+     "extra_overshoot_m": 0.0009865815595977954,
+     "extra_overshoot_rad": 0.0006750220192106315,
+     "settle_s": 0.19753526695094448,
+     "T_s_max": 0.4,
+     "n_not_at_rest": 0,
+     "acc_peak_max": 1.4096517029484847,
+     "alpha_peak_max": 0.15586048535318753,
+     "extra_lateral_m": 7.064303155573339e-05,
+     "extra_yaw_rad": 0.0,
+     "U_kinds": [
+      "wheel_liftoff"
+     ]
+    }
+   }
+  }
+ },
+ "src": "nero/base/end_error_card.py (sha256 aacd47907d33da9f), out dir /common/home/ss5772/.tmp/claude-1905239669/-common-users-ss5772-bimanual/11ef0d6a-cd13-4f5b-ab60-b0fd2fa712c1/scratchpad/e1c",
+ "assumptions": {
+  "accel_box": "ASSUMED A5: a_lin = max(route peak, stop peak) (G0b had route peaks only); a_lin_route / a_lin_stop recorded separately"
+ }
+}

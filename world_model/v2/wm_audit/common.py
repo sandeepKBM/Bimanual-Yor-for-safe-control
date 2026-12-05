@@ -23,7 +23,7 @@ REPO = Path(__file__).resolve().parents[3]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from world_model.v2.latent_hj import slosh_pend as sp  # noqa: E402
+from world_model.v2.core.latent_hj import slosh_pend as sp  # noqa: E402
 
 SCR = Path("/common/users/ss5772/latent_hj_scratch")
 AUD = Path("/common/users/ss5772/bimanual_data/wm_audit")
@@ -219,7 +219,7 @@ def auroc(score, y):
 
 
 def load_phys_value(path=SCR / "v0" / "value.pt", device="cpu"):
-    from world_model.v2.latent_hj import reach_value as rv
+    from world_model.v2.backends.latent_hj import reach_value as rv
     net, meta = rv.load(str(path), device)
     P = sp.PendParams.from_meta(meta["P"])
     dyn = rv.PendDyn(P, device=device)

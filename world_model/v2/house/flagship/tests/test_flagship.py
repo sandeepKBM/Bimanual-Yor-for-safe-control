@@ -13,9 +13,10 @@ import tempfile
 import numpy as np
 import pytest
 
-from world_model.v2.house.flagship import scene as FS, mission as MS
-from world_model.v2.house.teleop import base as BS
-from world_model.v2.house.teleop.sim import TICK
+from world_model.v2.backends.house.flagship import scene as FS
+from world_model.v2.envs.house.flagship import mission as MS
+from world_model.v2.robots.yor_base.house.teleop import base as BS
+from world_model.v2.backends.house.teleop.sim import TICK
 
 
 class StubServices:
@@ -95,7 +96,7 @@ def test_operator_deterministic():
 
 def test_replay_determinism():
     import mujoco
-    from world_model.v2.house.flagship import simulate as SM
+    from world_model.v2.runs.house.flagship import simulate as SM
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         r1 = SM.run_side(True, 0, max_s=2.0, perception="off", out=td, tag="a", start="counter", verbose=False, tail_s=0.0)
         r2 = SM.run_side(True, 0, max_s=2.0, perception="off", out=td, tag="b", start="counter", verbose=False, tail_s=0.0)
@@ -135,7 +136,7 @@ class FakeRun:
     def done_at(self, t):
         return t >= self.T
 
-    from world_model.v2.house.flagship.render import Run
+    from world_model.v2.runs.house.flagship.render import Run
     events = Run.events
     own = ref = staticmethod(lambda t: t)
 
@@ -144,7 +145,7 @@ class FakeRun:
 
 
 def test_schedule_compress_and_freeze():
-    from world_model.v2.house.flagship import render as RD
+    from world_model.v2.runs.house.flagship import render as RD
     raw = FakeRun("raw", 60.0, events=(40.0,))
     shd = FakeRun("shield", 62.0)
     percs = {"counter": dict(kind="counter")}

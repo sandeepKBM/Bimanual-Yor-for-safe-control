@@ -1,0 +1,258 @@
+== world 0 noise clean  cameras ['room_front', 'room_left', 'room_back', 'room_right']
+ counter              full size [0.4, 0.3, 0.06]
+    room_front  n=   6395 {'x+': 3253, 'y+': 98, 'y-': 39, 'z+': 3589}
+    room_left   n=  10112 {'x+': 2, 'x-': 1514, 'y+': 3236, 'z+': 6014}
+    room_back   n=   1483 {'x-': 844, 'z+': 777}
+    room_right  n=   5738 {'x+': 3, 'x-': 1255, 'y-': 849, 'z+': 4010}
+    fit: observed ['cx', 'cy', 'sx', 'sy', 'yaw', 'top_z'] | why: ok
+      face top   normal [0.0, 0.0, 1.0] offset 0.8296 n=14394 cams=[0, 1, 2, 3]
+      face side  normal [1.0, 0.0] offset 0.5300 n=2806 cams=[0]
+      face side  normal [-1.0, -0.0] offset -0.1300 n=2999 cams=[1, 2, 3]
+      face side  normal [-0.0, 1.0] offset -0.0700 n=2882 cams=[1]
+      face side  normal [0.0, -1.0] offset 0.3700 n=709 cams=[3]
+ bookcase_l1_floor    full size [0.45, 0.3, 0.02]
+    room_front  n=   2187 {'x+': 225, 'z+': 2033}
+    room_left   n=  16906 {'x+': 618, 'y+': 1268, 'z+': 15789, 'z-': 41}
+    room_back   n=      0 {}
+    room_right  n=  14606 {'x+': 532, 'y-': 1142, 'z+': 13618, 'z-': 40}
+    fit: observed ['sy', 'yaw', 'top_z'] | why: x-pair: one face only; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 0.8296 n=31450 cams=[0, 1, 3]
+      face side  normal [0.999, 0.05] offset -1.9101 n=791 cams=[0, 1, 3]
+      face side  normal [-0.05, 0.999] offset -0.0163 n=775 cams=[1]
+      face side  normal [0.05, -0.999] offset 0.3162 n=710 cams=[3]
+ bookcase_l1_base     full size [0.45, 1.1, 0.02]
+    room_front  n=   6139 {'x+': 717, 'z+': 5606}
+    room_left   n=  24156 {'x+': 1788, 'y+': 2, 'z+': 23044}
+    room_back   n=      0 {}
+    room_right  n=  19614 {'x+': 1532, 'z+': 18711}
+    fit: observed ['yaw', 'top_z'] | why: x-pair: one face only; y-pair: none; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 0.6796 n=47366 cams=[0, 1, 3]
+      face side  normal [0.999, 0.05] offset -1.9100 n=2543 cams=[0, 1, 3]
+ bookcase_plinth      full size [0.45, 0.3, 0.13]
+    room_front  n=   1651 {'x+': 1651}
+    room_left   n=  10377 {'x+': 3443, 'y+': 7047, 'z+': 43, 'z-': 21}
+    room_back   n=      0 {}
+    room_right  n=   9184 {'x+': 2911, 'y-': 6386, 'z+': 47, 'z-': 24}
+    fit: observed ['sy', 'yaw'] | why: no top face; x-pair: one face only
+      face side  normal [0.999, 0.05] offset -1.9101 n=7553 cams=[0, 1, 3]
+      face side  normal [-0.05, 0.999] offset -0.0164 n=6563 cams=[1]
+      face side  normal [0.05, -0.999] offset 0.3163 n=5956 cams=[3]
+ bookcase_mid         full size [0.45, 1.1, 0.02]
+    room_front  n=   6956 {'x+': 1022, 'z+': 6236}
+    room_left   n=  52251 {'x+': 3681, 'y+': 9, 'z+': 49909, 'z-': 146}
+    room_back   n=      0 {}
+    room_right  n=  46886 {'x+': 3144, 'y-': 8, 'z+': 44945, 'z-': 99}
+    fit: observed ['yaw', 'top_z'] | why: x-pair: one face only; y-pair: none; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 1.2244 n=101103 cams=[0, 1, 3]
+      face side  normal [0.999, 0.05] offset -1.9100 n=4990 cams=[0, 1, 3]
+ bookcase_top         full size [0.45, 1.1, 0.02]
+    room_front  n=   5039 {'x+': 1166, 'z+': 4192, 'z-': 6}
+    room_left   n=  69993 {'x+': 5785, 'y+': 176, 'z+': 65979, 'z-': 523}
+    room_back   n=  85996 {'x-': 355, 'y+': 117, 'y-': 70, 'z+': 85996}
+    room_right  n=  69753 {'x+': 4883, 'y-': 146, 'z+': 66429, 'z-': 412}
+    fit: observed ['yaw', 'top_z'] | why: x-pair: one face only; y-pair: none; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 1.5944 n=222625 cams=[0, 1, 2, 3]
+      face side  normal [0.999, 0.05] offset -1.9100 n=8156 cams=[0, 1, 3]
+ bookcase_side_left   full size [0.45, 0.02, 1.587]
+    room_front  n=   3128 {'x+': 1179, 'y-': 2271, 'z+': 10}
+    room_left   n= 139471 {'x+': 7854, 'x-': 80, 'y+': 133052, 'y-': 678, 'z+': 2386}
+    room_back   n=   1229 {'x-': 10, 'y+': 114, 'y-': 116, 'z+': 1229}
+    room_right  n=  41374 {'x+': 1680, 'x-': 6, 'y-': 40580, 'z+': 113}
+    fit: observed ['sy', 'yaw'] | why: top height seen by one camera only: not observed; top face ends at an occlusion edge: top_z is a one-sided bound; x-pair: one face only
+      face bound normal [0.0, 0.0, 1.0] offset 1.5940 n=3744 cams=[1, 2]
+      face side  normal [0.999, 0.05] offset -1.9106 n=10973 cams=[0, 1, 3]
+      face side  normal [-0.05, 0.999] offset 0.4031 n=131942 cams=[1]
+      face side  normal [0.05, -0.999] offset -0.3832 n=42867 cams=[0, 3]
+ bookcase_side_right  full size [0.45, 0.02, 1.587]
+    room_front  n=   1209 {'x+': 1180, 'y+': 287, 'z+': 30}
+    room_left   n=  43668 {'x+': 1990, 'x-': 3, 'y+': 42602, 'z+': 131}
+    room_back   n=   1033 {'y+': 71, 'y-': 67, 'z+': 1033}
+    room_right  n= 159320 {'x+': 6762, 'x-': 223, 'y+': 471, 'y-': 153720, 'z+': 2756}
+    fit: observed ['sy', 'yaw'] | why: top height seen by one camera only: not observed; top face ends at an occlusion edge: top_z is a one-sided bound; x-pair: one face only
+      face bound normal [0.0, 0.0, 1.0] offset 1.5939 n=3975 cams=[2, 3]
+      face side  normal [0.999, 0.05] offset -1.9107 n=10197 cams=[0, 1, 3]
+      face side  normal [-0.05, 0.999] offset -0.7160 n=42600 cams=[1]
+      face side  normal [0.05, -0.999] offset 0.7359 n=152310 cams=[3]
+ bookcase_back        full size [0.02, 1.14, 1.587]
+    room_front  n=  46603 {'x+': 46603}
+    room_left   n=  24060 {'x+': 20262, 'x-': 58, 'y+': 2776, 'z+': 1081}
+    room_back   n= 407883 {'x+': 378, 'x-': 403757, 'y+': 755, 'y-': 637, 'z+': 7561}
+    room_right  n=  12987 {'x+': 7976, 'x-': 206, 'y-': 3895, 'z+': 1328}
+    fit: observed ['cx', 'cy', 'sx', 'sy', 'yaw'] | why: ok
+      face bound normal [0.0, 0.0, 1.0] offset 1.5937 n=10433 cams=[1, 2, 3]
+      face side  normal [0.999, 0.05] offset -2.3600 n=74910 cams=[0, 1, 3]
+      face side  normal [-0.999, -0.05] offset 2.3800 n=399859 cams=[2]
+      face side  normal [-0.05, 0.999] offset 0.4036 n=2776 cams=[1]
+      face side  normal [0.05, -0.999] offset 0.7364 n=3895 cams=[3]
+== world 5 noise clean  cameras ['room_front', 'room_left', 'room_back', 'room_right']
+ counter              full size [0.4, 0.3, 0.06]
+    room_front  n=   4158 {'x+': 3239, 'y+': 44, 'y-': 46, 'z+': 1339, 'z-': 148}
+    room_left   n=  10528 {'x+': 7, 'x-': 1617, 'y+': 3142, 'z+': 6401}
+    room_back   n=   1603 {'x-': 804, 'z+': 866}
+    room_right  n=   7487 {'x+': 3, 'x-': 1315, 'y-': 1074, 'z+': 5584}
+    fit: observed ['cx', 'cy', 'sx', 'sy', 'yaw', 'top_z'] | why: ok
+      face top   normal [0.0, 0.0, 1.0] offset 0.8331 n=14194 cams=[0, 1, 2, 3]
+      face side  normal [1.0, 0.0] offset 0.5300 n=2819 cams=[0]
+      face side  normal [-1.0, -0.0] offset -0.1300 n=3174 cams=[1, 2, 3]
+      face side  normal [-0.0, 1.0] offset -0.0700 n=2823 cams=[1]
+      face side  normal [0.0, -1.0] offset 0.3700 n=830 cams=[3]
+ bookcase_l1_floor    full size [0.45, 0.3, 0.02]
+    room_front  n=   2101 {'x+': 260, 'z+': 1906}
+    room_left   n=  13993 {'x+': 602, 'y+': 1107, 'z+': 12961, 'z-': 61}
+    room_back   n=      0 {}
+    room_right  n=  14250 {'x+': 614, 'y+': 2, 'y-': 1148, 'z+': 13209, 'z-': 60}
+    fit: observed ['sy', 'yaw', 'top_z'] | why: x-pair: one face only; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 0.8332 n=28088 cams=[0, 1, 3]
+      face side  normal [1.0, -0.007] offset -1.9916 n=884 cams=[0, 1, 3]
+      face side  normal [0.007, 1.0] offset -0.1512 n=697 cams=[1]
+      face side  normal [-0.007, -1.0] offset 0.4511 n=698 cams=[3]
+ bookcase_l1_base     full size [0.45, 1.1, 0.02]
+    room_front  n=   5830 {'x+': 745, 'z+': 5289}
+    room_left   n=  22749 {'x+': 1766, 'y+': 2, 'z+': 21652}
+    room_back   n=      0 {}
+    room_right  n=  23384 {'x+': 1804, 'y-': 3, 'z+': 22256}
+    fit: observed ['yaw', 'top_z'] | why: x-pair: one face only; y-pair: none; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 0.6832 n=49206 cams=[0, 1, 3]
+      face side  normal [1.0, -0.007] offset -1.9916 n=2757 cams=[0, 1, 3]
+ bookcase_plinth      full size [0.45, 0.3, 0.13]
+    room_front  n=   1560 {'x+': 1560}
+    room_left   n=  10460 {'x+': 3369, 'y+': 7212, 'z+': 45, 'z-': 37}
+    room_back   n=      0 {}
+    room_right  n=  10522 {'x+': 3439, 'y-': 7203, 'z+': 16, 'z-': 35}
+    fit: observed ['sy', 'yaw'] | why: no top face; x-pair: one face only
+      face side  normal [1.0, -0.007] offset -1.9916 n=7917 cams=[0, 1, 3]
+      face side  normal [0.007, 1.0] offset -0.1512 n=6754 cams=[1]
+      face side  normal [-0.007, -1.0] offset 0.4511 n=6747 cams=[3]
+ bookcase_mid         full size [0.45, 1.1, 0.02]
+    room_front  n=   6600 {'x+': 958, 'z+': 5985}
+    room_left   n=  50854 {'x+': 3413, 'y+': 8, 'z+': 48716, 'z-': 117}
+    room_back   n=      0 {}
+    room_right  n=  51540 {'x+': 3484, 'y-': 7, 'z+': 49347, 'z-': 123}
+    fit: observed ['yaw', 'top_z'] | why: x-pair: one face only; y-pair: none; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 1.1789 n=104068 cams=[0, 1, 3]
+      face side  normal [1.0, -0.007] offset -1.9916 n=4926 cams=[0, 1, 3]
+ bookcase_top         full size [0.45, 1.1, 0.02]
+    room_front  n=   5060 {'x+': 1054, 'z+': 4269}
+    room_left   n=  70910 {'x+': 5301, 'x-': 1, 'y+': 154, 'z+': 67269, 'z-': 451}
+    room_back   n=  92600 {'x-': 460, 'y+': 104, 'y-': 111, 'z+': 92600}
+    room_right  n=  70912 {'x+': 5432, 'x-': 1, 'y-': 169, 'z+': 67184, 'z-': 465}
+    fit: observed ['yaw', 'top_z'] | why: x-pair: one face only; y-pair: none; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 1.5489 n=231340 cams=[0, 1, 2, 3]
+      face side  normal [1.0, -0.007] offset -1.9916 n=8142 cams=[0, 1, 3]
+ bookcase_side_left   full size [0.45, 0.02, 1.542]
+    room_front  n=   1191 {'x+': 1095, 'y-': 373, 'z+': 21}
+    room_left   n= 139896 {'x+': 7163, 'x-': 101, 'y+': 133998, 'y-': 604, 'z+': 2390}
+    room_back   n=   1224 {'x-': 12, 'y+': 106, 'y-': 104, 'z+': 1224}
+    room_right  n=  40503 {'x+': 1837, 'y-': 39454, 'z+': 197}
+    fit: observed ['sy', 'yaw'] | why: top height seen by one camera only: not observed; top face ends at an occlusion edge: top_z is a one-sided bound; x-pair: one face only
+      face bound normal [0.0, 0.0, 1.0] offset 1.5486 n=3720 cams=[1, 2]
+      face side  normal [1.0, -0.007] offset -1.9921 n=10320 cams=[0, 1, 3]
+      face side  normal [0.007, 1.0] offset 0.2683 n=132911 cams=[1]
+      face side  normal [-0.007, -1.0] offset -0.2484 n=39595 cams=[0, 3]
+ bookcase_side_right  full size [0.45, 0.02, 1.542]
+    room_front  n=   1237 {'x+': 1103, 'y+': 423, 'z+': 19}
+    room_left   n=  40243 {'x+': 1802, 'y+': 39226, 'z+': 197}
+    room_back   n=   1237 {'y+': 109, 'y-': 106, 'z+': 1237}
+    room_right  n= 137244 {'x+': 7303, 'x-': 84, 'y+': 596, 'y-': 131283, 'z+': 2307}
+    fit: observed ['sy', 'yaw'] | why: top height seen by one camera only: not observed; top face ends at an occlusion edge: top_z is a one-sided bound; x-pair: one face only
+      face bound normal [0.0, 0.0, 1.0] offset 1.5485 n=3688 cams=[2, 3]
+      face side  normal [1.0, -0.006] offset -1.9923 n=10431 cams=[0, 1, 3]
+      face side  normal [0.006, 1.0] offset -0.8507 n=39830 cams=[0, 1]
+      face side  normal [-0.006, -1.0] offset 0.8706 n=130185 cams=[3]
+ bookcase_back        full size [0.02, 1.14, 1.542]
+    room_front  n=  42520 {'x+': 42520}
+    room_left   n=  16445 {'x+': 12457, 'x-': 90, 'y+': 2918, 'z+': 1168}
+    room_back   n= 383882 {'x+': 491, 'x-': 379351, 'y+': 657, 'y-': 667, 'z+': 8021}
+    room_right  n=  18041 {'x+': 14202, 'x-': 73, 'y-': 2782, 'z+': 1139}
+    fit: observed ['cx', 'cy', 'sx', 'sy', 'yaw'] | why: ok
+      face bound normal [0.0, 0.0, 1.0] offset 1.5482 n=10752 cams=[1, 2, 3]
+      face side  normal [1.0, -0.007] offset -2.4416 n=69187 cams=[0, 1, 3]
+      face side  normal [-1.0, 0.007] offset 2.4616 n=375437 cams=[2]
+      face side  normal [0.007, 1.0] offset 0.2689 n=2918 cams=[1]
+      face side  normal [-0.007, -1.0] offset 0.8711 n=2782 cams=[3]
+== world 12 noise clean  cameras ['room_front', 'room_left', 'room_back', 'room_right']
+ counter              full size [0.4, 0.3, 0.06]
+    room_front  n=   7928 {'x+': 2202, 'y+': 42, 'y-': 93, 'z+': 6170}
+    room_left   n=   5713 {'x-': 1299, 'y+': 343, 'z+': 4466}
+    room_back   n=   1493 {'x-': 798, 'z+': 762}
+    room_right  n=   8876 {'x-': 1386, 'y-': 1371, 'z+': 6842}
+    fit: observed ['cx', 'sx', 'yaw', 'top_z'] | why: y-pair: one face only; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 0.8028 n=18248 cams=[0, 1, 2, 3]
+      face side  normal [1.0, -0.0] offset 0.5300 n=1758 cams=[0]
+      face side  normal [-1.0, 0.0] offset -0.1300 n=2929 cams=[1, 2, 3]
+      face bound normal [0.0, 1.0] offset -0.0701 n=189 cams=[1]
+      face side  normal [-0.0, -1.0] offset 0.3700 n=901 cams=[3]
+ bookcase_l1_floor    full size [0.45, 0.3, 0.02]
+    room_front  n=   2103 {'x+': 216, 'z+': 1957}
+    room_left   n=  14464 {'x+': 548, 'y+': 1156, 'z+': 13453, 'z-': 44}
+    room_back   n=      0 {}
+    room_right  n=  16155 {'x+': 609, 'y-': 1204, 'z+': 15076, 'z-': 35}
+    fit: observed ['sy', 'yaw', 'top_z'] | why: x-pair: one face only; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 0.8029 n=30496 cams=[0, 1, 3]
+      face side  normal [0.999, -0.04] offset -1.9688 n=790 cams=[0, 1, 3]
+      face side  normal [0.04, 0.999] offset -0.1144 n=718 cams=[1]
+      face side  normal [-0.04, -0.999] offset 0.4144 n=743 cams=[3]
+ bookcase_l1_base     full size [0.45, 1.1, 0.02]
+    room_front  n=   5910 {'x+': 703, 'z+': 5394}
+    room_left   n=  20519 {'x+': 1562, 'y+': 1, 'z+': 19567}
+    room_back   n=      0 {}
+    room_right  n=  24217 {'x+': 1784, 'y-': 3, 'z+': 23103}
+    fit: observed ['yaw', 'top_z'] | why: x-pair: one face only; y-pair: none; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 0.6529 n=48071 cams=[0, 1, 3]
+      face side  normal [0.999, -0.04] offset -1.9688 n=2575 cams=[0, 1, 3]
+ bookcase_plinth      full size [0.45, 0.3, 0.13]
+    room_front  n=   1585 {'x+': 1585}
+    room_left   n=   9493 {'x+': 3007, 'y+': 6600, 'z+': 42, 'z-': 25}
+    room_back   n=      0 {}
+    room_right  n=  10231 {'x+': 3438, 'y-': 6907, 'z+': 40, 'z-': 15}
+    fit: observed ['sy', 'yaw'] | why: no top face; x-pair: one face only
+      face side  normal [0.999, -0.04] offset -1.9688 n=7638 cams=[0, 1, 3]
+      face side  normal [0.04, 0.999] offset -0.1145 n=6150 cams=[1]
+      face side  normal [-0.04, -0.999] offset 0.4144 n=6482 cams=[3]
+ bookcase_mid         full size [0.45, 1.1, 0.02]
+    room_front  n=   6748 {'x+': 957, 'z+': 6073}
+    room_left   n=  48369 {'x+': 3202, 'y+': 7, 'z+': 46387, 'z-': 101}
+    room_back   n=      0 {}
+    room_right  n=  52559 {'x+': 3617, 'y-': 10, 'z+': 50263, 'z-': 129}
+    fit: observed ['yaw', 'top_z'] | why: x-pair: one face only; y-pair: none; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 1.1873 n=102738 cams=[0, 1, 3]
+      face side  normal [0.999, -0.04] offset -1.9688 n=4938 cams=[0, 1, 3]
+ bookcase_top         full size [0.45, 1.1, 0.02]
+    room_front  n=   5235 {'x+': 1118, 'z+': 4433}
+    room_left   n=  70916 {'x+': 4982, 'y+': 162, 'z+': 67529, 'z-': 406}
+    room_back   n=  88855 {'x-': 402, 'y+': 82, 'y-': 123, 'z+': 88855}
+    room_right  n=  70951 {'x+': 5687, 'y-': 172, 'z+': 67025, 'z-': 500}
+    fit: observed ['yaw', 'top_z'] | why: x-pair: one face only; y-pair: none; bottom hidden: sz / cz need support_top_z
+      face top   normal [0.0, 0.0, 1.0] offset 1.5573 n=227862 cams=[0, 1, 2, 3]
+      face side  normal [0.999, -0.04] offset -1.9688 n=8095 cams=[0, 1, 3]
+ bookcase_side_left   full size [0.45, 0.02, 1.55]
+    room_front  n=   1142 {'x+': 1106, 'y-': 281, 'z+': 32}
+    room_left   n= 148022 {'x+': 6705, 'x-': 165, 'y+': 142459, 'y-': 485, 'z+': 2576}
+    room_back   n=   1096 {'x-': 3, 'y+': 79, 'y-': 82, 'z+': 1096}
+    room_right  n=  41475 {'x+': 1919, 'x-': 2, 'y-': 40392, 'z+': 158}
+    fit: observed ['sy', 'yaw'] | why: top height seen by one camera only: not observed; top face ends at an occlusion edge: top_z is a one-sided bound; x-pair: one face only
+      face bound normal [0.0, 0.0, 1.0] offset 1.5568 n=3840 cams=[1, 2]
+      face side  normal [0.999, -0.041] offset -1.9694 n=9969 cams=[0, 1, 3]
+      face side  normal [0.041, 0.999] offset 0.3051 n=141185 cams=[1]
+      face side  normal [-0.041, -0.999] offset -0.2851 n=40391 cams=[3]
+ bookcase_side_right  full size [0.45, 0.02, 1.55]
+    room_front  n=   1938 {'x+': 1108, 'y+': 1128, 'z+': 12}
+    room_left   n=  39816 {'x+': 1698, 'y+': 38943, 'z+': 150}
+    room_back   n=   1247 {'y+': 116, 'y-': 116, 'z+': 1247}
+    room_right  n= 132225 {'x+': 7534, 'x-': 56, 'y+': 654, 'y-': 126051, 'z+': 2292}
+    fit: observed ['sy', 'yaw'] | why: top height seen by one camera only: not observed; top face ends at an occlusion edge: top_z is a one-sided bound; x-pair: one face only
+      face bound normal [0.0, 0.0, 1.0] offset 1.5570 n=3649 cams=[2, 3]
+      face side  normal [0.999, -0.04] offset -1.9695 n=10574 cams=[0, 1, 3]
+      face side  normal [0.04, 0.999] offset -0.8140 n=40116 cams=[0, 1]
+      face side  normal [-0.04, -0.999] offset 0.8339 n=125000 cams=[3]
+ bookcase_back        full size [0.02, 1.14, 1.55]
+    room_front  n=  43272 {'x+': 43272}
+    room_left   n=  12878 {'x+': 8347, 'x-': 148, 'y+': 3402, 'z+': 1289}
+    room_back   n= 389537 {'x+': 430, 'x-': 385257, 'y+': 620, 'y-': 707, 'z+': 7676}
+    room_right  n=  21147 {'x+': 17531, 'x-': 47, 'y-': 2557, 'z+': 1110}
+    fit: observed ['sx', 'yaw'] | why: top height seen by one camera only: not observed; top face ends at an occlusion edge: top_z is a one-sided bound; y-pair: one face only
+      face bound normal [0.0, 0.0, 1.0] offset 1.5566 n=10496 cams=[1, 2, 3]
+      face side  normal [0.999, -0.04] offset -2.4188 n=69170 cams=[0, 1, 3]
+      face side  normal [-0.999, 0.04] offset 2.4388 n=381440 cams=[2]
+      face side  normal [0.04, 0.999] offset 0.3057 n=3402 cams=[1]
+      face bound normal [-0.04, -0.999] offset 0.8343 n=2557 cams=[3]

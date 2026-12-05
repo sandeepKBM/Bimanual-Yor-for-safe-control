@@ -61,7 +61,7 @@ def source_shards():
     """[(split, global_idx, path)] over the SAME shard split rule as the pendulum wmdata
     (spill_data.shard_split: sorted shard names, idx%5==4 -> test, ==3 -> val, else train).
     Order within a split = sorted-name order = wmdata episode order."""
-    from world_model.v2.latent_hj import spill_data as sd
+    from world_model.v2.backends.latent_hj import spill_data as sd
     ps = sorted(sd.list_shards())
     out = []
     for i, p in enumerate(ps):

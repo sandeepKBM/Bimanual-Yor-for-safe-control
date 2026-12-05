@@ -72,7 +72,8 @@ def world_from_theta(th):
 def _patch_substeps(nsub):
     """mujoco proxy for the pan modules: each mj_step = nsub substeps of dt/nsub, applied torque held (as claw40 / physics_ab)."""
     import mujoco
-    from world_model.v2.nero.pan import segments as S, handle_grasp as HG, scene as SC, under_rim as UR
+    from world_model.v2.nero.pan import segments as S, handle_grasp as HG, under_rim as UR
+    from world_model.v2.backends.scenes import pan as SC
 
     class _Sub:
         def __getattr__(self, name):

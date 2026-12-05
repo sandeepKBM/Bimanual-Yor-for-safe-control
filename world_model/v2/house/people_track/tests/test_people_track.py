@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pytest
 
-from world_model.v2.house.people_track.tracker import (MultiTracker, TrackerCfg, Det, predict_xP, kf_update, TICK, Track)
+from world_model.v2.perception.house.people_track.tracker import (MultiTracker, TrackerCfg, Det, predict_xP, kf_update, TICK, Track)
 
 
 def det(x, y, s=0.05):
@@ -114,8 +114,8 @@ def test_latency_retrodiction_matches_zero_latency():
 # --------------------------------------------------------------------------------------------- sim-dependent
 @pytest.fixture(scope="module")
 def simenv():
-    from world_model.v2.house.people_track.sim_fix import TeleopSimWalking
-    from world_model.v2.house.people_track import perception as PC
+    from world_model.v2.backends.house.people_track.sim_fix import TeleopSimWalking
+    from world_model.v2.perception.house.people_track import perception as PC
     sim = TeleopSimWalking("h5", grasped=True, seed=0)
     perc = PC.PerceptionStack(sim, PC.PerceptionCfg(detector="param"))
     return sim, perc
@@ -123,7 +123,7 @@ def simenv():
 
 def _place(sim, x, y, yaw):
     import mujoco
-    from world_model.v2.house import build as B
+    from world_model.v2.backends.house import build as B
     sim.d.mocap_pos[0] = (x, y, 0.0)
     sim.d.mocap_quat[0] = B.yaw_quat(yaw)
     mujoco.mj_forward(sim.m, sim.d)
@@ -147,7 +147,7 @@ def test_fov_and_occlusion_gating(simenv):
 
 
 def test_parametric_detector_respects_gating_dropout_noise(simenv):
-    from world_model.v2.house.people_track.detectors import ParametricDetector
+    from world_model.v2.perception.house.people_track.detectors import ParametricDetector
     sim, perc = simenv
     truth = [(np.array([1.0, 1.0]), np.zeros(2)), (np.array([2.0, 2.0]), np.zeros(2))]
     vis = [(True, True, 2.0), (False, False, 3.0)]
@@ -168,12 +168,12 @@ class _FakeTrack:
 
 
 def _shield(sim, perc, **u):
-    from world_model.v2.house.people_track.shield_pt import PerceivedShield, UncertaintyCfg
+    from world_model.v2.backends.house.people_track.shield_pt import PerceivedShield, UncertaintyCfg
     return PerceivedShield(perc, None, occ=sim.occ, a_hw=sim.a_hw, ucfg=UncertaintyCfg(unseen_cap=False, **u))
 
 
 def test_proxy_pairs_tracks_and_delegates(simenv):
-    from world_model.v2.house.people_track.perception import SimProxy
+    from world_model.v2.perception.house.people_track.perception import SimProxy
     sim, perc = simenv
     P = np.diag([1e-4, 1e-4, 1e-4, 1e-4])
     tr = [_FakeTrack(7, (2.0, 3.0), (0.1, 0.0), P), _FakeTrack(3, (5.0, 1.0), (0.0, -0.2), P)]
@@ -185,8 +185,8 @@ def test_proxy_pairs_tracks_and_delegates(simenv):
 
 
 def test_tags_match_tracks_and_equal_original_rows_when_no_inflation(simenv):
-    from world_model.v2.house.teleop import shield as SH
-    from world_model.v2.house.people_track.perception import SimProxy
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.perception.house.people_track.perception import SimProxy
     sim, perc = simenv
     pose = sim.pose()
     c, s = math.cos(pose[2]), math.sin(pose[2])
@@ -212,7 +212,7 @@ def test_tags_match_tracks_and_equal_original_rows_when_no_inflation(simenv):
 
 
 def test_inflation_scales_with_track_covariance_and_is_capped(simenv):
-    from world_model.v2.house.people_track.perception import SimProxy
+    from world_model.v2.perception.house.people_track.perception import SimProxy
     sim, perc = simenv
     pose = sim.pose()
     c, s = math.cos(pose[2]), math.sin(pose[2])
@@ -230,8 +230,8 @@ def test_inflation_scales_with_track_covariance_and_is_capped(simenv):
 
 
 def test_stack_end_to_end_tracks_a_visible_static_person(simenv):
-    from world_model.v2.house.people_track import perception as PC
-    from world_model.v2.house.people_track.tracker import TrackerCfg
+    from world_model.v2.perception.house.people_track import perception as PC
+    from world_model.v2.perception.house.people_track.tracker import TrackerCfg
     sim, _ = simenv
     _place(sim, 2.1, 4.0, -math.pi / 2)
     sim.people_state = [(np.array([2.0, 1.8]), np.zeros(2)), (np.array([2.0, 7.0]), np.zeros(2))]      # one ahead, one behind
@@ -244,7 +244,7 @@ def test_stack_end_to_end_tracks_a_visible_static_person(simenv):
 
 
 def test_circle_fit_beats_centroid_on_a_partial_arc():
-    from world_model.v2.house.people_track import detectors as D
+    from world_model.v2.perception.house.people_track import detectors as D
     rng = np.random.default_rng(0)
     c = np.array([3.0, 1.0]); cam = np.array([0.0, 0.0, 1.15])
     th = np.linspace(math.pi - 1.2, math.pi - 0.2, 40)

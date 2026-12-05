@@ -7,12 +7,14 @@ import numpy as np
 import pytest
 from scipy import ndimage
 
-from world_model.v2.house.teleop import base as BS, geom as GM, shield as SH
-from world_model.v2.house.teleop.scene import OccGrid
-from world_model.v2.house.teleop.sim import TICK
+from world_model.v2.robots.yor_base.house.teleop import base as BS
+from world_model.v2.backends.house.teleop import shield as SH
+from world_model.v2.backends.house.teleop import geom as GM
+from world_model.v2.backends.house.teleop.scene import OccGrid
+from world_model.v2.backends.house.teleop.sim import TICK
 from world_model.v2.house.gatekeeper import GKConfig, Belief, Gatekeeper, plan_candidate, backup_from, check1, check2
-from world_model.v2.house.gatekeeper.traj import cup_safe_target, acup_series
-from world_model.v2.house.gatekeeper.checks import person_radii, t_touch_accel, _rect_dist, world_poses
+from world_model.v2.core.house.gatekeeper.traj import cup_safe_target, acup_series
+from world_model.v2.backends.house.gatekeeper.checks import person_radii, t_touch_accel, _rect_dist, world_poses
 
 GK = GKConfig()
 R_CUP = np.array([0.35, -0.20])
@@ -347,14 +349,15 @@ def test_falsification_regime2_when_person_exceeds_assumed_speed():
 
 
 def test_run_py_default_path_unchanged():
-    from world_model.v2.house.teleop import run as RUN
+    from world_model.v2.backends.house.teleop import run as RUN
     sig = inspect.signature(RUN.run_episode)
     assert sig.parameters["filt"].default is None
     assert list(sig.parameters)[:5] == ["shielded", "seed", "task", "scene", "max_s"]
 
 
 def test_run_py_filt_none_bit_identical_and_filt_injected():
-    from world_model.v2.house.teleop import run as RUN, shield as SH
+    from world_model.v2.backends.house.teleop import shield as SH
+    from world_model.v2.backends.house.teleop import run as RUN
     s1, r1 = RUN.run_episode(False, 0, max_s=1.0, verbose=False)
     s2, r2 = RUN.run_episode(False, 0, max_s=1.0, verbose=False, filt=None)
     s3, r3 = RUN.run_episode(False, 0, max_s=1.0, verbose=False, filt=SH.Passthrough())
