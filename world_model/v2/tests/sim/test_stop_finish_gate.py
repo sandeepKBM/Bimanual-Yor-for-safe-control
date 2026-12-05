@@ -25,10 +25,9 @@ T_STOP = 0.3
 SIDES = ("left", "right")
 
 
-class FakeEp:
-    """the parts of CarryEpisode the executor's stop phase touches: the reference paths, _cmd / _trim (the real methods), k, _step."""
-    _cmd = CR.CarryEpisode._cmd
-    _trim = CR.CarryEpisode._trim
+class FakeEp(CR.CarryEpisode):
+    """the parts of CarryEpisode the executor's stop phase touches: the reference paths, _cmd / _trim (the real methods, inherited: CarryEpisode._cmd calls
+    super() since the path clock, caac625), k, _step.  CarryEpisode.__init__ is not run (no sim)."""
 
     def __init__(self, paths, t):
         self.q0 = {s: np.zeros_like(np.asarray(paths[s][0][2][0], float)) for s in SIDES}

@@ -590,7 +590,7 @@ def _bisect_admit(fn, name, task, lo, hi, world):
 def l_admit_max(task, hi=30.0, world=None):
     """largest total load L [kg] with rung_torque_u(task, L) <= U_ADMIT (worst COM; bisection, u is nondecreasing in L): MODEL.  Cached per task.
     None (reason in L_ADMIT_WHY[("l_admit_max", task, key)]) when the empty object fails or the cap `hi` passes: the caller treats None as not admitted."""
-    k = (task, _wk(world))
+    k = (task, CR.carry_planner(), _wk(world), _settings_key())      # the planner and settings pick the rest pose (_rest_envelope): a value never crosses them
     if k not in _L_ADMIT:
         _L_ADMIT[k] = _bisect_admit(lambda L: rung_torque_u(task, L, world), "l_admit_max", task, empty_mass(task), hi, world)
     return _L_ADMIT[k]

@@ -5,6 +5,7 @@ import pytest
 from world_model.v2.backends.carry import carry as CR
 from world_model.v2.backends.carry import carry_cert as CC
 from world_model.v2.backends.carry import probe as PR
+from world_model.v2.backends.carry import nyu_hold as NH
 
 
 def test_interval_spec_tray_one_mug_may_hold_all_fill():
@@ -89,11 +90,27 @@ def test_adaptive_dz_shrinks_with_headroom_and_stops_at_dz_min():
     assert 1e3 * PR.adaptive_dz(0.1 * k, k) == pytest.approx(1e3 * PR.DZ_MIN)   # exactly at DZ_MIN is allowed
 
 
-def test_l_admit_max_is_the_u_boundary():
-    for t in ("box", "tray6", "pot"):
-        L = PR.l_admit_max(t)
-        assert PR.rung_torque_u(t, L) <= PR.E.U_ADMIT + 1e-9
-        assert PR.rung_torque_u(t, L + 0.01) > PR.E.U_ADMIT
+def test_l_admit_max_is_the_u_boundary(monkeypatch):
+    """on each planner's rest pose.  closed_chain (the default, 3ad9bb8) refuses tray6 at planning (no hold pose with >= 5 mm clearance,
+    docs/status/planner_default_diff_2026-11-23.md); the scripted plan still has its captured rest pose."""
+    for planner, tasks in (("closed_chain", ("box", "pot")), ("scripted", ("box", "tray6", "pot"))):
+        monkeypatch.setenv("BIMANUAL_PLANNER", planner)
+        for t in tasks:
+            L = PR.l_admit_max(t)
+            assert PR.rung_torque_u(t, L) <= PR.E.U_ADMIT + 1e-9
+            assert PR.rung_torque_u(t, L + 0.01) > PR.E.U_ADMIT
+    monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")
+    with pytest.raises(NH.GraspUnreachable):
+        PR.l_admit_max("tray6")
+
+
+def test_l_admit_max_cache_is_per_planner(monkeypatch):
+    """the cached limit is keyed by the planner: box differs by about 2e-5 kg between the closed_chain and scripted rest poses (measured 2026-12-05)."""
+    vals = {}
+    for planner in ("closed_chain", "scripted", "closed_chain"):
+        monkeypatch.setenv("BIMANUAL_PLANNER", planner)
+        vals.setdefault(planner, set()).add(PR.l_admit_max("box"))
+    assert len(vals["closed_chain"]) == 1 and vals["closed_chain"] != vals["scripted"]
 
 
 def test_rate_free_test_equals_old_test_at_full_step():

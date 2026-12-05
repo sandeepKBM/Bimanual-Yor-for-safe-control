@@ -27,9 +27,13 @@ def test_backups_are_stored_phases_only(tray_ep):
         ph = ep.backup_phases(seg)
         assert ph[0][0] == "stop" and ("weld", False) in ph
         for p in ph:
-            assert p[0] in ("stop", "to", "hold", "weld", "retreat")
+            assert p[0] in ("stop", "to", "hold", "weld", "retreat", "retrace", "jretreat")      # closed_chain (default planner, 3ad9bb8) backs up along stored moves
             if p[0] == "to":
                 assert p[1].startswith("start_")         # targets are poses stored at admission time, nothing chosen at trigger
+            if p[0] == "retrace":
+                assert set(p[1]) <= {"lift", "carry", "place"}      # back along the plan's own stored moves
+            if p[0] == "jretreat":
+                assert p[1] == "start"                   # to the plan's stored knot 0
     assert ep.backup_phases("release") is None
 
 

@@ -80,8 +80,9 @@ def test_adapter_rows_on_planned_paths(plans):
     for task, plan in plans.items():
         rows = {r.name: r for r in MR.motion_rows(plan)}
         assert set(rows) == {"joint_pos", "joint_speed", "reach", "closed_chain"}, task
-        for name in ("joint_speed", "reach", "closed_chain"):
-            assert rows[name].ok and rows[name].guarantee == "proof", (task, name, rows[name].why)
+        assert rows["joint_speed"].ok and rows["joint_speed"].guarantee == "proof", (task, rows["joint_speed"].why)
+        for name in ("reach", "closed_chain"):                         # path samples only: sampled (USER 2026-12-02 sampled labels, 8086ba9)
+            assert rows[name].ok and rows[name].guarantee == "sampled", (task, name, rows[name].why)
         if task == "box":                                              # finding 11-16 (raised to the user): hold pose J7 inside the 0.05 rad margin
             r = rows["joint_pos"]
             assert not r.ok and r.worst["side"] == "right" and r.worst["joint"] == 6, r.worst

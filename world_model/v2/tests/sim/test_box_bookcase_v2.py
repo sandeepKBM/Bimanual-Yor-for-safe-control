@@ -20,14 +20,15 @@ from world_model.v2.envs.table_behind import worlds as SM
 V2, V1 = "box_bookcase_v2", "box_bookcase"
 GEOMS = ("pan_table_top", "counter", "counter2", "bookcase_side_left", "bookcase_side_right", "bookcase_l1_floor", "bookcase_l1_base")
 
-# bookcase_layout_sim_2026-11-24/w02.json episode_geoms[0] (the episode built with the layout; size / pos rounded to 4 decimals there)
+# bookcase_layout_sim_2026-11-24/w02.json episode_geoms[0] (the episode built with the layout; size / pos rounded to 4 decimals there), with the v2 object y offset
+# scaled by 0.12/0.15 (USER 11-26 "Scale by counter width", 4d505df): the bookcase follows the object y (-0.7 mm in world 2)
 REF_V2_W2 = {
     "pan_table_top": dict(size=[0.3, 0.45, 0.01], pos=[0.5, -0.21, 0.68]),
     "counter": dict(size=[0.2, 0.12, 0.03], pos=[0.33, -0.22, 0.7611]),
-    "bookcase_side_left": dict(size=[0.225, 0.01, 0.7492], pos=[-2.1582, 0.4409, 0.7564]),
-    "bookcase_side_right": dict(size=[0.225, 0.01, 0.7492], pos=[-2.1288, -0.7788, 0.7564]),
-    "bookcase_l1_floor": dict(size=[0.225, 0.15, 0.01], pos=[-2.1435, -0.1689, 0.7811]),
-    "bookcase_l1_base": dict(size=[0.225, 0.6, 0.01], pos=[-2.1435, -0.1689, 0.6311]),
+    "bookcase_side_left": dict(size=[0.225, 0.01, 0.7492], pos=[-2.1582, 0.4402, 0.7564]),
+    "bookcase_side_right": dict(size=[0.225, 0.01, 0.7492], pos=[-2.1288, -0.7794, 0.7564]),
+    "bookcase_l1_floor": dict(size=[0.225, 0.15, 0.01], pos=[-2.1435, -0.1696, 0.7811]),
+    "bookcase_l1_base": dict(size=[0.225, 0.6, 0.01], pos=[-2.1435, -0.1696, 0.6311]),
 }
 # box_bookcase at 2432b51 (printed before the edit): goal xy and geoms of world 0 and 2
 REF_V1 = {
@@ -81,7 +82,9 @@ def test_v2_task_facts():
     assert V2 in TK.BASE_TASKS and V2 in TK.GRASP_TASKS and V2 in TK.BOOKCASE_TASKS and TK.fixed_task(V2) == "box"
     w1, w2 = SM.behind_world(V1, 2)[1], SM.behind_world(V2, 2)[1]
     assert dict(w2.bc_dims) == {"inner_w": 1.20, "gap_m": -0.22, "insert_m": 0.0} and w2.counter_half == (0.20, 0.12, 0.03) and w2.table_top_z == pytest.approx(w1.table_top_z - 0.07)
-    assert (w2.obj_xy, w2.box_outer, w2.bc_dxy, w2.bc_yaw, w2.bc_l1_h) == (w1.obj_xy, w1.box_outer, w1.bc_dxy, w1.bc_yaw, w1.bc_l1_h)      # the same world draw, the other layout
+    assert (w2.box_outer, w2.bc_dxy, w2.bc_yaw, w2.bc_l1_h) == (w1.box_outer, w1.bc_dxy, w1.bc_yaw, w1.bc_l1_h)      # the same world draw, the other layout
+    cy = -0.22                                                        # counter centre y (REF_V2_W2 "counter")
+    assert w2.obj_xy[0] == w1.obj_xy[0] and w2.obj_xy[1] - cy == pytest.approx((w1.obj_xy[1] - cy) * 0.12 / 0.15, abs=1e-9)      # USER 11-26 "Scale by counter width" (4d505df)
     assert BW.goal(w2)["insert_m"] == 0.0 and BW.goal(w1)["insert_m"] == 0.05
     assert np.allclose(np.asarray(BS.place_pose_xy(w2)), np.asarray(BS.bookcase_geometry(w2)["box_end_xy"]))      # no insert: the goal is the end of the route
 

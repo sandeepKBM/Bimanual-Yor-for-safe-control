@@ -132,11 +132,12 @@ def test_static_path_has_no_ik_miss(planned):
 
 
 def test_default_path_unchanged(monkeypatch):
+    """the default planner is closed_chain (USER 11-23 "Closed-chain as default", commit 3ad9bb8); planner="scripted" still runs the legacy phases unchanged."""
     monkeypatch.delenv("BIMANUAL_PLANNER", raising=False)
-    assert CR.resolve_planner() == "scripted" and CR.resolve_planner("closed_chain") == "closed_chain"
+    assert CR.resolve_planner() == "closed_chain" and CR.resolve_planner("scripted") == "scripted"
     with pytest.raises(ValueError):
         CR.resolve_planner("nope")
-    ep = CR.CarryEpisode(SC.TrayWorld(n_cups=2))
+    ep = CR.CarryEpisode(SC.TrayWorld(n_cups=2), planner="scripted")
     assert ep.planner == "scripted" and ep.cc is None
     from world_model.v2.planners import scripted as SP
     for seg in CR.SEGS:

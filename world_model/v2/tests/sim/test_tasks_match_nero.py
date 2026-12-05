@@ -196,8 +196,12 @@ def test_admit_refused_counterpart():
     assert not new.verdict.admit and new.verdict.guarantee == "missing" and "goal unreachable" in new.verdict.why
 
 
-def test_probe_rung_equals_old():
+def test_probe_rung_equals_old(monkeypatch):
+    """checks.probe_rung on payload_envelope.RestBackend (the captured, scripted start pose) equals the probe's rung on the SAME plan: the scripted planner.
+    Under the default closed_chain planner (3ad9bb8) the probe's start pose comes from the closed_chain plan (box 2.0 kg: u differs by 3.6e-6,
+    docs/status/planner_default_diff_2026-11-23.md), and tray6 is refused at planning."""
     from world_model.v2.backends.carry import probe as P
+    monkeypatch.setenv("BIMANUAL_PLANNER", "scripted")
     for task, m in (("box", 2.0), ("box", 5.0), ("tray6", 4.0)):
         rest = PE.rest_backend(task)
         e = CS.empty_props(task)[0]

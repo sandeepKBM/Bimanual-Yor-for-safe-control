@@ -3,7 +3,7 @@
 User rulings 11-23 "Closed-chain as default" and 11-24 "Closed-chain everywhere". `BIMANUAL_PLANNER` defaults to `closed_chain` (`core/config.py`) for every carry task;
 `BIMANUAL_PLANNER=scripted` or an explicit `planner="scripted"` reproduces old runs (no new flag). `carry.resolve_planner(planner=None)` is the one rule, used by `CarryEpisode`,
 `probe`, `rule1_contents`, `carry_cert`, `same_worlds`, `probe_limits` and `tilt_measure`. A waypoint plan is closed_chain only. Where closed_chain cannot plan, the task is refused at
-planning (PlanRefused with its reason) and never runs a runtime-IK path. Nothing is re-baselined: the failing tests below stay failing.
+planning (PlanRefused with its reason) and never runs a runtime-IK path. The tests below assert the closed_chain behaviour (USER 2026-12-05 "fix the tests").
 Run: sim tier 4 files in parallel on CPU, fast tier, goldens under EGL on gpu6 (`gold_par.sh`); before = the same tree on `scripted`.
 
 ## Tasks closed_chain cannot plan (refused at planning)
@@ -22,7 +22,7 @@ Entry points that pass `planner="scripted"` explicitly and are unchanged: `propo
 Before 907 passed, 15 skipped; after 907 passed, 15 skipped.
 
 ## Sim tier (71 files in `tests/sim/`)
-68 files give the same counts as before (the two skip counts, `test_collision_gate` 1 and `test_same_worlds_behind` 2, are the same as before). Three tests fail:
+68 files give the same counts as before (the two skip counts, `test_collision_gate` 1 and `test_same_worlds_behind` 2, are the same as before). Three tests differed; each now asserts the closed_chain result:
 | test | before | after |
 |---|---|---|
 | `test_carry.py::test_backups_are_stored_phases_only` | pass | `assert 'retrace' in ('stop', 'to', 'hold', 'weld', 'retreat')`: closed_chain stores a `retrace` backup phase |
