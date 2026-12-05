@@ -60,10 +60,20 @@ def _card(mp, tmp_path, commands):
     mp.setattr(RES, "BASE_ACCEL_CARD", str(p))
 
 
-def test_route_select_cmd_is_the_highest_usable(monkeypatch, tmp_path):
+def test_route_select_cmd_is_the_route_cmd(monkeypatch, tmp_path):
+    """USER 2026-12-04 "Always 0.1": the route is selected at core/base_box.ROUTE_CMD, not at the highest usable command."""
+    from world_model.v2.core import base_box as BX
     from world_model.v2.planners import closed_chain as CCP
-    _card(monkeypatch, tmp_path, {"0.25": {"usable": True}, "0.5": {"usable": True}, "0.7": {"usable": False}, "1": {"usable": False}})
-    assert CCP.route_select_cmd() == 0.5
+    _card(monkeypatch, tmp_path, {"0.1": {"usable": True}, "0.25": {"usable": True}, "0.5": {"usable": True}, "0.7": {"usable": False}, "1": {"usable": False}})
+    assert BX.ROUTE_CMD == 0.1 and CCP.route_select_cmd() == 0.1
+
+
+def test_route_select_cmd_refuses_when_the_route_cmd_is_not_usable(monkeypatch, tmp_path):
+    from world_model.v2.planners import closed_chain as CCP
+    _card(monkeypatch, tmp_path, {"0.1": {"usable": False}, "0.25": {"usable": True}, "0.5": {"usable": True}})
+    with pytest.raises(PlanRefused) as e:
+        CCP.route_select_cmd()
+    assert e.value.info.get("reason") == "missing_card"
 
 
 def test_route_select_cmd_without_a_usable_command_refuses(monkeypatch, tmp_path):

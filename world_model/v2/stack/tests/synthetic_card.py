@@ -45,7 +45,7 @@ def synthetic_loaded_card_module(tmp_path_factory):
 
 
 # ---- default plan with an explicit base command (step 5, contract rule 1: no default command) ----------------------------------------------------------------------------------------
-# closed_chain.default_waypoint_form selects the table-behind default plan's route at closed_chain.route_select_cmd() (the highest usable command of the INSTALLED acceleration card).
+# closed_chain.default_waypoint_form selects the table-behind default plan's route at closed_chain.route_select_cmd() (core/base_box.ROUTE_CMD, USER 2026-12-04 "Always 0.1").
 # These fixtures pin the command of the default plan's base move to a fixed grid command instead, so a test does not move when a card is re-measured: a test stand-in (test data, not
 # an admission); 0.25 = the command the old default level L1 had.
 STAND_IN_CMD = 0.25

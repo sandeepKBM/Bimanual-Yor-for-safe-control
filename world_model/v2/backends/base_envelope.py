@@ -28,6 +28,7 @@ from world_model.v2.backends.carry import envelope as E
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core import tasks as TK
+from world_model.v2.core import base_box as BX
 from world_model.v2.checks import base_motion as BM
 from world_model.v2.checks import base_tip as BTIP
 from world_model.v2.checks.row import Row, missing
@@ -263,8 +264,9 @@ def pick_command(task: str, spec, cmds=None, source: str = "measured", wp=None, 
     """the base command of the admission (design section 3): the HIGHEST command at which every base row passes on spec.contents (Theta_t): base_tip, base_torque, claw_dynamic and (tray
     tasks only) base_open_content, all on the acceleration box of `source` ("measured" = the MPC card, sampled; "command" is for comparison only).  cmds None = the card's commands.
     Robot masses and the arm envelope are the scene of `world` (geometry: crate size, object / counter pose; None = the task's default scene); the hidden contents enter only through spec.contents.
-    A command without a box has MISSING rows (never ok).  -> (cmd | None, {cmd: {row name: Row}}); None = no command passes -> refuse."""
-    cmds = tuple(BT.card_commands() if cmds is None else cmds)
+    A command without a box has MISSING rows (never ok).  cmds None = the card's commands up to core/base_box.ROUTE_CMD (USER 2026-12-04 "Always 0.1": routes are checked at that
+    command, so the carry is not driven faster).  -> (cmd | None, {cmd: {row name: Row}}); None = no command passes -> refuse."""
+    cmds = tuple(x for x in BT.card_commands() if float(x) <= BX.ROUTE_CMD + 1e-9) if cmds is None else tuple(cmds)
     if CS.is_set_world(world):      # M4: every row at every crate-size vertex (single-world path below, unchanged); the worst vertex per row is the command's row
         sv = CS.size_vertices(world)
         per = [pick_command(task, type("S", (), {"contents": CS.contents_at(spec.contents, w)})(), cmds, source, wp, w)[1] for _, w in sv]

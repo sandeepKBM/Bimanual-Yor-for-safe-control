@@ -24,6 +24,7 @@ import numpy as np
 
 from world_model.v2.backends import outcome_carry as OCC
 from world_model.v2.backends import base_envelope as BE
+from world_model.v2.core import base_box as BX
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.backends.carry import probe as P
 from world_model.v2.backends.carry import carry_cert as CC
@@ -34,7 +35,8 @@ from world_model.v2.proposer import schema as S
 from world_model.v2.proposer import compile as PC
 
 BASE_FLAGS = ("wheel_liftoff", "base_world_contact", "load_world_contact", "route_unfinished")      # nero/base/monitors.py + drive.py (as agentchord_probe.nero.behind)
-CHECK_CMD = 0.25      # ASSUMED: the base command of a validation-only compile (the plan's geometry does not depend on the command); a driven route always uses the admitted command
+CHECK_CMD = BX.ROUTE_CMD      # USER 2026-12-04 ("Always 0.1"): the base command of a validation-only compile = the route command (core/base_box.ROUTE_CMD); the route check's margin
+                              # depends on it.  A driven route always uses the admitted command (capped at the same value)
 SOURCE = "measured"          # acceleration box of the base rows that ADMITS: the base card (MEASURED, sampled); "command" never admits (base_tip.py header)
 
 

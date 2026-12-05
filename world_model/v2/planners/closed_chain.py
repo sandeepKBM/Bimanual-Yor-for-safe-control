@@ -157,7 +157,7 @@ class PlanInputs:
             def _try(form, wp):
                 self.route_form, self.wp = form, wp
                 geometry_for(self)
-            self.route_form, self.wp = first_passing_route(task, world, _try)
+            self.route_form, self.wp = search_default(task, world, _try)
 
     def key(self):
         sk = getattr(self.world, "set_key_data", None)
@@ -229,13 +229,13 @@ def _require_cmd(cmd, c0, where):
     return float(c)
 
 BASE_STOP_MAX_S = 4.0          # ASSUMED s: base_stop timeout (= CarryEpisode.BASE_STOP_MAX_S; 11-13 F2)
-def first_passing_route(task, world, try_plan, backend=None, lift_extra_m=0.0):
+def first_passing_route(task, world, try_plan, backend=None, lift_extra_m=0.0, standoff_m=0.0):
     """-> (form, WaypointPlan): the first default plan (default_waypoint_form, forms in route_forms order) for which try_plan(form, wp) does not raise.  try_plan runs the WHOLE-route
     check (planned geometry + base_route.check); a PlanRefused with reason "base_sweep" skips that form, any other refusal is raised; no form left = PlanRefused (reason base_route_form)."""
     skip, why = [], []
     while True:
         try:
-            form, wp = default_waypoint_form(task, world, backend, tuple(skip), lift_extra_m=lift_extra_m)
+            form, wp = default_waypoint_form(task, world, backend, tuple(skip), lift_extra_m=lift_extra_m, standoff_m=standoff_m)
         except PlanRefused as e:
             if not why:
                 raise
@@ -250,12 +250,48 @@ def first_passing_route(task, world, try_plan, backend=None, lift_extra_m=0.0):
             skip.append(form)
 
 
+LIFT_SEARCH_M = (0.0, 0.01, 0.02, 0.03, 0.04, 0.05)   # USER 2026-12-04 ("Search per world (Rec.)": extra lift 0-5 cm, 1 cm steps): tried for an insert task's default plan, smallest first
+STANDOFF_SEARCH_M = (0.0, 0.01, 0.02, 0.03)          # USER 2026-12-04 ("Search per world (Rec.)": stand-off 0-3 cm, 1 cm steps): the route ends this far back along its end heading, the arm insert grows by it
+SEARCH_PRUNE_REASONS = ("no in-limit solution at the sample", "unreachable", "roof_clearance")   # refusals that end a lift's stand-off row (and the search at stand-off 0): ASSUMED
+                                                                                                  # monotone (a longer insert / a higher lift does not regain arm reach or roof room)
+
+
+def search_default(task, world, try_plan, backend=None, lift_extra_m=0.0):
+    """-> (form, WaypointPlan): the default plan of a table-behind task that passes try_plan (the WHOLE-route check).  A task without an arm insert: first_passing_route at lift_extra_m.
+    An insert task (box_bookcase, USER 2026-12-04 "Search per world"): extra lift (LIFT_SEARCH_M, on top of lift_extra_m) x base stand-off (STANDOFF_SEARCH_M), lift outer, smallest first;
+    the first pair whose plan passes wins.  A pair refused by the whole-route check (reason base_route_form) goes to the next stand-off; a SEARCH_PRUNE_REASONS refusal skips the larger
+    stand-offs of that lift and, at stand-off 0, ends the search.  Any refusal of the first pair other than base_route_form is raised unchanged (grasp_unreachable, a reach refusal of the
+    plain default plan, ...), and so is any other refusal.  No pair left -> PlanRefused(reason base_route_form) naming each pair."""
+    if TK.task(str(task)).insert_m <= 0:
+        return first_passing_route(task, world, try_plan, backend, lift_extra_m)
+    why = []
+    for i, dl in enumerate(LIFT_SEARCH_M):
+        for j, so in enumerate(STANDOFF_SEARCH_M):
+            try:
+                return first_passing_route(task, world, try_plan, backend, float(lift_extra_m) + dl, standoff_m=so)
+            except PlanRefused as e:
+                r = (getattr(e, "info", None) or {}).get("reason")
+                if i == 0 and j == 0 and r != "base_route_form":
+                    raise
+                why.append(f"lift +{dl * 100:g} cm / stand-off {so * 100:g} cm: {r}")
+                if r == "base_route_form":
+                    continue
+                if r in SEARCH_PRUNE_REASONS:
+                    break
+                raise
+        else:
+            continue
+        if j == 0:
+            break
+    raise PlanRefused(f"{task}: no default base route passes the whole-route check at any searched extra lift / stand-off: " + " | ".join(why), reason="base_route_form", searched=why)
+
+
 def default_waypoint(task, world, backend=None, lift_extra_m=0.0):
-    """the default plan of a table-behind task whose route passes the WHOLE-route check (planned geometry + base_route.check) in `world` (first_passing_route).  lift_extra_m: added
+    """the default plan of a table-behind task whose route passes the WHOLE-route check (planned geometry + base_route.check) in `world` (search_default).  lift_extra_m: added
     to the default lift height (the mock oracle's lift), so the check sees the lift that runs.  With a caller-supplied backend (tests) only the route ranges apply (no geometry)."""
     if backend is not None:
         return default_waypoint_form(task, world, backend, lift_extra_m=lift_extra_m)[1]
-    return first_passing_route(task, world, lambda form, wp: geometry_for(inputs_for_world(task, world, wp)), lift_extra_m=lift_extra_m)[1]
+    return search_default(task, world, lambda form, wp: geometry_for(inputs_for_world(task, world, wp)), lift_extra_m=lift_extra_m)[1]
 
 
 def roof_room_worst(be, world, goal_support, zc):
@@ -271,9 +307,9 @@ def roof_room_worst(be, world, goal_support, zc):
 
 
 def route_select_cmd() -> float:
-    """the base command the default plan's route is SELECTED at (the whole-route check needs one; admission picks the command later): the highest usable command of the
-    MEASURED acceleration card (USER 2026-12-03 "Highest usable card cmd").  Not an admission: every driven plan is compiled again at the admitted command
-    (proposer/compile.compile_plan(cmd=)), and the route check runs again there.  No usable card command -> PlanRefused (missing_card)."""
+    """the base command the default plan's route is SELECTED at (the whole-route check needs one; admission picks the command later): core/base_box.ROUTE_CMD (USER 2026-12-04 "Always 0.1"),
+    which must be a usable command of the MEASURED acceleration card.  Not an admission: every driven plan is compiled again at the admitted command
+    (proposer/compile.compile_plan(cmd=)), and the route check runs again there; admission is capped at the same command.  No usable card command, or ROUTE_CMD not usable -> PlanRefused (missing_card)."""
     from world_model.v2.core import results as RES
     from world_model.v2.core.card import read_card, usable_commands
     try:
@@ -282,10 +318,14 @@ def route_select_cmd() -> float:
         u = ()
     if not u:
         raise PlanRefused("route selection: no usable command in the base acceleration card (core/results.BASE_ACCEL_CARD)", reason="missing_card")
-    return max(u)
+    from world_model.v2.core import base_box as BX
+    if not any(abs(float(c) - BX.ROUTE_CMD) < 1e-9 for c in u):
+        raise PlanRefused(f"route selection: command {BX.ROUTE_CMD:g} (core/base_box.ROUTE_CMD, USER 2026-12-04) is not a usable command of the base acceleration card "
+                          f"(core/results.BASE_ACCEL_CARD; usable {sorted(u)})", reason="missing_card")
+    return float(BX.ROUTE_CMD)
 
 
-def default_waypoint_form(task, world, backend=None, skip_forms=(), lift_extra_m=0.0):
+def default_waypoint_form(task, world, backend=None, skip_forms=(), lift_extra_m=0.0, standoff_m=0.0):
     """-> (route form, WaypointPlan).  skip_forms: route forms the caller found to fail the whole-route check.  The default plan of a table-behind task (ASSUMED shape, design section 2): lift CLEAR_M -> base_move (TaskDef route R1) -> straight down onto the goal support
     (the route puts the place pose of the object at the pick pose in the robot frame: scene.place_pose_xy), then release.  Arm-space deltas, base frame."""
     td = TK.task(str(task))
@@ -307,12 +347,14 @@ def default_waypoint_form(task, world, backend=None, skip_forms=(), lift_extra_m
             raise PlanRefused(f"{td.name}: the crate top at lift height is {room * 1e3:.1f} mm below the compartment roof (needs >= {float(getattr(be, 'CLEARANCE_MIN', 0.005)) * 1e3:.1f} mm)",
                               reason="roof_clearance", room_m=float(room))
     be.hold_q(world)                                                   # the default grasp must exist in this world: GraspUnreachable (a PlanRefused, reason grasp_unreachable) fails closed here, before a route is picked
-    form, route, _ = BR.default_route_form(td, world, be, skip=skip_forms)
+    if standoff_m and td.insert_m <= 0:
+        raise ValueError(f"{td.name}: a base stand-off needs an arm insert to take it up (TaskDef.insert_m = {td.insert_m})")
+    form, route, _ = BR.default_route_form(td, world, be, skip=skip_forms, standoff_m=standoff_m)      # stand-off: the route ends standoff_m back; the insert below grows by it
     sel = route_select_cmd()
     if td.insert_m > 0:        # box_bookcase (USER 11-16): lift -> base route (+ turn) -> insert straight into the compartment at lift height (base-frame +x = toward the bookcase after the turn) -> lower -> release
         # backups (USER 11-17): set_down for every step (landing on the plinth).
         bk = ("set_down", "set_down", "set_down")
-        return form, WaypointPlan(("s0_lift", "s1_insert", "s2_place"), ((0.0, 0.0, zc), (ins, 0.0, 0.0), (0.0, 0.0, round(dz, 9))), bk, True,
+        return form, WaypointPlan(("s0_lift", "s1_insert", "s2_place"), ((0.0, 0.0, zc), (round(ins + float(standoff_m), 9), 0.0, 0.0), (0.0, 0.0, round(dz, 9))), bk, True,
                                   ((1, route, sel),))
     return form, WaypointPlan(("s0_lift", "s2_place"), ((0.0, 0.0, zc), (0.0, 0.0, round(dz, 9))), ("set_down", "hold"), True,
                               ((1, route, sel),))

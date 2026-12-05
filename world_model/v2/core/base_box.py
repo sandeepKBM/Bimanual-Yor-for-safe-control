@@ -20,6 +20,8 @@ K = 8                                   # MODEL: sides of the polygon inscribed 
 INSCRIBED = math.cos(math.pi / K)       # MODEL: the line reference runs at INSCRIBED v / INSCRIBED a, inside the polygon in every direction
 YAW_CAP = 1.57                          # MEASURED (read from the) YOR source: teleop yaw rate preset 1.57 rad/s (joystick.py:52-56); the grid's cap on w and alpha is USER 2026-12-03 (accepted)
 CARD_GRID = (0.1, 0.15, 0.25, 0.35, 0.5, 0.7, 1.0)    # USER 2026-12-03 (accepted): the command grid of the MPC cards (runs/base_accel_card.py); old L1 / L2 / L3 = 0.25 / 0.5 / 1.0
+ROUTE_CMD = 0.1                         # USER 2026-12-04 ("Always 0.1"): every loaded base route is checked at this command (planners/closed_chain.route_select_cmd), and the
+                                        # admitted carry command is capped at it (backends/base_envelope.pick_command): a route checked at 0.1 is not driven faster
 
 
 @dataclass(frozen=True)

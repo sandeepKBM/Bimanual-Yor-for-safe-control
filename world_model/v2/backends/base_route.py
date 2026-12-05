@@ -499,16 +499,19 @@ def route_forms(p0, p_end, retreat_m):
     return out
 
 
-def default_route_form(task_def, world=None, backend=None, off_xy=(0.0, 0.0), skip=()):
+def default_route_form(task_def, world=None, backend=None, off_xy=(0.0, 0.0), skip=(), standoff_m=0.0):
     """-> (form, route, info).  world None: the TaskDef's route R1 (nominal world only; form "taskdef").  With a world: the route is computed from the backend geometry
-    (be.start_pose, be.required_end_pose): the first candidate of route_forms that is inside the ASSUMED ranges (MAX_SEGMENTS ...) and not in `skip`.  Collision is NOT judged
+    (be.start_pose, be.required_end_pose): the first candidate of route_forms that is inside the ASSUMED ranges (MAX_SEGMENTS ...) and not in `skip`.  standoff_m: the route ends
+    this far back along the required end heading (closed_chain.search_default; the caller's arm insert grows by the same distance).  Collision is NOT judged
     here: the one route collision rule is `check` (the WHOLE route, the planned lifted arms, CLEARANCE_MIN + the MEASURED card margin), run by closed_chain.default_waypoint /
     PlanInputs, which pass a failing form back in `skip`.  None left -> PlanRefused (fail closed), the reason names each form."""
     if world is None:
         return "taskdef", default_route(task_def), {}
     be = backend or default_backend()
     p0 = be.start_pose(world)
-    pe = be.required_end_pose(world, off_xy)
+    pe = tuple(float(a) for a in be.required_end_pose(world, off_xy))
+    if standoff_m:
+        pe = (pe[0] - float(standoff_m) * math.cos(pe[2]), pe[1] - float(standoff_m) * math.sin(pe[2]), pe[2])
     why = []
     for form, route in route_forms(p0, pe, be.goal(world)["retreat_m"]):
         if form in skip:                                 # a form the caller found to fail the WHOLE-route check (closed_chain: base_route.check on the planned geometry)
@@ -518,7 +521,7 @@ def default_route_form(task_def, world=None, backend=None, off_xy=(0.0, 0.0), sk
         if errs:
             why.append(f"{form}: {'; '.join(errs)}")
             continue
-        return form, route, dict(start_pose=[float(a) for a in p0], required_end_pose=[float(a) for a in pe])
+        return form, route, dict(start_pose=[float(a) for a in p0], required_end_pose=[float(a) for a in pe], standoff_m=float(standoff_m))
     _refuse("no base route of <= %s segments reaches the required end pose (%.3f, %.3f, %.1f deg) from the start pose: %s"
             % (MAX_SEGMENTS if MAX_SEGMENTS is not None else "any number of", pe[0], pe[1], math.degrees(pe[2]), " | ".join(why)), reason="base_route_form")
 
