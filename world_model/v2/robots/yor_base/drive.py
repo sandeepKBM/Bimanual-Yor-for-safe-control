@@ -80,6 +80,7 @@ class BaseDriver(CT.BaseDriver):
         self.nom_t0, self.nom_t1, self.timeouts, self.aborted_index = [], [], [], None
         self.box = BX.from_dict(box)
         self.pre_left, self._pre_ok, self.pre_times, self.shift_aborted = None, False, [], False
+        self.sb.xy_nom = None                                      # the route's position chain starts at the measured pose (the route is planned from it)
         for kind, a in route:
             if kind in PRE_STEER_KINDS:
                 T_nom += PRE_STEER_MAX_S                      # upper bound: the pre-steer phase before a shift (ends early once aligned); a REST phase of the nominal timeline
@@ -159,10 +160,11 @@ class BaseDriver(CT.BaseDriver):
 
     def abort(self):
         """drop the rest of the route; while still active, __call__ brakes the twist to 0 inside the command box (follower.zero_twist).
-        The next route references the actual heading (yaw_nom cleared), not the aborted segment's goal."""
+        The next route references the actual heading and position (yaw_nom, xy_nom cleared), not the aborted segment's goal."""
         self.aborted_index = self.actual_index() if (self.active and self.aborted_index is None) else self.aborted_index      # the segment this abort interrupts (the executor's resume reads it)
         self.queue, self.pf, self.last, self.gap_left, self._pend = [], None, None, 0.0, False
         self.sb.yaw_nom = None
+        self.sb.xy_nom = None
 
     def phase(self):
         if not self.active or self.seg_idx < 0:
@@ -298,7 +300,7 @@ class BaseDriver(CT.BaseDriver):
                     pf=None if self.pf is None else copy.copy(self.pf), last=None if self.last is None else copy.copy(self.last),
                     trk=_trk_copy(getattr(self, "trk", None)),
                     sb=dict(th_cmd=sb.th_cmd.copy(), have_cmd=sb._have_cmd, sgn=sb._sgn.copy(), n_rev=sb.n_reversal, wi=sb._wi.copy(), yaw_off=sb.yaw_off,
-                            v=sb._v.copy(), yaw_nom=sb.yaw_nom, lim=sb.lim))
+                            v=sb._v.copy(), yaw_nom=sb.yaw_nom, xy_nom=None if sb.xy_nom is None else sb.xy_nom.copy(), lim=sb.lim))
 
     def set_state(self, s):
         self.queue, self.gap_left, self.gap, self.seg_err = list(s["queue"]), s["gap_left"], s["gap"], list(s["seg_err"])
@@ -314,6 +316,7 @@ class BaseDriver(CT.BaseDriver):
         b, sb = s["sb"], self.sb
         sb.th_cmd, sb._have_cmd, sb._sgn, sb.n_reversal, sb._wi = b["th_cmd"].copy(), b["have_cmd"], b["sgn"].copy(), b["n_rev"], b["wi"].copy()
         sb.yaw_off, sb._v, sb.yaw_nom, sb.lim = b["yaw_off"], b["v"].copy(), b["yaw_nom"], b["lim"]
+        sb.xy_nom = None if b.get("xy_nom") is None else np.array(b["xy_nom"], float)
 
     def drive_until_done(self, ep, branch=None):
         """step the episode until the route is finished (every segment ended inside the YOR tolerance or timed out and aborted, the last rest gap done) plus END_SETTLE_S, or until the cap

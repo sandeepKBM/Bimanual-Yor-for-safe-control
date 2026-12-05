@@ -100,6 +100,7 @@ class SwerveBase:
         self.yaw_off = 0.0
         self._v = np.zeros(3)                              # current (rate-limited) body twist command
         self.yaw_nom = None                                # NOMINAL heading: turns add to it, lines hold it (no accumulation of the measured yaw error)
+        self.xy_nom = None                                 # NOMINAL position (USER 12-04 "go with c"): a segment starts from the previous segment's goal, not the measured pose; None = start from the measured pose
 
     # ---- model readout --------------------------------------------------------------------------------------------------
     @staticmethod
@@ -278,3 +279,9 @@ class SwerveBase:
 POS_TOL_M = 0.02        # MEASURED (read from the) YOR source: YOR/robot/base.py:228-229 (BaseController defaults pos_tol, theta_tol)
 THETA_TOL_RAD = 0.03    # MEASURED (read from the) YOR source: YOR/robot/base.py:228-229 (BaseController defaults pos_tol, theta_tol)
 SEG_TIMEOUT_S = 2.0     # ASSUMED USER 11-22: wall-time cap of a route segment = T_seg + SEG_TIMEOUT_S (YOR's MOVE_TO has no timeout)
+SETTLE_POS_M = 0.005    # USER 12-04 ("go with c", "values approved keep going"): after the reference ends, a segment holds its goal until it is inside
+SETTLE_YAW_RAD = 0.01   # USER     SETTLE_POS_M / SETTLE_YAW_RAD, or for at most SETTLE_MAX_S once inside the YOR tolerance (then it ends as before);
+SETTLE_MAX_S = 0.5      # USER     the wall cap T_seg + SEG_TIMEOUT_S is unchanged (controllers/base_mpc.MPCFollower.done)
+SETTLE_V_MPS = 0.005    # USER 12-04 ("go with c", "values approved keep going"): settled also needs the base stopped: mean speed over SETTLE_WIN_S below this
+SETTLE_W_RADPS = 0.01   # USER     and mean yaw rate below this
+SETTLE_WIN_S = 0.05     # USER     window of the speed estimate (= drive.ACC_WIN_STEPS * DT)

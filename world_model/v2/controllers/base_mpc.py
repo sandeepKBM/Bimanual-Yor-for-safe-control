@@ -154,12 +154,14 @@ def rate_limit(v_new, v_old, box, dt=DT):
 # ---- the route follower on the swerve base (the interface robots/yor_base/drive.BaseDriver calls) ----------------------------------------------
 class MPCFollower:
     """turn_in_place(dyaw) / drive_line(dist, heading_rel) / hold on the goal, tracked by BaseMPC from the measured state.  The reference is the trapezoid
-    of the command box (feasible for the box).  End test: the YOR MOVE_TO tolerance after the reference ends; wall cap T + SEG_TIMEOUT_S."""
+    of the command box (feasible for the box).  End test: the YOR MOVE_TO tolerance after the reference ends, then the settle (swerve.SETTLE_*); wall cap T + SEG_TIMEOUT_S."""
 
     def __init__(self, sb, box: CommandBox):
         self.sb, self.box = sb, box
         self.mpc = BaseMPC(box)
         self.kind, self.wall, self.timed_out, self.t, self.T = None, 0.0, False, 0.0, 0.0
+        self._tol_since = None                                      # wall time the segment first ended inside the YOR tolerance (settle start)
+        self._ph = []                                               # measured poses of the last SETTLE_WIN_S (speed estimate of the settle test)
         y = float(sb.pose()[2])                                     # v0: the last sent body twist (continuous across segments), in the world frame;
         c, s = math.cos(y), math.sin(y)                             # zero after SwerveBase.stop() (it clears _have_cmd but keeps _v: review 12-03 G3)
         b = np.asarray(sb._v, float) if sb._have_cmd else np.zeros(3)
@@ -173,6 +175,7 @@ class MPCFollower:
         c.mpc = copy.copy(self.mpc)
         c.mpc.a_prev = np.array(self.mpc.a_prev, float)
         c.vcmd = np.array(self.vcmd, float)
+        c._ph = list(self._ph)
         return c
 
     def horizon(self):
@@ -191,10 +194,14 @@ class MPCFollower:
         return self._twist(rp, np.asarray(rv, float))
 
     def _start(self, p):
+        """the segment's start = the previous segment's goal (sb.yaw_nom, sb.xy_nom), so end errors do not add up along a route; the measured pose when unset."""
         if self.sb.yaw_nom is None:
             self.sb.yaw_nom = p[2]
+        if getattr(self.sb, "xy_nom", None) is None:
+            self.sb.xy_nom = np.array(p[:2], float)
         p = p.copy()
         p[2] = self.sb.yaw_nom
+        p[:2] = self.sb.xy_nom
         return p
 
     def turn_in_place(self, dyaw):
@@ -213,6 +220,7 @@ class MPCFollower:
         self.T, self.f = trap(dist, *segment_limits("line", self.box))           # INSCRIBED v, a: inside the 8-gon rows in every direction (review 12-03)
         self.t = 0.0
         self.goal = p.copy(); self.goal[:2] = p[:2] + dist * self.dir
+        self.sb.xy_nom = np.array(self.goal[:2], float)
         return self.T
 
     def _refs(self, t0, yaw_now):
@@ -267,13 +275,35 @@ class MPCFollower:
         return bool(e < SW.POS_TOL_M and abs(ey) < SW.THETA_TOL_RAD)
 
     def done(self):
+        """after the reference ends (t >= T): done inside the settle tolerance, or inside the YOR tolerance once SETTLE_MAX_S has passed since the
+        segment first entered it.  Settled = inside SETTLE_POS_M / SETTLE_YAW_RAD and stopped (stopped()).  At the wall cap T + SEG_TIMEOUT_S: ends; a timeout
+        unless inside the YOR tolerance."""
         from world_model.v2.robots.yor_base import swerve as SW
+        p = np.array(self.sb.pose(), float)
+        self._ph.append(p)
+        nw = int(round(SW.SETTLE_WIN_S / DT))
+        if len(self._ph) > nw + 1:
+            self._ph.pop(0)
         if self.t >= self.T and self.within_tol():
-            return True
+            e, ey = self.error()
+            if self._tol_since is None:
+                self._tol_since = self.wall
+            if (e < SW.SETTLE_POS_M and abs(ey) < SW.SETTLE_YAW_RAD and self.stopped()) or self.wall - self._tol_since >= SW.SETTLE_MAX_S - 1e-9:
+                return True
         if self.wall >= self.T + SW.SEG_TIMEOUT_S - 1e-9:
-            self.timed_out = True
+            self.timed_out = not self.within_tol()                  # inside the YOR tolerance at the cap (still settling): ends, not a timeout
             return True
         return False
+
+    def stopped(self):
+        """mean speed and yaw rate over the last SETTLE_WIN_S of measured poses below SETTLE_V_MPS / SETTLE_W_RADPS (False until the window is full)."""
+        from world_model.v2.robots.yor_base import swerve as SW
+        nw = int(round(SW.SETTLE_WIN_S / DT))
+        if len(self._ph) < nw + 1:
+            return False
+        a, b = self._ph[0], self._ph[-1]
+        T = nw * DT
+        return bool(np.linalg.norm(b[:2] - a[:2]) / T < SW.SETTLE_V_MPS and abs(SW._wrap(b[2] - a[2])) / T < SW.SETTLE_W_RADPS)
 
     def error(self):
         from world_model.v2.robots.yor_base import swerve as SW

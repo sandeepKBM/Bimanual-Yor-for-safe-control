@@ -186,3 +186,89 @@ def test_segment_time_is_the_follower_reference_time():
         f = M.MPCFollower(_SB([0, 0, 0], False), BOX)
         T = f.drive_line(amt) if kind == "line" else f.turn_in_place(amt)
         assert math.isclose(T, BX.segment_time(kind, amt, BOX), rel_tol=1e-12)
+
+
+def _at_end(err_m, yaw_rad=0.0):
+    """a follower past its reference end (t >= T) whose pose error is (err_m along x, yaw_rad)."""
+    f = M.MPCFollower(_SB([0, 0, 0], False), BOX)
+    f.goal = np.array([err_m, 0.0, yaw_rad])
+    f.t = f.T = 1.0
+    return f
+
+
+def test_settle_ends_inside_the_settle_tolerance_once_stopped():
+    """inside the settle tolerance: ends as soon as the speed window is full and the base stands still (USER 12-04 "go with c")."""
+    from world_model.v2.robots.yor_base import swerve as SW
+    f = _at_end(0.5 * SW.SETTLE_POS_M)
+    nw = int(round(SW.SETTLE_WIN_S / M.DT))
+    assert [f.done() for _ in range(nw)] == [False] * nw and f.done() and not f.timed_out
+
+
+class _MovingSB(_SB):
+    def __init__(self, speed):
+        super().__init__([0, 0, 0], False)
+        self.k, self.speed = 0, speed
+
+    def pose(self):
+        self.k += 1
+        return np.array([self.speed * self.k * M.DT, 0.0, 0.0])
+
+
+def test_settle_waits_while_the_base_moves():
+    """inside the settle tolerance but still moving faster than SETTLE_V_MPS: holds until SETTLE_MAX_S, then ends (not a timeout)."""
+    from world_model.v2.robots.yor_base import swerve as SW
+    f = M.MPCFollower(_MovingSB(2 * SW.SETTLE_V_MPS), BOX)
+    f.goal = np.zeros(3)
+    f.t = f.T = 1.0
+    n = 0
+    while not f.done():
+        f.wall += M.DT
+        n += 1
+    assert not f.timed_out and abs(n * M.DT - SW.SETTLE_MAX_S) <= M.DT + 1e-9
+
+
+def test_segments_chain_from_the_planned_goal():
+    """a line starts from the previous segment's goal (sb.xy_nom), not the measured pose: end errors do not add up (USER 12-04 "go with c")."""
+    sb = _SB([0, 0, 0], False)
+    f = M.MPCFollower(sb, BOX)
+    f.drive_line(0.5)
+    assert np.allclose(sb.xy_nom, [0.5, 0.0])
+    g = M.MPCFollower(sb, BOX)                     # the measured pose is still (0, 0): the next line starts at the planned (0.5, 0)
+    g.drive_line(0.25)
+    assert np.allclose(g.p0[:2], [0.5, 0.0]) and np.allclose(g.goal[:2], [0.75, 0.0])
+    h = M.MPCFollower(sb, BOX)
+    h.turn_in_place(1.0)
+    assert np.allclose(h.p0[:2], [0.75, 0.0]) and np.allclose(sb.xy_nom, [0.75, 0.0])
+
+
+def test_settle_holds_inside_the_yor_tolerance_until_the_cap():
+    """inside the YOR tolerance but outside the settle tolerance: hold for SETTLE_MAX_S, then end (not a timeout)."""
+    from world_model.v2.robots.yor_base import swerve as SW
+    f = _at_end(0.5 * (SW.SETTLE_POS_M + SW.POS_TOL_M))
+    n = 0
+    while not f.done():
+        f.wall += M.DT
+        n += 1
+    assert not f.timed_out and abs(n * M.DT - SW.SETTLE_MAX_S) <= M.DT + 1e-9
+
+
+def test_settle_yaw_outside_settle_tolerance_holds():
+    from world_model.v2.robots.yor_base import swerve as SW
+    f = _at_end(0.0, 0.5 * (SW.SETTLE_YAW_RAD + SW.THETA_TOL_RAD))
+    assert not f.done()
+
+
+def test_outside_the_yor_tolerance_runs_to_the_wall_cap():
+    from world_model.v2.robots.yor_base import swerve as SW
+    f = _at_end(2.0 * SW.POS_TOL_M)
+    f.wall = f.T + SW.SEG_TIMEOUT_S
+    assert f.done() and f.timed_out
+
+
+def test_inside_the_yor_tolerance_at_the_wall_cap_is_not_a_timeout():
+    """still settling when the wall cap comes: the segment ends inside the YOR tolerance, not a timeout."""
+    from world_model.v2.robots.yor_base import swerve as SW
+    f = _at_end(0.5 * (SW.SETTLE_POS_M + SW.POS_TOL_M))
+    f._tol_since = f.T + SW.SEG_TIMEOUT_S          # entered the tolerance just now
+    f.wall = f.T + SW.SEG_TIMEOUT_S
+    assert f.done() and not f.timed_out
