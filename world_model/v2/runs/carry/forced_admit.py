@@ -66,6 +66,7 @@ def first_plan(task):
     if task not in _PLANS:
         from world_model.v2.proposer import propose as PP
         from world_model.v2.proposer import compile as PC
+        from world_model.v2.runs.carry import behind_job as BJ
         chk = lambda pl: PC.compile_plan(pl, task, cmd=BJ.CHECK_CMD)
         plan, cp, rec, info = PP.propose_until_accepted(task, chk, backend_spec=PLAN_SPEC, cache_dir=str(PLAN_CACHE), offline=True)
         if cp is None:

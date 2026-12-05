@@ -363,6 +363,7 @@ class _Run:
         from world_model.v2.proposer import schema as S
         from world_model.v2.proposer import prompt as PR
         from world_model.v2.proposer import compile as PC
+        from world_model.v2.runs.carry import behind_job as BJ
         try:
             cp = PC.compile_plan(PR.canonical_plan(plan, self.gs), self.task, world=self.gw, cmd=BJ.CHECK_CMD)
         except GM.GeometryMissing:
