@@ -166,27 +166,16 @@ OLD_TREES = {"adapters", "agentchord_probe", "bead_rep", "constraints", "data", 
 NERO_SUBTREES = {"pan", "democ", "contents", "base"}
 
 
-_SHIM_RX = re.compile(r'(?:importlib\.import_module|alias_package\(__name__,)\s*\(?"world_model\.v2\.([\w.]+)"')
 _SHIM_MAP = None
 
 
 def shim_map() -> dict[tuple[str, ...], tuple[str, ...]]:
-    """new path parts -> old path parts, read from the shims move.py leaves at old paths (a whole-file redirect).  When two
-    shims point at one module (a module moved twice), the old place outside the new top folders wins."""
+    """new path parts -> old path parts.  The old-path shim files are deleted; `old_places.json` (next to this file) holds the map
+    the shims gave at 523f1ba (when two shims pointed at one module, the old place outside the new top folders won)."""
     global _SHIM_MAP
     if _SHIM_MAP is None:
-        _SHIM_MAP = {}
-        for f in iter_files():
-            t = f.read_text(errors="replace")
-            if len(t) > 600 or "Moved to" not in t:
-                continue
-            m = _SHIM_RX.search(t)
-            if not m:
-                continue
-            old = tuple(module_of(f)[len(PKG) + 1:].split("."))
-            new = tuple(m.group(1).split("."))
-            if new not in _SHIM_MAP or (_SHIM_MAP[new][0] in NEW_TOP and old[0] not in NEW_TOP):
-                _SHIM_MAP[new] = old
+        data = json.loads((Path(__file__).with_name("old_places.json")).read_text())
+        _SHIM_MAP = {tuple(new.split(".")): tuple(old.split(".")) for new, old in data.items()}
     return _SHIM_MAP
 
 
