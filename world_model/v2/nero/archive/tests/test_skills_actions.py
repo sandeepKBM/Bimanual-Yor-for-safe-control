@@ -5,9 +5,9 @@ import mujoco
 import numpy as np
 import pytest
 
-from world_model.v2.nero.pan import segments as S
-from world_model.v2.nero.pan.skills import actions as A
-from world_model.v2.nero.pan.skills import kin as KN
+from world_model.v2.backends.pan import segments as S
+from world_model.v2.backends.pan.skills import actions as A
+from world_model.v2.backends.pan.skills import kin as KN
 
 NOMINAL = dict(placement="none", hidden_mass=None, perturb=dict(dx=0.0, dy=0.0, yaw_deg=0.0, mu_scale=1.0))
 PLAN = dict(push=0.07, grasp_frac=0.65, grip_force=10.0, clamp="v2")

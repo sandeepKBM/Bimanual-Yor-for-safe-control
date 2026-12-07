@@ -1,7 +1,7 @@
 """hold_test.py -- 5 s static bimanual tray hold on the YOR-NERO variant with the BASIC FL-MPC skill (NV=7; USER 11-09: flmpc_basic only,
-no safety rows, safety lives in the checker; world_model/v2/flmpc/basic.py).
+no safety rows, safety lives in the checker; world_model/v2/controllers/flmpc/basic.py).
 
-Mirrors world_model/v2/house/phase1.carry: tray welded between the two gripper_base bodies (captured relpose), ball on the
+Mirrors world_model/v2/backends/house/phase1.carry: tray welded between the two gripper_base bodies (captured relpose), ball on the
 tray, arm position servos disabled, torque applied via qfrc_applied = FLMPC.step output, mj_forward before the controller.
 
     python -m world_model.v2.nero.hold_test [--seconds 5] [--tau-preset urdf_effort] [--gravcomp] [--out results/hold_*.json]

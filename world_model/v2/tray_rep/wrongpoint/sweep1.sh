@@ -7,6 +7,6 @@ for AUTH in 1 0.5; do for MU in full low; do for E in 1 0.5 0.25; do for I in 0.
   name=I${I}_e${E}_mu${MU}_a${AUTH}
   [ -f $OUT/$name/_DONE ] && continue
   MR=""; [ $MU = low ] && MR="--mu-range 5e-4,1.5e-3"
-  $PY -m world_model.v2.tray_rep.wrongpoint.run_cell --cell $name --I $I --eps-scale $E --auth $AUTH $MR --n-eps 100 --workers 12 --out $OUT && touch $OUT/$name/_DONE
+  $PY -m world_model.v2.runs.tray_rep.wrongpoint.run_cell --cell $name --I $I --eps-scale $E --auth $AUTH $MR --n-eps 100 --workers 12 --out $OUT && touch $OUT/$name/_DONE
 done; done; done; done
 touch $OUT/_SWEEP1_DONE

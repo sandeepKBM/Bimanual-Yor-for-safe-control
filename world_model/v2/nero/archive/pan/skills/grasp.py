@@ -41,7 +41,7 @@ def _rot(axis, deg):
 
 
 def left_candidates(m, d, p, aim, Rz):
-    from world_model.v2.nero.pan.handle_grasp import LEFT_APPROACH, LEFT_JAW, handle_point
+    from world_model.v2.backends.pan.handle_grasp import LEFT_APPROACH, LEFT_JAW, handle_point
     pan = m.body("pan").id
     for frac, yaw, roll in itertools.product(LEFT_FRAC, LEFT_YAW, LEFT_ROLL):
         # handle point in the NOMINAL pan pose, then moved by the robot's aim (estimate), like v1's aim(handle_nom)
@@ -70,7 +70,7 @@ _NOM_POSE = [None, None]
 
 
 def right_candidates(target_R0):
-    from world_model.v2.nero.pan.under_rim import RIGHT_APPROACH, RIGHT_JAW
+    from world_model.v2.backends.pan.under_rim import RIGHT_APPROACH, RIGHT_JAW
     for dx, yaw, pitch in itertools.product(RIGHT_DX, RIGHT_YAW, RIGHT_PITCH):
         tgt = target_R0 + np.array([dx, 0.0, 0.0])
         Rv = _rot([0, 0, 1], yaw)
@@ -90,10 +90,10 @@ def _ik_budget(c, side):
 def search(ep_like, which="both"):
     """-> dict with the v2 grasp per claw (or the reason none exists).  ep_like: an Episode built with est = the aim."""
     import mujoco
-    from world_model.v2.nero.pan import segments as S
-    from world_model.v2.nero.pan.handle_grasp import FINGER_OPEN, LIFT, _set_fingers
-    from world_model.v2.nero.pan.under_rim import APPROACH_IN, EDGE_CLEAR
-    from world_model.v2.nero.pan import observe_pose as O
+    from world_model.v2.backends.pan import segments as S
+    from world_model.v2.backends.pan.handle_grasp import FINGER_OPEN, LIFT, _set_fingers
+    from world_model.v2.backends.pan.under_rim import APPROACH_IN, EDGE_CLEAR
+    from world_model.v2.backends.pan import observe_pose as O
     m, p = ep_like.m, ep_like.p
     cl = S.CLAMP["v2"]
     d = mujoco.MjData(m)
@@ -158,7 +158,7 @@ def _cov_job(job):
     tag, w = job
     t0 = time.time()
     try:
-        from world_model.v2.nero.pan import segments as S
+        from world_model.v2.backends.pan import segments as S
         pt = w["perturb"]
         est = dict(dx=pt.get("dx", 0.0), dy=pt.get("dy", 0.0), yaw_deg=pt.get("yaw_deg", 0.0))   # aim = TRUE pose (kinematic coverage)
         ep = S.Episode(w, observe="zed", obs_seed=S.world_seed(tag), est=est, push=0.07, grasp_frac=0.65, grip_force=10.0, clamp="v2")
@@ -171,7 +171,7 @@ def _cov_job(job):
 
 
 def main(argv=None):
-    from world_model.v2.nero.pan.segcert import worlds
+    from world_model.v2.backends.pan.segcert import worlds
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("coverage")

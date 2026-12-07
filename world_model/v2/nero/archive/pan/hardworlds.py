@@ -26,7 +26,7 @@ import time
 
 import numpy as np
 
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import config as C
 
 # ---- Theta: (lo, hi, label).  Raised to the user 11-01 (demos_2026-11-01.md sec. 3); USER said "get that running" 11-01.
 THETA = {
@@ -72,7 +72,9 @@ def world_from_theta(th):
 def _patch_substeps(nsub):
     """mujoco proxy for the pan modules: each mj_step = nsub substeps of dt/nsub, applied torque held (as claw40 / physics_ab)."""
     import mujoco
-    from world_model.v2.nero.pan import segments as S, handle_grasp as HG, under_rim as UR
+    from world_model.v2.backends.pan import segments as S
+    from world_model.v2.backends.pan import handle_grasp as HG
+    from world_model.v2.backends.pan import under_rim as UR
     from world_model.v2.backends.scenes import pan as SC
 
     class _Sub:
@@ -111,7 +113,7 @@ def run_job(job):
     if os.path.exists(path):
         return key, "cached"
     _patch_substeps(NSUB // C.substeps_default())   # 11-01: the scene now substeps by default -> no extra proxy (legacy: x5)
-    from world_model.v2.nero.pan import segments as S
+    from world_model.v2.backends.pan import segments as S
     from world_model.v2.nero.archive.pan.cert import contact_falsify as F
     t0 = time.time()
     rec = dict(tag=tag, theta=th, frac=frac, force=force, claw_N=CLAW_N, nsub=NSUB, lift_ctl="adaptive", contact=contact)

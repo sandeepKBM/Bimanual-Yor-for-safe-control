@@ -148,8 +148,8 @@ _POT_PRIOR = Bound(0.02, 1.5, _ASM, _PRIOR_SRC + "; scenes.POT_CONTENTS_KG = pan
 
 
 def _tray(n):
-    return _carry_task(f"tray{n}", "tray", "world_model.v2.nero.contents.scenes:TrayWorld",
-                       "world_model.v2.nero.contents.objects:coffee_tray", "counter", _TRAY_MOVES, Rect(0.22, 0.33),
+    return _carry_task(f"tray{n}", "tray", "world_model.v2.backends.scenes.contents:TrayWorld",
+                       "world_model.v2.core.worlds.objects:coffee_tray", "counter", _TRAY_MOVES, Rect(0.22, 0.33),
                        ("torque_payload", "open_content", "support_dest"), n_cups=n, empty_mass=0.30, empty_com=(0.0, 0.0, 0.004),
                        prior=_TRAY_PRIOR, cups=True, geom_tags=_TRAY_GEOM)
 
@@ -172,10 +172,10 @@ def _tray0(name, goal_terms, note):
 
 TASKS: dict[str, TaskDef] = {t.name: t for t in (
     _tray(2), _tray(4), _tray(6),
-    _carry_task("box", "box", "world_model.v2.nero.contents.scenes:BoxWorld", "world_model.v2.nero.contents.objects:boxed", "shelf", _BOX_MOVES,
+    _carry_task("box", "box", "world_model.v2.backends.scenes.contents:BoxWorld", "world_model.v2.core.worlds.objects:boxed", "shelf", _BOX_MOVES,
                 Rect(0.20, 0.30), ("torque_payload", "support_dest"), empty_mass=0.25, empty_com=(0.0, 0.0, 0.15 / 2),
                 prior=_BOX_PRIOR, geom_tags=_BOX_GEOM),
-    _carry_task("pot", "pot", "world_model.v2.nero.contents.scenes:PotWorld", "world_model.v2.nero.contents.scenes:pot_spec", "counter", _TRAY_MOVES,
+    _carry_task("pot", "pot", "world_model.v2.backends.scenes.contents:PotWorld", "world_model.v2.backends.scenes.contents:pot_spec", "counter", _TRAY_MOVES,
                 Disc(_POT_RADIUS), ("torque_payload", "open_content", "support_dest"), prior=_POT_PRIOR, lid=True, geom_tags=_POT_GEOM),
     _tray0("tray0", (("xy_err", ub(0.03, _ASM, f"{_T0_SRC}: tray_at_target, xy <= 0.03 m of start + goal offset", "m")),) + _T0_CAPSULE + (_CT_TILT,),
            "coffee tray, STRICT goal set = coffee_tray_check numbers on our tray; the pipeline task name for both coffee variants"),

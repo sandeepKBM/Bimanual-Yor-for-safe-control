@@ -6,8 +6,8 @@
 #   SETUP_ONLY=1: build env + download weights, then exit (no GPU needed)   MAXLEN=16384  GPU_UTIL=0.88
 #   RUNTIME=sif (default if the image exists): NVIDIA's vllm/vllm-openai:cosmos3 image (vLLM 0.23.1, registers Cosmos3-Edge AND Nano)
 #   RUNTIME=venv: pip vLLM 0.21 + vllm-cosmos3 plugin (Nano/Super only; Edge's cosmos3_edge type is NOT registered there)
-#   clients: BIMANUAL_VLM_SVC=/common/users/ss5772/bimanual_data/vlm/svc_$MODEL  (world_model.v2.vlm.service)
-#   stop:    BIMANUAL_VLM_SVC=... python -m world_model.v2.vlm.service stop   (daemon exits, then vLLM is killed)
+#   clients: BIMANUAL_VLM_SVC=/common/users/ss5772/bimanual_data/vlm/svc_$MODEL  (world_model.v2.vlm_service.vlm.service)
+#   stop:    BIMANUAL_VLM_SVC=... python -m world_model.v2.vlm_service.vlm.service stop   (daemon exits, then vLLM is killed)
 set -u
 MODEL=${MODEL:-cosmos3-edge}; PORT=${PORT:-8771}; TP=${TP:-1}; MAXLEN=${MAXLEN:-16384}; GPU_UTIL=${GPU_UTIL:-0.88}
 case $MODEL in
@@ -68,5 +68,5 @@ curl -sf http://127.0.0.1:$PORT/v1/models || { echo "vllm not up after 30 min"; 
 echo; nvidia-smi --query-gpu=index,memory.used --format=csv,noheader
 
 cd /common/users/ss5772/bimanual
-VLM_OPENAI_URL=http://127.0.0.1:$PORT/v1 PYTHONPATH=/common/users/ss5772/bimanual "${PY[@]}" -u -m world_model.v2.vlm.daemon \
+VLM_OPENAI_URL=http://127.0.0.1:$PORT/v1 PYTHONPATH=/common/users/ss5772/bimanual "${PY[@]}" -u -m world_model.v2.vlm_service.vlm.daemon \
   --model $MODEL --svc /common/users/ss5772/bimanual_data/vlm/svc_$MODEL
