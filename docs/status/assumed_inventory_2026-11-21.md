@@ -50,7 +50,7 @@ set-backend row, so `base_samples` (truth backend rows) does not exercise it.
 
 ## 2. Machine-extracted table (all ASSUMED lines in scope; heuristic class and justification)
 
-277 rows.  Counts by heuristic class: performance 122, safety 75, ruled-by-user 80.  Rows sorted by file, line.
+258 rows.  Counts by heuristic class: performance 112, safety 72, ruled-by-user 74.  Rows sorted by file, line.
 
 | name | file:line | value | what it bounds (the line's comment) | class (heuristic) | justified? |
 |---|---|---|---|---|---|
@@ -165,7 +165,6 @@ set-backend row, so `base_samples` (truth backend rows) does not exercise it.
 | `alloc` | `world_model/v2/backends/carry/coop_imp.py:44` | `0.0` | choice: 1 = internal setpoint chosen to balance joint torques (tried: no gain on the 5 kg smoke; 0 = the 5 N squeeze only | safety | none |
 | `mu_alloc` | `world_model/v2/backends/carry/coop_imp.py:45` | `1e-4` | regularisation of the allocation LS (toward the squeeze setpoint | safety | none |
 | `H_FD` | `world_model/v2/backends/carry/coop_imp.py:47` | `0.05` | finite-difference stencil for the reference accelerations [s] | performance | none |
-| `A_PLAN` | `world_model/v2/runs/carry/forced_admit.py:42` | `0.5` | see module doc): the a_admit of every admitted world in the source run | ruled-by-user | user ruling (note/decisions.md) |
 | `MAX_PLAN_NOW` | `world_model/v2/runs/carry/geom_loop.py:41` | `1` | a "more" reply after MAX_GEO_ROUNDS rounds is answered once with "reply with the plan now" (charged); another "more" refuses the world (proposer_error | performance | none |
 | `SIGMA_D_PX` | `world_model/v2/perception/carry/geom_probe.py:113` | `0.2` | 11-19, user approved): stereo disparity noise [px] | ruled-by-user | user ruling (note/decisions.md) |
 | `LAB_CORR_FRAC` | `world_model/v2/perception/carry/geom_probe.py:115` | `0.5` | 11-19, user approved): correlated-field sigma = this * sigma_z | ruled-by-user | user ruling (note/decisions.md) |
@@ -199,24 +198,6 @@ set-backend row, so `base_samples` (truth backend rows) does not exercise it.
 | `DM_FINE` | `world_model/v2/backends/carry/probe.py:80` | `float(os.environ.get("PL_DM_FINE", 0.1))` | proposal, needs approval): poslift_ff finish-phase feed-forward step [kg] | ruled-by-user | user ruling (note/decisions.md) |
 | `FF_FREE_RATIO` | `world_model/v2/backends/carry/probe.py:81` | `float(os.environ.get("PL_FF_FREE_RATIO", FREE_RATIO))` | needs approval): finish-phase free test dL < FF_FREE_RATIO x DM_FINE (the 11-03 ladder rule, FREE_RATIO reused | ruled-by-user | user ruling (note/decisions.md) |
 | `FF_T_HOLD` | `world_model/v2/backends/carry/probe.py:82` | `float(os.environ.get("PL_FF_T_HOLD", T_HOLD_POSLIFT))` | needs approval): hold per finish rung [s] = the poslift height-rung hold (USER-approved 11-09 for height rungs), reused | ruled-by-user | user ruling (note/decisions.md) |
-| `N_PART` | `world_model/v2/runs/carry/probe_al.py:32` | `2000` | particle grid size on the prior box | performance | none |
-| `K_SAMP` | `world_model/v2/runs/carry/probe_al.py:33` | `128` | truth/read samples per candidate evaluation (common random numbers across candidates | performance | none |
-| `STEP` | `world_model/v2/runs/carry/probe_al.py:34` | `0.125` | candidate force grid [kg]; also the minimum increase over the last rung | performance | none |
-| `RHO` | `world_model/v2/runs/carry/probe_al.py:35` | `0.2` | weight of the flat component mixed into a VLM / oracle prior | performance | none |
-| `SD_MIN_PRIOR` | `world_model/v2/runs/carry/probe_al.py:37` | `0.05` | floor of the VLM prior sd [kg] | performance | none |
-| `ORACLE_SD` | `world_model/v2/runs/carry/probe_al.py:38` | `0.05` | sd of the oracle prior [kg] (reference arm only | performance | none |
-| `W_TARGET` | `world_model/v2/runs/carry/probe_al.py:39` | `0.2` | estimate objective stops at sound width <= this [kg] | safety | none |
-| `MIN_GAIN` | `world_model/v2/runs/carry/probe_al.py:40` | `0.02` | estimate objective stops when no candidate cuts the expected width by this [kg] | safety | none |
-| `H_ROLL` | `world_model/v2/runs/carry/probe_al.py:41` | `14` | roll-out horizon (rungs) of the decision objective | performance | none |
-| `MAX_RUNGS` | `world_model/v2/runs/carry/probe_al.py:42` | `40` | hard cap on rungs per episode | safety | none |
-| `SD_FLOOR` | `world_model/v2/runs/carry/probe_al.py:43` | `0.03` | floor of the likelihood sd [kg] (the calibration reads are noise-free and very tight | performance | none |
-| `ZONE` | `world_model/v2/runs/carry/probe_al.py:44` | `0.15` | half-width of the on-counter/lifted transition zone in f(m) - (M + b) [kg] | performance | none |
-| `DZ` | `world_model/v2/runs/carry/probe_liftoff.py:42` | `float(os.environ.get("PL_DZ", 0.001))` | , USER-approved 11-09 (poslift): height step between rungs [m] | ruled-by-user | user ruling (note/decisions.md) |
-| `Z_MAX` | `world_model/v2/runs/carry/probe_liftoff.py:43` | `float(os.environ.get("PL_Z_MAX", 0.020))` | , USER-approved 11-09 (poslift): hard cap on the commanded claw rise [m]; env PL_Z_MAX for the slow/high run (11-09 | ruled-by-user | user ruling (note/decisions.md) |
-| `FREE_TOL` | `world_model/v2/runs/carry/probe_liftoff.py:44` | `float(os.environ.get("PL_FREE_TOL", 0.05))` | , USER-approved 11-09 (poslift): "free" when two consecutive /dL/ < FREE_TOL [kg]; calibrate reports the measured dL spread to justify it | ruled-by-user | user ruling (note/decisions.md) |
-| `T_REBASE` | `world_model/v2/runs/carry/probe_liftoff.py:46` | `0.1` | softz): time to re-base the commanded z to the measured z before a rung [s] | performance | none |
-| `T_HOLD_POSLIFT` | `world_model/v2/runs/carry/probe_liftoff.py:47` | `float(os.environ.get("PL_T_HOLD", 1.2))` | , USER-approved 11-09 (poslift): hold per height rung [s] | ruled-by-user | user ruling (note/decisions.md) |
-| `N_FREE_CONFIRM` | `world_model/v2/runs/carry/probe_liftoff.py:48` | `2` | , USER-approved 11-09 (poslift): number of consecutive flat dL needed | ruled-by-user | user ruling (note/decisions.md) |
 | `MAX_SAME_T4_SIGNATURE` | `world_model/v2/runs/carry/probe_select.py:60` | `PP.MAX_SAME_T4_SIGNATURE` | , USER 11-16 approved N = 3 (one place: world_model/v2/proposer/propose.py | ruled-by-user | user ruling (note/decisions.md) |
 | `TILT_N` | `world_model/v2/runs/carry/probe_select.py:179` | `20` | 11-17): worlds per per-plan tilt measurement (tilt_measure.N_PLAN_DEFAULT | ruled-by-user | user ruling (note/decisions.md) |
 | `NOISE_SEED_BASE` | `world_model/v2/runs/carry/run3_geo.py:33` | `1000` | Run 3 noise seed = base + world (disjoint from the study seeds 0..3 | performance | none |

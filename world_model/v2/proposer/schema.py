@@ -1,7 +1,7 @@
 """stack/proposer/schema.py -- the JSON the proposer model must return, its skill vocabulary and a STRICT validator.  SIMULATION ONLY.   (11-05)
 
 SCHEMA v3 (USER 11-22; default): the reply is {failure_modes, probes, steps, recoveries, fallback}; each failure mode has a fixed `kind` (checks/kinds.py KINDS or "no_row"), `depends_on` (PH ids
-of skills/catalog.PHENOMENA, geometry fields or "none") and one handle {probe | choice | recovery | accept}; phenomena_of() gives the v2 `phenomena` list from it (kept in the plan dict). v1/v2 replies: legacy/proposer/schema_v2.py.
+of skills/catalog.PHENOMENA, geometry fields or "none") and one handle {probe | choice | recovery | accept}; phenomena_of() gives the v2 `phenomena` list from it (kept in the plan dict). v1/v2 replies: validate_v2 at commit 523f1ba.
 SCHEMA v2 (11-09, probe-selection build spec): the reply is {phenomena, probes, steps, recoveries, fallback} -- the model NAMES the hidden-contents phenomena
 (skills/catalog.py PH1..PH8 or "NEW") with a handle each ({"measure": skill id} | {"unmeasurable": reason}) and lists the probes to run, in order; it states NO number about the contents
 (no belief, no covers; 11-08: the skills supply the numbers). 
@@ -50,10 +50,10 @@ V3_KEYS = ("failure_modes", "probes", "steps", "recoveries", "fallback")        
 
 
 def reply_keys(plan=None):
-    """the reply keys of the format of `plan` (a plan dict with failure_modes = v3); no plan = the current format (v3).  A v1/v2 plan dict raises PlanRejected naming legacy/proposer/schema_v2.py."""
+    """the reply keys of the format of `plan` (a plan dict with failure_modes = v3); no plan = the current format (v3).  A v1/v2 plan dict raises PlanRejected (V2_KEYS / reply_of_v2: commit 523f1ba)."""
     if plan is None or (isinstance(plan, dict) and "failure_modes" in plan):
         return V3_KEYS
-    raise PlanRejected("schema", ["plan dict: schema v1/v2 (no `failure_modes`) is not supported here; world_model/v2/legacy/proposer/schema_v2.py has V2_KEYS, validate_v2, reply_of_v2"])
+    raise PlanRejected("schema", ["plan dict: schema v1/v2 (no `failure_modes`) is not supported; V2_KEYS and validate_v2 run at commit 523f1ba (proposer/schema.py)"])
 
 
 def reply_of(plan):
@@ -262,15 +262,15 @@ def _keys(d, required, optional, what, errs):
 
 def validate(d, task, supports=("counter", "shelf")):
     """strict validation of the parsed reply `d` for `task` -> TaskPlan, or raises PlanRejected('schema') listing EVERY problem found.  supports = the support names
-    of the scene (place(support) must name one).  Schema v3 only (failure_modes / probes, no belief).  A reply with `phenomena` and no `failure_modes` is a schema v1/v2 reply: rejected with
-    an error naming legacy/proposer/schema_v2 (validate_v2 there replays old records); no silent fallback."""
+    of the scene (place(support) must name one).  Schema v3 only (failure_modes / probes, no belief).  A reply with `phenomena` and no `failure_modes` is a schema v1/v2 reply: rejected; the v2
+    validator (validate_v2) runs at commit 523f1ba, which replays old records; no silent fallback."""
     from world_model.v2.core.config import config
     if config().proposer_schema == "v4":                  # target-state schema (proposer/schema_v4.py); v3 / v2 stay the default and replay old records
         from world_model.v2.proposer.schema_v4 import validate_v4
         return validate_v4(d, task, supports)
     if isinstance(d, dict) and "phenomena" in d and "failure_modes" not in d:
-        raise PlanRejected("schema", ["reply: schema v1/v2 (has `phenomena`, no `failure_modes`) is not accepted here; the validator moved to "
-                                      "world_model/v2/legacy/proposer/schema_v2.py (validate_v2); send a v3 reply (failure_modes, probes, steps, recoveries, fallback)"])
+        raise PlanRejected("schema", ["reply: schema v1/v2 (has `phenomena`, no `failure_modes`) is not accepted; validate_v2 runs at commit "
+                                      "523f1ba (proposer/schema.py); send a v3 reply (failure_modes, probes, steps, recoveries, fallback)"])
     return validate_v3(d, task, supports)
 
 
@@ -478,7 +478,7 @@ def phenomena_of(failure_modes):
 
 
 def _plan_parts(d, task, supports, errs):
-    """steps / recoveries / fallback validation (v3; legacy/proposer/schema_v2.py shares it).  -> (steps, fallback recovery calls); appends to errs."""
+    """steps / recoveries / fallback validation (v3).  -> (steps, fallback recovery calls); appends to errs."""
     # steps
     steps, raw = [], d["steps"]
     if not isinstance(raw, list) or not raw:

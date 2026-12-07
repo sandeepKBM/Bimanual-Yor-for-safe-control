@@ -5,7 +5,7 @@
 USER 11-05: "with the limits of our arm what is possible to be probed first, let us establish that and note down".
 Simulation and model only. No hardware.
 
-Numbers: `world_model/v2/runs/carry/probe_limits.py` (MODEL, linear map from joint-torque read error to wrench error at the
+Numbers: `world_model/v2/runs/carry/probe_limits.py` at commit 523f1ba (MODEL, linear map from joint-torque read error to wrench error at the
 probe pose). Raw output: `/data/local/ss5772/contents/probe_limits_2026-11-05/{LIMITS.json,TABLE.md}`.
 Check: the model mass error at 0.05 Nm (0.0783 kg) equals the probe's own recorded noise bound (0.0784-0.0791 kg, 274 rungs).
 

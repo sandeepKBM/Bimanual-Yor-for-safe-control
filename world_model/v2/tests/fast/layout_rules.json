@@ -15,7 +15,6 @@
     "planners/",
     "executor/",
     "runs/",
-    "legacy/",
     "tests/__init__.py",
     "tests/fast/",
     "tests/sim/",
@@ -86,8 +85,7 @@
       "executor"
     ],
     [
-      "runs",
-      "legacy"
+      "runs"
     ]
   ]
 }

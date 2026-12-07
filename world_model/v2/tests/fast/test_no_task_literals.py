@@ -66,7 +66,7 @@ ALLOW: dict = {
     "proposer/house/lang/hooks.py": (2, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
     "proposer/mock.py": (12, "owned by a parallel agent (step 3.x removes it)"),
     "proposer/prompt.py": (8, "owned by a parallel agent (step 3.x removes it)"),
-    "proposer/schema.py": (14, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
+    "proposer/schema.py": (12, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
     "proposer/vlm/contents_eval.py": (3, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
 }
 
