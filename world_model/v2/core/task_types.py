@@ -73,6 +73,8 @@ class TaskDef:
     obj: str = ""                          # object name in the scene
     note: str = ""
     phenomena: tuple = ()                  # PHI(task): the checker's own list of hidden-contents phenomena that must be measured or on an approved fallback (ids of skills/catalog.PHENOMENA)
+    # step 3.3 fields
+    scene: tuple = ()                      # the environment as data (YAML `scene:`): (("supports", (<support mapping as pairs>, ...)), ("draws", ((name, Bound), ...)), ("groups", ((group, (name, ...)), ...))); core/worlds/base_scene.py reads it
 
     def U_dict(self):
         return dict(self.U)

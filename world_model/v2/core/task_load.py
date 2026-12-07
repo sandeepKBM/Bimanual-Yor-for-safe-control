@@ -125,6 +125,56 @@ def _numlist(path, key, v, n):
     return tuple(v)
 
 
+SUPPORT_TYPES = ("counter", "mirror_counter", "wall_shelf", "shelf_unit")    # the parametric support types the scene builders know (code); an arrangement of them is YAML only
+_SCENE_KEYS = {"supports", "draws", "groups"}
+_SUPPORT_PLAIN = {"name", "type", "geom", "goal", "of", "levels", "world_flag"}          # non-parameter keys of a support; every other key is a parameter {v, tag, src, unit?}
+
+
+def _scene(path, v):
+    """`scene:` -> (("supports", (support-as-pairs, ...)), ("draws", ((name, Bound), ...)), ("groups", ((group, (name, ...)), ...))), each part only when present.
+    supports: list of mappings {name, type (SUPPORT_TYPES), geom, goal?, of?, levels?, <param>: {v, tag, src, unit?}, ...}; draws: list of one-key mappings
+    `name: {lo, hi, tag, src, unit?}` in the order the random numbers are drawn; groups: mapping group -> list of draw names."""
+    if not isinstance(v, dict):
+        _fail(path, "scene", "must be a mapping")
+    for k in v:
+        if k not in _SCENE_KEYS:
+            _fail(path, f"scene.{k}", "unknown key (have supports, draws, groups)")
+    out = []
+    if "supports" in v:
+        sup = v["supports"]
+        if not isinstance(sup, list):
+            _fail(path, "scene.supports", "must be a list of mappings")
+        names = []
+        for s in sup:
+            if not isinstance(s, dict) or not all(isinstance(s.get(k), str) and s[k] for k in ("name", "type", "geom")):
+                _fail(path, "scene.supports", f"item {s!r} must be a mapping with name, type, geom (strings)")
+            if s["type"] not in SUPPORT_TYPES:
+                _fail(path, f"scene.supports.{s['name']}.type", f"unknown type {s['type']!r}; have {SUPPORT_TYPES}")
+            if s["name"] in names:
+                _fail(path, "scene.supports", f"duplicate support name {s['name']!r}")
+            names.append(s["name"])
+            if "goal" in s and not isinstance(s["goal"], bool):
+                _fail(path, f"scene.supports.{s['name']}.goal", "must be true / false")
+            if "levels" in s and (not isinstance(s["levels"], int) or isinstance(s["levels"], bool) or s["levels"] < 2):
+                _fail(path, f"scene.supports.{s['name']}.levels", "must be an integer >= 2")
+            for k, x in s.items():
+                if k in _SUPPORT_PLAIN:
+                    continue
+                if not isinstance(x, dict) or set(x) - {"v", "tag", "src", "unit"} or "v" not in x or not all(isinstance(x.get(t), str) and x[t] for t in ("tag", "src")):
+                    _fail(path, f"scene.supports.{s['name']}.{k}", "a parameter is {v, tag, src, unit?} (tag and src strings, none empty)")
+                if x["v"] is not None and not _is_num(x["v"]):
+                    _fail(path, f"scene.supports.{s['name']}.{k}", "v must be a number or null")
+        out.append(("supports", tuple(_free(s) for s in sup)))
+    if "draws" in v:
+        out.append(("draws", tuple((q, _bound(path, f"scene.draws.{q}", b, False)) for q, b in _pairs(path, "scene.draws", v["draws"]))))
+    if "groups" in v:
+        g = v["groups"]
+        if not isinstance(g, dict) or not all(isinstance(n, list) and all(isinstance(x, str) for x in n) for n in g.values()):
+            _fail(path, "scene.groups", "must be a mapping group -> list of draw names")
+        out.append(("groups", tuple((k, tuple(n)) for k, n in g.items())))
+    return tuple(out)
+
+
 def _convert(path, name, d):
     kw = {"name": name}
     for k, v in d.items():
@@ -188,6 +238,8 @@ def _convert(path, name, d):
                     _fail(path, f"{k}.{q}", "must be a list of [kind, number]")
                 out.append((q, tuple((s[0], s[1]) for s in segs)))
             kw[k] = tuple(out)
+        elif k == "scene":
+            kw[k] = _scene(path, v)
         elif k == "world_kw":
             kw[k] = tuple((q, _free(x)) for q, x in _pairs(path, k, v))
         else:                                                    # pragma: no cover (every field is handled above)

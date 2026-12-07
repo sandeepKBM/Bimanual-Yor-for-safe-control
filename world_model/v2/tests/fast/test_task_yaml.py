@@ -33,11 +33,16 @@ def _dec(x):
     return x
 
 
+NEW_FIELDS = {"scene"}      # step 3.3: fields added after 523f1ba; the golden has the default value, the YAML has the scene data (tests/fast/test_scene_data.py covers it)
+
+
 def _same(a, b, where=""):
     """equal, and the same python types (0 vs 0.0 differ)."""
     assert type(a) is type(b), f"{where}: {type(a).__name__} vs {type(b).__name__}"
     if dataclasses.is_dataclass(a):
         for f in dataclasses.fields(a):
+            if isinstance(a, TT.TaskDef) and f.name in NEW_FIELDS:
+                continue
             _same(getattr(a, f.name), getattr(b, f.name), f"{where}.{f.name}")
     elif isinstance(a, tuple):
         assert len(a) == len(b), where
