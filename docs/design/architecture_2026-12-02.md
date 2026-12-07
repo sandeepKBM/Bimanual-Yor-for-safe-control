@@ -52,19 +52,18 @@ internal imports sit inside functions; they hide one 10-module cycle inside `bac
 ## Where the code splits from its contracts
 - Two `run_segments`: `executor/executor.py:712` and `backends/carry/carry.py` (different signatures; the eval harness calls the second).
 - Records: `geom_loop.py` builds its own record dict; about 175 run scripts write their own JSON; two runs call `core.results.finish_run_dir`.
-- Task names outside `TaskDef`: `proposer/schema.TASKS`, `GEO_TASKS`, `carry_cert.TASK_ID`, `contents_eval.TASKS`, the AgentChord port.
+- Task facts: each carry task is `envs/<task>/task.yaml` (loaded into `TaskDef`); task sets are TaskDef fields (`sets`, `fixed_of`, `seed_id`,
+  `grasp`). Literal task and support names left in library code are listed, with counts that may only fall, in `tests/fast/test_no_task_literals.py`.
 - `core.types` Protocols `Skill`, `Checker`, `Executor` have no implementations.
 - HPP: registered as a planner (2026-12-02); its problem build reaches `backends/` through registry strings; the server
   (`planners/hpp/server.py`, about 1000 lines) runs in another conda env.
 - House (about 48k lines) runs the stock YOR Piper rig beside this stack: see `house_attach_2026-12-02.md`.
-- Shims: about 575 old-path re-export files remain (USER 2026-12-02: left in place for now).
 
 ## Target and order
 Target: the eight core types above are the only cross-layer contracts; every planner is in the registry; every run writes one
-record shape; every task fact is in `TaskDef`. Steps, smallest first, each guarded by `tests/fast` and `runs.goldens --check`:
+record shape; every task fact is in the task's YAML. Steps, smallest first, each guarded by `tests/fast` and `runs.goldens --check`:
 1. One `run_segments` (the executor's); the carry one becomes a thin adapter.
 2. One record writer (`build_record` + `finish_run_dir`) for `geom_loop`, then the other live runs.
-3. Task-name lists read from `core/tasks.py`.
+3. The literal task names in the no-task-literals list go to zero.
 4. Remove the unused Protocols or give them their implementations.
 5. House attach steps (separate doc).
-6. Shim removal: when the user asks.

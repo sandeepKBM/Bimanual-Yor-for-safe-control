@@ -112,6 +112,7 @@ Status: **current** = use it; **superseded by X** = use X instead; **history** =
 | Path | Purpose | Status | Date |
 |---|---|---|---|
 | `design/vlm_target_states_2026-12-06.md` | VLM writes target states instead of motion skills; hypotheses, query batches, looking as a planned step; grounding tools; one planner interface (closed_chain, HPP, later planners); router after probes; build order; open questions §10 | current (design, not built) | 12-06 |
+| `design/vlm_v4_2026-12-07.md` | the v4 reply in plain words: who does what, the proposed three rounds (outline, steps, set-down places), vocabulary, a box_bookcase example, build state, open questions | current (rounds proposed, not approved) | 12-07 |
 | `design/hpp_recovery_plan_2026-11-30.md` | HPP plans in the recovery pipeline (Rule 1/3/4, cascade) + the mid-carry weight-change scenario on world 6; the 11-30 HPP probe results; open questions §7 | current (plan, not built) | 11-30 |
 | `design/MASTER.md` | old single source of truth (cooperative safety + learned WM) | superseded by `claims_2026-11-02.md`; history | 09-29 |
 | `design/world_facts_interface_2026-10-22.md` | world-facts interface proposal | superseded; idea used in `world_model/v2/stack/` | 10-22 |
@@ -129,6 +130,7 @@ Status: **current** = use it; **superseded by X** = use X instead; **history** =
 
 | Path | Purpose | Status | Date |
 |---|---|---|---|
+| `runbooks/add_a_task.md` | add a carry task or change its environment: the task YAML, its fields, task_check, what to measure | current | 12-07 |
 | `runbooks/hpp_env.md` | the HPP planner env: create, versions, pyhpp settings, the 11-27 spike | current | 11-27 |
 | `runbooks/slurm.md` | sbatch rule: generous `--time`, self-release | current as a general rule; who may submit where: `AGENTS.md` + user's compute rules | 09-06 |
 | `runbooks/slurm_rules_vendor_skill.md` | vendor Slurm rules copy | superseded for node choice; history | 09-06 |

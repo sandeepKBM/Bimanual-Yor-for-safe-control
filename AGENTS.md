@@ -88,7 +88,7 @@ Folder names are under `world_model/v2/`.
   planning and run-time call-backs. Pass the spec explicitly; `llm.DEFAULT` stays Codex for the pan layers. Codex only for the
   step-10 comparison. Per world: 8 planning requests and 4 call-backs. Live Sonnet and Codex calls are pre-approved (standing
   rule, USER 2026-12-02); offline replay uses the request cache.
-- **Tasks:** per-task facts live only in `world_model/v2/core/tasks.py` (TaskDef: goals, priors, U/R bounds, rows). `stack/`
+- **Tasks:** each carry task is one YAML file, `world_model/v2/envs/<task>/task.yaml` (goals, priors, U/R bounds, rows, scene, prompt wording), loaded by `core/task_load.py` into `core.tasks.TASKS`; pan and coffee tasks stay in `core/tasks.py`. Add or change a task: `docs/runbooks/add_a_task.md`; check it: `python -m world_model.v2.runs.task_check <task>`. `stack/`
   core imports no physics; only `adapters/` does.
 - **Base-move task:** `box_bookcase`. YOR base: `robots/yor_base/` (`swerve.py` controller and speed-level table, `drive.py`,
   `monitors.py`); scenes in `world_model/v2/backends/scenes/base_scene.py`; the base episode and world list in `world_model/v2/envs/table_behind/` (`base_episode.py`, `worlds.py`), the G0 smoke CLI `world_model/v2/runs/base_smoke.py`. Base
