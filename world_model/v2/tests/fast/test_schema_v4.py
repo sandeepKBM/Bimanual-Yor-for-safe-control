@@ -35,7 +35,7 @@ def _rejects(d, frag, **kw):
 def test_oracle_reply_validates_to_targets():
     p = S4.validate_v4(_reply(), TASK)
     assert [s.id for s in p.steps] == ["s1", "s2", "s3"]
-    assert p.steps[0].target == Target("holding", obj="carried", grasp="gm_side0")
+    assert p.steps[0].target == Target("holding", obj="carried")
     assert p.steps[1].target == Target("on", obj="carried", support="goal_support", region="rg_centre", keep=("level",))
     assert p.steps[2].target == Target("released", obj="carried")
     assert p.recoveries["s2"][0] == Target("on", obj="carried", support="counter") and p.recoveries["s2"][1] == Target("hold_still")
@@ -65,7 +65,7 @@ def test_metre_value_where_an_id_belongs_is_rejected_with_its_path():
     d["recoveries"]["s2"][0]["target"] = {"on": "carried", "support": "counter", "region": 1.2}
     _rejects(d, "recoveries.s2[0].target.region")
     d = _reply()
-    d["steps"][0]["target"] = {"holding": "carried", "grasp": "gm_side0", "dz": 0.1}
+    d["steps"][0]["target"] = {"holding": "carried", "dz": 0.1}
     _rejects(d, "unknown keys ['dz']")
 
 
@@ -86,7 +86,7 @@ def test_bad_shapes_rejected():
     _rejects(d, "duplicate step id")
     d = _reply(); d["queries"] = [{"id": f"q{i}", "skill": "supports"} for i in range(7)]
     _rejects(d, "at most 6 per batch")
-    d = _reply(); d["queries"][2]["args"]["support"] = {"from": "q9", "pick": "best"}
+    d = _reply(); d["queries"][1]["args"]["support"] = {"from": "q9", "pick": "best"}
     _rejects(d, "not an earlier query id")
     d = _reply(); del d["roles"]
     _rejects(d, "missing keys ['roles']")
@@ -148,10 +148,10 @@ def test_mock_v4_oracle_backend_and_candidate_ids_from_the_stub_tools():
     p = S4.validate_v4(json.loads(out["texts"][0]), TASK)
     assert out.get("oracle") is True
     tools = M4.stub_tools()
-    cands = {c["id"] for q in ("grasp_modes", "placements") for c in tools[q]({})["candidates"]}
-    assert p.steps[0].target.grasp in cands and p.steps[1].target.region in cands
-    tools["grasp_modes"] = lambda a: dict(candidates=[dict(id="gm_other")], best="gm_other")      # the fixture follows the tool map, not constants
-    assert S4.validate_v4(M4.oracle_reply(TASK, tools), TASK).steps[0].target.grasp == "gm_other"
+    cands = {c["id"] for c in tools["placements"]({})["candidates"]}
+    assert p.steps[1].target.region in cands
+    tools["placements"] = lambda a: dict(candidates=[dict(id="rg_other")], best="rg_other")      # the fixture follows the tool map, not constants
+    assert S4.validate_v4(M4.oracle_reply(TASK, tools), TASK).steps[1].target.region == "rg_other"
     with pytest.raises(ValueError):
         M4.oracle_reply("tray6")
 
@@ -164,3 +164,23 @@ def test_prompt_v4_is_deterministic_and_reads_the_contract():
     u = P4.user_prompt_v4(TASK, goal="Put the crate in the lower compartment.", entities=list(M4.ENTITIES))
     assert u.startswith("TASK_ID: box_bookcase\nTASK: Put the crate in the lower compartment.") and u.endswith(P4.RETURN_MARK_V4)
     assert TK.task(TASK).goal_support in P4.user_prompt_v4(TASK)
+
+
+def test_holding_with_a_grasp_field_is_rejected_with_its_path():          # contract v2, USER 2026-12-07: the planner computes the grasp
+    d = _reply()
+    d["steps"][0]["target"] = {"holding": "carried", "grasp": "same:180:0"}
+    reasons = _rejects(d, "steps[0].target.grasp")
+    assert any("holding" in r and "grasp" in r for r in reasons)
+
+
+def test_steps_take_forward_kinds_only():
+    for bad in ("hold_still", {"back_to": "s1"}):
+        d = _reply()
+        d["steps"][1]["target"] = bad
+        _rejects(d, "steps[1].target")
+    d = _reply()
+    d["recoveries"]["s2"] = [dict(target="hold_still"), dict(target={"back_to": "s1"})]       # recoveries keep RECOVERY_KINDS
+    S4.validate_v4(d, TASK)
+    d = _reply()
+    d["fallback"] = dict(target="hold_still")
+    S4.validate_v4(d, TASK)

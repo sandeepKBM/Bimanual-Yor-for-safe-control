@@ -1,7 +1,8 @@
 """planners/closed_chain_goals.py -- the closed_chain adapter of the target-state design (docs/design/vlm_target_states_2026-12-06.md section 5): GoalSpec list -> WaypointPlan.  SIMULATION ONLY.
 
 The numbers of a WaypointPlan come from the grounded goals, never from the VLM:
-  holding(obj, grasp)        -> WaypointPlan.grasp = ((side, roll, pitch),) from the grasp-mode candidate (provenance["candidate"])
+  holding(obj)               -> WaypointPlan.grasp = ((side, roll, pitch),): the PLANNER's grasp (contract v2: the VLM does not choose it; waypoint_plan takes `grasp=`, default GraspSpec();
+                                closed_chain_goal_planner.plan_goals searches GRASP_SEARCH_ORDER and records it in plan.provenance["grasp_search"])
   on / in (obj, support)     -> lift  (0, 0, zc)       zc = max(goal support top (highest), start support top (highest)) + CLEAR_M[kind] - start top (lowest) + lift_extra_m
                                                         (the same formula as closed_chain.default_waypoint_form; MODEL, CLEAR_M ASSUMED there)
                                 base move (when the goal carries a base region): the route from the candidate (provenance["base"]["candidate"]["route"]) or, with none, base_route.continuation_route
@@ -43,11 +44,13 @@ def _cand(g: GoalSpec):
     return (g.provenance or {}).get("candidate") or {}
 
 
-def _grasp_tuple(g: GoalSpec):
-    c = _cand(g)
-    if g.grasp_mode is None or "side" not in c:
-        raise PlanRefused("closed_chain: a holding goal needs a grounded grasp mode", reason="goal_not_grounded")
-    spec = GraspSpec(c["side"], c["roll_deg"], c["pitch_deg"])
+GRASP_SEARCH_ORDER = tuple(GraspSpec(side, roll, 0.0) for side in ("same", "swap") for roll in (None, 0, 180))
+"""The grasps the planner tries for a `holding` target, in this order; the first whose plan the planner accepts (no PlanRefused) is used.  This order is NOT a VLM choice: USER 2026-12-07
+"could these tilts and those stuff be calculated from target instead of these choices delete them completely if not to delete explain why" -- the grasp is computed by the planner from the
+`holding` target and the rest of the path.  Pitch 0; no new numbers (side x roll are the values of core/types.GraspSpec)."""
+
+
+def _grasp_tuple(spec: GraspSpec):
     return (spec.side, spec.roll_deg, float(spec.pitch_deg))
 
 
@@ -65,8 +68,9 @@ def _route(g: GoalSpec, start: StartState):
         raise PlanRefused(f"closed_chain: no base route to the base region centre {pe}: {e}", reason="base_route_form") from e
 
 
-def waypoint_plan(goals, start: StartState, *, cmd=None, recoveries=None, lift_extra_m: float = 0.0) -> CCP.WaypointPlan:
-    """GoalSpec list -> WaypointPlan (module doc).  recoveries: one recovery GoalSpec / Target / kind string per forward arm move, in order (None: "hold" for every move)."""
+def waypoint_plan(goals, start: StartState, *, cmd=None, recoveries=None, lift_extra_m: float = 0.0, grasp: GraspSpec | None = None) -> CCP.WaypointPlan:
+    """GoalSpec list -> WaypointPlan (module doc).  recoveries: one recovery GoalSpec / Target / kind string per forward arm move, in order (None: "hold" for every move).
+    grasp: the GraspSpec a `holding` goal uses (default GraspSpec(): same side, auto roll, pitch 0)."""
     ok, why = CAPS.covers(list(goals))
     if not ok:
         raise PlanRefused(why, reason="capability")
@@ -77,14 +81,14 @@ def waypoint_plan(goals, start: StartState, *, cmd=None, recoveries=None, lift_e
     c0, yaw0 = np.array(p0[:2], float), p0[2]
     pb0 = BR.rot(yaw0).T @ (np.asarray(start.obj_xy, float) - c0)          # object reference in the base frame
     cur, pos = p0, np.zeros(3)                                              # base pose; arm-space offset of the object (base frame, start-aligned)
-    names, deltas, bases, grasp = [], [], [], ()
+    names, deltas, bases, grasp_t = [], [], [], ()
     i = 0
     for g in goals:
         k = g.target.kind
         if k == "holding":
-            if grasp or names:
+            if grasp_t or names:
                 raise PlanRefused("closed_chain: a grasp is the plan's first step, one per plan", reason="capability")
-            grasp = (_grasp_tuple(g),)
+            grasp_t = (_grasp_tuple(grasp or GraspSpec()),)
             i += 1
         elif k == "released":
             i += 1
@@ -125,7 +129,7 @@ def waypoint_plan(goals, start: StartState, *, cmd=None, recoveries=None, lift_e
             i += 1
     if not names:
         raise PlanRefused("closed_chain: the goals hold no object move (on / in)", reason="capability")
-    return CCP.WaypointPlan(tuple(names), tuple(deltas), _backups(recoveries, len(names)), True, tuple(bases), grasp, ())
+    return CCP.WaypointPlan(tuple(names), tuple(deltas), _backups(recoveries, len(names)), True, tuple(bases), grasp_t, ())
 
 
 def _backups(recoveries, n):

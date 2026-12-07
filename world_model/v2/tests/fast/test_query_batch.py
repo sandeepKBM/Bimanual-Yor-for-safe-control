@@ -19,11 +19,11 @@ def _tools():
         CALLS.append(("placements", a))
         return dict(candidates=[dict(id="r_a"), dict(id="r_b")])
 
-    def grasp_modes(a):
-        CALLS.append(("grasp_modes", a))
+    def regions(a):
+        CALLS.append(("regions", a))
         return dict(status="invalid", why="no such object")
 
-    return dict(supports=supports, placements=placements, grasp_modes=grasp_modes)
+    return dict(supports=supports, placements=placements, regions=regions)
 
 
 Q1 = {"id": "q1", "skill": "supports"}
@@ -85,11 +85,11 @@ def test_batch_costs_one_request():
 
 def test_failed_query_stops_the_batch_there():
     t = _tools()
-    batch = [Q1, {"id": "q2", "skill": "grasp_modes", "args": {"obj": "carried"}}, {"id": "q3", "skill": "supports"}]
+    batch = [Q1, {"id": "q2", "skill": "regions", "args": {"entity": "carried"}}, {"id": "q3", "skill": "supports"}]
     r = QB.run_batch(batch, t)
     assert not r.ok and [a["id"] for a in r.answers] == ["q1"]
     assert r.failure["id"] == "q2" and r.failure["index"] == 1 and "invalid" in r.failure["reason"]
-    assert [c[0] for c in CALLS] == ["supports", "grasp_modes"]       # q3 never ran
+    assert [c[0] for c in CALLS] == ["supports", "regions"]       # q3 never ran
     assert r.charge == 1
 
 

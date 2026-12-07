@@ -7,7 +7,7 @@ import pytest
 
 from world_model.v2.backends import base_route as BR
 from world_model.v2.backends import base_sweep as BSW
-from world_model.v2.core.types import GoalSpec, PoseRegion, Target
+from world_model.v2.core.types import GoalSpec, GraspSpec, PoseRegion, Target
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.planners import closed_chain_goals as CG
 from world_model.v2.proposer import compile as PC, mock as MK, prompt as PRM, schema as PS
@@ -32,6 +32,12 @@ def today(tmp_path_factory):
         BR.END_CARD = old
 
 
+def _oracle_grasp(d):
+    """the oracle plan's own grasp (its step 0 arguments): what the planner's grasp search must reproduce on this world."""
+    g = d["steps"][0]["args"]
+    return GraspSpec(g["side"], g["roll_deg"], g["pitch_deg"])
+
+
 def _goals(w, d, cp):
     sup = BSW.supports(w)
     spec = PRM.task_spec(T, w)
@@ -41,8 +47,7 @@ def _goals(w, d, cp):
     top = float(sup["bookcase_l1"]["top"])
     region = PoseRegion("world", (ex, ey, 0.0), (ex, ey, 0.0))
     basereg = PoseRegion("world", (0, 0, 0), (0, 0, 0))
-    hold = GoalSpec(Target(kind="holding", obj="carried", grasp="default"), grasp_mode="default", guarantee="sampled",
-                    provenance=dict(candidate=dict(id="default", side=g["side"], roll_deg=g["roll_deg"], pitch_deg=g["pitch_deg"])))
+    hold = GoalSpec(Target(kind="holding", obj="carried"), guarantee="proof")
     on = GoalSpec(Target(kind="on", obj="carried", support="goal_support", keep=("level",)), obj_region=region, support_id="bookcase_l1", support_top=top, base_region=basereg, keep=("level",),
                   guarantee="proof", provenance=dict(candidate=dict(support_top_m=[top, top]), base=dict(candidate=dict(route=[list(r) for r in route]))))
     rel = GoalSpec(Target(kind="released", obj="carried"), guarantee="proof")
@@ -54,7 +59,7 @@ def test_oracle_plan_as_targets_reproduces_the_compiled_waypoint_plan(today):
     w, d, cp = today
     goals, start = _goals(w, d, cp)
     recs = ["on", "back_to", "hold_still"]            # recovery target kinds of the oracle plan (set_down, retrace, hold on lift / move / place)
-    wp = CG.waypoint_plan(goals, start, cmd=0.25, recoveries=recs, lift_extra_m=0.02)       # MK.ORACLE_LIFT_EXTRA_M: the oracle's extra lift on the planner's zc
+    wp = CG.waypoint_plan(goals, start, cmd=0.25, recoveries=recs, lift_extra_m=0.02, grasp=_oracle_grasp(d))       # MK.ORACLE_LIFT_EXTRA_M: the oracle's extra lift on the planner's zc
     ref = cp.wp
     assert wp.names == ref.names and wp.backups == ref.backups and wp.lands == ref.lands
     assert wp.grasp == ref.grasp and wp.pre_base == ref.pre_base
@@ -68,5 +73,5 @@ def test_recoveries_as_targets(today):
     w, d, cp = today
     goals, start = _goals(w, d, cp)
     recs = [GoalSpec(Target(kind="on", obj="carried", support="goal_support")), GoalSpec(Target(kind="back_to", step="s1")), GoalSpec(Target(kind="hold_still"))]
-    wp = CG.waypoint_plan(goals, start, cmd=0.25, recoveries=recs, lift_extra_m=0.02)
+    wp = CG.waypoint_plan(goals, start, cmd=0.25, recoveries=recs, lift_extra_m=0.02, grasp=_oracle_grasp(d))
     assert wp.backups == ("set_down", "retrace", "hold")

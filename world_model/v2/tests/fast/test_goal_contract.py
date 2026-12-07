@@ -13,9 +13,13 @@ def _pd(n=5, **kw):
 
 
 def test_contract_constants():
-    assert T.CONTRACT_VERSION == 1
+    assert T.CONTRACT_VERSION == 2
     assert T.MAX_QUERIES_PER_BATCH == 6
     assert set(T.RECOVERY_KINDS) <= set(T.TARGET_KINDS)
+    assert T.FORWARD_KINDS == ("holding", "on", "in", "base_at", "base_facing", "observed", "released")
+    assert not {"hold_still", "back_to"} & set(T.FORWARD_KINDS) and set(T.FORWARD_KINDS) | {"hold_still", "back_to"} == set(T.TARGET_KINDS)
+    import dataclasses
+    assert "grasp" not in {f.name for f in dataclasses.fields(T.Target)} and "grasp_mode" not in {f.name for f in dataclasses.fields(T.GoalSpec)}
 
 
 def test_target_rejects_unknown_kind_and_constraint():

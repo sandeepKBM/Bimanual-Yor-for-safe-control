@@ -1,5 +1,5 @@
 """backends/grounder.py on a small SYNTHETIC set world (crate on a counter, a bookcase floor as goal support, the roof board).  Values are plausible, not any drawn world.
-SIMULATION ONLY.  The hold solver is stubbed for grasp_modes (its own tests live with nyu_hold); everything else runs the real set backend."""
+SIMULATION ONLY.  Everything runs the real set backend."""
 import dataclasses
 
 import pytest
@@ -66,7 +66,7 @@ def test_placements_candidates_ranked_by_margin(gw):
     assert a["candidates"][0]["id"] == "bookcase_l1_floor#centre"
     c = a["candidates"][0]
     assert c["region"]["lo"][2] == c["region"]["hi"][2] == pytest.approx(c["z"]) and c["region_half_m"] == GR.PLACEMENT_REGION_HALF_M
-    assert "ASSUMED (not yet approved)" in a["tags"]["region_half"]
+    assert "USER 2026-12-07" in a["tags"]["region_half"]
 
 
 def test_placements_empty_region_refuses_with_reason(base_world):
@@ -96,15 +96,11 @@ def test_viewpoints_unbuilt_is_missing_and_resolve_refuses(gw):
     assert e.value.info["reason"] == "grounding_missing"
 
 
-def test_grasp_modes_candidates_from_the_hold_report(gw, monkeypatch):
-    def fake(world, q=None, grasp=None, base_pose=None):
-        bad = grasp.side == "swap"
-        return dict(ok=not bad, n=11, per_member=[(not bad, 0.01)] * 11, clear_min_m=0.01, margin_by_joint={"left": [0.1 + (0.2 if grasp.roll_deg == 180 else 0.0)] * 7, "right": [0.3] * 7})
-    monkeypatch.setattr(GW, "hold_report", fake)
-    a = GR.grasp_modes(gw, "crate")
-    assert a["status"] == "ok" and a["guarantee"] == "sampled" and a["n"] == len(GW.members(gw))
-    assert [c["id"] for c in a["candidates"]][0] == "same:180:0" or a["candidates"][0]["min_joint_margin_rad"] >= a["candidates"][-1]["min_joint_margin_rad"]
-    assert {c["id"] for c in a["candidates"]} == {"default", "same:0:0", "same:180:0"} and len(a["rejected"]) == 3
+def test_holding_needs_no_grasp_and_grasp_modes_is_not_a_query(gw):
+    g = GR.resolve(Target(kind="holding", obj="carried"), dict(carried="crate"), gw)
+    assert g.target.kind == "holding" and g.guarantee == "proof" and g.obj_region is None
+    assert "grasp_modes" not in GR.QUERIES and GR.answer("grasp_modes", gw, obj="crate")["status"] == "invalid"
+    assert "USER 2026-12-07" in GR.TAGS["placement_shift"] and "USER 2026-12-07" in GR.TAGS["region_half"] and "grasp" not in "".join(GR.TAGS)
 
 
 def test_resolve_on_uses_only_returned_ids(gw):
