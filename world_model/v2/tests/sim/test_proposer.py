@@ -32,13 +32,13 @@ def sup(task):
 # ------------------------------------------------------------------------------------------------------------------ validator
 @pytest.mark.parametrize("task", TASKS)
 def test_fixture_reply_validates(task):
-    tp = S.validate(MK.fixture_plan(task), task, sup(task))
+    tp = S.validate(MK.fixture_plan_v3(task), task, sup(task))
     assert [s.call.skill for s in tp.steps] == ["lift", "move", "place", "release"]
     assert all(s.recoveries for s in tp.steps[:3]) and tp.steps[3].recoveries == []
 
 
 def bad(task, mut):
-    d = copy.deepcopy(MK.fixture_plan(task))
+    d = copy.deepcopy(MK.fixture_plan_v3(task))
     mut(d)
     with pytest.raises(S.PlanRejected) as e:
         S.validate(d, task, sup(task))
@@ -62,7 +62,7 @@ def test_validator_rejects_every_class_of_bad_reply():
 
 
 def test_parse_takes_last_json_and_never_repairs():
-    d = MK.fixture_plan("box")
+    d = MK.fixture_plan_v3("box")
     assert S.parse_reply("thinking {\"a\": 1} then final:\n```json\n" + json.dumps(d) + "\n```") == d
     for t in ("", "   ", "no json here"):
         with pytest.raises(S.PlanRejected) as e:
@@ -130,7 +130,7 @@ def test_bad_replies_are_plan_rejected_not_repaired(tmp_path):
 @pytest.fixture(scope="module", params=("box", "pot"))          # 11-21: tray6 is not built here - its default hold refuses (claw-vs-mug 5 mm); see test_compile_tray_default_refusal
 def compiled(request):
     task = request.param
-    plan = dict(MK.fixture_plan(task), status="ok", task=task)
+    plan = dict(MK.fixture_plan_v3(task), status="ok", task=task)
     return task, PC.compile_plan(plan, task)
 
 
@@ -156,7 +156,7 @@ def test_compile_fixture_matches_default_path_and_reaches_goal(compiled):
 
 def test_compile_tray_default_refusal():
     """11-21: compiling (build=True) the tray6 fixture plan hits the nominal tray's default hold, which refuses (claw-vs-mug 5 mm): PlanRejected at the planner stage carrying the cup evidence."""
-    plan = dict(MK.fixture_plan("tray6"), status="ok", task="tray6")
+    plan = dict(MK.fixture_plan_v3("tray6"), status="ok", task="tray6")
     with pytest.raises(S.PlanRejected) as e:
         PC.compile_plan(plan, "tray6")
     assert e.value.stage == "planner" and "grasp_unreachable" in " ".join(e.value.reasons)
@@ -172,7 +172,7 @@ def test_compiled_plan_roundtrips_json(compiled):
 
 def test_compile_rejections_name_the_reason():
     def comp(task, mut):
-        d = dict(MK.fixture_plan(task), status="ok", task=task)
+        d = dict(MK.fixture_plan_v3(task), status="ok", task=task)
         mut(d)
         with pytest.raises(S.PlanRejected) as e:
             PC.compile_plan(d, task, build=False)
@@ -195,7 +195,7 @@ def test_compile_rejections_name_the_reason():
 
 
 def test_planner_refusal_is_plan_rejected_with_reason():
-    d = dict(MK.fixture_plan("box"), status="ok", task="box")
+    d = dict(MK.fixture_plan_v3("box"), status="ok", task="box")
     d["steps"][0]["args"]["dz"] = 0.17                                                              # underside 2 cm above the shelf top: less than the planner's 3 cm clearance
     with pytest.raises(S.PlanRejected) as e:
         PC.compile_plan(d, "box")
@@ -212,7 +212,7 @@ def sup2(task):
 
 
 def bad2(task, mut, plan=None):
-    d = copy.deepcopy(plan if plan is not None else MK.fixture_plan(task))
+    d = copy.deepcopy(plan if plan is not None else MK.fixture_plan_v3(task))
     mut(d)
     with pytest.raises(S.PlanRejected) as e:
         S.validate(d, task, sup2(task))
@@ -220,58 +220,10 @@ def bad2(task, mut, plan=None):
     return e.value.reasons
 
 
-@pytest.mark.parametrize("task", ALL_V2)
-def test_v2_fixture_validates(task):
-    d = MK.fixture_plan(task)
-    assert set(d) == set(S.V2_KEYS) and "belief" not in d
-    tp = S.validate(d, task, sup2(task))
-    assert tp.schema == "v2" and tp.belief == {} and tp.probes == ["weigh"]
-    assert [p["id"] for p in tp.phenomena if "measure" in p["handle"]] == ["PH1"]
-    td = tp.to_dict()
-    assert set(td) == {"status", "task", "phenomena", "probes", "steps", "recoveries", "fallback"}
-    assert S.reply_of(dict(td, plan_id="x")) == dict({k: td[k] for k in S.V2_KEYS}, probes=[{"skill": q} for q in td["probes"]])      # reply format: probes are objects (round trip fixed 11-09)
-    skills = [s.call.skill for s in tp.steps]
-    assert skills == (["lift", "base_move", "place", "release"] if task in BEHIND else ["lift", "move", "place", "release"])
 
 
-def test_v2_every_bad_reply_class_is_rejected_with_its_reason():
-    t = "tray6"
-    assert any("belief: not part of this format" in r for r in bad2(t, lambda d: d.update(belief=dict(fill_total_kg=[0, 1]))))
-    assert any("covers: not part of this format" in r for r in bad2(t, lambda d: d["recoveries"]["0"][0].update(covers=dict(x=[1, 2]))))
-    assert any("unknown phenomenon 'PH9'" in r for r in bad2(t, lambda d: d["phenomena"][0].update(id="PH9")))
-    assert any("duplicate phenomenon 'PH1'" in r for r in bad2(t, lambda d: d["phenomena"].append(copy.deepcopy(d["phenomena"][0]))))
-    assert any("does not measure 'PH2'" in r for r in bad2(t, lambda d: d["phenomena"][1].update(handle=dict(measure="weigh"))))
-    assert any("unknown skill 'tap'" in r for r in bad2(t, lambda d: d["phenomena"][0].update(handle=dict(measure="tap"))))
-    assert any("not built" in r for r in bad2(t, lambda d: d["phenomena"][1].update(handle=dict(measure="hold_moment"))))
-    assert any("no phenomenon names it" in r for r in bad2(t, lambda d: d["phenomena"][0].update(handle=dict(unmeasurable="skip"))))            # probe without a handle
-    assert any("is not in probes" in r for r in bad2(t, lambda d: d.update(probes=[])))                                                       # handle without a probe
-    assert any("listed twice" in r for r in bad2(t, lambda d: d["probes"].append(dict(skill="weigh"))))
-    assert any("not a built measuring skill" in r for r in bad2(t, lambda d: d["probes"].append(dict(skill="shake_listen"))))
-    assert any("exactly one of" in r for r in bad2(t, lambda d: d["phenomena"][0].update(handle=dict(measure="weigh", unmeasurable="x"))))
-    assert any("missing keys" in r for r in bad2(t, lambda d: d.pop("probes")))
-    assert any("unknown keys" in r for r in bad2(t, lambda d: d["phenomena"][0].update(mass_kg=3)))
-    assert any("a number (3.2)" in r for r in bad2(t, lambda d: d["phenomena"][0].update(handle=dict(unmeasurable=3.2))))
-    assert any("numbers are allowed only in step args" in r for r in bad2(t, lambda d: d["fallback"][0].update(args=dict(t=1))))
-    assert any("missing keys ['name']" in r for r in bad2(t, lambda d: d["phenomena"].append(dict(id="NEW", why="w", handle=dict(unmeasurable="u")))))
-    assert any("name" in r and "unknown keys" in r for r in bad2(t, lambda d: d["phenomena"][0].update(name="x")))                          # name only on NEW
-    assert any("must be a non-empty string" in r for r in bad2(t, lambda d: d["phenomena"][0].update(why="x" * 401)))
-    assert any("unknown skill 'teleport'" in r for r in bad2(t, lambda d: d["steps"].__setitem__(1, dict(skill="teleport", args={}, why="x"))))     # step rules unchanged
-    assert any("needs at least one recovery" in r for r in bad2(t, lambda d: d["recoveries"].pop("1")))
 
 
-def test_v2_new_phenomenon_is_accepted_and_recorded():
-    d = MK.fixture_plan_v2("box", "new_phenomenon")
-    tp = S.validate(d, "box", sup2("box"))
-    new = [p for p in tp.phenomena if p["id"] == "NEW"]
-    assert len(new) == 1 and new[0]["name"] == "contents shift" and "unmeasurable" in new[0]["handle"]
-    # omitted PH1 and no probe is a valid reply (PH1 then sits on its fallback)
-    tp = S.validate(MK.fixture_plan_v2("box", "omit_ph1"), "box", sup2("box"))
-    assert tp.probes == [] and all(p["id"] != "PH1" for p in tp.phenomena)
-    # 'unmeasurable' for a phenomenon that has a built skill is accepted and recorded
-    d = MK.fixture_plan("box")
-    d["phenomena"][0]["handle"] = dict(unmeasurable="I do not trust it")
-    d["probes"] = []
-    assert S.validate(d, "box", sup2("box")).phenomena[0]["handle"] == dict(unmeasurable="I do not trust it")
 
 
 @pytest.mark.parametrize("kind,frag", [("wrong_skill", "does not measure any of depends_on ['PH2']"), ("numeric", "belief: not part of this format")])
@@ -325,10 +277,6 @@ def test_v2_reask_prompt_is_built_and_rejection_prompt_uses_v2_keys(tmp_path):
     assert '"failure_modes"' in txt and '"belief"' not in txt and "REJECTION 1: stage=planner" in txt
 
 
-def test_v2_compile_accepts_a_v2_plan_dict():
-    plan = dict(MK.fixture_plan("tray6"), status="ok", task="tray6")
-    cp = PC.compile_plan(plan, "tray6", build=False)
-    assert cp.names == ["s0_lift", "s1_move", "s2_place"] and cp.belief == {}
 
 
 def test_system_prompt_unchanged_for_non_grasp_tasks():
@@ -348,10 +296,10 @@ def test_grasp_step_schema():
     """11-20 B2: the grasp task starts with grasp (optionally after one base_move(arms)); every other task rejects a grasp step and the `arms` argument."""
     BK = "box_bookcase"
     sup = ("counter", "bookcase_l1")
-    base = MK.fixture_plan_v2(BK)
+    base = MK.fixture_plan_v3(BK)
     assert [s["skill"] for s in base["steps"]][:2] == ["grasp", "lift"]
     assert S.validate(base, BK, sup).steps[0].call.args == dict(side="same", roll_deg=None, pitch_deg=0.0)
-    pre = MK.fixture_plan_v2(BK, "pregrasp")
+    pre = MK.fixture_plan_v3(BK, "pregrasp")
     tp = S.validate(pre, BK, sup)
     assert [s.call.skill for s in tp.steps][:3] == ["base_move", "grasp", "lift"] and tp.steps[0].call.args["arms"] == "pregrasp"
     assert MK.MockProposer("pregrasp").kind == "pregrasp"
@@ -396,7 +344,7 @@ def test_grasp_step_schema():
     assert any("at most one base_move" in r for r in e.value.reasons)
     # non-grasp tasks reject the grasp step and keep their schema
     for task in ("box", "tray6_behind", "box_behind"):
-        d = MK.fixture_plan_v2(task)
+        d = MK.fixture_plan_v3(task)
         d["steps"].insert(0, dict(skill="grasp", args=dict(side="same", roll_deg=None, pitch_deg=0.0), why="x"))
         d["recoveries"] = {str(i): [dict(skill="hold", args={})] for i in range(len(d["steps"]))}
         with pytest.raises(S.PlanRejected) as e:
@@ -404,6 +352,6 @@ def test_grasp_step_schema():
         assert any("unknown skill 'grasp'" in r for r in e.value.reasons), task
         assert "grasp" not in S.step_skills(task) and "arms" not in S.vocabulary(None, base=True)["steps"]["base_move"]
         with pytest.raises(ValueError):
-            MK.fixture_plan_v2(task, "pregrasp")
+            MK.fixture_plan_v3(task, "pregrasp")
     assert "grasp" in S.step_skills(BK) and S.vocabulary(None, base=True, grasp=True)["steps"]["grasp"]["pitch_deg"] == S.GRASP_PITCH_DEG
     assert "grasp" in S.motion_skills(BK) and "grasp" not in S.motion_skills("box_behind")

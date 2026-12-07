@@ -8,7 +8,7 @@ Same worlds (seeds fixed per task, cell, index), nominal runs only (no backups),
 Per world and variant: max over the run of measured claw twist (Nm), internal force along the grasp line (N), object tilt (deg),
 joint torque ratio, shared object tracking error (mm, deg) and internal error (mm, deg), U events, end in R.
 
-    python -m world_model.v2.runs.carry.coop_check --n 4 --procs 8 --out DIR
+    python -m world_model.v2.legacy.runs.coop_check --n 4 --procs 8 --out DIR
 """
 from __future__ import annotations
 

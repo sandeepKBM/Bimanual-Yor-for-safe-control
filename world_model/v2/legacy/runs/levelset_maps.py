@@ -1,6 +1,6 @@
 """nero/contents/levelset_maps.py -- level-set sampling (stack/levelset.py) applied to feasibility maps and knob sweeps.  SIMULATION ONLY, CPU, no network, no LLM.
 
-    python -m world_model.v2.runs.carry.levelset_maps --map static|knob --out DIR
+    python -m world_model.v2.legacy.runs.levelset_maps --map static|knob --out DIR
 
 It PICKS VALUES AND FALSIFIES; it is NOT a certificate.  Every result is guarantee = "sampled" with a monotone-along-ray assumption between samples (ASSUMED); the report gives the samples used vs
 the grid, the boundary found and the agreement with the grid.  Distances are in box-normalized units.

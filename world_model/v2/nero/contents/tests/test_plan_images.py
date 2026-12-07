@@ -53,7 +53,7 @@ class Rec(Backend):
 
     def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
         self.calls.append(dict(text=text, images=list(images)))
-        return dict(texts=[json.dumps(MK.fixture_plan("box"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
+        return dict(texts=[json.dumps(MK.fixture_plan_v3("box"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
 
 
 @pytest.fixture

@@ -8,7 +8,7 @@ Per task and segment, for OURS (runs that were admitted and carried):
              min arm-arm and arm-static clearance [m] (FL-MPC residuals)
   recovery   stored backups tested from this segment (branch points x runs) and how many ended in U or out of R (sampled)
 For THEIRS: runs that entered U, by first segment and kind.
-    python -m world_model.v2.runs.carry.segment_report --run DIR
+    python -m world_model.v2.legacy.runs.segment_report --run DIR
 """
 from __future__ import annotations
 

@@ -50,7 +50,7 @@ def test_trap_duration():
 
 # ---- schema / prompt / mock ----------------------------------------------------------------------------------------------------------------
 def _valid(task="tray6_behind"):
-    d = MK.fixture_plan(task)
+    d = MK.fixture_plan_v3(task)
     return d, S.validate(d, task, ("counter", "counter2"))
 
 
@@ -85,7 +85,7 @@ def test_fixed_base_schema_unchanged():
     r = S.vocabulary(("counter", "counter2"), base=True)["steps"]["base_move"]["route"]          # USER 11-17: the real format (one key line | turn), 1..4 segments
     assert "1 to 4" in r["format"] and set(r) == {"format", "line", "turn"} and "line_m" not in str(r)
     for t in ("tray6", "box", "pot"):
-        d = MK.fixture_plan(t)
+        d = MK.fixture_plan_v3(t)
         S.validate(d, t, ("counter", "shelf"))
         d2 = copy.deepcopy(d)
         d2["steps"].insert(1, dict(skill="base_move", args=dict(route=[dict(line=-0.5)]), why="x"))
@@ -126,7 +126,7 @@ def _compile(d, task="tray6_behind", cmd=0.25, build=False):
 
 
 def test_compile_behind_ok_and_rules():
-    d = MK.fixture_plan("tray6_behind")
+    d = MK.fixture_plan_v3("tray6_behind")
     cp = _compile(d)
     assert cp.wp.names == ("s0_lift", "s2_place") and cp.wp.base == ((1, R1, 0.25),)
     assert cp.wp.deltas[1] == (0.0, 0.0, -0.05)                        # base-frame offsets: the object keeps its base-frame position across the base move
@@ -158,7 +158,7 @@ def test_compile_behind_ok_and_rules():
 
 
 def test_fixed_base_compile_unchanged():
-    d = MK.fixture_plan("tray6")
+    d = MK.fixture_plan_v3("tray6")
     tp = S.validate(d, "tray6", ("counter", "shelf"))
     cp = CP.compile_plan(tp, "tray6", build=False)
     assert cp.wp.base == () and cp.wp.names == ("s0_lift", "s1_move", "s2_place")
@@ -213,7 +213,7 @@ def test_height_over_counter2_refused(tray_inp):
 def test_goal_tol_5cm_includes_base_end_error(monkeypatch):
     """USER 11-24 "5 cm incl. base error": GOAL_TOL_M = 0.05; for a base task the MEASURED loaded end-pose error box of the final route is added to the miss; no card entry -> refused (missing_card)."""
     assert PR.GOAL_TOL_M == 0.05
-    d = MK.fixture_plan("tray6_behind")
+    d = MK.fixture_plan_v3("tray6_behind")
     cp = _compile(d)
     assert cp.goal["base_end_error_m"] == 0.0 and "SYNTHETIC" in cp.goal["base_end_error_src"] or cp.goal["base_end_error_m"] == 0.0
     monkeypatch.setattr(BR, "carry_end_error", lambda cmd, task, route, card_path=None: (0.051, "MEASURED test", "test"))

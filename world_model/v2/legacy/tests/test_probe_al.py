@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.backends.carry import probe as PR
-from world_model.v2.runs.carry import probe_al as AL
+from world_model.v2.legacy.runs import probe_al as AL
 
 CALIB_ROWS = pathlib.Path("/data/local/ss5772/contents/probe_calib_2026-11-03/calib.jsonl")
 EPS_LO, EPS_FREE, M_UMAX = 0.05, 0.08, 2.5

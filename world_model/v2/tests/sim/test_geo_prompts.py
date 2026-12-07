@@ -360,7 +360,7 @@ def _gw(gs=None):
 def test_compile_set_mode_refuses_non_base_task():
     from world_model.v2.proposer import compile as PC
     with pytest.raises(S.PlanRejected) as e:
-        PC.compile_plan(MK.fixture_plan("box") | {"status": "ok"}, "box", world=_FakeSet(_gs_priors()), build=False)
+        PC.compile_plan(MK.fixture_plan_v3("box") | {"status": "ok"}, "box", world=_FakeSet(_gs_priors()), build=False)
     assert e.value.stage == "compile" and "set world" in e.value.reasons[0]
 
 

@@ -20,7 +20,7 @@ Quantities (static equilibrium, object level, at the rest pose):
                          per-claw payload rating 3 kg - gripper, MEASURED-spec, worst CoM over the prior's contents region)
     tray per-mug fill    a static weigh gives 3 numbers (M, M c_x, M c_y); n fills are identifiable only if rank = n.
 
-    python -m world_model.v2.runs.carry.probe_limits --tasks box,tray2,tray4,tray6 --out DIR
+    python -m world_model.v2.legacy.runs.probe_limits --tasks box,tray2,tray4,tray6 --out DIR
 """
 from __future__ import annotations
 

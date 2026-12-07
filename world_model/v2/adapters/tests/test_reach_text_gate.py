@@ -56,7 +56,7 @@ def test_default_has_no_reach_line(monkeypatch):
 def test_admitted_plan_unchanged(monkeypatch):
     from world_model.v2.proposer import mock as MK
     monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")
-    cp = PC.compile_plan(_plan(json.dumps(MK.fixture_plan_v2(TASK))), TASK, cmd=0.25)
+    cp = PC.compile_plan(_plan(json.dumps(MK.fixture_plan_v3(TASK))), TASK, cmd=0.25)
     assert cp.planner and cp.planner["margin_min"]
 
 

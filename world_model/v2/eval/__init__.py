@@ -1,1 +1,1 @@
-"""world_model.v2.eval -- demo_runner only. The prediction-framed spill harness (metrics, harness, ...) was archived 2026-11-16 (archive/world_model/v2/eval/)."""
+"""world_model.v2.eval -- empty since the demo bundle moved to legacy/runs/demo_runner.py (tasks-yaml Phase 2). The prediction-framed spill harness was archived 2026-11-16 (archive/world_model/v2/eval/)."""

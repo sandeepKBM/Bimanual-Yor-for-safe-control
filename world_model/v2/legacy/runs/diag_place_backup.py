@@ -9,7 +9,7 @@ One JSONL line per (world, branch point):
                 + a series of (t, |Fz|) from 0.25 s before the first flag to 0.5 s after it (every control step)
   obj           object z above the goal support top at weld-off and whether it touches a support geom then
   first_U       kind and time of the first U flag of the rollout; viol_all = every kind (count + first)
-    python -m world_model.v2.runs.carry.diag_place_backup --run-dir DIR --worlds box_behind:2,3,11,15,18,19 --out OUT.jsonl [--seg s2_place] [--max-branches N]"""
+    python -m world_model.v2.legacy.runs.diag_place_backup --run-dir DIR --worlds box_behind:2,3,11,15,18,19 --out OUT.jsonl [--seg s2_place] [--max-branches N]"""
 from __future__ import annotations
 
 import argparse

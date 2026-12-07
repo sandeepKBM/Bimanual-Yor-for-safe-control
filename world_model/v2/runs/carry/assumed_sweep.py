@@ -281,7 +281,7 @@ def _plan_dict(w, pre_route, arms):
              dict(skill="move", args=dict(dx=round(float(xy[0]), 6), dy=round(float(xy[1]), 6), dz=0.0), why="insert"),
              dict(skill="place", args=dict(support="bookcase_l1"), why="place"),
              dict(skill="release", args={}, why="let go")]
-    return dict(phenomena=MK.fixture_plan_v2(TASK)["phenomena"], probes=[dict(skill="weigh")], steps=steps,
+    return dict(failure_modes=MK.fixture_plan_v3(TASK)["failure_modes"], probes=[dict(skill="weigh")], steps=steps,
                 recoveries={str(i): [dict(skill="hold", args={})] for i in range(6 if pre_route is not None else 5)}, fallback=[dict(skill="let_go", args={})])
 
 

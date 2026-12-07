@@ -12,9 +12,9 @@ ceiling (last read L, u_read_max), peak_u (sim truth), U, probe_time, static ver
 forced_admit / probe.static_interval), the eps used and their source.  A method whose own CALIB.json is missing refuses to run unless --provisional-eps
 (then it borrows poslift's eps and every record says so).
 
-python -m world_model.v2.runs.carry.probe_compare run --out DIR [--methods poslift,poslift_ff,claw_guard] [--sets behind,calib] [--procs N] [--shard k/K]
+python -m world_model.v2.legacy.runs.probe_compare run --out DIR [--methods poslift,poslift_ff,claw_guard] [--sets behind,calib] [--procs N] [--shard k/K]
        [--only box_behind:4,tray6_behind:0] [--calib poslift_ff=PATH,claw_guard=PATH] [--provisional-eps]
-python -m world_model.v2.runs.carry.probe_compare summary --out DIR
+python -m world_model.v2.legacy.runs.probe_compare summary --out DIR
 """
 from __future__ import annotations
 
@@ -66,7 +66,7 @@ def job(args):
         if wset == "behind":
             from world_model.v2.backends import base_envelope as BE
             from world_model.v2.envs.table_behind import worlds as SM
-            from world_model.v2.runs.carry import forced_admit as FA
+            from world_model.v2.legacy.runs import forced_admit as FA
             from world_model.v2.runs.carry import behind_job as BJ
             from world_model.v2.core import tasks as TK
             bt = BJ.base_task(task)
@@ -214,7 +214,7 @@ def summary(a):
                  f"{np.median([r['probe_time_s'] or 0 for r in rs]):.1f} | {sorted({r['eps_source'][:11] for r in rs})} |")
     src_rows = {}
     try:                                                                    # reproduction check: poslift on the behind worlds vs the source run (run_n20_v2b, ours)
-        from world_model.v2.runs.carry import forced_admit as FA
+        from world_model.v2.legacy.runs import forced_admit as FA
         for line in open(FA.SRC / "trials.jsonl"):
             if line.strip():
                 r = json.loads(line)

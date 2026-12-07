@@ -162,7 +162,7 @@ def test_identical_rejected_reply_loop_stops(monkeypatch):
     class Stuck(Backend):
         name, model = "stuck", "stuck-model"
         def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
-            return dict(texts=[json.dumps(MK.fixture_plan("box"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
+            return dict(texts=[json.dumps(MK.fixture_plan_v3("box"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
     monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: Stuck())
     def check(pl):
         raise S.PlanRejected("planner", ["never"])

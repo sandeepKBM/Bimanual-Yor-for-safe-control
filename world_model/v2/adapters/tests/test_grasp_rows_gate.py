@@ -163,7 +163,7 @@ def test_B_world_rows_refuse_with_evidence(tmp_path):
     from world_model.v2.proposer import mock as MK
     from world_model.v2.proposer import compile as PC
     w2 = SMW.behind_world(TASK, 2)[1]
-    d = MK.fixture_plan_v2(TASK, "pregrasp")
+    d = MK.fixture_plan_v3(TASK, "pregrasp")
     assert [s["skill"] for s in d["steps"]][:2] == ["base_move", "grasp"]
     with pytest.raises(S.PlanRejected):
         PC.compile_plan(S.validate(d, TASK, ("counter", "bookcase_l1")), TASK, world=w2, cmd=0.25, cmd_pre=0.25, build=False)

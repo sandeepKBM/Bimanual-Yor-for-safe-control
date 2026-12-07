@@ -228,7 +228,6 @@ def test_phenomena_roundtrip(task, variant):
     tp = S.validate(MK.to_v3(v2), task, SUPPORTS[task])
     assert tp.phenomena == v2["phenomena"]                                   # ids, why, handles (and the NEW name), same order
     assert tp.to_dict()["phenomena"] == v2["phenomena"] and tp.probes == [q["skill"] for q in v2["probes"]]
-    assert S.validate(v2, task, SUPPORTS[task]).phenomena == v2["phenomena"]  # the v2 reply itself still validates to the same list
 
 
 def test_phenomena_of_shape_rules():
@@ -243,11 +242,6 @@ def test_phenomena_of_shape_rules():
     assert S.phenomena_of([]) == [] and S.phenomena_of(None) == []
 
 
-def test_v2_still_parses_and_reply_of_keeps_format():
-    d = MK.fixture_plan_v2("box")
-    tp = S.validate(d, "box", SUPPORTS["box"])
-    assert tp.schema == "v2" and set(S.reply_of(tp.to_dict())) == set(S.V2_KEYS)
-    assert S.reply_keys(tp.to_dict()) == S.V2_KEYS and S.reply_keys() == S.V3_KEYS
 
 
 def test_mock_backend_replies_are_v3():

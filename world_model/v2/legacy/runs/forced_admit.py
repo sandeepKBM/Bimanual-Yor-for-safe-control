@@ -21,8 +21,8 @@ A_PLAN = 0.5: the a_admit the static cell gave every admitted world of the sourc
 Recorded besides the source run's fields: EVERY U violation kind (count, first t) -- CarryEpisode keeps only the first in track["viol"] -- by wrapping ep._viol on the
 instance (no change to carry.py), the base monitor's flagged set, and the FL-MPC counters of each segment (already in the segment dicts).
 
-python -m world_model.v2.runs.carry.forced_admit run --out DIR [--procs N] [--shard k/K] [--variants known:0.25,known:0.5] [--only box_behind:4,...] [--probe-only]
-python -m world_model.v2.runs.carry.forced_admit summary --out DIR
+python -m world_model.v2.legacy.runs.forced_admit run --out DIR [--procs N] [--shard k/K] [--variants known:0.25,known:0.5] [--only box_behind:4,...] [--probe-only]
+python -m world_model.v2.legacy.runs.forced_admit summary --out DIR
 """
 from __future__ import annotations
 

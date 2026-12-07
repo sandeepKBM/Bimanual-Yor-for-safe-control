@@ -110,7 +110,7 @@ def _fixture_behind_plan(t):
     from world_model.v2.proposer import prompt as PRM
     from world_model.v2.proposer import mock as MK
     from world_model.v2.proposer import compile as PC
-    d = MK.fixture_plan(t)
+    d = MK.fixture_plan_v3(t)
     tp = PS.validate(d, t, tuple(PRM.task_spec(t)["supports"]))
     cp = PC.compile_plan(tp, t, cmd=_check_cmd())
     plan = dict(status="ok", plan_id=PS.plan_id(tp.to_dict()), **d)

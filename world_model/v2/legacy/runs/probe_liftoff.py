@@ -16,14 +16,14 @@ Variants (probe.py and carry.py are NOT edited; probe.Probe is subclassed, patch
            gains, and after lift-off the reference z (= measured z at the rung start) still acts as a spring through the FL-MPC tracker.
            O_MAX and the u row are kept (probe.Probe.admissible).
 Every episode still uses the existing tracker (carry.LeverCtl, FL-MPC, pre-11-07).  U includes the per-claw payload row (same_worlds._init_worker).
-    python -m world_model.v2.runs.carry.probe_liftoff calibrate --variant poslift --tasks box,tray6,pot --n 20 --procs 4 --out DIR/poslift
-    python -m world_model.v2.runs.carry.probe_liftoff e2e --variant poslift --calib DIR/poslift/CALIB.json --n 20 --procs 4 --out DIR2/poslift
-    python -m world_model.v2.runs.carry.probe_liftoff table --root DIR
+    python -m world_model.v2.legacy.runs.probe_liftoff calibrate --variant poslift --tasks box,tray6,pot --n 20 --procs 4 --out DIR/poslift
+    python -m world_model.v2.legacy.runs.probe_liftoff e2e --variant poslift --calib DIR/poslift/CALIB.json --n 20 --procs 4 --out DIR2/poslift
+    python -m world_model.v2.legacy.runs.probe_liftoff table --root DIR
 Stage 0b (11-12): `calibrate --method poslift_ff|claw_guard` calibrates the probe.py METHOD itself (make_probe, not a patched variant) on the same calibration
 worlds (probe._seed("calib", task, i)), noise-free, eps 0, from the empty mass, no stop rule (runs/probe_run._calib_job), with U incl. the per-claw payload row
 (same_worlds._init_worker).  CALIB.json has the same shape (eps, per_task, K_STEP, FALSE_FREE, dL) + method="<method>" + JUMP (height rungs) + FF (poslift_ff:
 finish-phase jump, false free) or CLAW (claw_guard: per-claw read residual EPS_CLAW, K_STEP_CLAW, split vs sim-truth COM).
-    python -m world_model.v2.runs.carry.probe_liftoff calibrate --method poslift_ff --tasks box,tray6,pot --n 20 --procs N --out DIR/poslift_ff
+    python -m world_model.v2.legacy.runs.probe_liftoff calibrate --method poslift_ff --tasks box,tray6,pot --n 20 --procs N --out DIR/poslift_ff
 """
 from __future__ import annotations
 

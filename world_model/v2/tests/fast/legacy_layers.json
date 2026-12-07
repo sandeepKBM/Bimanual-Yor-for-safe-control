@@ -18,8 +18,6 @@
   "controllers.house.teleop_cmd": "controllers",
   "data.contents": "backends",
   "eval": "runs",
-  "eval.demo_runner": "runs",
-  "eval.test_demo_runner": "runs",
   "house": "envs",
   "house.checkers": "checks",
   "house.flagship": "runs",

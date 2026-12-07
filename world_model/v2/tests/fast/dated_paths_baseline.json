@@ -86,7 +86,7 @@
  "runs/carry/geom_loop.py": {
   "results/geom_noise_2026-11-19": 2
  },
- "runs/carry/levelset_maps.py": {
+ "legacy/runs/levelset_maps.py": {
   "results.geom_noise_2026-11-19": 1
  },
  "runs/pan/drake_spike/unit_tests.py": {

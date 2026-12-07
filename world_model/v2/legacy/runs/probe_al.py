@@ -11,9 +11,9 @@ Objectives:  decision (maximise P(Theta decides) per rung used, expected over th
              estimate (minimise the expected sound width per rung),  fixed (Probe.run's schedule: M_lo, then +DM).
 Decision of a finished probe:  carry iff Theta is free-confirmed and M_hi <= empty + c_admit_max(task); else refuse.
 
-    python -m world_model.v2.runs.carry.probe_al run --records R --answers A --calib CALIB.json --calib-rows calib.jsonl \
+    python -m world_model.v2.legacy.runs.probe_al run --records R --answers A --calib CALIB.json --calib-rows calib.jsonl \
         --ceilings CEILINGS.json --prior flat|vlm|oracle --objective decision|estimate|fixed --worlds all|N --procs P --out OUT.jsonl
-    python -m world_model.v2.runs.carry.probe_al score --runs OUT1 OUT2 --baseline traces.jsonl --ceilings C --md out.md
+    python -m world_model.v2.legacy.runs.probe_al score --runs OUT1 OUT2 --baseline traces.jsonl --ceilings C --md out.md
 """
 from __future__ import annotations
 

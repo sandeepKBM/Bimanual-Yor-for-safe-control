@@ -1,4 +1,4 @@
-"""runtime fallbacks are never silent (B3-B9): make_backend auto -> mock, approach._top_height, carry planner dispatch, web capture, demo_runner.load_records, run3_geo.truth_in_set.
+"""runtime fallbacks are never silent (B3-B9): make_backend auto -> mock, approach._top_height, carry planner dispatch, web capture, run3_geo.truth_in_set.
 Synthetic inputs, no episodes."""
 import json
 import sys
@@ -9,7 +9,6 @@ import pytest
 from world_model.v2.proposer.house.lang import backend as BK
 from world_model.v2.planners import approach as AP
 from world_model.v2.core.types import PlanRefused
-from world_model.v2.eval import demo_runner as DR
 
 
 # ---- B3
@@ -110,16 +109,6 @@ def test_web_capture_fallback(tmp_path, monkeypatch):
     monkeypatch.setattr(W, "proposals_from_sim_seg", boom)
     with pytest.raises(FileNotFoundError):                           # reaches the snapshot read (the fallback path)
         obj._capture(object())
-
-
-# ---- B8
-def test_load_records_counts_corrupt(tmp_path, capsys):
-    (tmp_path / "trials_shard0.jsonl").write_text('{"a": 1}\n{"a": 2\n\n{"a": 3}\nnot json\n')
-    c = {}
-    recs = DR.load_records(tmp_path, c)
-    assert [r["a"] for r in recs] == [1, 3] and c["n_corrupt"] == 2 and c["corrupt"] == ["trials_shard0.jsonl:2", "trials_shard0.jsonl:5"]
-    assert "corrupt" in capsys.readouterr().out
-    assert len(DR.load_records(tmp_path)) == 2
 
 
 # ---- B9
