@@ -7,7 +7,7 @@ Items 1-4 gate the exit code (0 only if every checked task passes 1-4); item 5 (
   1 yaml      envs/<task>/task.yaml loads (core.task_load) and the task is registered (core.tasks.TASKS).
   2 scene     the MuJoCo scene of world 0 compiles (backends/scenes: base_scene for a base task, contents for a fixed-base one).
   3 prompts   proposer/prompt.py builds the task's texts (system, task_spec, scene_facts, user_prompt) and, when the YAML has prompt.goal_text, the geometry prompts.
-  4 mock      the mock fixture plan (proposer/mock.fixture_plan, world 0; base tasks at command 0.25) compiles through proposer/compile.compile_plan.  A task the chain does not support yet FAILs here with the reason.
+  4 mock      the mock fixture plan (proposer/mock.fixture_plan_v3, world 0; base tasks at command 0.25) compiles through proposer/compile.compile_plan.  A task the chain does not support yet FAILs here with the reason.
   5 measured  base end-error card entry (backends/base_route.carry_end_error, base tasks), claw_guard calibration (backends/carry/probe._claw_calib), truth classes for run3 scoring
               (runs/carry/run3_geo.CLASSES), geometry noise error tables (runs/carry/geom_loop.err_table_path + backends/geom_probe_run.scene_tables).
 Also checks (once, with --all) that nero/base/geom_prior.draw raises for a task without scene.draws (no silent {}).
@@ -98,7 +98,7 @@ def check_mock(task):
     from world_model.v2.proposer import compile as PC, mock as MK
     try:
         w = _world(task)
-        plan = dict(MK.fixture_plan(task), status="ok", task=task)
+        plan = dict(MK.fixture_plan_v3(task), status="ok", task=task)
         cmd = None
         if TK.is_base_task(task):
             cmd = 0.25                                      # the command the base tests use (a level of core/base_box.CARD_GRID)
