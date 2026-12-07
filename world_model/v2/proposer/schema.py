@@ -280,6 +280,10 @@ def validate(d, task, supports=("counter", "shelf")):
     """strict validation of the parsed reply `d` for `task` -> TaskPlan, or raises PlanRejected('schema') listing EVERY problem found.  supports = the support names
     of the scene (place(support) must name one).  Schema v3 (failure_modes / probes, no belief) for a reply with `failure_modes` or with no `phenomena`; a reply with `phenomena` and
     no `failure_modes` is a v2 reply (old records and caches replay)."""
+    from world_model.v2.core.config import config
+    if config().proposer_schema == "v4":                  # target-state schema (proposer/schema_v4.py); v3 / v2 stay the default and replay old records
+        from world_model.v2.proposer.schema_v4 import validate_v4
+        return validate_v4(d, task, supports)
     if isinstance(d, dict) and "phenomena" in d and "failure_modes" not in d:
         return validate_v2(d, task, supports)
     return validate_v3(d, task, supports)
