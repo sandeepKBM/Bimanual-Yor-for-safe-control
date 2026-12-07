@@ -27,10 +27,10 @@ def _read(pj):
 @pytest.mark.parametrize("wi", WORLDS)
 def test_task_goal_as_goalspec_gives_the_same_problem(wi, tmp_path):
     _, w = behind_world("box_bookcase", wi)
-    old = HPR.build_problem(tmp_path / "old", w, BSW, cmd=0.25, seed=0)
+    old = HPR.build_problem(tmp_path / "old", w, BSW, cmd=0.25, seed=0, task="box_bookcase")
     P_old = _read(old)
     goal = HG.goal_spec_of_task(dict(goal=dict(crate_pose=P_old["goal_crate_pose"], base_pose_route_end=P_old["goal"]["base_pose"]), supports=dict(goal="bookcase_l1_floor")))
-    new = HPR.build_problem(tmp_path / "new", w, BSW, cmd=0.25, seed=0, goal=goal)
+    new = HPR.build_problem(tmp_path / "new", w, BSW, cmd=0.25, seed=0, goal=goal, task="box_bookcase")
     P_new = _read(new)
     assert P_new == P_old
     assert HPL.content_key(new) == HPL.content_key(old)
@@ -38,14 +38,14 @@ def test_task_goal_as_goalspec_gives_the_same_problem(wi, tmp_path):
 
 def test_a_different_goal_region_changes_only_the_goal_fields(tmp_path):
     _, w = behind_world("box_bookcase", 2)
-    old = HPR.build_problem(tmp_path / "old", w, BSW, cmd=0.25, seed=0)
+    old = HPR.build_problem(tmp_path / "old", w, BSW, cmd=0.25, seed=0, task="box_bookcase")
     P_old = _read(old)
     goal = HG.goal_spec_of_task(dict(goal=dict(crate_pose=P_old["goal_crate_pose"], base_pose_route_end=P_old["goal"]["base_pose"]), supports=dict(goal="bookcase_l1_floor")))
     r = goal.obj_region
     import dataclasses
     from world_model.v2.core.types import PoseRegion
     moved = dataclasses.replace(goal, obj_region=PoseRegion("world", (r.lo[0] + 0.02, r.lo[1] - 0.01, r.lo[2]), (r.hi[0] + 0.02, r.hi[1] - 0.01, r.hi[2]), r.yaw))
-    new = HPR.build_problem(tmp_path / "moved", w, BSW, cmd=0.25, seed=0, goal=moved)
+    new = HPR.build_problem(tmp_path / "moved", w, BSW, cmd=0.25, seed=0, goal=moved, task="box_bookcase")
     P_new = _read(new)
     diff = {k for k in P_old if P_old[k] != P_new[k]}
     assert diff == {"goal_crate_pose", "goal"}, diff
@@ -57,9 +57,9 @@ def test_a_different_goal_region_changes_only_the_goal_fields(tmp_path):
 def test_another_goal_support_is_refused(tmp_path):
     import dataclasses
     _, w = behind_world("box_bookcase", 2)
-    old = HPR.build_problem(tmp_path / "old", w, BSW, cmd=0.25, seed=0)
+    old = HPR.build_problem(tmp_path / "old", w, BSW, cmd=0.25, seed=0, task="box_bookcase")
     P = _read(old)
     goal = HG.goal_spec_of_task(dict(goal=dict(crate_pose=P["goal_crate_pose"], base_pose_route_end=P["goal"]["base_pose"]), supports=dict(goal="bookcase_l1_floor")))
     with pytest.raises(PlanRefused) as e:
-        HPR.build_problem(tmp_path / "x", w, BSW, cmd=0.25, seed=0, goal=dataclasses.replace(goal, support_id="counter2"))
+        HPR.build_problem(tmp_path / "x", w, BSW, cmd=0.25, seed=0, goal=dataclasses.replace(goal, support_id="counter2"), task="box_bookcase")
     assert e.value.info["reason"] == "goal_support"

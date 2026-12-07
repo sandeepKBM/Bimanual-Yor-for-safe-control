@@ -20,9 +20,18 @@ from pathlib import Path
 
 TASK = "box_bookcase"
 OUT_DIR = Path(__file__).resolve().parents[2] / "stack" / "proposer" / "fixtures" / "geo_boxes"
-ROLES = {"crate": ["carried"], "counter": ["start_support"], "bookcase_l1_floor": ["goal_support"]}
-CARRIES = {"counter": ("crate",)}   # a support's box also encloses what rests on it (an annotator boxes the whole counter; a tight box of the visible part is smaller than the crate's box and would win the crate's pixels)
-KINDS = {"crate": "object", "counter": "support", "bookcase_l1_floor": "support"}
+
+
+def scene_names(task):
+    """-> (roles, kinds, carries) of a task's scene, by sim entity name: the carried object (carried), the start support's geom (start_support), the goal support's geom (goal_support, none when the goal IS
+    the start support: the fixed tray / pot tasks).  carries: a support's box also encloses what rests on it (an annotator boxes the whole counter; a tight box of the visible part is smaller than the
+    crate's box and would win the crate's pixels)."""
+    from world_model.v2.core.worlds import base_scene as B
+    goal = next(s["geom"] for s in B.scene_of(task)["supports"] if s.get("goal"))
+    roles = {B.CARRIED: ["carried"], B.START_GEOM: ["start_support"]}
+    if goal != B.START_GEOM:
+        roles[goal] = ["goal_support"]
+    return roles, {B.CARRIED: "object", B.START_GEOM: "support", goal: "support"}, {B.START_GEOM: (B.CARRIED,)}
 
 
 def out_dir_of(task):
@@ -35,6 +44,7 @@ def fixture_from_views(world_i, views, geom_ent, size, task=TASK):
     """-> the fixture dict for one world from segmentation views (pure: no simulation)."""
     from world_model.v2.backends import geom_bind as GB
     pix = GB._pixels(views, geom_ent)
+    ROLES, KINDS, CARRIES = scene_names(task)
     ents = []
     for n in sorted(set(geom_ent.values())):
         boxes = {}
@@ -60,7 +70,7 @@ def make(world_i, out_dir=None, size=None, task=TASK):
     w, m, d = S._scene(task, world_i)
     size = PI.room_size() if size is None else size
     views = GB.segmentation_views(m, d, w, size=size)
-    gm = GB.sim_geom_map(m)
+    gm = GB.sim_geom_map(m, task)
     fx = fixture_from_views(world_i, views, gm, size, task)
     b = GB.bind_from_views(dict(entities=fx["entities"]), views, gm)
     if b.refusal is not None:

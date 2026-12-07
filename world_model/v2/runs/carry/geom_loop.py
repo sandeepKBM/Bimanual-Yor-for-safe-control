@@ -54,6 +54,7 @@ def err_table_path(noise):
 class GeoCfg:
     spec: str                                 # "mock:geo" | "mock:geo:<variant>" | "claude:claude-sonnet-5-5:high"
     cache_dir: Path | str
+    task: str                                 # a registered carry task (core/tasks.TASKS); no default
     offline: bool = False
     noise: str = "clean"                      # "clean" | "zed2i_lab"
     noise_seed: int = 0                       # Run 3: base 1000 + world (ASSUMED: disjoint from the study seeds 0..3)
@@ -63,7 +64,6 @@ class GeoCfg:
     callback_timeout_s: float = 300.0
     request_timeout_s: float | None = None    # per live request (None = the backend's default)
     out_dir: Path | str = "."
-    task: str = "box_bookcase"
     review_base_clearance_m: float | None = None   # DIAGNOSTIC ONLY (USER 11-23 "Search + review the 5 mm"): the base-move sweep clearance in place of CLEARANCE_MIN (5 mm ASSUMED); recorded
     exact_readings: bool = False              # TEST-ONLY (never an env var, not a run3_geo flag): every Reading = the TRUE value, half-width 0, so the measured set is a point at the truth
 
@@ -149,14 +149,14 @@ class _Run:
         self.errs, self.ns = GPR.err_table_from_study(path)
         self.errs, self.ns = GPR.scene_tables(self.errs, self.ns, GPR.scene_kind(task))      # '<kind>:<target>' entries of the tray / pot / box scenes (plain keys = the fallback); box_bookcase: unchanged
         self.rec["geometry"]["err_table"] = dict(path=str(path), sha256=_sha(path), tag="MEASURED nero/results/geom_noise_2026-11-19 (worlds 0..49: IN-SAMPLE for Run 3)")
-        self.m, self.d = BSC._settled(self.world)                              # the TRUE scene, exactly as the photos show it (sim only: photos, segmentation, point clouds)
+        self.m, self.d = BSC._settled(self.world, task)                              # the TRUE scene, exactly as the photos show it (sim only: photos, segmentation, point clouds)
         pi = PI.render_views(task, i, "room4", Path(g.out_dir) / "photos" / f"w{i:02d}")
         self.paths, self.cams = list(pi.paths), list(pi.cameras)
         if len(self.paths) != 4 or not all(Path(p).exists() for p in self.paths):
             raise _Refuse("error", f"photos: {len(self.paths)} paths, cameras {self.cams}", "pre")
         self.rec["geometry"]["photos"] = dict(cameras=self.cams, paths=self.paths, size=list(pi.size), assumptions=_jsonable(pi.assumptions))
         self.views = GB.segmentation_views(self.m, self.d, self.world)
-        self.geom_ent = GB.sim_geom_map(self.m)
+        self.geom_ent = GB.sim_geom_map(self.m, task)
         self.be = self.PP.make_backend(g.spec, Path(g.cache_dir), g.offline, g.request_timeout_s)
         self.PS = PS
 
@@ -257,7 +257,7 @@ class _Run:
             if self.g.exact_readings:
                 out = self._exact_scene(mapping, ent)
             else:
-                out = GPR.run_scene(self.m, self.d, self.world, self.gs, self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent)
+                out = GPR.run_scene(self.m, self.d, self.world, self.gs, self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent, task=self.task)
             self.probed.add(ent)
             parts = self.binding.report.get("parts", {})
             self.probed.update(next(([n] + ls for n, ls in parts.items() if ent == n or ent in ls), [ent]))   # the parts of a multi-part entity are measured by the same probe
@@ -275,7 +275,7 @@ class _Run:
         from world_model.v2.core import geometry as G
         if EXACT_TRUTH is None:
             raise RuntimeError("exact_readings needs geom_loop.EXACT_TRUTH (a TEST-ONLY hook (m, d, sim_name) -> dict of the 7 true fields) set by the caller; the loop source never reads the truth")
-        scratch = GPR.run_scene(self.m, self.d, self.world, copy.deepcopy(self.gs), self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent)
+        scratch = GPR.run_scene(self.m, self.d, self.world, copy.deepcopy(self.gs), self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent, task=self.task)
         out = []
         for e, f, r0 in scratch:
             tb = EXACT_TRUTH(self.m, self.d, mapping[e])
@@ -495,7 +495,9 @@ class _Run:
         method = P.PROBE_METHOD
         cal = P.load_calib(P.default_calib(method), method)["eps"]
         eps_lo, eps_free = float(cal["EPS_LO"]), float(cal["EPS_FREE"])
-        ep = CR.CarryEpisode(self.world, m_hat=0.0, fric_comp=True, weld_solref=CC.WELD_STIFF, wp=wp0, base="swerve", goal_support=TK.task(task).goal_support)
+        td = TK.task(task)
+        # a base task runs on the swerve base towards its goal support; a fixed-base task (td.base == "") on the fixed scene, no base command (probe_select.fixed_job's Ctx: behind=False)
+        ep = CR.CarryEpisode(self.world, m_hat=0.0, fric_comp=True, weld_solref=CC.WELD_STIFF, wp=wp0, **(dict(base=td.base, goal_support=td.goal_support) if td.base else {}))
         ep.mark_contents("start")
         slog = self.static_log
 
@@ -533,9 +535,11 @@ class _Run:
         plan["plan_dict"] = plan_pd                                    # the MODEL's form (its own support names); compile paths canonicalise
         plan["proposer"] = dict(spec=g.spec, cache=str(g.cache_dir), offline=bool(g.offline), budget=self.plan_bud, scene_facts=facts, callback=ch)
         ctx = PS.Ctx(task=task, pt=bt, i=self.i, seed=seed, ep=ep, world=self.world, plan=plan, eps_lo=eps_lo, eps_free=eps_free, static=static, cmax=cmax, check=check, method=method, adaptive=True,
-                     behind=True, cmd=lambda lo, hi: BE.pick_command(task, CS.upper_spec(task, lo, hi, gw), None, SOURCE, world=gw),
-                     cmd_wp=lambda lo, hi, wp_: BE.pick_command(task, CS.upper_spec(task, lo, hi, gw), None, SOURCE, wp=wp_, world=gw),
-                     at_cmd=at_cmd, rows_json=BJ._rows_json, pre_rows=pre_rows, check_world=gw)
+                     behind=bool(td.base),
+                     **(dict(cmd=lambda lo, hi: BE.pick_command(task, CS.upper_spec(task, lo, hi, gw), None, SOURCE, world=gw),
+                             cmd_wp=lambda lo, hi, wp_: BE.pick_command(task, CS.upper_spec(task, lo, hi, gw), None, SOURCE, wp=wp_, world=gw),
+                             at_cmd=at_cmd) if td.base else {}),
+                     rows_json=BJ._rows_json if td.base else None, pre_rows=pre_rows, check_world=gw)
         return ctx, ep
 
 

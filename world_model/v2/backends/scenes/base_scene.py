@@ -189,6 +189,20 @@ def build_spec(world, second_table=True, base="swerve", retreat=None, advance=No
     return spec
 
 
+def build_kw(task):
+    """build_spec keywords of a TASK's scene: its own scene (TaskDef.scene) and its base (swerve for a base task, "fixed" otherwise)."""
+    from world_model.v2.core import tasks as TK
+    td = TK.task(task)
+    return dict(scene=scene_of(td), base=td.base or "fixed")
+
+
+def episode_kw(task):
+    """make_ep keywords of a TASK: the base and whether the scene has its second table (a mirror_counter support; no second table on the fixed base)."""
+    from world_model.v2.core import tasks as TK
+    td = TK.task(task)
+    return dict(base=td.base or "fixed", second_table=bool(td.base))
+
+
 def place_pose_xy(world, scene=None):
     """world xy of the obj frame origin on the goal support of the scene (the ONE implementation; base_sweep / geom_world delegate): `mirror_counter` = the pick pose mirrored about
     mirror_centre() + c2_dxy; `shelf_unit` = the end of the insert (bookcase_geometry goal_xy)."""

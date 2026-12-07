@@ -4,15 +4,16 @@ Same call signatures as adapters/base_sweep.py (supports, goal, object_box, requ
 place_pose_xy), but the scene geometry comes from a `stack.geometry.GeometrySet` (one Interval per field per entity), never from the sim world.
 
 `world` = a `GeomWorld`:
-    gs          GeometrySet   the measured set (entities: the carried crate, the start support "counter", the goal support, the other boards)
-    task        str           task name (stack/tasks.py); only used to build the default base_world
+    gs          GeometrySet   the measured set (entities: the carried object, the start support, the goal support (the scene support flagged `goal: true`; none needed when it IS the start support), the other boards)
+    task        str           task name (core/tasks.TASKS; required): its scene (envs/<task>/task.yaml `scene:`) names the start support, the goal support and the scene geoms; also builds the default base_world
     base_world  BoxWorld      NON-geometry facts only (contents, masses, friction, bookcase flag, robot side).  Default = contents_specs.build_world(task) (the nominal,
                               not any drawn world).  Every GEOMETRY field of it (obj_xy, obj_yaw, box_outer, counter_centre, counter_half, bc_dxy, bc_yaw, bc_l1_h,
                               c2_dxy) is OVERWRITTEN from the set, so the set backend never reads a true value.
     entity_geom dict          set entity name -> scene geom name; default = the entity's own name, except the role defaults below (and "pan_table" -> "pan_table_top").
-Roles: carried = the crate; goal_support = scene geom nero/base/scene.GOAL_GEOMS[...] ("bookcase_l1_floor" or "counter2"); START SUPPORT (GeometrySet has no such role
-yet, REPORTED gap): the kind=="support" entity without the goal_support role that maps to the scene geom "counter" (by name, or entity_geom), else the only such
-kind=="support" entity; ValueError when that is ambiguous.
+Roles: carried = the carried object (crate, tray or pot: the pot as its bounding square, USER 2026-12-06; the mugs are task data, never entities); goal_support = the geom of the scene support
+flagged `goal: true` (the shelf_unit floor board, the mirror counter, the wall shelf, or the start counter itself for the fixed tray / pot tasks); START SUPPORT = the geom of the scene support named
+TaskDef.start_support: the kind=="support" entity without the goal_support role that maps to it (by name, or entity_geom), else the only such kind=="support" entity; ValueError when that is
+ambiguous.  Fixed-base tasks (TaskDef.base == ""): the base-route calls (start_pose, hold_q of a moved base, sweep) are not defined and raise NotImplementedError; the support, bounds and goal queries are.
 
 Values:
   POINT (planning)  the interval MIDPOINT of every field (ASSUMED planning point, USER default 11-20).  supports / goal / object_box / required_end_pose / support_geo /
@@ -94,7 +95,7 @@ def _base_non_geometry(bw):
 @dataclass
 class GeomWorld:
     gs: object
-    task: str = "box_bookcase"
+    task: str
     base_world: object = None
     entity_geom: dict = field(default_factory=dict)
     base_dpose: tuple = (0.0, 0.0, 0.0)             # MODEL: same meaning as scenes.Common.base_dpose (dx m, dy m, dyaw DEG of the base from the scene's start pose); part of the key
@@ -104,8 +105,6 @@ class GeomWorld:
         if self.base_world is None:
             from world_model.v2.backends import contents_specs as CS
             self.base_world = CS.build_world(self.task)
-        if not hasattr(self.base_world, "box_outer"):
-            raise NotImplementedError("geom_world supports crate (BoxWorld) tasks only")
         self.base_dpose = tuple(float(v) for v in self.base_dpose)
 
     # ------------------------------------------------------------------------------------------------ key (M6, 11-20): the SET, never a true value
@@ -154,37 +153,85 @@ def carried_entity(gw):
     return _role(gw, "carried")
 
 
+def _td(gw):
+    from world_model.v2.core import tasks as TK
+    return TK.task(gw.task)
+
+
+def scene(gw):
+    """the task's scene (core/worlds/base_scene.scene_of dict)."""
+    return BS.scene_of(gw.task)
+
+
+def goal_support_def(gw):
+    """the scene support flagged `goal: true` (support dict: name, type, geom, ...); ValueError unless exactly one."""
+    g = [s for s in scene(gw)["supports"] if s.get("goal")]
+    if len(g) != 1:
+        raise ValueError(f"task {gw.task!r}: the scene needs exactly one support flagged goal: true, has {[s['name'] for s in g]}")
+    return g[0]
+
+
+def goal_key(gw):
+    """the name of the goal support (the key of supports() / geo_bounds())."""
+    return goal_support_def(gw)["name"]
+
+
+def start_key(gw):
+    """the name of the start support (TaskDef.start_support)."""
+    return _td(gw).start_support
+
+
+def start_geom_name(gw):
+    """the scene geom of the start support."""
+    g = [s["geom"] for s in scene(gw)["supports"] if s["name"] == start_key(gw)]
+    if len(g) != 1:
+        raise ValueError(f"task {gw.task!r}: start support {start_key(gw)!r} is not a support of its scene")
+    return g[0]
+
+
+def goal_is_start(gw):
+    """True when the goal support IS the start support (the fixed tray / pot tasks move the object on the same counter): the set needs no goal_support entity."""
+    return goal_key(gw) == start_key(gw)
+
+
+def is_fixed(gw):
+    """a fixed-base task (TaskDef.base == '')."""
+    return not _td(gw).base
+
+
 def goal_entity(gw):
+    if goal_is_start(gw) and len(gw.gs.entities_with_role("goal_support")) != 1:
+        return start_support_entity(gw)
     return _role(gw, "goal_support")
 
 
 def goal_geom_name(gw):
-    return BS.GOAL_GEOMS["bookcase_l1" if BS.is_bookcase(gw.base_world) else "counter2"]
+    return goal_support_def(gw)["geom"]
 
 
 def start_support_entity(gw):
     """START SUPPORT: the entity with the role "start_support" (exactly one); with no such entity the legacy rule: the kind=='support' entity that is not the goal support and maps to the
-    scene geom 'counter'; else the only such entity."""
+    start geom of the scene (start_geom_name); else the only such entity."""
     roled = gw.gs.entities_with_role("start_support")
     if len(roled) == 1:
         return roled[0].name
     if len(roled) > 1:
         raise GeometryMissing(f"role 'start_support': need exactly one entity in the set, have {[e.name for e in roled]}")
-    goal = goal_entity(gw)
+    goal = None if goal_is_start(gw) else goal_entity(gw)
     cands = [e.name for e in gw.gs.entities.values() if e.kind == "support" and e.name != goal]
-    named = [n for n in cands if geom_of(gw, n) == "counter"]
+    named = [n for n in cands if geom_of(gw, n) == start_geom_name(gw)]
     if len(named) == 1:
         return named[0]
     if len(cands) == 1:
         return cands[0]
-    raise ValueError(f"start support is ambiguous: candidates {cands} (name one 'counter' or pass entity_geom)")
+    raise ValueError(f"start support is ambiguous: candidates {cands} (name one {start_geom_name(gw)!r} or pass entity_geom)")
 
 
 class BindingMismatch(GeometryMissing):
-    """BINDING error (USER 11-22 'Both'): the sim `counter` fields must come from the entity bound to the sim geom `counter`.  Raised when no non-carried entity (or more than one) is bound to
-    `counter`, or when the start_support role sits on a different entity.  Structured: role, entity (the role's entity or None), bound_geom (its geom), expected_geom, counter_entities."""
+    """BINDING error (USER 11-22 'Both'): the sim start-support fields must come from the entity bound to the start support's sim geom (start_geom_name).  Raised when no non-carried entity (or more
+    than one) is bound to it, or when the start_support role sits on a different entity.  Structured: role, entity (the role's entity or None), bound_geom (its geom), expected_geom, counter_entities."""
 
-    def __init__(self, why, role="start_support", entity=None, bound_geom=None, expected_geom="counter", counter_entities=()):
+    def __init__(self, why, role="start_support", entity=None, bound_geom=None, expected_geom=None, counter_entities=()):
         super().__init__(why)
         self.role, self.entity, self.bound_geom, self.expected_geom = role, entity, bound_geom, expected_geom
         self.counter_entities = list(counter_entities)
@@ -195,20 +242,21 @@ class BindingMismatch(GeometryMissing):
 
 
 def counter_entity(gw):
-    """the entity whose readings fill the sim `counter` fields: the non-carried entity bound (geom_of) to the sim geom 'counter'.  BindingMismatch unless exactly one is, and unless the
-    start_support role (or, with no such role, start_support_entity's fallback choice) is that entity."""
-    bound = [n for n, e in gw.gs.entities.items() if "carried" not in e.roles and geom_of(gw, n) == "counter"]
+    """the entity whose readings fill the sim start-support (counter) fields: the non-carried entity bound (geom_of) to the start support's sim geom.  BindingMismatch unless exactly one is, and
+    unless the start_support role (or, with no such role, start_support_entity's fallback choice) is that entity."""
+    sg = start_geom_name(gw)
+    bound = [n for n, e in gw.gs.entities.items() if "carried" not in e.roles and geom_of(gw, n) == sg]
     try:
         role_ent = start_support_entity(gw)
     except ValueError:
         role_ent = None
     roled = gw.gs.entities_with_role("start_support")
     if len(bound) != 1:
-        raise BindingMismatch(f"binding: {len(bound)} non-carried entities are bound to the sim geom 'counter': {bound} (need exactly one; start_support entity {role_ent!r} bound to {geom_of(gw, role_ent) if role_ent else None!r})",
-                              entity=role_ent, bound_geom=geom_of(gw, role_ent) if role_ent else None, counter_entities=bound)
+        raise BindingMismatch(f"binding: {len(bound)} non-carried entities are bound to the sim geom {sg!r}: {bound} (need exactly one; start_support entity {role_ent!r} bound to {geom_of(gw, role_ent) if role_ent else None!r})",
+                              entity=role_ent, bound_geom=geom_of(gw, role_ent) if role_ent else None, expected_geom=sg, counter_entities=bound)
     if role_ent is not None and role_ent != bound[0] and (roled or role_ent):
-        raise BindingMismatch(f"binding: role 'start_support' is on entity {role_ent!r} (bound to {geom_of(gw, role_ent)!r}) but the entity bound to the sim geom 'counter' is {bound[0]!r}",
-                              entity=role_ent, bound_geom=geom_of(gw, role_ent), counter_entities=bound)
+        raise BindingMismatch(f"binding: role 'start_support' is on entity {role_ent!r} (bound to {geom_of(gw, role_ent)!r}) but the entity bound to the sim geom {sg!r} is {bound[0]!r}",
+                              entity=role_ent, bound_geom=geom_of(gw, role_ent), expected_geom=sg, counter_entities=bound)
     return bound[0]
 
 
@@ -221,7 +269,7 @@ def geom_of(gw, name):
     if "goal_support" in e.roles:
         return goal_geom_name(gw)
     if "start_support" in e.roles:
-        return "counter"
+        return start_geom_name(gw)
     return _DEFAULT_GEOM.get(name, name)
 
 
@@ -328,11 +376,15 @@ def object_box_bounds(world):
 
 # ------------------------------------------------------------------------------------------------------------------------------ the point / grown sim worlds
 def _goal_kw(gw, obj_xy, box_outer, counter_centre, counter_half):
-    """the sim-world fields that place the GOAL support (bookcase: bc_dxy / bc_yaw / bc_l1_h; counter 2: c2_dxy) for a crate at obj_xy with outer size box_outer: the scene builders place
-    them RELATIVE to the crate / counter, so a member world with the crate elsewhere needs these recomputed to keep the goal support where the set puts it."""
+    """the sim-world fields that place the GOAL support, by the type of the scene's goal support (bookcase = shelf_unit: bc_dxy / bc_yaw / bc_l1_h; counter 2 = mirror_counter: c2_dxy; wall_shelf: the
+    shelf_* fields; the start counter itself: none) for a crate at obj_xy with outer size box_outer: the scene builders place them RELATIVE to the crate / counter, so a member world with the crate
+    elsewhere needs these recomputed to keep the goal support where the set puts it."""
     kw = {}
+    typ = goal_support_def(gw)["type"]
+    if goal_is_start(gw):                                          # the goal is the start support: its fields are the counter fields
+        return kw
     g = _mid(gw, goal_entity(gw))
-    if BS.is_bookcase(gw.base_world):
+    if typ == "shelf_unit":
         mc = BS.mirror_centre(BS.BC_RETREAT_M, BS.BC_ADVANCE_M)
         xr, yr = BS.mirror(np.asarray(obj_xy), mc)
         x_nom = xr - box_outer[0] / 2 - BS.bc_dim(gw.base_world, "gap_m") - BS.bc_dim(gw.base_world, "depth") / 2          # bookcase centre x at bc_dxy = 0 (scene.bookcase_geometry)
@@ -342,9 +394,14 @@ def _goal_kw(gw, obj_xy, box_outer, counter_centre, counter_half):
         if mids:
             mb = _mid(gw, mids[0])
             kw["bc_l1_h"] = float(mb["cz"] - mb["sz"] / 2 - (counter_centre[2] + counter_half[2]))      # z_mid_bot - z_floor (z_floor = counter top, MODEL)
-    else:
+    elif typ == "mirror_counter":
         cc = BS.mirror(np.asarray(counter_centre[:2]), BS.mirror_centre())
         kw["c2_dxy"] = (float(g["cx"] - cc[0]), float(g["cy"] - cc[1]))
+    elif typ == "wall_shelf":                                      # MODEL: the shelf slab (axis-aligned) = contents scene fields shelf_x / shelf_yc / shelf_yhalf / shelf_top / shelf_t
+        kw.update(shelf_x=(float(g["cx"] - g["sx"] / 2), float(g["cx"] + g["sx"] / 2)), shelf_yc=float(g["cy"]), shelf_yhalf=float(g["sy"] / 2),
+                  shelf_top=float(g["cz"] + g["sz"] / 2), shelf_t=float(g["sz"]))
+    else:
+        raise NotImplementedError(f"goal support type {typ!r}: no set-world field mapping")
     return kw
 
 
@@ -356,11 +413,14 @@ def _sim_world(gw, grown=False):
     car = carried_entity(gw)
     m = _mid(gw, car)
     ob = (field_bounds(gw, car)["sx"][1], field_bounds(gw, car)["sy"][1], field_bounds(gw, car)["sz"][1]) if grown else (m["sx"], m["sy"], m["sz"])
-    kw = dict(obj_xy=(m["cx"], m["cy"]), obj_yaw=float(m["yaw"]), box_outer=tuple(float(v) for v in ob), base_dpose=tuple(gw.base_dpose))
+    ob = tuple(float(v) for v in ob)
+    kw = dict(obj_xy=(m["cx"], m["cy"]), obj_yaw=float(m["yaw"]), base_dpose=tuple(gw.base_dpose))
+    if hasattr(base, "box_outer"):                                 # MODEL: a crate world takes the measured outer size; the tray and the pot are the task's fixed object model (not drawn, USER 2026-12-06): the measured size only enters the hulls and margins
+        kw["box_outer"] = ob
     c = _mid(gw, counter_entity(gw))
     kw["counter_centre"] = (c["cx"], c["cy"], c["cz"])
     kw["counter_half"] = (c["sx"] / 2, c["sy"] / 2, c["sz"] / 2)
-    kw.update(_goal_kw(gw, kw["obj_xy"], kw["box_outer"], kw["counter_centre"], kw["counter_half"]))
+    kw.update(_goal_kw(gw, kw["obj_xy"], ob, kw["counter_centre"], kw["counter_half"]))
     if grown:                                                      # USER 11-23: the grown crate rests on the grown (capped) counter top, so the grown scene starts without overlap
         hb = grown_boxes(gw)[counter_entity(gw)]
         top = float(hb["centre"][2] + hb["half"][2])
@@ -406,7 +466,7 @@ def _apply_grown(spec, gw, strict=True):
 
 
 def _grown_spec(gw, strict=True, **kw):
-    return _apply_grown(BS.build_spec(grown_world(gw), **kw), gw, strict)
+    return _apply_grown(BS.build_spec(grown_world(gw), **dict(BS.build_kw(gw.task), **kw)), gw, strict)
 
 
 @_guard
@@ -418,7 +478,7 @@ def compose(world, strict=True, **kw):
 @_guard
 def uncovered_geoms(world):
     """scene geoms (collidable static boxes) that no entity of the set covers; compose(strict=True) raises when this is not empty."""
-    spec = BS.build_spec(grown_world(world))
+    spec = BS.build_spec(grown_world(world), **BS.build_kw(world.task))
     cov = {geom_of(world, n) for n in world.gs.entities}
     return sorted(g.name for g in spec.worldbody.geoms
                   if g.type == mujoco.mjtGeom.mjGEOM_BOX and (g.contype or g.conaffinity) and g.name and g.name != "floor" and g.name not in cov)
@@ -433,11 +493,11 @@ def _episode(gw):
         orig = BS.build_spec
 
         def patched(world, **kw):
-            spec = orig(world, **kw)
+            spec = orig(world, **dict(BS.build_kw(gw.task), **kw) if world == gwd else kw)
             return _apply_grown(spec, gw, True) if world == gwd else spec          # other worlds (e.g. nyu_hold's solver fingerprint) stay untouched
         BS.build_spec = patched
         try:
-            ep = _make_ep(gwd, hq_point)
+            ep = _make_ep(gwd, hq_point, gw.task)
         finally:
             BS.build_spec = orig
         _settle_guard(gw, ep)
@@ -456,10 +516,12 @@ def _pivots(ep):
 
 
 def _settle_guard(gw, ep):
-    """refuse (GrownSceneInconsistent) when the grown-scene settle moved the robot: its steer pivots differ from those of the nominal scene's settle (same base_dpose) by more than
+    """(swerve-base tasks) refuse (GrownSceneInconsistent) when the grown-scene settle moved the robot: its steer pivots differ from those of the nominal scene's settle (same base_dpose) by more than
     SETTLE_MOVE_MAX_M.  A moved robot makes start_pose (yaw read from the pivots) and sweep (starts from the settled qpos) wrong; the message names the deepest robot-vs-scene
     penetrations at the settle start."""
     ref = BSW._episode(replace(gw.base_world, base_dpose=tuple(float(v) for v in gw.base_dpose)))
+    if is_fixed(gw):                                               # no swerve base: no steer pivots to compare
+        return
     mv = float(np.max(np.linalg.norm(_pivots(ep) - _pivots(ref), axis=1)))
     if mv <= SETTLE_MOVE_MAX_M:
         return
@@ -501,7 +563,7 @@ def _pinned_settle(m, d, seconds=1.0):
     return float(np.linalg.norm(d.xpos[b] - p0))
 
 
-def _make_ep(world, point):
+def _make_ep(world, point, task):
     """as base_sweep._episode, on the (patched) grown scene.  The arms start at the hold pose of the POINT world, solved on the nominal scene (NOT the grown scene: the hold
     pose needs >= 5 mm clearance there, and the grown boards can take it away; sweep() sets the arm joints itself)."""
     import json
@@ -519,7 +581,7 @@ def _make_ep(world, point):
     orig_settle = SC0.settle
     SC0.settle = _pinned_settle                                    # the CarryEpisode built below settles through SC.settle (backends/carry/carry.py)
     try:
-        ep = SM.make_ep(world, hold_q=hq)
+        ep = SM.make_ep(world, hold_q=hq, **BS.episode_kw(task))
     finally:
         SC0.settle = orig_settle
     mujoco.mj_forward(ep.m, ep.d)
@@ -534,14 +596,14 @@ def world_default(task):
 @_guard
 def supports(world):
     """POINT (midpoints): {"counter": dict(top, x, y), <goal>: dict(top, x, y, yaw, centre, half, ...)}, base_sweep.supports' format (scene.support_tops_behind of the point world)."""
-    return BS.support_tops_behind(point_world(world))
+    return BS.support_tops_behind(point_world(world), scene(world))
 
 
 @_guard
 def supports_bounds(world):
     """BOUNDS: {"counter": dict(top=(lo, hi), outer=hull_box, inner=inner_box, yaw=(lo, hi)), goal key: same}.  top = [cz_lo + sz_lo/2, cz_hi + sz_hi/2]."""
     out = {}
-    for key, ent in (("counter", counter_entity(world)), ("bookcase_l1" if BS.is_bookcase(world.base_world) else "counter2", goal_entity(world))):
+    for key, ent in ((start_key(world), counter_entity(world)), (goal_key(world), goal_entity(world))):
         b = field_bounds(world, ent)
         out[key] = dict(entity=ent, top=(b["cz"][0] + b["sz"][0] / 2, b["cz"][1] + b["sz"][1] / 2), outer=hull_box(world, ent), inner=inner_box(world, ent), yaw=b["yaw"])
     return out
@@ -550,6 +612,7 @@ def supports_bounds(world):
 @_guard
 def start_pose(world):
     """MODEL (the robot, not the set): (x, y, yaw) of the base rotation centre at the start of `world` (its base_dpose added, as base_sweep.start_pose)."""
+    _no_base(world)
     c, _ = BS.base_geometry()
     dx, dy, dyaw = (float(v) for v in world.base_dpose)
     w0 = replace(world, base_dpose=(0.0, 0.0, 0.0)) if (dx, dy, dyaw) != (0.0, 0.0, 0.0) else world       # as base_sweep.start_pose: the scene's own yaw, then the base_dpose
@@ -577,13 +640,14 @@ def members(world):
     out, seen = [], set()
 
     def add(w):
-        k = (tuple(float(v) for v in w.obj_xy), float(w.obj_yaw), tuple(float(v) for v in w.box_outer))
+        k = (tuple(float(v) for v in w.obj_xy), float(w.obj_yaw), tuple(float(v) for v in getattr(w, "box_outer", ())))
         if k not in seen:
             seen.add(k)
             out.append(w)
 
     def member(xy, yaw, size):
-        return replace(pw, obj_xy=xy, obj_yaw=float(yaw), box_outer=size, **_goal_kw(world, xy, size, pw.counter_centre, pw.counter_half))
+        return replace(pw, obj_xy=xy, obj_yaw=float(yaw), **(dict(box_outer=size) if hasattr(pw, "box_outer") else {}),         # tray / pot: the object model is fixed, only the pose varies
+                       **_goal_kw(world, xy, size, pw.counter_centre, pw.counter_half))
 
     add(pw)
     for size in (lo, hi):
@@ -615,8 +679,20 @@ def hold_report(world, q=None, grasp=None, base_pose=None):
     return out
 
 
+def _no_base(world):
+    if is_fixed(world):
+        raise NotImplementedError(f"task {world.task!r} has a fixed base: the base-route calls (start_pose, required_end_pose, sweep, hold_q of a moved base) are not defined")
+
+
 @_guard
 def goal(world):
+    """base task: base_sweep.goal at the point world (the route end, heading, place pose).  Fixed-base task: dict(goal_xy, support, base=False): the object start + the kind's goal offset
+    (core/tasks.GOAL_DXY, as proposer/prompt._spec_fixed), on the scene's goal support."""
+    if is_fixed(world):
+        from world_model.v2.core import tasks as TK
+        ox, oy = (float(v) for v in object_box(world)["xy"][:2])
+        dx, dy = TK.GOAL_DXY[_td(world).kind]
+        return dict(goal_xy=(ox + float(dx), oy + float(dy)), support=goal_key(world), base=False)
     _episode(world)
     return BSW.goal(point_world(world))
 
@@ -629,6 +705,7 @@ def object_box(world):
 
 @_guard
 def required_end_pose(world, off_xy=(0.0, 0.0)):
+    _no_base(world)
     _episode(world)
     return BSW.required_end_pose(point_world(world), off_xy)
 
@@ -656,6 +733,7 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
     """base_sweep.sweep on the GROWN scene (crate at its upper size; arms at hold_q(world) of the point world unless q_hold is given).  M3: the load group's distances are reduced by
     load_margin(world) (the crate's position half-widths and its yaw swept at the half diagonal), so a pass means every member of the set clears by the same margin (MODEL).
     **kw: load_rides, q_per_pose, claw_frac (as base_sweep.sweep); a caller-given load_margin is ADDED to the set's."""
+    _no_base(world)
     qh = q_hold if q_hold is not None else hold_q(world)         # raises nyu_hold.GraspUnreachable when the hold pose cannot be solved (the episode's capture arm pose is a geometry carrier only)
     _episode(world)
     kw["load_margin"] = float(kw.get("load_margin", 0.0)) + load_margin(world)
@@ -666,7 +744,7 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
 @_guard
 def start_support(world):
     """POINT: the start support (counter 1): dict(top, x, y), as base_sweep.start_support (read here so Rule 1's start landing has no second reader of the counter)."""
-    return supports(world)["counter"]
+    return supports(world)[start_key(world)]
 
 
 @_guard
@@ -699,14 +777,14 @@ def geo_bounds(world):
     """BOUNDS (the measured intervals) of what the closed-form rows read; same keys as base_sweep.geo_bounds.  Fails closed (GeometryMissing) on any missing field, and on a bookcase
     goal with no `bookcase_mid` board (the roof height has no other source)."""
     gw = world
-    goal_key = "bookcase_l1" if BS.is_bookcase(gw.base_world) else "counter2"
-    sup = {"counter": _sup_bounds(gw, counter_entity(gw)), goal_key: _sup_bounds(gw, goal_entity(gw))}
-    if goal_key == "bookcase_l1":
+    gk = goal_key(gw)
+    sup = {start_key(gw): _sup_bounds(gw, counter_entity(gw)), gk: _sup_bounds(gw, goal_entity(gw))}
+    if goal_support_def(gw)["type"] == "shelf_unit":
         mids = [n for n in gw.gs.entities if geom_of(gw, n) == "bookcase_mid"]
         if not mids:
             raise GeometryMissing("bookcase roof: no entity 'bookcase_mid' in the set (the compartment roof height has no other source)")
         b = field_bounds(gw, mids[0])
-        sup[goal_key]["z_roof"] = (b["cz"][0] - b["sz"][1] / 2, b["cz"][1] - b["sz"][0] / 2)           # underside of the mid board: [cz_lo - sz_hi/2, cz_hi - sz_lo/2]
+        sup[gk]["z_roof"] = (b["cz"][0] - b["sz"][1] / 2, b["cz"][1] - b["sz"][0] / 2)           # underside of the mid board: [cz_lo - sz_hi/2, cz_hi - sz_lo/2]
     cb = field_bounds(gw, carried_entity(gw))
     crate = dict(size_lo=(cb["sx"][0], cb["sy"][0], cb["sz"][0]), size_hi=(cb["sx"][1], cb["sy"][1], cb["sz"][1]),
                  pos_hw=(0.5 * (cb["cx"][1] - cb["cx"][0]), 0.5 * (cb["cy"][1] - cb["cy"][0])), z_hw=0.5 * (cb["cz"][1] - cb["cz"][0]), yaw=0.5 * (cb["yaw"][0] + cb["yaw"][1]), yaw_hw=0.5 * (cb["yaw"][1] - cb["yaw"][0]))
@@ -740,7 +818,7 @@ def start_geo(world):
     """the oriented START landing geo (counter 1 under the crate at its start pose) + bounds, for support_row (Rule 1's set_down:start).  Point values = the midpoints."""
     gb = geo_bounds(world)
     ob = object_box(world)
-    c = gb["supports"]["counter"]
+    c = gb["supports"][start_key(world)]
     fb = field_bounds(world, c["entity"])
     return dict(sup_yaw=float(c["yaw"]), sup_centre=tuple(c["centre"]), sup_half=(0.25 * (fb["sx"][0] + fb["sx"][1]), 0.25 * (fb["sy"][0] + fb["sy"][1])),
                 obj_yaw=float(ob["yaw"]), footprint=(2 * ob["half"][0], 2 * ob["half"][1]), bounds=_bounds_dict(c, gb["crate"], gb["crate"]["pos_hw"]))

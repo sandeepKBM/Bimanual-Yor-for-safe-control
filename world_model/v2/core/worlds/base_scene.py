@@ -103,6 +103,72 @@ def goal_geom(goal_support):
     return GOAL_GEOMS[goal_support]
 
 
+# ---- the SIM entities of a task scene (what the binder and the probes name): the carried object, the contents scene's table plate, and the geoms the supports of the scene build.
+CARRIED = "crate"                  # MODEL: the sim entity of the carried object = every geom of body `obj` (box, tray, pot; the pot's lid body too); perception/carry/geom_probe.entity_geoms
+PAN_TABLE = "pan_table"            # MODEL: the contents scene's table plate (sim geom `pan_table_top`), present in every carry scene
+_SHELF_UNIT_PARTS = ("l1_base", "plinth", "mid", "top", "side_left", "side_right", "back")      # MODEL: the other boards backends/scenes/base_scene._add_bookcase builds, named `<family>_<part>`
+
+
+def _family(sup):
+    """MODEL: the family prefix of a multi-geom support = the first '_' token of its own geom name (shelf_unit geom `bookcase_l1_floor` -> `bookcase`; _add_bookcase names its boards so)."""
+    return sup["geom"].partition("_")[0]
+
+
+def support_geom_names(sup):
+    """the collidable named static geoms the scene builder makes for support `sup` (its own geom first): counter / wall_shelf = the one geom; mirror_counter = its geom + the table top
+    under it (backends/scenes/base_scene._add_mirror_counter: `counter2` -> `table2_top`); shelf_unit = its boards (mid boards of a taller unit: `<family>_mid<j>`)."""
+    t = sup["type"]
+    if t == "mirror_counter":
+        return (sup["geom"], sup["geom"].replace(sup["of"], "table") + "_top")       # the support it mirrors (`of`) names the counter part: `counter2` -> `table2`
+    if t == "shelf_unit":
+        f = _family(sup)
+        mids = tuple(f"{f}_mid{j + 1}" for j in range(1, int(sup.get("levels", 2)) - 1))
+        return (sup["geom"],) + tuple(f"{f}_{x}" for x in _SHELF_UNIT_PARTS[:3]) + mids + tuple(f"{f}_{x}" for x in _SHELF_UNIT_PARTS[3:])
+    return (sup["geom"],)
+
+
+def scene_entity_names(scene):
+    """the sim entity names of `scene` (a scene_of dict): the carried object, the table plate and every support's geoms, in that order, no repeats."""
+    out = [CARRIED, PAN_TABLE]
+    for sup in scene["supports"]:
+        out += [n for n in support_geom_names(sup) if n not in out]
+    return tuple(out)
+
+
+def all_entity_names():
+    """the union of scene_entity_names over every registered task scene (first appearance order)."""
+    out = []
+    for sc in _all_scenes().values():
+        out += [n for n in scene_entity_names(sc) if n not in out]
+    return tuple(out)
+
+
+def static_families():
+    """{sim geom name: family key} of the multi-geom supports of every task scene (the boards of one shelf_unit are one rigid piece of furniture: one assembly); a geom not in it is its own family."""
+    out = {}
+    for sc in _all_scenes().values():
+        for sup in sc["supports"]:
+            if sup["type"] == "shelf_unit":
+                out.update({n: _family(sup) for n in support_geom_names(sup)})
+    return out
+
+
+def _one_geom(role):
+    """the geom of the support named by every task's `<role>_support` (the module constant needs one value): ValueError when two tasks disagree."""
+    found = {}
+    for n, t in sorted(_TK.TASKS.items()):
+        name = getattr(t, role + "_support", "")
+        for sup in scene_of(t)["supports"]:
+            if name and sup["name"] == name:
+                found.setdefault(sup["geom"], []).append(n)
+    if len(found) != 1:
+        raise ValueError(f"the {role} support geom differs between task scenes: {found}")
+    return next(iter(found))
+
+
+START_GEOM = _one_geom("start")        # the geom of the support every carry task starts on
+
+
 def bc_dim(world, name, sup=None):
     """the bookcase dimension `name` (a key of BC_DIM_NAMES) of `world`: its own value in world.bc_dims when it has one, else the parameter `name` of the shelf_unit support `sup`
     (when given and it has it), else the module constant (read at call time)."""

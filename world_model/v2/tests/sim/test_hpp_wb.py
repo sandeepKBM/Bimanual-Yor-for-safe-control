@@ -34,7 +34,7 @@ def wb_run(tmp_path_factory):
     from world_model.v2.runs import hpp_wb_smoke as WS
     tmp_path = tmp_path_factory.mktemp("wb")
     _, w = behind_world("box_bookcase", 3, nominal=False)
-    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, seed=0, grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
+    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, seed=0, task="box_bookcase", grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
                            budget={k: SHORT_BUDGET_S for k in ("G0", "G1", "P1", "P2", "P3")})
     HPL.run(pj, parts=["G0", "G1", "G2", "P1", "P2", "P3"], cache_dir=str(tmp_path / "cache"))
     out = tmp_path / "wb.json"                                   # load_solution reads <dir>/workers/*/solution.json, then <dir>/solution.json

@@ -39,7 +39,7 @@ import numpy as np
 import mujoco
 
 from world_model.v2.backends import hpp_export as HE
-from world_model.v2.core.worlds.base_scene import GOAL_GEOMS
+from world_model.v2.core.worlds.base_scene import GOAL_GEOMS, START_GEOM, scene_of
 
 CONTACT_LIFT_M = 0.002           # USER 11-27 (approved; the HPP spike's value): the support contact surface lies this far ABOVE the real top;
 #                                  a surface exactly on the top
@@ -49,7 +49,6 @@ FLOOR_RELIEF_M = 0.001           # USER 11-27: the floor box top lies this far B
 FLOOR_HALF_M = (10.0, 10.0)      # USER 11-27: floor box half-extents x, y (covers the ~5 m scene)
 FLOOR_THICK_M = 0.1              # USER 11-27: floor box thickness
 HANDLE_CLEARANCE_M = HE.CLAW_CLEARANCE_M   # USER 11-27 (HPP pre-grasp offset only; as the gripper clearance)
-START_GEOM = "counter"
 # the jaw sign of the fixed tab grasp (gripper_base y = sign x nyu_hold.JAW): the sign nyu_hold.solve picks on box_bookcase worlds nominal, 2, 3, 9
 # (checked 2026-11-28: the hold-derived handles equal tab_handles() with these signs within 0.67 mm / 0.05 deg, the hold IK tolerance)
 GRASP_JAW_SIGN = {"left": 1.0, "right": -1.0}
@@ -64,9 +63,15 @@ def _geom_name(m, g):
     return mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g)
 
 
-def goal_geom_name(model):
-    """MODEL: the goal-support geom of the scene (bookcase task: 'bookcase_l1_floor'; else 'counter2')."""
-    return GOAL_GEOMS["bookcase_l1"] if mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, GOAL_GEOMS["bookcase_l1"]) >= 0 else GOAL_GEOMS["counter2"]
+def goal_geom_name(model, task=None):
+    """MODEL: the goal-support geom of the scene: task given = the geom of the scene support flagged `goal: true` (envs/<task>/task.yaml); else the goal geom (other than the start
+    support's) that the model holds (the bookcase scene holds one shelf_unit floor board, the table-behind scene counter 2, the fixed box scene the wall shelf)."""
+    if task is not None:
+        return next(s["geom"] for s in scene_of(task)["supports"] if s.get("goal"))
+    here = [g for g in GOAL_GEOMS.values() if g != START_GEOM and mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, g) >= 0]
+    if len(here) != 1:
+        raise ValueError(f"the scene holds {len(here)} goal-support geoms {here}: pass task=")
+    return here[0]
 
 
 def env_boxes(model, grow_m):
@@ -164,12 +169,12 @@ def _top_polygon(real_half, lift):
     return [(-hx, -hy, hz + lift), (hx, -hy, hz + lift), (hx, hy, hz + lift), (-hx, hy, hz + lift)]
 
 
-def export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact"):
+def export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact", task=None):
     """-> the path of env.urdf (see _export_env)."""
-    return _export_env(out_dir, model, grow_m, contact_geoms, grow_mode)[0]
+    return _export_env(out_dir, model, grow_m, contact_geoms, grow_mode, task)[0]
 
 
-def _export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact"):
+def _export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact", task=None):
     """-> (path of env.urdf, info = dict(links={obstacle: [link names of its grown pieces]}, real_link={support: link}, grow_mode)).  Writes
     <out_dir>/env.urdf, env.srdf -> the path of env.urdf.  contact_geoms: names of the supports that get a top contact surface (default
     START_GEOM and goal_geom_name(model)).  The surface of geom G is named "<G>_top".
@@ -186,7 +191,7 @@ def _export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact"):
     names = [b["name"] for b in boxes]
     if len(set(names)) != len(names) or any(not n for n in names):
         raise ValueError(f"obstacle geoms need unique names: {names}")
-    cg = list(contact_geoms) if contact_geoms is not None else [START_GEOM, goal_geom_name(model)]
+    cg = list(contact_geoms) if contact_geoms is not None else [START_GEOM, goal_geom_name(model, task)]
     for n in cg:
         if n not in names:
             raise KeyError(f"contact geom {n!r} is not an exported obstacle ({names})")
@@ -349,14 +354,14 @@ def _top_z(model, name):
     return float(d.geom_xpos[g][2] + model.geom_size[g][2])        # axis-aligned boxes (the supports are rotated about z only)
 
 
-def goal_crate_pose(model, robot_world, T_obj0, start_model=None):
+def goal_crate_pose(model, robot_world, T_obj0, start_model=None, task=None):
     """MODEL: T (4,4) of the crate at the goal (see the module doc) and the goal dict of base_sweep.goal(robot_world).  The rest offset (crate z -
     start support top) is read in `start_model` (the model the crate pose T_obj0 comes from; default `model`); the goal support top in `model`."""
     from world_model.v2.backends import base_sweep as BSW
     g = BSW.goal(robot_world)
     dl = float(g["heading"] - BSW.start_pose(robot_world)[2])
     Rz = HE._rpy_to_R(0.0, 0.0, dl)
-    z = _top_z(model, goal_geom_name(model)) + (T_obj0[2, 3] - _top_z(start_model or model, START_GEOM))
+    z = _top_z(model, goal_geom_name(model, task)) + (T_obj0[2, 3] - _top_z(start_model or model, START_GEOM))
     return HE._T([g["goal_xy"][0], g["goal_xy"][1], z], Rz @ T_obj0[:3, :3]), g
 
 
@@ -366,7 +371,7 @@ def _grip_geoms(ex):
     return [f"robot/{g['link']}_{g['index']}" for g in ex["geoms"] if any(k in g["link"] for k in ("gripper", "finger"))]
 
 
-def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="exact", crate_model=None, extra_env_grows=None, start_arms=None):
+def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="exact", crate_model=None, extra_env_grows=None, start_arms=None, task=None):
     """the full HPP problem files of one world under out_dir (robot/, env/, crate/, problem.json).
     scene_model: the compiled scene (TRUTH: base_sweep._episode(world).m, SET: geom_world.compose(gw)); robot_world: the sim world the robot is
     exported and positioned from (TRUTH: the world itself, SET: geom_world.point_world(gw)); hold_q = {side: (7,)} (TRUTH base_sweep.hold_q(world),
@@ -401,15 +406,15 @@ def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="e
     grows = {"main": float(grow_m), **{k: float(v) for k, v in (extra_env_grows or {}).items()}}
     envs = {}
     for k, gm_ in grows.items():
-        u, info = _export_env(out / ("env" if k == "main" else f"env_{k}"), scene_model, gm_, grow_mode=grow_mode)
+        u, info = _export_env(out / ("env" if k == "main" else f"env_{k}"), scene_model, gm_, grow_mode=grow_mode, task=task)
         envs[k] = dict(urdf=u, srdf=str(pathlib.Path(u).with_name("env.srdf")), grow_m=gm_, **info)
     env_urdf = envs["main"]["urdf"]
-    T_goal, g = goal_crate_pose(scene_model, robot_world, crate["T_obj"], start_model=cm)
+    T_goal, g = goal_crate_pose(scene_model, robot_world, crate["T_obj"], start_model=cm, task=task)
     start = dict(q_hpp=q.tolist(), crate_pose=pose7(crate["T_obj"]), base_pose=[float(x), float(y), float(yaw)])
     goal = dict(crate_pose=pose7(T_goal), goal=g, base_pose_route_end=[float(v) for v in BSW.required_end_pose(robot_world)])
     env = dict(urdf=env_urdf, srdf=str(pathlib.Path(env_urdf).with_name("env.srdf")), contacts=[f"{START_GEOM}_top",
-            f"{goal_geom_name(scene_model)}_top"])
-    sup = dict(start=START_GEOM, goal=goal_geom_name(scene_model))
+            f"{goal_geom_name(scene_model, task)}_top"])
+    sup = dict(start=START_GEOM, goal=goal_geom_name(scene_model, task))
     prob = dict(robot_urdf=ex["urdf"], robot_srdf=ex["srdf"], env_urdf=env["urdf"], env_srdf=env["srdf"], crate_urdf=crate["urdf"],
             crate_srdf=crate["srdf"],
                 q_robot=start["q_hpp"], crate_pose=start["crate_pose"], goal_crate_pose=goal["crate_pose"], lift_idx=[ex["q_map"]["lift_1"],

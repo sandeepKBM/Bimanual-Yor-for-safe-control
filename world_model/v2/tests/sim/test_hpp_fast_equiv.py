@@ -120,8 +120,8 @@ def _merge(rs):
 def problems(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("hpp_equiv")
     _, w = behind_world("box_bookcase", 0, nominal=True)
-    pe = HPR.build_problem(tmp / "exact", w, BSW, cmd=0.25, seed=0, grow_mode="exact", robot_convex=False)
-    pf = HPR.build_problem(tmp / "fast", w, BSW, cmd=0.25, seed=0)                            # the defaults: swept + convex
+    pe = HPR.build_problem(tmp / "exact", w, BSW, cmd=0.25, seed=0, grow_mode="exact", robot_convex=False, task="box_bookcase")
+    pf = HPR.build_problem(tmp / "fast", w, BSW, cmd=0.25, seed=0, task="box_bookcase")                            # the defaults: swept + convex
     return tmp, pe, pf
 
 

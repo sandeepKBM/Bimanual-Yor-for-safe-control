@@ -47,7 +47,7 @@ def _env(monkeypatch, tmp_path):
 
 
 def cfg(tmp_path, spec, **kw):
-    return GL.GeoCfg(spec=spec, cache_dir=tmp_path / "llm_cache", out_dir=tmp_path, noise="clean", noise_seed=1002, **kw)
+    return GL.GeoCfg(spec=spec, task=TASK, cache_dir=tmp_path / "llm_cache", out_dir=tmp_path, noise="clean", noise_seed=1002, **kw)
 
 
 def world(i):
@@ -109,7 +109,7 @@ def test_budget_per_world(tmp_path, monkeypatch):
     def stop(self, first, prompt):                                              # world 3 only needs its budgets: stop after the round request
         raise GL._Refuse("proposer_error", "test stop", "plan")
     monkeypatch.setattr(GL._Run, "plan_phase", stop)
-    b = GL.run_world_geo(TASK, 3, world(3), GL.GeoCfg(spec="mock:geo:ok", cache_dir=tmp_path / "b" / "llm_cache", out_dir=tmp_path / "b", noise_seed=1003))
+    b = GL.run_world_geo(TASK, 3, world(3), GL.GeoCfg(spec="mock:geo:ok", task=TASK, cache_dir=tmp_path / "b" / "llm_cache", out_dir=tmp_path / "b", noise_seed=1003))
     assert b["refusal"]["why"] == f"{TASK} w03: test stop", b["refusal"]      # the record names task and world first
     assert b["requests"]["plan"]["used"] == 2                                   # geometry + round: world 3 started at 0
     assert len(seen) == 2 and seen[0].plan_bud is not seen[1].plan_bud and seen[0].cb_bud is not seen[1].cb_bud
