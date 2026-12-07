@@ -6,10 +6,10 @@ The reply is {roles, hypotheses, queries, failure_modes, probes, steps, recoveri
                                                       confirmed or contradicted it (Hypothesis.verdict / .reading, empty until a reading exists)
   queries      a query batch (proposer/query_batch.py): ids and references, at most MAX_QUERIES_PER_BATCH, one planning request
   failure_modes, probes   as v3 (schema._failure_modes_probes, reused by import); a `handle.recovery` names a key of `recoveries` = a step id
-  steps        [{id, target, keep?, why}]             -> core.types.Target
+  steps        [{id, target, keep?, why}]             -> core.types.Target; kinds in FORWARD_KINDS only (hold_still / back_to are recovery / fallback targets)
   recoveries   {step id: [{target, keep?}, ...]}      target kinds in RECOVERY_KINDS only; no motion templates
   fallback     {target, keep?}                        kind in RECOVERY_KINDS, not back_to (nothing has moved yet when it runs)
-A target is "hold_still" or an object with ONE kind key: {"holding": obj, "grasp": id} | {"on": obj, "support": id, "region"?: id} | {"in": obj, "support": id,
+A target is "hold_still" or an object with ONE kind key: {"holding": obj} | {"on": obj, "support": id, "region"?: id} | {"in": obj, "support": id,
 "region"?: id} | {"base_at": region id} | {"base_facing": entity} | {"observed": entity, "view"?: id} | {"released": obj} | {"back_to": step id}.
 Every value is an id (a role name or an id a tool returns); a JSON number where an id belongs is rejected with the path of the field.  The validator never repairs.
 Which ids a tool really returned is checked by the grounder (it refuses an id that is not a candidate), not here.
@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 
-from world_model.v2.core.types import KEEP_CONSTRAINTS, MAX_QUERIES_PER_BATCH, RECOVERY_KINDS, TARGET_KINDS, Target
+from world_model.v2.core.types import KEEP_CONSTRAINTS, MAX_QUERIES_PER_BATCH, FORWARD_KINDS, RECOVERY_KINDS, Target
 from world_model.v2.proposer import query_batch as QB
 from world_model.v2.proposer import schema as S
 from world_model.v2.proposer.schema import PlanRejected
@@ -30,7 +30,7 @@ HYPOTHESIS_USES = ("probe choice", "candidate order", "viewpoint choice")      #
 VERDICTS = ("confirmed", "contradicted")
 _ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.\-]*$")                              # ASSUMED: id syntax (letters first, no spaces)
 _KIND_KEYS = {          # kind -> (the key that names the kind and holds its main id, required other keys, optional other keys); Target field of each key
-    "holding": ("holding", ("grasp",), ()),
+    "holding": ("holding", (), ()),      # no grasp field (contract v2, USER 2026-12-07): the planner computes the grasp
     "on": ("on", ("support",), ("region",)),
     "in": ("in", ("support",), ("region",)),
     "base_at": ("base_at", (), ()),
@@ -95,7 +95,7 @@ def target_dict(t: Target) -> dict | str:
     if t.kind == "hold_still":
         return "hold_still"
     out = {t.kind: getattr(t, _MAIN_FIELD[t.kind])}
-    for k in ("grasp", "support", "region", "view"):
+    for k in ("support", "region", "view"):
         if getattr(t, k) is not None:
             out[k] = getattr(t, k)
     return out
@@ -163,7 +163,9 @@ def _target(raw, where, roles, entities, step_ids, allowed_kinds, errs, keep_raw
         extra = [k for k in body if k != main and k not in req and k not in opt]
         miss = [k for k in req if k not in body]
         if extra:
-            errs.append(f"{tw}: unknown keys {extra} for kind {kind!r}; have {[main, *req, *opt]}")
+            errs.append(f"{tw}: unknown keys {extra} for kind {kind!r}; have {[main, *req, *opt]}"
+                        + ("; a holding target takes no grasp (the planner computes it)" if kind == "holding" and "grasp" in extra else "")
+                        + "; fields: " + ", ".join(f"{tw}.{k}" for k in extra))
         if miss:
             errs.append(f"{tw}: missing keys {miss} for kind {kind!r}")
         for k in body:
@@ -183,7 +185,7 @@ def _target(raw, where, roles, entities, step_ids, allowed_kinds, errs, keep_raw
             if kind in ("on", "in") and body["support"] in roles and entities is not None and roles[body["support"]] not in entities:
                 errs.append(f"{tw}.support: role {body['support']!r} names no entity")
             fields[_MAIN_FIELD[kind]] = mv
-            for k in ("grasp", "support", "region", "view"):
+            for k in ("support", "region", "view"):
                 if k in body:
                     fields[k] = body[k]
     if len(errs) > n0:
@@ -276,7 +278,7 @@ def validate_v4(d, task, supports=("counter", "shelf"), *, tools=None, entities=
             continue
         if not S._text_ok(st["why"]):
             errs.append(f"{w}.why: must be a non-empty string of at most {S.MAX_WHY} characters")
-        t = _target(st["target"], w, roles, ents, step_ids, TARGET_KINDS, errs, st.get("keep"), step_index=i)
+        t = _target(st["target"], w, roles, ents, step_ids, FORWARD_KINDS, errs, st.get("keep"), step_index=i)
         if t is not None and _is_id(st["id"]) and step_ids.get(st["id"]) == i and S._text_ok(st["why"]):
             steps.append(StepV4(st["id"], t, st["why"].strip()))
 

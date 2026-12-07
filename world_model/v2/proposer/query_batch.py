@@ -21,7 +21,7 @@ from typing import Callable, Iterable
 
 from world_model.v2.core.types import MAX_QUERIES_PER_BATCH
 
-GROUNDER_QUERIES = ("supports", "placements", "grasp_modes", "regions", "viewpoints")   # the query skills of design §4 (the grounder builds them)
+GROUNDER_QUERIES = ("supports", "placements", "regions", "viewpoints")   # the query skills of design §4 (the grounder builds them)
 FAILED_STATUSES = ("invalid", "error", "refused")      # ASSUMED answer statuses that stop a batch ("limit" / "missing" are answers, as in v3)
 CHARGE_PER_BATCH = 1                                    # design §4 (USER 2026-12-06): one planning request per batch
 _QUERY_KEYS = ("id", "skill", "args")

@@ -1,7 +1,7 @@
 """proposer/mock_v4.py -- `mock:v4:oracle`: schema v4 fixtures written as targets (design step 8).  Not a model.  SIMULATION ONLY.
 
 oracle_reply(task, tools) answers the box_bookcase task: it runs ITS OWN query batch on `tools` (a tool map; stub_tools() by default) and writes the
-targets from the candidate ids those answers return (never a number): hold the crate with the first grasp mode the tool offers, place it on goal_support in the tool's best
+targets from the candidate ids those answers return (never a number): hold the crate (the planner computes the grasp), place it on goal_support in the tool's best
 region, release.  Recoveries: the place step falls back to the counter (on carried, support counter) then hold_still, the hold step to hold_still; fallback hold_still.
 The failure modes and probes are the v3 fixture's (schema v3, reused through proposer/mock.py).  The reply passes schema_v4.validate_v4.
 """
@@ -21,7 +21,6 @@ def stub_tools() -> dict:
     """a stub of the grounder's tool map: ids only, no scene numbers (the real grounder, backends/grounder.py, answers the same shape: candidates with ids, optional best)."""
     return dict(
         supports=lambda a: dict(candidates=[dict(id="bookcase_l1_floor"), dict(id="bookcase_l2_floor"), dict(id="counter")], best="bookcase_l1_floor"),
-        grasp_modes=lambda a: dict(candidates=[dict(id="gm_side0"), dict(id="gm_side1")], best="gm_side0"),
         placements=lambda a: dict(candidates=[dict(id="rg_centre"), dict(id="rg_left")], best="rg_centre"),
         regions=lambda a: dict(candidates=[dict(id="base_front")], best="base_front"),
         viewpoints=lambda a: dict(candidates=[dict(id="vp_back")], best="vp_back"))
@@ -29,8 +28,7 @@ def stub_tools() -> dict:
 
 def oracle_batch() -> list:
     return [{"id": "q1", "skill": "supports"},
-            {"id": "q2", "skill": "grasp_modes", "args": {"obj": "crate"}},
-            {"id": "q3", "skill": "placements", "args": {"obj": "crate", "support": {"from": "q1", "pick": "best"}}}]
+            {"id": "q2", "skill": "placements", "args": {"obj": "crate", "support": {"from": "q1", "pick": "best"}}}]
 
 
 def oracle_reply(task: str = "box_bookcase", tools: dict | None = None) -> dict:
@@ -42,7 +40,7 @@ def oracle_reply(task: str = "box_bookcase", tools: dict | None = None) -> dict:
     if not res.ok:
         raise ValueError(f"mock:v4:oracle: its own query failed: {res.failure}")
     a = {x["id"]: x["answer"] for x in res.answers}
-    goal_support, grasp, region = a["q1"]["best"], a["q2"]["candidates"][0]["id"], a["q3"]["best"]
+    goal_support, region = a["q1"]["best"], a["q2"]["best"]
     v3 = MK.fixture_plan_v3(task)
     fms = copy.deepcopy(v3["failure_modes"])
     return dict(
@@ -50,7 +48,7 @@ def oracle_reply(task: str = "box_bookcase", tools: dict | None = None) -> dict:
         hypotheses=[dict(about="carried", text="the crate's contents are heavy and may shift", use="probe choice"),
                     dict(about="goal_support", text="the lower compartment is free", use="candidate order")],
         queries=batch, failure_modes=fms, probes=copy.deepcopy(v3["probes"]),
-        steps=[dict(id="s1", target={"holding": "carried", "grasp": grasp}, why="take the crate with a grasp mode the tool offered"),
+        steps=[dict(id="s1", target={"holding": "carried"}, why="take the crate"),
                dict(id="s2", target={"on": "carried", "support": "goal_support", "region": region}, keep=["level"], why="put the crate on the lower compartment floor"),
                dict(id="s3", target={"released": "carried"}, why="let go")],
         recoveries={"s1": [dict(target="hold_still")],

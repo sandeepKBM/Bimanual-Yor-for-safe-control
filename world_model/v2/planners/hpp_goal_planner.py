@@ -96,7 +96,7 @@ def plan_goals(planner, ws, goals, sim, theta, opts) -> BimanualPlan:
     path_data(sol, base_limits, a_plan, cmd, problem, segs)
     return BimanualPlan(segments=segs, planner=HPL.NAME,
                         provenance=dict(base_cmd=cmd, box=BX.as_dict(box), a_plan=a_plan, problem=str(pj), meta=sol.get("_meta"), timing=summ, goal_planner="hpp",
-                                        goals=[dict(kind=g.target.kind, guarantee=g.guarantee, support=g.support_id, grasp=g.grasp_mode) for g in goals]),
+                                        goals=[dict(kind=g.target.kind, guarantee=g.guarantee, support=g.support_id) for g in goals]),
                         assumptions=dict(base_cmd=dict(value=cmd, tag="ASSUMED"), a_plan=dict(value=a_plan, tag="ASSUMED" if opts.get("a_plan") is not None else "USER 2026-12-04")))
 
 

@@ -217,24 +217,30 @@ class Executor(Protocol):
 #   - the planner list is per task, in its YAML (`planners:`), a run config may override it; the VLM never names a planner;
 #   - a query batch holds at most MAX_QUERIES_PER_BATCH queries and costs one planning request;
 #   - recoveries are targets the VLM writes; the planner's plan_recovery makes the motion (no recovery motion templates).
-CONTRACT_VERSION = 1
+# CONTRACT_VERSION 2 (owner, 2026-12-07):
+#   - grasp: USER 2026-12-07 "could these tilts and those stuff be calculated from target instead of these choices delete them completely
+#     if not to delete explain why".  The grasp is computed by the planner from the `holding` target and the rest of the path; the VLM no
+#     longer chooses it.  Target.grasp and GoalSpec.grasp_mode are removed (and the `grasp_modes` query with them);
+#   - placement numbers approved, USER 2026-12-07 "Approve": PLACEMENT_SHIFT_FRAC = 0.5, PLACEMENT_REGION_HALF_M = 0.01 (backends/grounder.py);
+#   - FORWARD_KINDS = the kinds a step may name; hold_still and back_to are recovery / fallback targets only.
+CONTRACT_VERSION = 2
 MAX_QUERIES_PER_BATCH = 6     # USER 2026-12-06 ("6 queries per batch")
 
 TargetKind = Literal["holding", "on", "in", "base_at", "base_facing", "observed", "released", "hold_still", "back_to"]
 TARGET_KINDS: tuple = ("holding", "on", "in", "base_at", "base_facing", "observed", "released", "hold_still", "back_to")
 KEEP_CONSTRAINTS: tuple = ("level",)
+FORWARD_KINDS: tuple = ("holding", "on", "in", "base_at", "base_facing", "observed", "released")   # target kinds a step may name
 RECOVERY_KINDS: tuple = ("on", "in", "hold_still", "back_to")   # target kinds a recovery may name
 
 
 @dataclass(frozen=True)
 class Target:
     """one target state as the validated reply states it (design §3).  Every field is an id: a role name ('carried', 'goal_support')
-    or an id a tool returned (support, region, grasp mode, viewpoint, step).  No numbers."""
+    or an id a tool returned (support, region, viewpoint, step).  No numbers."""
     kind: TargetKind
     obj: str | None = None          # holding / on / in / released / observed(entity) : role or entity id
     support: str | None = None      # on: support role or id;  in: compartment id
     region: str | None = None       # on / in / base_at: a region id from a `placements` / `regions` answer
-    grasp: str | None = None        # holding: a grasp-mode id from a `grasp_modes` answer
     entity: str | None = None       # base_facing / observed
     view: str | None = None         # observed: a viewpoint id from a `viewpoints` answer
     step: str | None = None         # back_to: the step id whose start state to return to
@@ -271,7 +277,6 @@ class GoalSpec:
     obj_region: PoseRegion | None = None    # holding: the hold pose region of the object (None = where it stands); on/in: goal region
     support_id: str | None = None           # resolved support / compartment entity id
     support_top: float | None = None        # its surface height on the measured set [m]
-    grasp_mode: str | None = None
     base_region: PoseRegion | None = None   # None = the planner chooses the base
     viewpoint: dict | None = None           # observed: {"base": PoseRegion, "lift": float, "camera": str}
     keep: tuple = ()

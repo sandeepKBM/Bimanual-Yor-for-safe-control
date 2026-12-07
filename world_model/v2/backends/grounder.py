@@ -5,7 +5,6 @@ numbers used, so the VLM picks an id and writes no number (USER 2026-12-06):
 
     supports(world)                    support ids: top interval, free-area half extents, whether the carried object's upper footprint fits, headroom under a roof
     placements(world, obj, support)    region ids on a support: the object-centre region, its clearance margin to the support edge
-    grasp_modes(world, obj)            grasp-mode ids (GraspSpec.key()), their hold margin over the members of the set
     regions(world, entity)             base region ids: a route from the base's start pose to the pose the goal needs (route forms of base_route), the region around its end pose
     viewpoints(world, entity)          viewpoint ids: NOT BUILT (the set backend has no visibility model); answers `missing`
     resolve(target, roles, world, answers) -> GoalSpec     one Target -> one GoalSpec; an empty region raises PlanRefused with the reason (grounding is a check)
@@ -14,9 +13,9 @@ Answer format: dict(query, status, candidates, rejected, guarantee, n, tags, why
 model is unbuilt) | "invalid".  The queries never raise (as backends/model_query.answer); `resolve` raises PlanRefused.
 
 Guarantee types (AGENTS.md rule 7): placements / supports are `proof` under MODEL over every member of the measured box (closed form, conservative: the interval ends, the yaw swept; the box itself is
-`sampled` over the noise study, set_guarantee = "sampled"); grasp_modes / regions are `sampled` with n = the members checked (geom_world.members: 11 worlds).  A number with no source is `missing`.
+`sampled` over the noise study, set_guarantee = "sampled"); regions are `sampled` with n = the members checked (geom_world.members: 11 worlds).  A number with no source is `missing`.
 
-Tags: MEASURED = the set's intervals; MODEL = closed-form geometry / the scene model; USER 2026-11-28 = the HPP base region numbers (hpp_problem); ASSUMED (not yet approved) = the constants below.
+Tags: MEASURED = the set's intervals; MODEL = closed-form geometry / the scene model; USER 2026-11-28 = the HPP base region numbers (hpp_problem); USER 2026-12-07 = the two placement constants below.  The grasp is not queried: the planner searches it (contract v2).
 """
 from __future__ import annotations
 
@@ -28,17 +27,16 @@ from world_model.v2.backends import base_route as BR
 from world_model.v2.backends import geom_world as GW
 from world_model.v2.backends import hpp_problem as HPR
 from world_model.v2.core.geometry import GeometryMissing
-from world_model.v2.core.types import GoalSpec, GraspSpec, PlanRefused, PoseRegion, Target
+from world_model.v2.core.types import GoalSpec, PlanRefused, PoseRegion, Target
 
-QUERIES = ("supports", "placements", "grasp_modes", "regions", "viewpoints")
-PLACEMENT_SHIFT_FRAC = 0.5          # ASSUMED (not yet approved): extra placement candidates sit at +-this fraction of the free half-range along each support axis (with the centre: 5 + the task goal)
-PLACEMENT_REGION_HALF_M = 0.01      # ASSUMED (not yet approved) [m]: half-width of a placement region (the object centre may land anywhere within +- this of the candidate centre)
-GRASP_MODES = (("same", None, 0.0), ("same", 0, 0.0), ("same", 180, 0.0), ("swap", None, 0.0), ("swap", 0, 0.0), ("swap", 180, 0.0))   # ASSUMED (not yet approved): the grasp modes offered (side x roll, pitch 0)
+QUERIES = ("supports", "placements", "regions", "viewpoints")
+PLACEMENT_SHIFT_FRAC = 0.5          # USER 2026-12-07 ("Approve"): extra placement candidates sit at +-this fraction of the free half-range along each support axis (with the centre: 5 + the task goal)
+PLACEMENT_REGION_HALF_M = 0.01      # USER 2026-12-07 ("Approve") [m]: half-width of a placement region (the object centre may land anywhere within +- this of the candidate centre)
 BASE_REGION_NOMINAL = HPR.GOAL_BASE_REGION      # USER 2026-11-28: dx, dy [m] in the frame of the pose, dyaw [deg]: where the base may stand around the pose the goal needs
 BASE_REGION_START = HPR.GRASP_BASE_REGION       # USER 2026-11-28: the same around the start pose (the grasp)
 TAGS = dict(set="MEASURED the geometry set (max over n of the noise study, no safety factor)", geometry="MODEL closed-form rectangle margins over the interval ends",
-            placement_shift="ASSUMED (not yet approved) PLACEMENT_SHIFT_FRAC", region_half="ASSUMED (not yet approved) PLACEMENT_REGION_HALF_M",
-            grasp_modes="ASSUMED (not yet approved) GRASP_MODES", base_region="USER 2026-11-28 hpp_problem GOAL_BASE_REGION / GRASP_BASE_REGION")
+            placement_shift="USER 2026-12-07 PLACEMENT_SHIFT_FRAC", region_half="USER 2026-12-07 PLACEMENT_REGION_HALF_M",
+            base_region="USER 2026-11-28 hpp_problem GOAL_BASE_REGION / GRASP_BASE_REGION")
 
 
 def _out(query, status, why, candidates=(), rejected=(), guarantee="missing", n=None, tags=None, **extra):
@@ -180,35 +178,6 @@ def placements(world, obj, support):
                 dict(set=TAGS["set"], geometry=TAGS["geometry"], region_half=TAGS["region_half"], placement_shift=TAGS["placement_shift"]), obj=obj, support=support)
 
 
-# ------------------------------------------------------------------------------------------------------------------------------ grasp modes
-@_guarded("grasp_modes")
-def grasp_modes(world, obj, modes=None):
-    """grasp-mode ids (GraspSpec.key()) with the hold margin over the members of the set (geom_world.hold_report: ok = every member has a hold; min joint margin and clearance of the planning
-    point / the worst member).  Only modes with a hold are candidates."""
-    if obj != GW.carried_entity(world):
-        return _out("grasp_modes", "invalid", f"{obj!r} is not the carried entity {GW.carried_entity(world)!r}")
-    ok, bad = [], []
-    for side, roll, pitch in (GRASP_MODES if modes is None else modes):
-        gs = GraspSpec(side, roll, pitch)
-        try:
-            r = GW.hold_report(world, grasp=gs)
-        except Exception as e:                                       # GraspUnreachable (a PlanRefused) or a solver error: this mode is rejected with the reason
-            bad.append(dict(id=gs.key(), side=side, roll_deg=roll, pitch_deg=pitch, reason=f"{type(e).__name__}: {str(e)[:160]}"))
-            continue
-        cand = dict(id=gs.key(), side=side, roll_deg=roll, pitch_deg=pitch, n_members=int(r["n"]), n_ok=int(sum(1 for o, _ in r["per_member"] if o)), clear_min_m=r.get("clear_min_m"))
-        if r["ok"]:
-            mb = r.get("margin_by_joint") or {}
-            cand["min_joint_margin_rad"] = float(min(min(v) for v in mb.values())) if mb else None
-            ok.append(cand)
-        else:
-            bad.append(dict(cand, reason="no hold for some member of the set"))
-    ok.sort(key=lambda d: -(d["min_joint_margin_rad"] if d["min_joint_margin_rad"] is not None else -1e9))
-    for i, cd in enumerate(ok):
-        cd["rank"] = i
-    why = "" if ok else "no offered grasp mode has a hold for every member of the set"
-    return _out("grasp_modes", "ok" if ok else "limit", why, ok, bad, "sampled", len(GW.members(world)), dict(set=TAGS["set"], grasp_modes=TAGS["grasp_modes"]), obj=obj)
-
-
 # ------------------------------------------------------------------------------------------------------------------------------ base regions
 def _base_region(pose, region):
     """PoseRegion (world) of the offsets `region` (dx, dy [m], dyaw [deg], in the frame of `pose`): xy = the world AABB of the rotated offset rectangle, yaw = pose yaw + dyaw."""
@@ -267,7 +236,7 @@ def answer(query, world, **args):
     """dispatch by name: answer("placements", world, obj=..., support=...) -> the answer dict (never raises)."""
     if query not in QUERIES:
         return _out(str(query), "invalid", f"unknown query {query!r}; have {list(QUERIES)}")
-    return {"supports": supports, "placements": placements, "grasp_modes": grasp_modes, "regions": regions, "viewpoints": viewpoints}[query](world, **args)
+    return {"supports": supports, "placements": placements, "regions": regions, "viewpoints": viewpoints}[query](world, **args)
 
 
 def _role(roles, name):
@@ -300,13 +269,8 @@ def resolve(target: Target, roles: dict, world_set, answers: dict | None = None)
     ans = dict(answers or {})
     k = target.kind
     keep = tuple(target.keep)
-    if k in ("released", "hold_still", "back_to"):
-        return GoalSpec(target, keep=keep, guarantee="proof", provenance=dict(grounded_by=None, note="no geometry is used: nothing to ground"))
-    if k == "holding":
-        obj = _role(roles, target.obj)
-        a = ans.get("grasp_modes") or grasp_modes(world_set, obj)
-        c = _pick(a, target.grasp, f"holding({obj})")
-        return GoalSpec(target, grasp_mode=c["id"], keep=keep, guarantee=a["guarantee"], provenance=_prov(a, c))
+    if k in ("released", "hold_still", "back_to", "holding"):
+        return GoalSpec(target, keep=keep, guarantee="proof", provenance=dict(grounded_by=None, note="no geometry is used: nothing to ground (holding: the planner searches the grasp, contract v2)"))
     if k in ("on", "in"):
         obj, sup = _role(roles, target.obj), _role(roles, target.support)
         a = ans.get("placements")

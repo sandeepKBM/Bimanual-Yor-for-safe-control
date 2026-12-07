@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 
 from world_model.v2.core import tasks as TK
-from world_model.v2.core.types import KEEP_CONSTRAINTS, MAX_QUERIES_PER_BATCH, RECOVERY_KINDS, TARGET_KINDS
+from world_model.v2.core.types import KEEP_CONSTRAINTS, MAX_QUERIES_PER_BATCH, FORWARD_KINDS, RECOVERY_KINDS
 from world_model.v2.proposer import query_batch as QB
 from world_model.v2.proposer import schema as S
 from world_model.v2.proposer import schema_v4 as S4
@@ -18,7 +18,7 @@ from world_model.v2.proposer import schema_v4 as S4
 PROMPT_VERSION_V4 = "v4t1"
 RETURN_MARK_V4 = "Return the JSON object now."
 
-_SYSTEM = """You are the high-level planner of a two-arm robot in a simulation. You state what the world should look like after each step (target states); a grounding tool resolves each target to regions and grasp modes on the robot's measured scene, a separate planner turns the targets into joint motions, and a checker verifies the plan before anything moves. You never control joints, you never name a planner, and you write no numbers: you pick among ids that code or the tools give you.
+_SYSTEM = """You are the high-level planner of a two-arm robot in a simulation. You state what the world should look like after each step (target states); a grounding tool resolves each target to regions on the robot's measured scene, a separate planner turns the targets into joint motions, and a checker verifies the plan before anything moves. You never control joints, you never name a planner, and you write no numbers: you pick among ids that code or the tools give you.
 
 Reply with ONE JSON object and nothing else:
 {{"roles": {{"carried": "<object id>", "goal_support": "<support id>", ...}},
@@ -30,9 +30,9 @@ Reply with ONE JSON object and nothing else:
  "fallback": {{"target": <target>}}}}
 
 A target is the string "hold_still" or an object with ONE kind key:
-  {{"holding": <object>, "grasp": <grasp mode id>}} | {{"on": <object>, "support": <support id>, "region": <region id>}} | {{"in": <object>, "support": <compartment id>, "region": <region id>}} |
+  {{"holding": <object>}} | {{"on": <object>, "support": <support id>, "region": <region id>}} | {{"in": <object>, "support": <compartment id>, "region": <region id>}} |
   {{"base_at": <region id>}} | {{"base_facing": <entity id>}} | {{"observed": <entity id>, "view": <viewpoint id>}} | {{"released": <object>}} | {{"back_to": <step id>}}
-Target kinds: {kinds}. A recovery or fallback target is one of: {rkinds}; the fallback is not back_to. An <object> is a role name of roles. "region" and "view" are optional.
+A step target is one of: {kinds} (a step is never hold_still or back_to). The planner computes the grasp from a holding target; you never choose it. A recovery or fallback target is one of: {rkinds}; the fallback is not back_to. An <object> is a role name of roles. "region" and "view" are optional.
 
 A reply is valid only if all of the following hold:
 1. roles: each value is an entity id given in the request; each role name is an id.
@@ -46,7 +46,7 @@ A reply is valid only if all of the following hold:
 
 
 def system_v4(task=None) -> str:
-    return _SYSTEM.format(uses="|".join(S4.HYPOTHESIS_USES), kinds=", ".join(TARGET_KINDS), rkinds=", ".join(RECOVERY_KINDS), maxq=MAX_QUERIES_PER_BATCH,
+    return _SYSTEM.format(uses="|".join(S4.HYPOTHESIS_USES), kinds=", ".join(FORWARD_KINDS), rkinds=", ".join(RECOVERY_KINDS), maxq=MAX_QUERIES_PER_BATCH,
                           queries=", ".join(QB.GROUNDER_QUERIES), maxs=S.MAX_STEPS, keeps=", ".join(KEEP_CONSTRAINTS))
 
 

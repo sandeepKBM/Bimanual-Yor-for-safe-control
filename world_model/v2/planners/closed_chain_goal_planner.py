@@ -1,6 +1,6 @@
 """planners/closed_chain_goal_planner.py -- ClosedChainPlanner as a core.types.GoalPlanner (design section 5).  SIMULATION ONLY.  The three methods of ClosedChainPlanner delegate here.
 
-plan_goals(ws, goals, sim, theta, opts)       goals -> WaypointPlan (planners/closed_chain_goals.py) -> the planner's own plan(); every Segment gets segment.meta["path"] = PathData (planners/path_data.py)
+plan_goals(ws, goals, sim, theta, opts)       goals -> WaypointPlan (a `holding` target: the grasp is searched over closed_chain_goals.GRASP_SEARCH_ORDER, first accepted wins, plan.provenance["grasp_search"]; USER 2026-12-07, not a VLM choice) (planners/closed_chain_goals.py) -> the planner's own plan(); every Segment gets segment.meta["path"] = PathData (planners/path_data.py)
 plan_recovery(ws, plan, branch, goal, sim, theta, opts)
                                               the recovery of `goal` (on / in = set_down, back_to = retrace, hold_still = hold) from `branch` of the plan: backup_phases_for names the phases (the
                                               planner's one source); the Segment (mode "backup") carries them and a geometric PathData (planners/path_data.recovery_path)
@@ -69,12 +69,32 @@ def plan_goals(planner, ws, goals, sim, theta, opts) -> BimanualPlan:
     if world is None:
         raise ValueError("ClosedChainPlanner.plan_goals: opts['world'] (or sim.episode.world) is required")
     start = opts.get("start") or CG.start_state_for(task, world)
-    wp = CG.waypoint_plan(goals, start, cmd=opts.get("cmd"), recoveries=opts.get("recoveries"), lift_extra_m=float(opts.get("lift_extra_m", 0.0)))
-    inp = CCP.inputs_for_world(task, world, wp)
-    plan = planner.plan(ws, SkillCall("carry", dict(task=task, a_plan=opts.get("a_plan"), cmd=opts.get("cmd"), cmd_pre=opts.get("cmd_pre"))), sim=None, theta=theta, a_plan=opts.get("a_plan"), inputs=inp)
+    wp0 = CG.waypoint_plan(goals, start, cmd=opts.get("cmd"), recoveries=opts.get("recoveries"), lift_extra_m=float(opts.get("lift_extra_m", 0.0)))
+    call = SkillCall("carry", dict(task=task, a_plan=opts.get("a_plan"), cmd=opts.get("cmd"), cmd_pre=opts.get("cmd_pre")))
+    search, plan, wp, inp = [], None, wp0, None
+    if wp0.grasp:                                                            # a holding target: the planner searches the grasp (GRASP_SEARCH_ORDER; not a VLM choice)
+        refused = []
+        for spec in CG.GRASP_SEARCH_ORDER:
+            wp = dataclasses.replace(wp0, grasp=(CG._grasp_tuple(spec),))
+            try:
+                inp = CCP.inputs_for_world(task, world, wp)
+                plan = planner.plan(ws, call, sim=None, theta=theta, a_plan=opts.get("a_plan"), inputs=inp)
+            except PlanRefused as e:
+                refused.append(dict(grasp=spec.key(), reason=str(e), info={k: str(v) for k, v in (e.info or {}).items()}))
+                plan = None
+                continue
+            search = dict(order=[sp.key() for sp in CG.GRASP_SEARCH_ORDER], used=spec.key(), used_tuple=list(wp.grasp[0]), refused=refused)
+            break
+        if plan is None:
+            raise PlanRefused("closed_chain: every grasp in the search order was refused: " + "; ".join(f"{r['grasp']}: {r['reason']}" for r in refused), reason="no_grasp", grasp_search=refused)
+    else:
+        inp = CCP.inputs_for_world(task, world, wp)
+        plan = planner.plan(ws, call, sim=None, theta=theta, a_plan=opts.get("a_plan"), inputs=inp)
     attach_paths(plan, inp)
     plan.provenance.update(goal_planner="closed_chain", waypoint_plan=wp.key_data(level=True),
-                           goals=[dict(kind=g.target.kind, guarantee=g.guarantee, support=g.support_id, grasp=g.grasp_mode) for g in goals])
+                           goals=[dict(kind=g.target.kind, guarantee=g.guarantee, support=g.support_id) for g in goals])
+    if search:
+        plan.provenance["grasp_search"] = search
     return plan
 
 
