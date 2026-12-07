@@ -89,18 +89,20 @@ BRANCH_S = 0.25                                       # the snapshot / branch gr
 _clock_step = clock_step                            # moved to controllers/path_clock.py (one implementation; tests and the planner call that)
 
 
-def _run_wb(ep, refs, dur, branch, r_goal_fn, t0, tau=0.0, r=1.0, until_rest=False):
+def _run_wb(ep, refs, dur, branch, r_goal_fn, t0, tau=0.0, r=1.0, until_rest=False, clear=True):
     """the wb_track step loop, one copy (hpp_recovery_plan_2026-11-30 build step 1).  The joint paths over [t0, t0 + dur] and the base tracker are already
     registered; this steps the episode while the path clock runs.  Path clock (USER 2026-11-29 "yes to ... 8"): tau runs at rate r <= 1 that follows
     r_goal_fn() (the base's alignment gate), so arms and base slow together while a wheel module swings; the path shape is unchanged.  Without y_d / lim_a in
     refs, r stays 1 (plain time).  Start from (tau, r); until_rest=True also ends the loop when r reaches 0 (a path stop: call it with r_goal_fn = lambda: 0.0).
     branch(ep, t) fires when tau (before the step) reaches a multiple of 0.25 s of the path (> 0) and gets that grid time, so with r < 1 the snapshot times
-    equal the Rule 1 branch-table times (checks/rule1.branch_times); with r = 1 this is i * DT, as before.  -> (tau, r, steps, capped)."""
+    equal the Rule 1 branch-table times (checks/rule1.branch_times); with r = 1 this is i * DT, as before.  The active refs ride in ep._clock["refs"] (a snapshot copies the
+    clock, so a restored snapshot can continue it: _wb_stop).  clear=False leaves the clock on (the caller trims the paths at the clock's command first).  -> (tau, r, steps, capped)."""
     n_ = int(round(dur / DT))
     clocked = "lim_a" in refs
     cap = int(np.ceil(n_ / max(float(ep.driver.sb.lim.gate_min), 1e-3))) + n_       # r follows the gate, which never falls below gate_min
     i, m_next = 0, int(math.floor(tau / BRANCH_S + 1e-9)) + 1
     ep.wb_clock(t0, dur, tau, r)
+    ep._clock["refs"] = refs
     while tau < dur - 1e-12 and i < cap:
         if until_rest and clocked and r <= 0.0:
             break
@@ -111,20 +113,86 @@ def _run_wb(ep, refs, dur, branch, r_goal_fn, t0, tau=0.0, r=1.0, until_rest=Fal
             tau = min(tau + DT, dur)
         if not ep.wb_clock(t0, dur, tau, r, update=True):       # a stop / backup trimmed the plan: the clock is gone
             break
+        ep._clock["refs"] = refs
         if branch is not None and tau_b > 1e-12 and tau_b >= m_next * BRANCH_S - 1e-9:
             branch(ep, m_next * BRANCH_S)
             m_next += 1
         ep._step()
         i += 1
-    ep.wb_clock(None, None, None, None)
+    if clear:
+        ep.wb_clock(None, None, None, None)
     return tau, r, i, bool(i >= cap)
+
+
+def _wb_piece(ep, refs, dur, branch=None):
+    """register one whole-body reference (both arms' joint paths + the base tracker) at now and run it on the path clock (the gate).  -> the base_track_stop record
+    (+ clock_T_s, wall_T_s, clock_capped).  wb_track and the recovery pieces both run through here."""
+    t = ep.k * DT
+    for s in SIDES:
+        ep._add_joint_path(s, t, t + dur, refs[s])
+    ep.base_track_start(refs, BX.from_dict(refs["box"]))     # the admitted command box rides in the refs (planners/hpp_plan.segments)
+    tau, r, i, capped = _run_wb(ep, refs, dur, branch, lambda: ep.driver.track_gate(), t)
+    rec = ep.base_track_stop()
+    rec.update(clock_T_s=dur, wall_T_s=i * DT, clock_capped=bool(capped))
+    return rec
+
+
+def _wb_stop(ep):
+    """a stop on the path clock (hpp_recovery_plan_2026-11-30 build step 4): continue the ACTIVE clock with r_goal = 0 until r = 0 or tau = T, so the reference stays on the planned
+    curve (rdot * y_d + r^2 * y_dd within the plan's lim_a, controllers/path_clock), then freeze the arm commands there and end the base tracker (the base error series is its record).
+    Sets ep._wb_rest = dict(part, tau_end, s_end, r_end, t, base) and logs stop_log mode "wb_path".  Raises RuntimeError when no wb clock is active."""
+    c = getattr(ep, "_clock", None)
+    if c is None or "refs" not in c:
+        raise RuntimeError("wb_stop: no active wb_track clock")
+    refs, t0, dur = c["refs"], c["t0"], c["T"]
+    if "lim_a" not in refs:
+        raise RuntimeError("wb_stop: the reference has no lim_a (no path clock to stop on)")
+    k0 = ep.k
+    tau, r, i, capped = _run_wb(ep, refs, dur, None, lambda: 0.0, t0, tau=c["tau"], r=c["r"], until_rest=True, clear=False)
+    t = ep.k * DT
+    for s in SIDES:
+        ep._trim(s, t)                                           # the command at the clock's tau (the clock is still on here); _trim clears the clock
+    ep.wb_clock(None, None, None, None)
+    base = ep.base_track_stop()
+    s_t = refs.get("s_t")
+    s_end = None if s_t is None else float(np.interp(tau / DT, np.arange(len(s_t)), s_t))
+    ep._wb_rest = dict(part=refs.get("part"), tau_end=float(tau), s_end=s_end, r_end=float(r), t=t, T=float(dur), finish=bool(tau >= dur - 1e-9), capped=bool(capped),
+                       stop_s=(ep.k - k0) * DT, base=base)
+    if getattr(ep, "stop_log", None) is None:
+        ep.stop_log = []
+    ep.stop_log.append(dict(t=k0 * DT, mode="wb_path", tau_end=float(tau), s_end=s_end, dur=(ep.k - k0) * DT))
+    return ep._wb_rest
+
+
+def _wb_recover(ep, goal_spec, branch=None):
+    """("wb_recover", goal): stop on the path clock (_wb_stop; skipped when the stop already ended: ep._wb_rest set and no clock), ask the HPP plan for the recovery
+    path to `goal` (ep.hpp.plan_recovery(BranchState, RecoveryGoal), planners/hpp_recovery) and follow it piece by piece (each a rest-to-rest whole-body reference).
+    PlanRefused from the planner propagates (a target off the path is not covered).  Logged in ep.program_log: dict(program="wb_recover", goal, stop, path, k0)."""
+    hp = getattr(ep, "hpp", None)
+    if hp is None:
+        raise RuntimeError("wb_recover: the episode has no HPP plan (run_segments sets ep.hpp from meta['hpp'])")
+    from world_model.v2.planners import hpp_recovery as HR                     # the planner's own types (executor and planners are the same layer)
+    goal = HR.RecoveryGoal.from_json(goal_spec)
+    k0 = ep.k
+    rest = _wb_stop(ep) if getattr(ep, "_clock", None) is not None else getattr(ep, "_wb_rest", None)
+    if rest is None or rest.get("s_end") is None:
+        raise RuntimeError("wb_recover: no stop point (no active clock and no ep._wb_rest)")
+    path = hp.plan_recovery(HR.BranchState(rest["part"], rest["s_end"]), goal)
+    lg = dict(program="wb_recover", goal=goal.to_json(), stop={k: rest[k] for k in ("part", "tau_end", "s_end", "r_end", "stop_s", "finish")},
+              path=path.summary(), base_err_stop=rest["base"].get("pos_err_m"), pieces=[], k0=k0)
+    _log(ep).append(lg)
+    for pc in path.pieces:
+        rec = _wb_piece(ep, pc.refs, pc.T, branch)
+        lg["pieces"].append(dict(part=pc.part, s0=pc.s0, s1=pc.s1, T=pc.T, base_err=rec.get("pos_err_m"), clock_capped=rec.get("clock_capped")))
+    ep._wb_rest = None
+    return path
 
 
 def run_phases(ep, phases, branch=None):
     """phases: ("move", delta, T) both claws | ("to", key, T) both claws back to stored pose `key` | ("hold", T) | ("stop", T)
     | ("weld", on) | ("retreat", r, T) | ("track", seg) | ("retrace", segs[, a]) | ("advance", segs[, a]) | ("jretreat", where) | ("base_move", ref) | ("base_stop", max_s)
     | ("program", spec) | ("transfer", rec) | ("jpath", {side: (n+1, 7) joint waypoints at the control period}, T) | ("claw", frac, T)
-    | ("wb_track", refs, T) (H5: refs = planners/hpp_plan.wb_refs + "box": base (n+1, 3) SE2 + base_d, left / right (n+1, 7), at the control period; box = the base command box dict).  branch(ep, t_rel) -> called every 0.25 s inside a move (snapshot hooks)."""
+    | ("wb_stop",) (stop on the path clock) | ("wb_recover", goal) (that stop, then the HPP plan's recovery path to the goal, JSON goal of planners/hpp_recovery.RecoveryGoal) | ("wb_track", refs, T) (H5: refs = planners/hpp_plan.wb_refs + "box": base (n+1, 3) SE2 + base_d, left / right (n+1, 7), at the control period; box = the base command box dict).  branch(ep, t_rel) -> called every 0.25 s inside a move (snapshot hooks)."""
     DT = CR.DT
     for ph in phases:
         t = ep.k * DT
@@ -134,6 +202,12 @@ def run_phases(ep, phases, branch=None):
             for s in SIDES:
                 ep.weld(s, ph[1])
             ep.ctl.on = bool(ph[1])                        # payload model off once the object is let go
+            continue
+        if ph[0] == "wb_stop":                                  # build step 4: stop on the path clock, the reference stays on the planned curve (_wb_stop)
+            _wb_stop(ep)
+            continue
+        if ph[0] == "wb_recover":                               # stop on the path clock, then follow the HPP plan's recovery path to the goal (_wb_recover)
+            _wb_recover(ep, ph[1], branch)
             continue
         if ph[0] == "program":
             _run_program(ep, ph[1], branch)
@@ -174,14 +248,8 @@ def run_phases(ep, phases, branch=None):
                 ep._add_path(s, t, t + dur, d_)
         elif ph[0] == "wb_track":                               # H5 (HPP planner): both arms' planned joint refs and the base's SE2 ref at once (planners/hpp_plan.wb_refs)
             refs, dur = ph[1], float(ph[2])
-            n_ = int(round(dur / DT))
-            if n_ >= 1:
-                for s in SIDES:
-                    ep._add_joint_path(s, t, t + dur, refs[s])
-                ep.base_track_start(refs, BX.from_dict(refs["box"]))     # the admitted command box rides in the refs (planners/hpp_plan.segments)
-                tau, r, i, capped = _run_wb(ep, refs, dur, branch, lambda: ep.driver.track_gate(), t)
-                rec = ep.base_track_stop()
-                rec.update(clock_T_s=dur, wall_T_s=i * DT, clock_capped=bool(capped))
+            if int(round(dur / DT)) >= 1:
+                _wb_piece(ep, refs, dur, branch)
             continue
         elif ph[0] == "track":                                  # closed_chain plan: the planned joint trajectory of segment ph[1] (no continuation IK)
             pc = ep.cc.segment(ph[1])
@@ -210,6 +278,9 @@ def run_phases(ep, phases, branch=None):
                 ep._add_joint_path(s, t, t + dur, rt_["q"][s])
         elif ph[0] == "stop":
             dur = ph[1]
+            if getattr(ep, "_clock", None) is not None and "refs" in ep._clock:     # a wb_track clock is active: the path stop is the clock stop (not the Hermite stop)
+                _wb_stop(ep)
+                continue
             # 11-16: a stop in the LAST T seconds of a move lets the move finish.  ASSUMPTION (rest-to-rest): every reference entry in ep.paths ends at rest (TOPP-RA pieces,
             # smoothstep moves, retreats, Hermite stops), so the reference itself decelerates to rest at its end knot (_cmd holds the last waypoint after t1).  The fixed-T Hermite
             # stop below ran PAST the end of every move by up to a * T^2 / 8 when started within T of the end.  Rule 1 / Rule 4 model the identical rule.
@@ -278,6 +349,9 @@ def _event(rt, **kw):
 def _rest_index(ep, rt):
     """geometry sample index (closed_chain) nearest the arms' commanded pose: where a stop + read hold ended (rest).  None if there is no plan to ask."""
     sg = rt.get("sg")
+    if sg is not None and "hpp" in sg.meta:                               # HPP: the stop's (part, tau_end) from the path-clock stop; no nearest search
+        w = getattr(ep, "_wb_rest", None)
+        return None if w is None else (w["part"], w["tau_end"])
     cc = None if sg is None else sg.meta.get("cc")
     if cc is None:
         return None
@@ -466,7 +540,8 @@ def _run_transfer(ep, rec, branch=None):
     bad = []
     if not rec.get("transfer_phases"):
         bad.append("no transfer_phases")
-    if cc is None or rec.get("plan_key") != dict(geo_key=cc.inp.key(), a_plan=round(float(cc.a_plan), 6)):
+    want = (None if sg is None else sg.meta.get("plan_key")) or _plan_key_of(cc)
+    if want is None or rec.get("plan_key") != want:
         bad.append("plan_key does not match the episode's plan")
     if st.get("seg") != rt.get("seg"):
         bad.append(f"state seg {st.get('seg')!r} != running segment {rt.get('seg')!r}")
@@ -572,11 +647,14 @@ def _check_certs(plan, certs, lo=0, hi=None):
             continue
         cc = sg.meta.get("cc")
         pk = rc.get("plan_key")
-        if cc is None:
+        want = sg.meta.get("plan_key")                                 # an HPP segment carries its plan key itself (planners/hpp_recovery); closed_chain: derived from cc
+        if want is None:
+            want = _plan_key_of(cc)
+        if want is None:
             if spec["kind"] != "fixed" or pk is not None:
-                bad.append(f"step {pix} ({sg.mode}): a reading program / a plan_key needs a closed_chain plan")
-        elif pk != _plan_key_of(cc):
-            bad.append(f"step {pix} ({sg.mode}): plan_key {pk} != the episode's plan {_plan_key_of(cc)}")
+                bad.append(f"step {pix} ({sg.mode}): a reading program / a plan_key needs a plan key (a closed_chain or HPP plan)")
+        elif pk != want:
+            bad.append(f"step {pix} ({sg.mode}): plan_key {pk} != the episode's plan {want}")
     return bad
 
 
@@ -706,7 +784,7 @@ def _escalate_rest(ep, rt, rec, esc, trigger, ctx=None):
     return None
 
 
-def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, interrupt=None, certs=None, handles=None, step0=0, step1=None):
+def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, interrupt=None, certs=None, handles=None, step0=0, step1=None, family=True):
     """the segment loop of world_trial on an existing episode (11-02: probe.py runs it after the probe, same episode).
     interrupt (11-13 F2, default None): dict(seg=<index into plan.segments | mode name>, t=<s from that segment's start>, resume=False, base_cmd=None, [theta_new, admission, stop]).
     After that segment's nominal run + counterfactual family, the stored backup of the latest branch point <= t (11-17; was the nearest) is run FOR REAL from the branch snapshot;
@@ -714,6 +792,7 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
     base pose to the nominal end pose and runs the remaining plan segments.
     certs (11-17, default None = the planner's stored backups, no Rule 3 / 4): {step index: the Rule 1 step record of adapters/rule1_contents.run_cell}.  Each step's admitted program
     (stored backup or read_then_retrace) is armed as the family / interrupt recovery; a missing / mismatched certificate refuses the run before it starts (rec['refused']).
+    family (default True): False keeps the branch snapshots (the interrupt needs them) and skips the counterfactual families (HPP: P2 alone has 59 branch points, each recovery 15-30 s of sim).
     handles: dict(rule4=callable(seg, t_branch, theta_new, rest_at=None) -> dict(accepted, record, target, wall_s)) for Rule 4 at run time (None = Rule 4 missing).
     handles["escalate"] (D4, 11-20, default None = nothing below happens and the record is unchanged): the run-time call-back hook (nero/contents/runtime_rules.escalation_hook).
       go_safe_due(pix): a call-back was sent for the future-uncovered step pix -> at THAT boundary the step's certified recovery runs to a safe landing even if the boundary decision is
@@ -752,7 +831,7 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
         ep.reset_track()
         has_cert = certs_on and not resumed and "admission" in sg.meta
         rt = dict(sg=sg, seg=seg, ix=pix, admission=sg.meta.get("admission"), theta_0=sg.meta.get("theta_0"), handles=handles, events=events, where="nominal", t_branch=0.0,
-                  t_end=(float(sg.meta["piece"].n * CR.DT) if "piece" in sg.meta else None), rest_at=None) if has_cert else None
+                  t_end=(float(sg.meta["piece"].n * CR.DT) if "piece" in sg.meta else sg.meta.get("t_end")), rest_at=None) if has_cert else None
         ep._rt = rt
         bk = sg.meta["backup_phases"]
         if has_cert and sg.meta.get("program_phases") is not None:
@@ -813,9 +892,11 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
         bfun = (lambda e, tr: branches.append((tr, e.snapshot()))) if branch_backups and seg != "release" else None
         if "cc" in sg.meta:
             ep.cc = sg.meta["cc"]                              # 11-05: closed_chain plan (planned joint references), opt-in
+        if "hpp" in sg.meta:
+            ep.hpp = sg.meta["hpp"]                            # build step 4: the HPP plan (planners/hpp_recovery.HppPlan) the wb_recover phase asks
         if seg != "release":
             ep.last_accel = sg.meta["accel"]                   # 11-03 item 10 (was set inside CarryEpisode.segment_phases)
-        if has_cert and seg != "release" and seg not in PRE_GRASP_MODES and "cc" in sg.meta and pix + 1 < len(plan.segments):
+        if has_cert and seg != "release" and seg not in PRE_GRASP_MODES and ("cc" in sg.meta or "hpp" in sg.meta) and pix + 1 < len(plan.segments):
             nxt = certs.get(pix + 1)
             if nxt is not None and nxt.get("admitted") and nxt.get("read_spec") is not None:
                 ep._bread = dict(n_read=40, reads=[])           # the hold at the end of this move is read (n_read = rule1_contents.N_READ_RT, ASSUMED)
@@ -841,19 +922,20 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
         end_sn = None
         if bk is not None and branch_backups:
             end_sn = ep.snapshot()
-            fbr = list(branches) if (pix > 0 and not resumed) else list(branches[1:])      # 11-17: t = 0 too after the first step (Rule 1 checks it)
-            _run_family(ep, sg, rt if rt is not None else {}, fbr + [(None, end_sn)], bk, fam)
-            ep.restore(end_sn)
-            ep.program_log = []
-            if rt is not None:
-                rt["where"], rt["t_branch"] = "nominal", 0.0
+            if family:
+                fbr = list(branches) if (pix > 0 and not resumed) else list(branches[1:])      # 11-17: t = 0 too after the first step (Rule 1 checks it)
+                _run_family(ep, sg, rt if rt is not None else {}, fbr + [(None, end_sn)], bk, fam)
+                ep.restore(end_sn)
+                ep.program_log = []
+                if rt is not None:
+                    rt["where"], rt["t_branch"] = "nominal", 0.0
         rec["segments"].append(dict(seg=seg, nominal=nominal, family={0.0: fam}, fl=fl_nom, recovery_start=RECOVERY_START, branch_coverage=copy.deepcopy(BRANCH_COVERAGE),
                                     accel=(dict(ep.last_accel) if seg != "release" and getattr(ep, "last_accel", None) else None),
                                     **(dict(resumed=True) if resumed else {}), **(dict(epoch=epoch) if epoch else {})))
         if not grasp_ok:                                                  # the grasp tolerance was missed: stopped safe, nothing welded, the run ends (rec["grasp"]["refused"])
             break
         if interrupt is not None and not resumed and "interrupt" not in rec and (interrupt["seg"] == pix or interrupt["seg"] == seg):
-            cont = _interrupt(ep, plan, sg, pix, branches, bk, interrupt, rec, rt, end_sn, dict(handles=handles, events=events))
+            cont = _interrupt(ep, plan, sg, pix, branches, bk, interrupt, rec, rt, end_sn, dict(handles=handles, events=events, family=family))
             if cont is None:
                 break
             queue = cont + queue
@@ -950,7 +1032,7 @@ def _interrupt(ep, plan, sg, ix, branches, bk, spec, rec, rt=None, end_sn=None, 
     rt_i = dict(rt or {})
     ctx = ctx or {}
     rt_i.update(sg=sg, seg=sg.mode, where="interrupt", t_branch=float(tr), events=ctx.get("events", (rt or {}).get("events", [])), handles=ctx.get("handles", (rt or {}).get("handles", {})),
-                t_end=(float(sg.meta["piece"].n * CR.DT) if "piece" in sg.meta else None), rest_at=None)
+                t_end=(float(sg.meta["piece"].n * CR.DT) if "piece" in sg.meta else sg.meta.get("t_end")), rest_at=None)
     if spec.get("admission") is not None:
         rt_i["admission"] = spec["admission"]
     if theta_new is not None:
@@ -966,7 +1048,7 @@ def _interrupt(ep, plan, sg, ix, branches, bk, spec, rec, rt=None, end_sn=None, 
             bk = plan_i["phases"]                                              # re-arm: the later stops use it
             cv["armed"] = plan_i["recovery"]
             fam = dict(n_bad=0, first_bad=None, n=0)
-            if end_sn is not None:
+            if end_sn is not None and ctx.get("family", True):
                 _run_family(ep, sg, rt_i, [b for b in branches if b[0] >= tr - 1e-9] + [(None, end_sn)], bk, fam)
             out["family_after_switch"] = fam
             cv["ran"] = "nothing yet (re-armed)" if not stop else f"re-armed {plan_i['recovery']!r}, then run (stop requested)"
