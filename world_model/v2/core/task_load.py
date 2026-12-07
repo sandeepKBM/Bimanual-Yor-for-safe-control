@@ -31,7 +31,7 @@ DEFAULTS = "carry_defaults"
 
 _FIELDS = {f.name for f in dataclasses.fields(TaskDef)} - {"name"}
 _STR = {"kind", "backend", "world_ref", "spec_ref", "start_support", "goal_support", "goal_frame", "base", "obj", "note"}
-_STRLIST = {"rows", "phenomena", "segments"}
+_STRLIST = {"rows", "phenomena", "segments", "planners"}
 _LIM_PAIRS = {"goal_terms", "U", "R", "R_v2", "reader"}
 _BOUND_KEYS = {"ub", "lb", "lo", "hi", "tag", "src", "unit", "strict"}
 

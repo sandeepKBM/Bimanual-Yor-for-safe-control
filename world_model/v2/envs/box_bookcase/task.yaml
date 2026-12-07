@@ -13,6 +13,7 @@ world_kw:
 goal_support: "bookcase_l1"
 goal_dxy: [-2.56, 0.0209]
 insert_m: 0.05
+planners: [hpp, closed_chain]       # target-state design: HPP first (whole body, base free), closed_chain when HPP cannot plan the goals or refuses
 routes:
   - RB: [["line", -0.5], ["turn", 180.0], ["line", 1.0], ["line", 0.25]]
 note: "table-behind (docs/status/table_behind_design_2026-11-09.md); moves = none: the base route carries it, plans come from the planner; crate into the LOWER compartment of a 2-level bookcase (USER 11-16); BoxWorld(shelf=False, bookcase=True); sizes ASSUMED in nero/base/scene.py; base_tip = checks/base_tip.py"

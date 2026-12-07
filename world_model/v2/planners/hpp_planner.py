@@ -266,6 +266,18 @@ class HPPPlanner:
     when a fresh solve is needed and the env is missing.  Executes through executor.run_segments (not the static_cell / Rule 1 paths: there is no certificate)."""
     name = NAME
 
+    def capabilities(self):                                              # target-state design (core.types.GoalPlanner): planners/hpp_goal_planner.py
+        from world_model.v2.planners import hpp_goal_planner as GP
+        return GP.capabilities()
+
+    def plan_goals(self, ws, goals, sim, theta, opts):
+        from world_model.v2.planners import hpp_goal_planner as GP
+        return GP.plan_goals(self, ws, goals, sim, theta, opts)
+
+    def plan_recovery(self, ws, plan, branch, goal, sim, theta, opts):
+        from world_model.v2.planners import hpp_goal_planner as GP
+        return GP.plan_recovery(self, ws, plan, branch, goal, sim, theta, opts)
+
     def plan(self, ws, task, sim=None, theta=None):
         import importlib
         from world_model.v2.core import registry as RG
