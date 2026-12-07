@@ -142,3 +142,12 @@ def _backups(recoveries, n):
         out.append(RECOVERY_BACKUP[k])
     return tuple(out)
 
+
+
+def start_state_for(task: str, world) -> StartState:
+    """the StartState of `world` from the ACTIVE geometry backend (base_route.default_backend: the truth backend for a sim world, geom_world under BR.use_backend for a measured set): the object's
+    start xy, the base rotation-centre start pose and the start support top interval (the set's bounds; degenerate for the truth backend)."""
+    be = BR.default_backend()
+    gb = BR.geo_bounds(be, world)["supports"]["counter"]["top"]
+    return StartState(obj_xy=tuple(float(v) for v in be.object_box(world)["xy"]), base_pose=tuple(float(v) for v in be.start_pose(world)),
+                      start_top=(float(gb[0]), float(gb[1])), task=str(task))
