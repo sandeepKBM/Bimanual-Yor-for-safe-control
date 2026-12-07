@@ -35,6 +35,7 @@ def _dec(x):
 
 
 _NEW_FIELDS = {"prompt"}      # step 3.4: fields the 523f1ba gold does not have
+NEW_FIELDS = {"scene"}      # step 3.3: fields added after 523f1ba (tests/fast/test_scene_data.py covers it)
 
 
 def _same(a, b, where=""):
@@ -42,7 +43,7 @@ def _same(a, b, where=""):
     assert type(a) is type(b), f"{where}: {type(a).__name__} vs {type(b).__name__}"
     if dataclasses.is_dataclass(a):
         for f in dataclasses.fields(a):
-            if f.name == "planners" or f.name in _NEW_FIELDS or (isinstance(a, TT.TaskDef) and f.name in STEP32):   # added after 523f1ba
+            if f.name == "planners" or f.name in _NEW_FIELDS or (isinstance(a, TT.TaskDef) and f.name in STEP32 | NEW_FIELDS):   # added after 523f1ba
                 continue
             _same(getattr(a, f.name), getattr(b, f.name), f"{where}.{f.name}")
     elif isinstance(a, tuple):

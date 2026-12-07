@@ -84,6 +84,9 @@ class TaskDef:
     # step 3.4 fields
     prompt: tuple = ()                     # proposer prompt wording as data: ((key, value), ...); keys object_name, grasp, instruction, goal_text, support_aliases, base_block (core/task_load.py; read by proposer/prompt.py)
 
+    # step 3.3 fields
+    scene: tuple = ()                      # the environment as data (YAML `scene:`): (("supports", (<support mapping as pairs>, ...)), ("draws", ((name, Bound), ...)), ("groups", ((group, (name, ...)), ...))); core/worlds/base_scene.py reads it
+
     def U_dict(self):
         return dict(self.U)
 

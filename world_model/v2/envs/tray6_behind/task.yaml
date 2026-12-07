@@ -33,3 +33,22 @@ prompt:
     - supports_world_frame_xy_m:
         - counter_1: "@support:counter"
         - counter_2: "@support:counter2"
+
+# step 3.3: the environment as data.  supports: core/worlds/base_scene.py + backends/scenes/base_scene.py read them; draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).
+scene:
+  supports:
+    - {name: "counter", type: "counter", geom: "counter"}
+    - name: "counter2"
+      type: "mirror_counter"
+      of: "counter"
+      geom: "counter2"
+      goal: true
+      retreat_m: {v: 0.5, tag: "ASSUMED", src: "base route pick -> place (11-09 smoke route): elbows (link3/4, z ~ counter height) sweep ~0.45-0.5 m from the base centre; 0.30 stalled against the counters at yaw ~1.0-1.45 rad (11-09)", unit: "m"}
+      advance_m: {v: 0.5, tag: "ASSUMED", src: "base route pick -> place (11-09 smoke route): the same clearance from counter 2 at the turn", unit: "m"}
+  draws:
+    - obj_dx: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object (crate / tray) start x offset", unit: "m"}
+    - obj_dy: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object start y offset", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object start yaw", unit: "deg"}
+    - counter_dz: {lo: -0.03, hi: 0.03, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): counter top height", unit: "m"}
+    - c2_dx: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): counter2 position offset, from the point mirror of the counter (same range as the bookcase)", unit: "m"}
+    - c2_dy: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): counter2 position offset y", unit: "m"}

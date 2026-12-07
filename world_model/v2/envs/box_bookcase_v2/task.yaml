@@ -25,3 +25,19 @@ seed_id: null
 fixed_of: "box"
 grasp: true
 sets: ["proposer"]
+
+# step 3.3: the environment as data.  supports: core/worlds/base_scene.py + backends/scenes/base_scene.py read them; draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).
+scene:
+  # draws: the box_bookcase list restated (lists replace on extends); only obj_dy differs: +-0.05 scaled by the counter y-half 0.12 / 0.15 (USER 11-26 "Scale by counter width"; world 28 fell off the narrower counter).  Same key order = the same random numbers.
+  draws:
+    - obj_dx: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object (crate / tray) start x offset", unit: "m"}
+    - obj_dy: {lo: -0.04, hi: 0.04, tag: "ASSUMED", src: "ASSUMED m: +-0.05 scaled by the counter y-half 0.12 / 0.15 (USER 11-26 Scale by counter width; nero/base/geom_prior.py)", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object start yaw", unit: "deg"}
+    - counter_dz: {lo: -0.03, hi: 0.03, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): counter top height", unit: "m"}
+    - box_x: {lo: 0.18, hi: 0.26, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size x", unit: "m"}
+    - box_y: {lo: 0.26, hi: 0.34, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size y", unit: "m"}
+    - box_z: {lo: 0.12, hi: 0.18, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size z", unit: "m"}
+    - bc_dx: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase position offset, added to the mirrored crate pose", unit: "m"}
+    - bc_dy: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase position offset y", unit: "m"}
+    - bc_yaw_deg: {lo: -5.0, hi: 5.0, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase yaw", unit: "deg"}
+    - bc_l1_dh: {lo: -0.03, hi: 0.03, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): l1 inner height offset from the shelf_unit inner_h", unit: "m"}

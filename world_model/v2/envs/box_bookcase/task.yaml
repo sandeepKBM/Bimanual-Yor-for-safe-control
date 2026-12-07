@@ -40,3 +40,32 @@ prompt:
         - counter_1: "@support:counter"
         - bookcase_lower_compartment_support: "@goal_support"
     - bookcase_boards_world_extents: "@obstacles"
+
+# step 3.3: the environment as data.  supports: core/worlds/base_scene.py + backends/scenes/base_scene.py read them; draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).
+scene:
+  supports:
+    - {name: "counter", type: "counter", geom: "counter"}
+    - name: "bookcase_l1"
+      type: "shelf_unit"
+      geom: "bookcase_l1_floor"
+      goal: true
+      levels: 2
+      inner_w: {v: 1.1, tag: "ASSUMED", src: "USER-approved defaults 11-16 (go ahead with the bookcase sizes you proposed as long as you know a solution is possible); inner width of the compartments (y). USER range 0.55-0.70 is INFEASIBLE for any insertion deeper than ~0.04 m: at the hold pose the wrists / elbows stand at |dy| = 0.44-0.52 m from the box centre (links 3-7, MODEL, compiled scene 11-16), so half width >= 0.52 + 0.005 clearance", unit: "m"}
+      inner_h: {v: 0.35, tag: "ASSUMED", src: "USER-approved defaults 11-16; inner height of each level (range 0.30-0.40)", unit: "m"}
+      floor_w: {v: 0.3, tag: "ASSUMED", src: "USER-approved defaults 11-16; width (y) of the l1 floor board, centred (= the pick counter width; 0.40 gave -13 mm: left finger vs the floor board); null = full inner width, INFEASIBLE with the two-sided tab grasp (arm links 3-5 dip 0.06-0.07 m below the support top, MODEL, compiled scene 11-16)", unit: "m"}
+      plinth_h: {v: 0.15, tag: "ASSUMED", src: "USER-approved defaults 11-16; the compartment floor board top is this far BELOW the counter top; arm links dip 0.06-0.07 m below the support top (MODEL), so 0.15 leaves >= 0.08 m; raise in 0.05 steps (max 0.25) if arm_world to the base floor < 20 mm", unit: "m"}
+      depth: {v: 0.45, tag: "ASSUMED", src: "USER-approved defaults 11-16; inner depth (x), opening to back board (range 0.35-0.45)", unit: "m"}
+      board_t: {v: 0.02, tag: "ASSUMED", src: "USER-approved defaults 11-16; board / side / back thickness", unit: "m"}
+      gap_m: {v: -0.25, tag: "ASSUMED", src: "USER-approved defaults 11-16; after the base route the box FRONT face (-x, 0.10 m ahead of the obj origin) stands this far in front of the opening plane (negative = INSIDE: the base route itself drives the box 0.25 m into the compartment, the arms 0.05 m more)", unit: "m"}
+  draws:
+    - obj_dx: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object (crate / tray) start x offset", unit: "m"}
+    - obj_dy: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object start y offset", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object start yaw", unit: "deg"}
+    - counter_dz: {lo: -0.03, hi: 0.03, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): counter top height", unit: "m"}
+    - box_x: {lo: 0.18, hi: 0.26, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size x", unit: "m"}
+    - box_y: {lo: 0.26, hi: 0.34, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size y", unit: "m"}
+    - box_z: {lo: 0.12, hi: 0.18, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size z", unit: "m"}
+    - bc_dx: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase position offset, added to the mirrored crate pose", unit: "m"}
+    - bc_dy: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase position offset y", unit: "m"}
+    - bc_yaw_deg: {lo: -5.0, hi: 5.0, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase yaw", unit: "deg"}
+    - bc_l1_dh: {lo: -0.03, hi: 0.03, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): l1 inner height offset from the shelf_unit inner_h", unit: "m"}

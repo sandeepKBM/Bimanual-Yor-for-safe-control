@@ -18,6 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]            # world_model/v2
 DIRS = ("core", "checks", "backends", "perception", "proposer", "planners", "executor")
 
 ALLOW: dict = {
+    "core/task_load.py": (1, "SUPPORT_TYPES: the type name counter (a builder type, not a support id)"),
     "proposer/mock_v4.py": (6, "box_bookcase v4 oracle fixture; step 3.6 moves fixtures into the task YAML"),
     "proposer/schema_v4.py": (4, "default support ids of validate_v4; step 3.6 passes the task's supports"),
     "backends/agentchord_probe/nero/env.py": (4, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
@@ -51,7 +52,7 @@ ALLOW: dict = {
     "backends/rule1_contents.py": (6, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
     "backends/rule4_contents.py": (2, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
     "backends/run_recorder.py": (1, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
-    "backends/scenes/base_scene.py": (3, "owned by a parallel agent (step 3.x removes it)"),
+    "backends/scenes/base_scene.py": (1, "owned by a parallel agent (step 3.x removes it)"),
     "backends/scenes/contents.py": (4, "owned by a parallel agent (step 3.x removes it)"),
     "backends/scenes/pan.py": (1, "owned by a parallel agent (step 3.x removes it)"),
     "backends/state_carry.py": (8, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
@@ -59,7 +60,6 @@ ALLOW: dict = {
     "checks/plan_shape.py": (1, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
     "core/registry.py": (1, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
     "core/tasks.py": (27, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
-    "core/worlds/base_scene.py": (4, "owned by a parallel agent (step 3.x removes it)"),
     "core/worlds/contents.py": (5, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
     "core/worlds/objects.py": (2, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),
     "core/worlds/pan.py": (3, "library literal outside step 3.2's name-tuple scope; removed by step 3.x"),

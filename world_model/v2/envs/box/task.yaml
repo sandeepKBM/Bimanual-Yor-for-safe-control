@@ -36,3 +36,17 @@ prompt:
   support_aliases:
     - counter: start_support
     - shelf: goal_support
+
+# step 3.3: the environment as data.  supports: core/worlds/base_scene.py + backends/scenes/base_scene.py read them; draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).
+scene:
+  supports:
+    - {name: "counter", type: "counter", geom: "counter"}
+    - {name: "shelf", type: "wall_shelf", geom: "shelf", goal: true}
+  draws:
+    - obj_dx: {lo: -0.05, hi: 0.05, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - obj_dy: {lo: -0.05, hi: 0.05, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "deg"}
+    - counter_dz: {lo: -0.03, hi: 0.03, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - box_x: {lo: 0.18, hi: 0.26, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - box_y: {lo: 0.26, hi: 0.34, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - box_z: {lo: 0.12, hi: 0.18, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}

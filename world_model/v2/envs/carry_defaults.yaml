@@ -25,3 +25,13 @@ obj: "obj"
 note: "moves: nero/contents/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)"
 r_includes_U: true
 goal_frame: "world"
+# step 3.3: parameter groups of a scene draw (nero/base/geom_prior.py GROUPS; runs/hpp_smoke --geom-reset / --geom-only): group -> draw names.
+scene:
+  groups:
+    pos: ["obj_dx", "obj_dy"]
+    dx: ["obj_dx"]
+    dy: ["obj_dy"]
+    yaw: ["obj_yaw_deg"]
+    counter: ["counter_dz"]
+    size: ["box_x", "box_y", "box_z"]
+    bookcase: ["bc_dx", "bc_dy", "bc_yaw_deg", "bc_l1_dh"]
