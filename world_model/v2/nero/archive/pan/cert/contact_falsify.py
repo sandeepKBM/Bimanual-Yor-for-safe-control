@@ -48,7 +48,7 @@ def _pose(d, bid):
 
 def _estimate_pose(ep):
     """the pan body pose the robot believes at the start: nominal pose re-aimed at the zed estimate."""
-    from world_model.v2.nero.pan import observe_pose as O
+    from world_model.v2.backends.pan import observe_pose as O
     aim, Rz = O.aim_transform(ep.obs["est"], ep.p.pan_centre_xy)
     return Rz @ ep.R0, aim(ep.pos0)
 
@@ -99,7 +99,7 @@ def _mj_contacts(ep):
 
 def _lift(ep, version):
     """run the lift (v1 phases, or the v2 / v3 skill) recording the per-step maxima."""
-    from world_model.v2.nero.pan import segments as S
+    from world_model.v2.backends.pan import segments as S
     jp = {s: ep.m.site(f"{s}_arm_ee_grasp").id for s in ("left", "right")}
     R0p, p0p = _pose(ep.d, ep.pan)
     rel0 = {}
@@ -159,7 +159,7 @@ def _lift(ep, version):
     if version == "v1":
         status, _ = ep.run_phases(ep.segment_phases("lift"), branch=hook)
     else:
-        from world_model.v2.nero.pan.skills import pan_skills as PS
+        from world_model.v2.envs.pan.skills import pan_skills as PS
         orig = ep.run_phases
         ep.run_phases = lambda ph, branch=None, monitor=None: orig(ph, branch=hook if branch is None else branch, monitor=monitor)
         try:
@@ -177,8 +177,8 @@ def _lift(ep, version):
 
 
 def run_world(tag, world, lifts=("v1", "v2")):
-    from world_model.v2.nero.pan import segments as S
-    from world_model.v2.nero.pan.cert import belief as B
+    from world_model.v2.backends.pan import segments as S
+    from world_model.v2.checks.pan.cert import belief as B
     from world_model.v2.nero.archive.pan.cert import contact_model as CM
     ep = S.Episode(world, observe="zed", obs_seed=S.world_seed(tag), **PLAN)
     out = dict(tag=tag, world=world, obs=ep.obs, assumptions=CM.assumptions(), thresholds=dict(SLIP_MM=SLIP_MM, SLIP_DEG=SLIP_DEG, LID_MM=LID_MM))
@@ -326,7 +326,7 @@ def report(out):
 
 
 def main(argv=None):
-    from world_model.v2.nero.pan.segcert import worlds
+    from world_model.v2.backends.pan.segcert import worlds
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--set", default="full", choices=["full", "iid", "overload"])

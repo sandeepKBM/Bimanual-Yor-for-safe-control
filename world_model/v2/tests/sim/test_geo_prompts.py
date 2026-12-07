@@ -131,8 +131,8 @@ class _FakeSet:
 def test_scene_facts_set_world():
     gs = _gs_priors()
     assert PR.scene_facts(TASK, _FakeSet(gs)) == PR.geo_facts(TASK, gs, None)
-    with pytest.raises(ValueError):
-        PR.geo_facts("box", gs)
+    with pytest.raises(ValueError):                      # geometry mode needs a task with prompt.goal_text (12-06: open to every carry task)
+        PR.geo_facts("pan_pinch", gs)
 
 
 # ----------------------------------------------------------------------------------------------------------------------- round / rejection prompts

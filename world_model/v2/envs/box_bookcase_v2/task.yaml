@@ -1,0 +1,43 @@
+# box_bookcase_v2: box_bookcase with the bookcase layout the user approved on 11-23 (config T7CY3 of bookcase_dims_2026-11-23/start_side).  The layout is DATA of the task:
+# the bookcase dimensions (BoxWorld.bc_dims) and the counter / pan-table fields ride in world_kw, so every process that builds a world from (task name, world index) gets them.
+# The route RB is the same as box_bookcase's; only the insert (arm move after the route) is 0.
+# All numbers below: ASSUMED (USER 11-23 approved layout T7CY3).
+#   bc_dims inner_w 1.20 m (box_bookcase: 1.10); gap_m -0.22 m: box front face this far in front of the opening plane, negative = inside (box_bookcase: -0.25);
+#   insert_m 0.0 m: the arm's straight insert after the route (box_bookcase: 0.05); it is the ONE source of TaskDef.insert_m AND the world's bc_dims insert_m (keep both equal).
+#   inner_h .35, floor_w .30, plinth_h .15, depth .45 are the module constants of core/worlds/base_scene.py (the same as box_bookcase's).
+#   counter_half (0.20, 0.12, 0.03): counter y half 0.12 (box_bookcase: the BoxWorld default 0.15, i.e. -0.03)
+#   table_top_z 0.69: pan table top (box_bookcase: the BoxWorld default 0.76, i.e. -0.07)
+#   lift_extra_m 0.03: lift above the planner zc (box_bookcase oracle: 0.02)
+# goal_dxy MODEL, NOMINAL world only: box_bookcase's goal_dxy + 0.05 (insert 0 instead of 0.05) = -2.56 + 0.05 (float result kept: -2.5100000000000002).
+extends: box_bookcase
+world_kw:
+  - shelf: false
+  - bookcase: true
+  - counter_half: [0.2, 0.12, 0.03]
+  - table_top_z: 0.69
+  - bc_dims: {inner_w: 1.2, gap_m: -0.22, insert_m: 0.0}
+goal_dxy: [-2.5100000000000002, 0.0209]
+lift_extra_m: 0.03
+insert_m: 0.0
+note: "table-behind (docs/status/table_behind_design_2026-11-09.md); moves = none: the base route carries it, plans come from the planner; box_bookcase with the layout approved 11-23 (T7CY3: bookcase inner width 1.20, gap -0.22, insert 0, counter y half 0.12, pan table top -0.07 m); all ASSUMED (USER 11-23 approved layout T7CY3); base_tip = checks/base_tip.py"
+# step 3.2: task-set fields (were name tuples in the library; see core/task_load.py)
+seed_id: null
+fixed_of: "box"
+grasp: true
+sets: ["proposer"]
+
+# step 3.3: the environment as data.  supports: core/worlds/base_scene.py + backends/scenes/base_scene.py read them; draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).
+scene:
+  # draws: the box_bookcase list restated (lists replace on extends); only obj_dy differs: +-0.05 scaled by the counter y-half 0.12 / 0.15 (USER 11-26 "Scale by counter width"; world 28 fell off the narrower counter).  Same key order = the same random numbers.
+  draws:
+    - obj_dx: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object (crate / tray) start x offset", unit: "m"}
+    - obj_dy: {lo: -0.04, hi: 0.04, tag: "ASSUMED", src: "ASSUMED m: +-0.05 scaled by the counter y-half 0.12 / 0.15 (USER 11-26 Scale by counter width; nero/base/geom_prior.py)", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object start yaw", unit: "deg"}
+    - counter_dz: {lo: -0.03, hi: 0.03, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): counter top height", unit: "m"}
+    - box_x: {lo: 0.18, hi: 0.26, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size x", unit: "m"}
+    - box_y: {lo: 0.26, hi: 0.34, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size y", unit: "m"}
+    - box_z: {lo: 0.12, hi: 0.18, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size z", unit: "m"}
+    - bc_dx: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase position offset, added to the mirrored crate pose", unit: "m"}
+    - bc_dy: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase position offset y", unit: "m"}
+    - bc_yaw_deg: {lo: -5.0, hi: 5.0, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase yaw", unit: "deg"}
+    - bc_l1_dh: {lo: -0.03, hi: 0.03, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): l1 inner height offset from the shelf_unit inner_h", unit: "m"}

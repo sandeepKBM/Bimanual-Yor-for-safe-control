@@ -5,7 +5,7 @@ PY=/common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python
 OUT=/common/users/ss5772/bimanual_data/tray_rep/wrongpoint/runs2
 run() { name=$1; shift
   [ -f $OUT/$name/_DONE ] && return
-  $PY -m world_model.v2.tray_rep.wrongpoint.run_cell --cell $name --n-eps 600 --workers 12 --out $OUT "$@" && touch $OUT/$name/_DONE; }
+  $PY -m world_model.v2.runs.tray_rep.wrongpoint.run_cell --cell $name --n-eps 600 --workers 12 --out $OUT "$@" && touch $OUT/$name/_DONE; }
 LOW="--mu-range 5e-4,1.5e-3"
 run lowA_e0.25      --I 0.99 --eps-scale 0.25 $LOW
 run lowB_e0.1       --I 0.99 --eps-scale 0.1 $LOW

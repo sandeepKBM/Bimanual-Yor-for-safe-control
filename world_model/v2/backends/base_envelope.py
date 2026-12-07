@@ -214,7 +214,7 @@ def claw_row(task: str, contents, cmd: float, source: str = "measured", world=No
     return BM.claw_dynamic_row(env, contents, accs)
 
 
-def mug_geom(task: str = "tray6_behind") -> BM.MugGeom:
+def mug_geom(task: str) -> BM.MugGeom:
     """MODEL / ASSUMED mug of the tray scenes (objects.CUP + scenes constants).  z_c: the mug is a solid cylinder (COM H/2, scenes.py) and the fill sits on the
     inner bottom (COM CUP_BOT + h/2, h = m_f / (rho pi r_in^2)); z_c(m_f) is monotone, so the highest is at an end of the fill interval."""
     D, H = OB.CUP["D"], OB.CUP["H"]
@@ -231,7 +231,7 @@ def mug_geom(task: str = "tray6_behind") -> BM.MugGeom:
                                            zc="MODEL: solid cylinder COM H/2, fill on the inner bottom; max over the fill interval")))
 
 
-def mug_corners(task: str = "tray6_behind", footprint: str = "tray", world=None):
+def mug_corners(task: str, footprint: str = "tray", world=None):
     """mug positions [m] from the rotation centre, in B: the tray footprint corners (ASSUMED A10; 'cups' = the cup-centre rectangle, smaller)."""
     mm = BT.mass_model(task, world)
     if footprint == "tray":

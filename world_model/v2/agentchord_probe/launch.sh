@@ -37,7 +37,7 @@ esac
 # qwen-jenga needs a tunnel the caller opened: ssh -N -L 18781:127.0.0.1:8781 ilab3   (jenga's rules: 1 in flight, <=2048 tokens)
 
 cd "$REPO"
-"$PY" -m world_model.v2.agentchord_probe.gateway "${GW[@]}" --port "$PORT" --log "$PLAN/llm_log.jsonl" \
+"$PY" -m world_model.v2.vlm_service.agentchord_probe.gateway "${GW[@]}" --port "$PORT" --log "$PLAN/llm_log.jsonl" \
   ${AC_REUSE:+--reuse} > "$OUT/gateway.log" 2>&1 &
 GWPID=$!
 trap 'kill $GWPID 2>/dev/null || true' EXIT

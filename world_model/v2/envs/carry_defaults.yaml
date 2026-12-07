@@ -1,0 +1,37 @@
+# ABSTRACT (not a task): what the carry tasks share.  Moved unchanged from core/tasks.py (_carry_task, _u_carry / _r_carry for cups=False, lid=False, _XY/_Z/_TILT_G).
+# Per-task facts: envs/<task>/task.yaml (`extends:` this file or another task).  Convention for a bound: `ub: x` = upper limit (inside iff v <= x), `lb: x` = lower limit;
+# `strict: true` = inside iff lo < v < hi.  Every bound carries tag + src (AGENTS.md bounds rule).  Lists replace on `extends`, they do not concatenate.
+# Where the numbers come from: nero/contents/carry.py U_TILT_OBJ, U_TILT_CUP, R_TILT_OBJ, R_TILT_CUP, LID_*, R_SPEED, the drop test in CarryEpisode._check;
+# goal terms = AgentChord ac_success (USER 11-09).
+backend: "carry"
+start_support: "counter"
+goal_terms:
+  - xy_err: {ub: 0.05, tag: "ASSUMED", src: "AgentChord ac_success (execute.py:25,157), adopted USER 11-09 (success = their rule, both methods): xy_err <= 0.05 m", unit: "m"}
+  - z_err: {ub: 0.02, tag: "ASSUMED", src: "AgentChord ac_success (execute.py:25,157), adopted USER 11-09 (success = their rule, both methods): support-relative z_err <= 0.02 m", unit: "m"}
+  - obj_tilt_deg: {ub: 45.0, tag: "ASSUMED", src: "AgentChord ac_success (execute.py:25,157), adopted USER 11-09 (success = their rule, both methods): object tilt < 45 deg (strict)", unit: "deg", strict: true}
+rows: ["torque_payload", "support_dest"]
+planners: [closed_chain]            # target-state design: ordered planner list (planners/select.py); a task or a run config overrides it
+U:
+  - tau_ratio: {ub: 0.999999, tag: "MODEL", src: "backends/carry/carry.py _check: tau_sat when ratio >= 1 - 1e-6 (strict); ratio = |tau| / config.tau_limit() = MJCF forcerange (USER 11-05)", unit: "ratio", strict: true}
+  - obj_tilt_deg: {ub: 10.0, tag: "ASSUMED", src: "backends/carry/carry.py U_TILT_OBJ", unit: "deg"}
+  - drop_m: {ub: 0.01, tag: "ASSUMED", src: "backends/carry/carry.py _check: obj_drop when z < z0 - 0.01 (state_carry reads this bound)", unit: "m"}
+  - collision_flag: {ub: 0.0, tag: "MODEL", src: "backends/carry/carry.py _check: robot geom penetration > 1 mm other than the grasp (flag 0/1)", unit: "flag"}
+  - obj_world_clear_m: {lb: 0.005, tag: "ASSUMED", src: "USER 11-16 D9: backends/carry/carry.py U_OBJ_CLEAR_M; min distance load-geom to world-geom over pairs not resting on a support top (SUPPORT_APPROACH_DEG)", unit: "m"}
+R:
+  - obj_speed: {ub: 0.005, tag: "ASSUMED", src: "backends/carry/carry.py R_SPEED (linear speed of the object)", unit: "m/s"}
+  - obj_tilt_deg: {ub: 3.0, tag: "ASSUMED", src: "backends/carry/carry.py R_TILT_OBJ", unit: "deg"}
+  - support_contact: {lb: 1.0, tag: "MODEL", src: "backends/carry/carry.py in_R: object touches the goal support, the counter OR (box only, carry.py:628) the shelf (1/0)", unit: "flag"}
+obj: "obj"
+note: "moves: nero/contents/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)"
+r_includes_U: true
+goal_frame: "world"
+# step 3.3: parameter groups of a scene draw (nero/base/geom_prior.py GROUPS; runs/hpp_smoke --geom-reset / --geom-only): group -> draw names.
+scene:
+  groups:
+    pos: ["obj_dx", "obj_dy"]
+    dx: ["obj_dx"]
+    dy: ["obj_dy"]
+    yaw: ["obj_yaw_deg"]
+    counter: ["counter_dz"]
+    size: ["box_x", "box_y", "box_z"]
+    bookcase: ["bc_dx", "bc_dy", "bc_yaw_deg", "bc_l1_dh"]

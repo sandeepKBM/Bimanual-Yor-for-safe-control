@@ -37,6 +37,7 @@ ERODE_PX = 3                           # MODEL (our choice): label-boundary eros
 SEGMENTATION = "privileged sim segmentation (ASSUMED stand-in)"
 ENTITY_NAMES = ("crate", "counter", "pan_table", "bookcase_l1_floor", "bookcase_l1_base", "bookcase_mid", "bookcase_top",
                 "bookcase_side_left", "bookcase_side_right", "bookcase_back", "bookcase_plinth")
+SCENE_ENTITY_NAMES = ENTITY_NAMES + ("shelf",)     # the names of every scene (ENTITY_NAMES + the wall shelf of the fixed-base box scene); a caller passes it as `names=` (default = ENTITY_NAMES)
 _NONROBOT_BODIES = ("obj", "contents", "pan", "lid", "hidden")   # free objects: not the robot, so not self-filtered
 
 
@@ -46,35 +47,47 @@ def _mj():
     return mujoco
 
 
-def entity_geoms(m, name):
-    """-> sorted geom ids of the named entity.  'crate' = all geoms of body 'obj' (NOT 'contents')."""
+def entity_geoms(m, name, names=None):
+    """-> sorted geom ids of the named entity.  'crate' = all geoms of body 'obj' (NOT 'contents').  names = the entity list the name must be in (default ENTITY_NAMES; SCENE_ENTITY_NAMES adds the shelf)."""
+    names = ENTITY_NAMES if names is None else names
     mj = _mj()
     if name == "crate":
         ids = [g for g in range(m.ngeom) if m.geom_bodyid[g] == m.body("obj").id]
     elif name == "pan_table":
         ids = [g for g in range(m.ngeom) if (m.geom(g).name or "").startswith("pan_table_top")]
-    elif name in ENTITY_NAMES:
+    elif name in names:
         ids = [g for g in range(m.ngeom) if m.geom(g).name == name]
     else:
-        raise ValueError(f"unknown entity {name!r}; known {ENTITY_NAMES}")
+        raise ValueError(f"unknown entity {name!r}; known {names}")
     if not ids:
         raise ValueError(f"entity {name!r} has no geoms in this model")
     return sorted(ids)
 
 
-def true_box(m, d, name):
-    """(cx, cy, cz, sx, sy, sz, yaw) from the model, for scoring only.  Geom boxes: exact (yaw folded as in measure_box; a single upright box).
-    crate: union of the body's wall / floor / lid box geoms (tabs excluded: they are not part of the crate's box), upright, footprint from its walls."""
+def _half(m, g):
+    """half-extents of geom g in its own frame: a box; a CYLINDER = its bounding square box (r, r, half-height) (USER 12-06 "Bounding square")."""
     mj = _mj()
-    ids = entity_geoms(m, name)
+    t = m.geom_type[g]
+    if t == mj.mjtGeom.mjGEOM_BOX:
+        return np.array(m.geom_size[g], float)
+    assert t == mj.mjtGeom.mjGEOM_CYLINDER, f"geom {m.geom(g).name!r}: type {t} is neither a box nor a cylinder"
+    r, hh = m.geom_size[g][:2]
+    return np.array([r, r, hh], float)
+
+
+def true_box(m, d, name, names=None):
+    """(cx, cy, cz, sx, sy, sz, yaw) from the model, for scoring only.  Geom boxes: exact (yaw folded as in measure_box; a single upright box).
+    crate: union of the body's wall / floor / lid box geoms (tabs excluded: they are not part of the crate's box), upright, footprint from its walls.
+    A body with cylinder geoms (the pot): the footprint is the bounding square of its cylinder geoms, the z extent the union of all its (non-tab) geoms (USER 12-06 "Bounding square")."""
+    ids = entity_geoms(m, name, names)
     if name == "crate":
         ids = [g for g in ids if not (m.geom(g).name or "").startswith("tab")]
+    cyl = [g for g in ids if m.geom_type[g] == _mj().mjtGeom.mjGEOM_CYLINDER]
     lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
     yaw = 0.0
     for g in ids:
-        assert m.geom_type[g] == mj.mjtGeom.mjGEOM_BOX
         R = d.geom_xmat[g].reshape(3, 3)
-        he = np.abs(R) @ m.geom_size[g]
+        he = np.abs(R) @ _half(m, g)
         lo, hi = np.minimum(lo, d.geom_xpos[g] - he), np.maximum(hi, d.geom_xpos[g] + he)
     if name == "crate":
         yaw = float(np.arctan2(*d.geom_xmat[ids[0]].reshape(3, 3)[[1, 0], 0]))
@@ -83,9 +96,12 @@ def true_box(m, d, name):
         pts = []
         for g in ids:
             for s in np.ndindex(2, 2, 2):
-                pts.append(d.geom_xpos[g] + d.geom_xmat[g].reshape(3, 3) @ (m.geom_size[g] * (2 * np.array(s) - 1)))
+                pts.append(d.geom_xpos[g] + d.geom_xmat[g].reshape(3, 3) @ (_half(m, g) * (2 * np.array(s) - 1)))
         P = np.array(pts) @ R0           # coordinates in the (upright) crate frame
         l, h = P.min(0), P.max(0)
+        if cyl:
+            Pf = np.array([p for g, p in zip([g for g in ids for _ in range(8)], pts) if g in cyl]) @ R0
+            l[:2], h[:2] = Pf.min(0)[:2], Pf.max(0)[:2]
         c = R0 @ (0.5 * (l + h))
         ext = h - l
         sx, sy = ext[0], ext[1]
@@ -94,7 +110,7 @@ def true_box(m, d, name):
     if len(ids) == 1:
         R = d.geom_xmat[ids[0]].reshape(3, 3)
         yaw = float(np.arctan2(R[1, 0], R[0, 0]))
-        s = 2 * np.array(m.geom_size[ids[0]])
+        s = 2 * _half(m, ids[0])
     return _fold(c[0], c[1], c[2], s[0], s[1], s[2], yaw)
 
 

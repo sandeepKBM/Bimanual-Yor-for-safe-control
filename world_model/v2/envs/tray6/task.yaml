@@ -1,0 +1,68 @@
+# tray with 6 mugs (tray2 / tray4 extend this file: n_cups only).  goal_dxy ASSUMED (user-confirmed 11-02).  U / R: the cups=True variant of _u_carry / _r_carry.
+extends: carry_defaults
+kind: "tray"
+world_ref: "world_model.v2.backends.scenes.contents:TrayWorld"
+n_cups: 6
+spec_ref: "world_model.v2.core.worlds.objects:coffee_tray"
+goal_support: "counter"
+goal_dxy: [-0.1, 0.0]
+goal_terms:
+  - xy_err: {ub: 0.05, tag: "ASSUMED", src: "AgentChord ac_success (execute.py:25,157), adopted USER 11-09 (success = their rule, both methods): xy_err <= 0.05 m", unit: "m"}
+  - z_err: {ub: 0.02, tag: "ASSUMED", src: "AgentChord ac_success (execute.py:25,157), adopted USER 11-09 (success = their rule, both methods): support-relative z_err <= 0.02 m", unit: "m"}
+  - obj_tilt_deg: {ub: 45.0, tag: "ASSUMED", src: "AgentChord ac_success (execute.py:25,157), adopted USER 11-09 (success = their rule, both methods): object tilt < 45 deg (strict)", unit: "deg", strict: true}
+  - cup_tilt_deg: {ub: 45.0, tag: "ASSUMED", src: "AgentChord ac_success (execute.py:25,157), adopted USER 11-09 (success = their rule, both methods): every mug tilt < 45 deg (strict)", unit: "deg", strict: true}
+shape: {type: "Rect", lx: 0.22, ly: 0.33}
+geom_tags:
+  - {fact: "shape", tag: "MODEL", src: "nero/contents/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"}
+  - {fact: "empty_mass", tag: "MODEL", src: "objects.py:100 TRAY mass"}
+  - {fact: "empty_com", tag: "MODEL", src: "objects.py coffee_tray(): ObjectSpec com (0, 0, 0.004)"}
+empty_mass: 0.3
+empty_com: [0.0, 0.0, 0.004]
+prior: {lo: 0.0, hi: 0.25, tag: "ASSUMED", src: "prior box moved here 11-09 from probe.PRIOR = probe_trace.PRIOR = agentchord tasks.PRIOR (the three agreed); fill of each mug, kg per mug (OB.CUP fill_max_kg)", unit: "kg per mug"}
+rows: ["torque_payload", "open_content", "support_dest"]
+U:
+  - tau_ratio: {ub: 0.999999, tag: "MODEL", src: "backends/carry/carry.py _check: tau_sat when ratio >= 1 - 1e-6 (strict); ratio = |tau| / config.tau_limit() = MJCF forcerange (USER 11-05)", unit: "ratio", strict: true}
+  - obj_tilt_deg: {ub: 10.0, tag: "ASSUMED", src: "backends/carry/carry.py U_TILT_OBJ", unit: "deg"}
+  - drop_m: {ub: 0.01, tag: "ASSUMED", src: "backends/carry/carry.py _check: obj_drop when z < z0 - 0.01 (state_carry reads this bound)", unit: "m"}
+  - cup_tilt_deg: {ub: 20.0, tag: "ASSUMED", src: "backends/carry/carry.py U_TILT_CUP", unit: "deg"}
+  - spill_ratio: {ub: 1.0, tag: "MODEL", src: "backends/carry/carry.py _check: quasi-static spill ratio (D/2 tan(phi)) / freeboard > 1", unit: "ratio"}
+  - cup_off_tray_flag: {ub: 0.0, tag: "MODEL", src: "backends/carry/carry.py _check: cup centre outside the tray rectangle (tray_lx/2, tray_ly/2) or its z below the tray base -5 mm (ASSUMED, carry.py:590) (flag 0/1)", unit: "flag"}
+  - collision_flag: {ub: 0.0, tag: "MODEL", src: "backends/carry/carry.py _check: robot geom penetration > 1 mm other than the grasp (flag 0/1)", unit: "flag"}
+  - obj_world_clear_m: {lb: 0.005, tag: "ASSUMED", src: "USER 11-16 D9: backends/carry/carry.py U_OBJ_CLEAR_M; min distance load-geom to world-geom over pairs not resting on a support top (SUPPORT_APPROACH_DEG)", unit: "m"}
+R:
+  - obj_speed: {ub: 0.005, tag: "ASSUMED", src: "backends/carry/carry.py R_SPEED (linear speed of the object)", unit: "m/s"}
+  - obj_tilt_deg: {ub: 3.0, tag: "ASSUMED", src: "backends/carry/carry.py R_TILT_OBJ", unit: "deg"}
+  - support_contact: {lb: 1.0, tag: "MODEL", src: "backends/carry/carry.py in_R: object touches the goal support, the counter OR (box only, carry.py:628) the shelf (1/0)", unit: "flag"}
+  - cup_tilt_deg: {ub: 5.0, tag: "ASSUMED", src: "backends/carry/carry.py R_TILT_CUP", unit: "deg"}
+moves:
+  - lift: [0, 0, 0.05]
+  - carry: [-0.1, 0, 0]
+  - place: [0, 0, -0.05]
+phenomena: ["PH1", "PH2", "PH3", "PH7"]
+# step 3.2: task-set fields (were name tuples in the library; see core/task_load.py)
+seed_id: 6
+fixed_of: null
+grasp: false
+sets: ["proposer", "contents", "rule1"]
+
+# proposer prompt wording (step 3.4); tray2 / tray4 / tray6_behind inherit it ({n} = n_cups)
+prompt:
+  object_name: "serving tray with {n} mugs of coffee"
+  grasp: "end tabs on the +y and -y sides, tab centre {grasp_z:.4f} m above the support"
+  instruction: "Carry the serving tray with {n} mugs of coffee (the fill of each mug is hidden) from where it stands on the counter to the counter at xy = ({goal_x}, {goal_y}) (object centre) and set it down there, then let go.  Do not spill."
+  goal_text:
+    text: "Move the serving tray with {n} mugs of coffee (the fill of each mug is hidden) 10 cm toward the robot on the counter in front of it, set it down, and let go. Do not spill."
+    src: "USER 2026-12-06 approved"
+  support_aliases:
+    - counter: start_support
+    - counter: goal_support
+
+# step 3.3: the environment as data.  supports: core/worlds/base_scene.py + backends/scenes/base_scene.py read them; draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).
+scene:
+  supports:
+    - {name: "counter", type: "counter", geom: "counter", goal: true}
+  draws:
+    - obj_dx: {lo: -0.05, hi: 0.05, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - obj_dy: {lo: -0.05, hi: 0.05, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "deg"}
+    - counter_dz: {lo: -0.03, hi: 0.03, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}

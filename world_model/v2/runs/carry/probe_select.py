@@ -65,7 +65,8 @@ FIELD = SK.FIELD
 THETA_MODES = (None, "no_probe", "oracle_mass", "oracle_theta", "estimate")
 REFUSED_BY = ("static", "coverage", "base_cmd", "compile", "T3", "probe", "rule1", "path_rows")
 MAX_SAME_T4_SIGNATURE = PP.MAX_SAME_T4_SIGNATURE      # ASSUMED, USER 11-16 approved N = 3 (one place: stack/proposer/propose.py)
-RULE1_TASKS = ("box", "tray2", "tray4", "tray6", "box_behind", "tray6_behind", "box_bookcase")     # adapters/rule1_contents supports these (not pot); box_bookcase added 11-17 (USER)
+from world_model.v2.core import tasks as TK
+RULE1_TASKS = TK.task_set("rule1")     # adapters/rule1_contents supports these (not pot); box_bookcase added 11-17 (USER)
 T4_REFUSE_ACTION = "refuse (Rule 1, not fixable by the plan)"
 T4_NO_PLAN_ACTION = "refuse (Rule 1: no re-asked plan admitted)"
 PATH_ACTION = "refuse (planned path)"

@@ -6,7 +6,7 @@ queue. No sockets, no network at inference (HF_HUB_OFFLINE=1, node-local weights
     <SVC>/resp/<id>.json    runner.run_one output (+ "model"), or {"id", "error"} on a per-request failure (the daemon keeps running)
     <SVC>/heartbeat.json    {model, host, job, pid, t, uptime_s, n_done, busy, last_seconds}  rewritten every HEARTBEAT_S
     <SVC>/STOP              sentinel: finish the current request and exit cleanly
-Client side: world_model/v2/vlm/service.py.  Launch: world_model/v2/vlm/slurm/daemon.sbatch.
+Client side: world_model/v2/vlm_service/vlm/service.py.  Launch: world_model/v2/vlm/slurm/daemon.sbatch.
 """
 import argparse, json, os, socket, sys, time, traceback
 from pathlib import Path

@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 
 from world_model.v2.core.types import SkillCall
 from world_model.v2.core.reply_json import CUT, last_json_or_reason
+from world_model.v2.core import tasks as _TK
 from world_model.v2.core.tasks import BASE_TASKS, GRASP_TASKS  # noqa: F401  (S.BASE_TASKS / S.GRASP_TASKS; per-task facts live in stack/tasks.py)
 
 V3_KEYS = ("failure_modes", "probes", "steps", "recoveries", "fallback")        # schema v3 (USER 11-22): the model names failure modes (fixed kinds); the PH ids are `depends_on` values
@@ -63,7 +64,7 @@ def reply_of(plan):
     return d
 
 
-TASKS = ("box", "tray2", "tray4", "tray6", "pot", "tray6_behind", "box_behind", "box_bookcase", "box_bookcase_v2")
+TASKS = _TK.task_set("proposer")      # TaskDef.sets; coffee_proposer appends its task
 MAX_STEPS = 8                  # ASSUMED: longest plan accepted (steps incl. place + release)
 MAX_WHY = 400                  # ASSUMED: characters of the free-text reason per step
 
@@ -263,6 +264,10 @@ def validate(d, task, supports=("counter", "shelf")):
     """strict validation of the parsed reply `d` for `task` -> TaskPlan, or raises PlanRejected('schema') listing EVERY problem found.  supports = the support names
     of the scene (place(support) must name one).  Schema v3 only (failure_modes / probes, no belief).  A reply with `phenomena` and no `failure_modes` is a schema v1/v2 reply: rejected with
     an error naming legacy/proposer/schema_v2 (validate_v2 there replays old records); no silent fallback."""
+    from world_model.v2.core.config import config
+    if config().proposer_schema == "v4":                  # target-state schema (proposer/schema_v4.py); v3 / v2 stay the default and replay old records
+        from world_model.v2.proposer.schema_v4 import validate_v4
+        return validate_v4(d, task, supports)
     if isinstance(d, dict) and "phenomena" in d and "failure_modes" not in d:
         raise PlanRejected("schema", ["reply: schema v1/v2 (has `phenomena`, no `failure_modes`) is not accepted here; the validator moved to "
                                       "world_model/v2/legacy/proposer/schema_v2.py (validate_v2); send a v3 reply (failure_modes, probes, steps, recoveries, fallback)"])

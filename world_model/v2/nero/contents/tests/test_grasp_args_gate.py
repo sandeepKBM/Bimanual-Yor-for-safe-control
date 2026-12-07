@@ -23,7 +23,7 @@ from world_model.v2.core.config import cleared
 
 BASE_COMMIT = "3a87585"
 ROOT = pathlib.Path(__file__).resolve().parents[5]
-SRC = "world_model/v2/nero/contents/nyu_hold.py"
+SRC = "world_model/v2/backends/carry/nyu_hold.py"
 DATA = pathlib.Path(__file__).resolve().parent / "data" / "hold_default_1120.json"
 
 # 11-20 grasp search (01_table.md / 02_per_world_json): per B world the smallest-norm base offset (dx m, dy m, dyaw deg) of the search grid that passed (ASSUMED grid, step 5 cm / 5 deg)

@@ -1,6 +1,6 @@
 """nero/base/geom_prior.py -- scene-geometry prior of the table-behind tasks (SIMULATION ONLY), so worlds differ in geometry, not only in hidden contents.
 
-Every range is ASSUMED (USER 11-19, approved).  draw(task, i) uses its OWN rng, seeded from the world seed (probe._seed("e2e", base task, i)) and a fixed
+The ranges are data (`scene.draws` of the task YAML; each carries its tag and src: ASSUMED USER 11-19 approved, or USER 2026-12-06 for the fixed-base tasks).  draw(task, i) uses its OWN rng, seeded from the world seed (probe._seed("e2e", base task, i)) and a fixed
 tag, so the contents draw of world i (seed -> task_world) is unchanged.  apply(world, d) writes the drawn values into the world's geometry fields.
 nominal = today's scene = the field defaults (apply(world, {}) is the identity).
 """
@@ -12,49 +12,37 @@ import numpy as np
 
 TAG = 0x6E0A                                      # fixed tag of the geometry rng stream
 
-# (lo, hi) uniform ranges.  Every value ASSUMED (11-19).
-_COMMON = dict(
-    obj_dx=(-0.05, 0.05),                         # ASSUMED m: object (crate / tray) start x offset
-    obj_dy=(-0.05, 0.05),                         # ASSUMED m: start y offset
-    obj_yaw_deg=(-10.0, 10.0),                    # ASSUMED deg: start yaw
-    counter_dz=(-0.03, 0.03),                     # ASSUMED m: counter top height
-)
-GEOM_PRIOR = {
-    "box_bookcase": dict(
-        _COMMON,
-        box_x=(0.18, 0.26),                       # ASSUMED m: crate outer size x
-        box_y=(0.26, 0.34),                       # ASSUMED m: y
-        box_z=(0.12, 0.18),                       # ASSUMED m: z
-        bc_dx=(-0.10, 0.10),                      # ASSUMED m: bookcase position offset, added to the mirrored crate pose
-        bc_dy=(-0.10, 0.10),                      # ASSUMED m
-        bc_yaw_deg=(-5.0, 5.0),                   # ASSUMED deg: bookcase yaw
-        bc_l1_dh=(-0.03, 0.03),                   # ASSUMED m: l1 inner height offset from scene.BC_INNER_H
-    ),
-    # box_bookcase_v2: the same geometry draw as box_bookcase (seeded from the fixed task, so world i is the same world with the other layout): see below
-    # tray6_behind / box_behind: entries that apply: counter height, object xy/yaw; the second counter position (instead of a bookcase).  Object size: box_behind only.
-    "tray6_behind": dict(_COMMON, c2_dx=(-0.10, 0.10), c2_dy=(-0.10, 0.10)),               # ASSUMED m: counter2 position offset (same range as the bookcase)
-    "box_behind": dict(_COMMON, box_x=(0.18, 0.26), box_y=(0.26, 0.34), box_z=(0.12, 0.18), c2_dx=(-0.10, 0.10), c2_dy=(-0.10, 0.10)),
-}
 
-# box_bookcase_v2: its OWN dict (an independent copy, not the same object).  The box_bookcase values, except the start y offset: ASSUMED m, +-0.05 scaled by the counter
-# y-half 0.12 / 0.15 (USER 11-26 "Scale by counter width"; v2 world 28 fell off the narrower counter with +-0.05).  Same key order = the same random numbers as box_bookcase.
-GEOM_PRIOR["box_bookcase_v2"] = dict(GEOM_PRIOR["box_bookcase"], obj_dy=(-0.04, 0.04))
+# The ranges are DATA: `scene.draws` of each task's envs/<task>/task.yaml (a list of `name: {lo, hi, tag, src, unit}` in DRAW ORDER: the key order fixes the random numbers, one rng
+# stream per world; tests/fast/test_geom_prior_draw_golden.py), the parameter groups are `scene.groups` (carry_defaults.yaml).  Tags and sources are in the YAML.
+def _tables():
+    from world_model.v2.core import tasks as TK
+    bounds, prior = {}, {}
+    for n, t in TK.TASKS.items():
+        d = dict(t.scene).get("draws")
+        if d:
+            bounds[n] = {k: b for k, b in d}                       # a dict keeps the file order
+            prior[n] = {k: (b.lo, b.hi) for k, b in d}
+    groups = {}
+    for t in TK.TASKS.values():
+        for g, names in dict(t.scene).get("groups", ()):
+            if groups.setdefault(g, tuple(names)) != tuple(names):
+                raise ValueError(f"scene.groups: group {g!r} differs between tasks ({groups[g]} vs {tuple(names)})")
+    return bounds, prior, groups
+
+
+BOUNDS, GEOM_PRIOR, GROUPS = _tables()            # {task: {name: Bound}}, {task: {name: (lo, hi)}} uniform ranges, {group: names} (runs/hpp_smoke --geom-reset / --geom-only)
 
 
 def draw(task, i):
-    """-> {name: value} of world i of `task` (a table-behind task name); {} for a task without an entry."""
+    """-> {name: value} of world i of `task`: uniform draws over the task's `scene.draws` in file order.  ValueError for a task without draws (no silent {})."""
     from world_model.v2.backends.carry import probe as PR
     from world_model.v2.core import tasks as TK
     if task not in GEOM_PRIOR:
-        return {}
+        raise ValueError(f"geom_prior.draw: task {task!r} has no scene.draws in its envs/{task}/task.yaml (tasks with draws: {sorted(GEOM_PRIOR)})")
     seed = PR._seed("e2e", TK.fixed_task(task), i)
     rng = np.random.default_rng(np.random.SeedSequence([TAG, seed]))
     return {k: float(rng.uniform(lo, hi)) for k, (lo, hi) in GEOM_PRIOR[task].items()}      # dict order is fixed -> deterministic
-
-
-# parameter groups of a draw, for one-group-at-a-time runs (runs/hpp_smoke --geom-reset / --geom-only)
-GROUPS = dict(pos=("obj_dx", "obj_dy"), dx=("obj_dx",), dy=("obj_dy",), yaw=("obj_yaw_deg",), counter=("counter_dz",),
-              size=("box_x", "box_y", "box_z"), bookcase=("bc_dx", "bc_dy", "bc_yaw_deg", "bc_l1_dh"))
 
 
 def nominal_values(d):

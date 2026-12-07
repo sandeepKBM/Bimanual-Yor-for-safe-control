@@ -147,6 +147,7 @@ class _Run:
         if not path.exists():
             raise _Refuse("err_table_missing", f"error table {path} does not exist (noise {g.noise})", "pre")
         self.errs, self.ns = GPR.err_table_from_study(path)
+        self.errs, self.ns = GPR.scene_tables(self.errs, self.ns, GPR.scene_kind(task))      # '<kind>:<target>' entries of the tray / pot / box scenes (plain keys = the fallback); box_bookcase: unchanged
         self.rec["geometry"]["err_table"] = dict(path=str(path), sha256=_sha(path), tag="MEASURED nero/results/geom_noise_2026-11-19 (worlds 0..49: IN-SAMPLE for Run 3)")
         self.m, self.d = BSC._settled(self.world)                              # the TRUE scene, exactly as the photos show it (sim only: photos, segmentation, point clouds)
         pi = PI.render_views(task, i, "room4", Path(g.out_dir) / "photos" / f"w{i:02d}")

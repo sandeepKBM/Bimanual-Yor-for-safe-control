@@ -1,0 +1,55 @@
+# box with the base moving it to counter2 (see tray6_behind for the scene / route provenance).  BoxWorld(shelf=False): no wall shelf, the goal is counter2 at counter height (USER 11-09).  rows = box rows + base_tip.
+extends: box
+world_kw:
+  - shelf: false
+goal_support: "counter2"
+goal_dxy: [-1.76, 0.0209]
+rows: ["torque_payload", "support_dest", "base_tip"]
+moves: []
+base: "swerve"
+routes:
+  - R1: [["line", -0.5], ["turn", 180.0], ["line", 0.5]]
+note: "table-behind (docs/status/table_behind_design_2026-11-09.md); moves = none: the base route carries it, plans come from the planner; crate; BoxWorld(shelf=False): no wall shelf, the goal is counter2 at counter height (USER 11-09); base_tip = checks/base_tip.py (ZMP in the wheel polygon, measured base card)"
+# step 3.2: task-set fields (were name tuples in the library; see core/task_load.py)
+seed_id: null
+fixed_of: "box"
+grasp: false
+sets: ["proposer", "rule1"]
+
+# proposer prompt wording (step 3.4): box prompt keys inherited (object_name, grasp); the rest replaced.  base_block: "@base_start" = base start pose, "@support:<name>" = a support's top / extents, "@goal_support", "@obstacles".
+prompt:
+  instruction: "Carry the closed crate (it holds hidden contents) from where it stands on counter 1 (xy = ({start_x}, {start_y}), object centre) to counter 2 BEHIND the robot, at xy = ({goal_x}, {goal_y}) (object centre), on the support named \"{goal_support}\", set it down there and let go."
+  goal_text:
+    text: "Put the closed crate (it holds hidden contents) from the counter in front of the robot onto the second counter behind the robot, and let go."
+    src: "USER 2026-12-06 approved"
+  support_aliases:
+    - counter: start_support
+    - counter2: goal_support
+  base_block:
+    - start_pose_xy_yaw_deg: "@base_start"
+    - note: "pose of the base rotation centre"
+    - supports_world_frame_xy_m:
+        - counter_1: "@support:counter"
+        - counter_2: "@support:counter2"
+
+# step 3.3: the environment as data.  supports: core/worlds/base_scene.py + backends/scenes/base_scene.py read them; draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).
+scene:
+  supports:
+    - {name: "counter", type: "counter", geom: "counter"}
+    - name: "counter2"
+      type: "mirror_counter"
+      of: "counter"
+      geom: "counter2"
+      goal: true
+      retreat_m: {v: 0.5, tag: "ASSUMED", src: "base route pick -> place (11-09 smoke route): elbows (link3/4, z ~ counter height) sweep ~0.45-0.5 m from the base centre; 0.30 stalled against the counters at yaw ~1.0-1.45 rad (11-09)", unit: "m"}
+      advance_m: {v: 0.5, tag: "ASSUMED", src: "base route pick -> place (11-09 smoke route): the same clearance from counter 2 at the turn", unit: "m"}
+  draws:
+    - obj_dx: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object (crate / tray) start x offset", unit: "m"}
+    - obj_dy: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object start y offset", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object start yaw", unit: "deg"}
+    - counter_dz: {lo: -0.03, hi: 0.03, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): counter top height", unit: "m"}
+    - box_x: {lo: 0.18, hi: 0.26, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size x", unit: "m"}
+    - box_y: {lo: 0.26, hi: 0.34, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size y", unit: "m"}
+    - box_z: {lo: 0.12, hi: 0.18, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size z", unit: "m"}
+    - c2_dx: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): counter2 position offset, from the point mirror of the counter (same range as the bookcase)", unit: "m"}
+    - c2_dy: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): counter2 position offset y", unit: "m"}

@@ -62,7 +62,9 @@ VIEWS = {   # MuJoCo free camera (lookat, distance, azimuth, elevation); the obj
     "torso": dict(lookat=[0.38, -0.30, 0.86], distance=0.85, azimuth=0.0, elevation=-38.0),
     "high": dict(lookat=[0.38, -0.30, 0.84], distance=0.80, azimuth=0.0, elevation=-80.0),
 }
-TASKS = ("tray2", "tray4", "tray6", "box")
+from world_model.v2.core import tasks as TK
+
+TASKS = TK.task_set("contents")      # TaskDef.sets (the seed below uses the index: TASKS order)
 # ASSUMED full-prior boxes (carry_cert cells): per-mug fill kg, box contents kg
 from world_model.v2.core import tasks as _TK
 from world_model.v2.core.reply_json import last_json

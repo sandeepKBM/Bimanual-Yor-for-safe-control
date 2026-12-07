@@ -1,0 +1,52 @@
+# crate to the wall shelf.  prior: user-approved 11-02 (OB.BOX_CONTENTS_KG).  goal_dxy ASSUMED (user-confirmed 11-02): goal xy of the object reference relative to its start.
+# PHI per kind (probe-selection build spec 2026-11-09 s.4, rulings 11-09 Q1 = option c): PH4 liquid slosh, PH5 hidden loose item, PH6 visible loose item are OUT OF SCOPE (catalog.OUT_OF_SCOPE).
+extends: carry_defaults
+kind: "box"
+world_ref: "world_model.v2.backends.scenes.contents:BoxWorld"
+spec_ref: "world_model.v2.core.worlds.objects:boxed"
+goal_support: "shelf"
+goal_dxy: [-0.2, 0.0]
+shape: {type: "Rect", lx: 0.2, ly: 0.3}
+geom_tags:
+  - {fact: "shape", tag: "ASSUMED", src: "nero/contents/objects.py:128 BOX lx, ly (cardboard crate, scenes.py)"}
+  - {fact: "empty_mass", tag: "ASSUMED", src: "objects.py:128 BOX mass"}
+  - {fact: "empty_com", tag: "ASSUMED", src: "objects.py boxed(): COM at lz / 2 (uniform empty crate)"}
+empty_mass: 0.25
+empty_com: [0.0, 0.0, 0.075]
+prior: {lo: 0.5, hi: 5.0, tag: "ASSUMED", src: "prior box moved here 11-09 from probe.PRIOR = probe_trace.PRIOR = agentchord tasks.PRIOR (the three agreed); user-approved 11-02 (OB.BOX_CONTENTS_KG)", unit: "kg"}
+moves:
+  - lift: [0, 0, 0.18]
+  - carry: [-0.2, 0, 0]
+  - place: [0, 0, -0.03]
+phenomena: ["PH1", "PH2", "PH3"]
+# step 3.2: task-set fields (were name tuples in the library; see core/task_load.py)
+seed_id: 9
+fixed_of: null
+grasp: false
+sets: ["proposer", "contents", "rule1"]
+
+# proposer prompt wording (step 3.4; proposer/prompt.py fills the {fields}: goal_x goal_y start_x start_y n goal_support, grasp: grasp_z handle_len).  The numbers come from the world.
+prompt:
+  object_name: "closed crate"
+  grasp: "end tabs on the +y and -y sides, tab centre {grasp_z:.4f} m above the support"
+  instruction: "Carry the closed crate (it holds hidden contents) from where it stands on the counter and put it on the shelf at xy = ({goal_x}, {goal_y}) (object centre), then let go."
+  goal_text:
+    text: "Put the closed crate (it holds hidden contents) from the counter in front of the robot onto the wall shelf above the counter, and let go."
+    src: "USER 2026-12-06 approved"
+  support_aliases:
+    - counter: start_support
+    - shelf: goal_support
+
+# step 3.3: the environment as data.  supports: core/worlds/base_scene.py + backends/scenes/base_scene.py read them; draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).
+scene:
+  supports:
+    - {name: "counter", type: "counter", geom: "counter"}
+    - {name: "shelf", type: "wall_shelf", geom: "shelf", goal: true}
+  draws:
+    - obj_dx: {lo: -0.05, hi: 0.05, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - obj_dy: {lo: -0.05, hi: 0.05, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "deg"}
+    - counter_dz: {lo: -0.03, hi: 0.03, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - box_x: {lo: 0.18, hi: 0.26, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - box_y: {lo: 0.26, hi: 0.34, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - box_z: {lo: 0.12, hi: 0.18, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}

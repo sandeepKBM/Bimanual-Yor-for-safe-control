@@ -149,6 +149,9 @@ def make_backend(spec, cache_dir, offline=False, timeout_s=None):
     off = _offline(offline, kind)
     if kind == "mock" and rest and rest[0] == "callback":
         inner = MK.MockCallback(float(rest[1]) if len(rest) > 1 else 0.0)
+    elif kind == "mock" and rest and rest[0] == "v4":                           # "mock:v4:oracle": schema v4 fixtures written as targets (proposer/mock_v4.py)
+        from world_model.v2.proposer.mock_v4 import MockV4Proposer
+        inner = MockV4Proposer(rest[1] if len(rest) > 1 else "oracle")
     elif kind == "mock":
         inner = MK.MockProposer(":".join(rest) if rest else "fixture")          # "mock:geo:<variant>" -> kind "geo:<variant>"
     elif off:

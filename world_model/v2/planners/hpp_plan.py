@@ -57,6 +57,10 @@ class TimedPart:
     crate_dd: np.ndarray | None
     summary: dict
     full_q: np.ndarray | None = None   # (n+1, nq_full) the planned FULL HPP q at the same path parameter (spline; for the timed recheck)
+    path: object = dataclasses.field(default=None, repr=False, compare=False)       # the toppra SplineInterpolator over the knots (kept for retime_slice)
+    hpath: object = dataclasses.field(default=None, repr=False, compare=False)      # the same over the FULL HPP q
+    s_t: np.ndarray | None = dataclasses.field(default=None, repr=False, compare=False)   # (n+1,) path parameter at every DT sample (None: still part or no ramp)
+    s_knots: np.ndarray | None = dataclasses.field(default=None, repr=False, compare=False)   # the knot parameters of `path`
 
 
 def limits(base_limits, a_plan=None, carry=False, cmd=None, free=False):
@@ -92,28 +96,12 @@ def _knots(part, name):
     return Y[keep], float(q[0, 3]), (None if H is None or H.ndim != 2 or len(H) != len(q) else H[keep])
 
 
-def time_part(part, name, base_limits, a_plan=None, cmd=None):
-    """one HPP part -> TimedPart (rest to rest).  PlanRefused(reason="toppra") when TOPP-RA finds no parametrization."""
-    import toppra as ta
+def _time_on_path(path, grid, vel, acc, name):
+    """TOPP-RA + the jerk ramp + the limit-tightening loop on a geometric path object (one copy: time_part and retime_slice).
+    -> (T, ts, y, yd, ydd, ratio_v, ratio_a, tightenings, s_arr); s_arr = the path parameter at every DT sample (None when there is no ramp)."""
     import toppra.algorithm as alg
     import toppra.constraint as tc
-    carry = name in CARRY_PARTS
-    Y, lift, H = _knots(part, name)
-    vel, acc, tags = limits(base_limits, a_plan, carry, cmd, free=name in FREE_PARTS)
-    nd = Y.shape[1]
-    if len(Y) < 2:                                                     # a still part (e.g. G0 when the start pose is the grasp base pose)
-        z = np.zeros((1, nd))
-        return _pack(name, 0.0, np.zeros(1), Y[:1], z, z, lift, carry, dict(T=0.0, n_knots=int(len(Y)), knot_dev={}, limits=tags, still=True))
-    s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(Y[:, :17], axis=0), axis=1))]
-    s /= s[-1]
-    if len(s) < 3:
-        Y = np.vstack([Y[0], 0.5 * (Y[0] + Y[-1]), Y[-1]])
-        H = None if H is None else np.vstack([H[0], 0.5 * (H[0] + H[-1]), H[-1]])
-        s = np.array([0.0, 0.5, 1.0])
-    path = ta.SplineInterpolator(s, Y)
-    hpath = None if H is None else ta.SplineInterpolator(s, H)
     s_of_t = {}
-    grid = np.unique(np.r_[np.linspace(0.0, 1.0, CC.N_GRID), s, 0.5 * (s[1:] + s[:-1])])   # every knot and mid-knot: the spline bends at the knots
 
     def solve(v_eff, a_eff):
         cons = [tc.JointVelocityConstraint(np.vstack([-v_eff, v_eff]).T), tc.JointAccelerationConstraint(np.vstack([-a_eff, a_eff]).T)]
@@ -148,6 +136,91 @@ def time_part(part, name, base_limits, a_plan=None, cmd=None):
     if ratio_v > 1.0 + RATIO_TOL or ratio_a > 1.0 + RATIO_TOL:
         raise PlanRefused(f"hpp_plan: {name} exceeds its limits after {it} tightenings (speed x{ratio_v:.3f}, accel x{ratio_a:.3f})",
                           reason="toppra_limits", part=name)
+    return T, ts, y, yd, ydd, ratio_v, ratio_a, it, s_of_t.get("s")
+
+
+class _SlicePath:
+    """the SAME spline walked over s in [s0, s1] (forward) or s0 down to s1 (reversed), as a toppra path on sigma in [0, |s1 - s0|]:
+    P'(sigma) = P(s0 + d sigma), P'_sigma = d P_s, P'_sigma,sigma = P_ss, d = +1 / -1.  No spline is rebuilt: a knot at the cut would change the not-a-knot
+    spline near the cut."""
+
+    def __init__(self, base, s0, s1):
+        self.base, self.s0, self.d = base, float(s0), (1.0 if s1 >= s0 else -1.0)
+        self.path_interval = np.array([0.0, abs(float(s1) - float(s0))])
+        self.dof = base.dof
+
+    def __call__(self, sigma, order=0):
+        x = self.s0 + self.d * np.asarray(sigma, float)
+        x = np.clip(x, 0.0, 1.0)
+        return self.base(x, order) * (self.d if order == 1 else 1.0)
+
+    @property
+    def duration(self):
+        return float(self.path_interval[1] - self.path_interval[0])
+
+    def eval(self, sigma, order=0):
+        return self(sigma, order)
+
+    def evald(self, sigma):
+        return self(sigma, 1)
+
+    def evaldd(self, sigma):
+        return self(sigma, 2)
+
+
+def retime_slice(tp, s0, s1, a_crate_axis, base_limits, cmd=None):
+    """re-time the part's own spline over the path parameter s in [s0, s1] (forward, s1 > s0) or from s0 back to s1 (reversed, s1 < s0), rest to rest, with the
+    crate's per-axis acceleration <= a_crate_axis and the base limits of `base_limits` (as time_part).  The arm / base / crate limits and the ramp are time_part's own
+    (`_time_on_path`).  -> a TimedPart (name "<part>[s0:s1]", crate / full_q like the part; wb_refs(.) is its ("wb_track") payload; summary["slice"] = dict(s0, s1, reversed)).
+    A reversed slice starts at the part's point s0 and ends at s1 (endpoints swapped against the forward slice of the same interval)."""
+    import toppra as ta
+    if tp.path is None:
+        raise PlanRefused(f"hpp_plan.retime_slice: {tp.name} has no spline (still part)", reason="hpp_no_spline", part=tp.name)
+    s0, s1 = float(s0), float(s1)
+    if not (0.0 <= s0 <= 1.0 and 0.0 <= s1 <= 1.0) or abs(s1 - s0) < 1e-12:
+        raise ValueError(f"retime_slice: need 0 <= s0, s1 <= 1 and s0 != s1, got {s0}, {s1}")
+    carry = tp.crate is not None
+    vel, acc, tags = limits(base_limits, a_crate_axis if carry else None, carry, cmd, free=tp.name in FREE_PARTS)
+    sl = _SlicePath(tp.path, s0, s1)
+    L = float(sl.path_interval[1])
+    kn = np.abs(np.asarray(tp.s_knots, float) - s0)
+    kn = kn[(kn > 0.0) & (kn < L)] if len(kn) else kn
+    kn = np.unique(np.r_[0.0, kn, L])
+    grid = np.unique(np.r_[np.linspace(0.0, L, CC.N_GRID), kn, 0.5 * (kn[1:] + kn[:-1])])
+    T, ts, y, yd, ydd, ratio_v, ratio_a, it, s_arr = _time_on_path(sl, grid, vel, acc, tp.name)
+    summ = dict(T=round(T, 4), n_knots=int(len(kn)), knot_dev={}, ratio_v_max=round(ratio_v, 4), ratio_a_max=round(ratio_a, 4), tightenings=it, limits=tags,
+                lim_v=[float(x) for x in vel], lim_a=[float(x) for x in acc], slice=dict(s0=s0, s1=s1, reversed=bool(s1 < s0)))
+    out = _pack(f"{tp.name}[{s0:.4f}:{s1:.4f}]", T, ts, y, yd, ydd, tp.lift, carry, summ, None)
+    out.path, out.s_knots = sl, kn
+    out.s_t = None if s_arr is None else s0 + sl.d * s_arr                                     # the part's own path parameter at every DT sample
+    if tp.hpath is not None and out.s_t is not None:
+        out.full_q = tp.hpath(np.clip(out.s_t, 0.0, 1.0))      # clamped like _SlicePath (the ramp overshoots s by ~3e-7)
+        out.hpath = _SlicePath(tp.hpath, s0, s1)
+    return out
+
+
+def time_part(part, name, base_limits, a_plan=None, cmd=None):
+    """one HPP part -> TimedPart (rest to rest).  PlanRefused(reason="toppra") when TOPP-RA finds no parametrization."""
+    import toppra as ta
+    import toppra.algorithm as alg
+    import toppra.constraint as tc
+    carry = name in CARRY_PARTS
+    Y, lift, H = _knots(part, name)
+    vel, acc, tags = limits(base_limits, a_plan, carry, cmd, free=name in FREE_PARTS)
+    nd = Y.shape[1]
+    if len(Y) < 2:                                                     # a still part (e.g. G0 when the start pose is the grasp base pose)
+        z = np.zeros((1, nd))
+        return _pack(name, 0.0, np.zeros(1), Y[:1], z, z, lift, carry, dict(T=0.0, n_knots=int(len(Y)), knot_dev={}, limits=tags, still=True))
+    s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(Y[:, :17], axis=0), axis=1))]
+    s /= s[-1]
+    if len(s) < 3:
+        Y = np.vstack([Y[0], 0.5 * (Y[0] + Y[-1]), Y[-1]])
+        H = None if H is None else np.vstack([H[0], 0.5 * (H[0] + H[-1]), H[-1]])
+        s = np.array([0.0, 0.5, 1.0])
+    path = ta.SplineInterpolator(s, Y)
+    hpath = None if H is None else ta.SplineInterpolator(s, H)
+    grid = np.unique(np.r_[np.linspace(0.0, 1.0, CC.N_GRID), s, 0.5 * (s[1:] + s[:-1])])   # every knot and mid-knot: the spline bends at the knots
+    T, ts, y, yd, ydd, ratio_v, ratio_a, it, s_arr = _time_on_path(path, grid, vel, acc, name)
     mid = path(0.5 * (s[1:] + s[:-1]))                                 # mid-knot: spline vs the straight sample-to-sample line
     lin = 0.5 * (Y[1:] + Y[:-1])
     dev = np.abs(mid - lin)
@@ -156,8 +229,10 @@ def time_part(part, name, base_limits, a_plan=None, cmd=None):
         knot_dev["crate_m"] = float(np.linalg.norm(dev[:, 17:20], axis=1).max())
     summ = dict(T=round(T, 4), n_knots=int(len(s)), knot_dev=knot_dev, ratio_v_max=round(ratio_v, 4), ratio_a_max=round(ratio_a, 4), tightenings=it,
                 limits=tags, lim_v=[float(x) for x in vel], lim_a=[float(x) for x in acc])
-    full = None if hpath is None or "s" not in s_of_t else hpath(s_of_t["s"])
-    return _pack(name, T, ts, y, yd, ydd, lift, carry, summ, full)
+    full = None if hpath is None or s_arr is None else hpath(s_arr)
+    tp = _pack(name, T, ts, y, yd, ydd, lift, carry, summ, full)
+    tp.path, tp.hpath, tp.s_t, tp.s_knots = path, hpath, s_arr, np.asarray(s, float)      # kept for retime_slice (the SAME spline is re-timed; no spline is rebuilt from cut knots)
+    return tp
 
 
 def _pack(name, T, ts, y, yd, ydd, lift, carry, summ, full=None):
@@ -170,7 +245,8 @@ def wb_refs(tp):
     """the payload of the ("wb_track", refs, T) phase."""
     """y = [base x, y, yaw, left 7, right 7 (, crate xyz on carry parts)] with y_d, y_dd at DT and its true limits lim_v / lim_a: the executor's path clock
     (executor._clock_step) keeps |y_dd| of the slowed reference within lim_a."""
-    out = dict(t=tp.t, base=tp.base, base_d=tp.base_d, lift=tp.lift, left=tp.left, right=tp.right, left_d=tp.left_d, right_d=tp.right_d)
+    out = dict(t=tp.t, base=tp.base, base_d=tp.base_d, lift=tp.lift, left=tp.left, right=tp.right, left_d=tp.left_d, right_d=tp.right_d,
+               part=tp.name.split("[")[0], s_t=tp.s_t)           # part + path parameter at every sample: where a path-clock stop ended (executor._wb_stop)
     if "lim_v" in tp.summary:
         cols = [tp.base, tp.left, tp.right] + ([tp.crate] if tp.crate is not None else [])
         y = np.hstack(cols)

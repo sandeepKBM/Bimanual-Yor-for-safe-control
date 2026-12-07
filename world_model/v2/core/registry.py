@@ -86,6 +86,7 @@ PLANNER_MODULES = {                # the planner modules whose plan geometry the
     "scripted": "world_model.v2.planners.scripted",
     "approach": "world_model.v2.planners.approach",
     "hpp": "world_model.v2.planners.hpp_planner",
+    "hpp_recovery": "world_model.v2.planners.hpp_recovery",     # plan_recovery(branch_state, goal) of an HPP carry plan (executor phase wb_recover); not a carry planner name
 }
 HPP_PROBLEM = "world_model.v2.backends.hpp_problem"          # adapter modules the HPP planner builds its problem from (planners/ may not import backends/)
 HPP_BASE_BACKEND = "world_model.v2.backends.base_sweep"

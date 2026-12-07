@@ -1,0 +1,71 @@
+# box_bookcase (USER 11-16): lift, base route, turn, insert the crate into the LOWER compartment of a 2-level bookcase, lower it, release.
+# Scene: core/worlds/base_scene.py bookcase variant (BoxWorld(bookcase=True): bookcase INSTEAD of counter2); sizes there (ASSUMED, USER-approved defaults 11-16).
+# Route RB: back 0.5, turn 180, forward 1.0 + 0.25 (ASSUMED; |line| <= 1.0 m, 4 segments).  The box origin travels 2*(0.38 + 0.875) = 2.51 m (MODEL).
+# goal_dxy MODEL = scene.place_pose_xy(world) - world.obj_xy, place_pose_xy = mirror(obj_xy, mirror_centre(0.5, 1.25)) - (BC_INSERT_M, 0)
+#   = (-2*(0.38 + 0.875) - BC_INSERT_M, 2*(c_y - obj_y)) with c_y the base rotation-centre y; NOMINAL world only; readers use adapters/base_sweep.goal(world);
+#   recomputed in adapters/tests/test_tasks_match_nero.py.
+# insert_m ASSUMED 0.05 m: the arm's straight insert move; the arms reach 0.05 m, not the USER range 0.10-0.20 (see core/worlds/base_scene.py BC_INSERT_M).
+# core/tasks.py derives BOOKCASE_RETREAT_M / BOOKCASE_ADVANCE_SEGS_M / BOOKCASE_INSERT_M from this file (the one source; the scene module reads them from there).
+extends: box_behind
+world_kw:
+  - shelf: false
+  - bookcase: true
+goal_support: "bookcase_l1"
+goal_dxy: [-2.56, 0.0209]
+insert_m: 0.05
+planners: [hpp, closed_chain]       # target-state design: HPP first (whole body, base free), closed_chain when HPP cannot plan the goals or refuses
+routes:
+  - RB: [["line", -0.5], ["turn", 180.0], ["line", 1.0], ["line", 0.25]]
+note: "table-behind (docs/status/table_behind_design_2026-11-09.md); moves = none: the base route carries it, plans come from the planner; crate into the LOWER compartment of a 2-level bookcase (USER 11-16); BoxWorld(shelf=False, bookcase=True); sizes ASSUMED in nero/base/scene.py; base_tip = checks/base_tip.py"
+# step 3.2: task-set fields (were name tuples in the library; see core/task_load.py)
+seed_id: null
+fixed_of: "box"
+grasp: true
+sets: ["proposer", "rule1", "grasp_search"]
+
+# proposer prompt wording (step 3.4; USER 11-16 goal only, no skill / step hints).  Inherits object_name, grasp from box.  box_bookcase_v2 inherits all of it.
+prompt:
+  instruction: "Put the closed crate (it holds hidden contents) from counter 1 into the lower compartment of the two-level bookcase behind the robot, with the crate centre at xy = ({goal_x}, {goal_y}) on the compartment's support (support name \"{goal_support}\"), and let go."
+  goal_text:
+    text: "Put the closed crate (it holds hidden contents) from the counter in front of the robot into the lower compartment of the two-level bookcase behind the robot, and let go."
+    src: "USER 2026-12-06 approved"
+  support_aliases:
+    - counter: start_support
+    - bookcase_l1: goal_support
+  base_block:
+    - frame: "world; metres; z up"
+    - base_start_pose_xy_yaw_deg: "@base_start"
+    - base_pose_note: "pose of the base rotation centre"
+    - supports_world_frame:
+        - counter_1: "@support:counter"
+        - bookcase_lower_compartment_support: "@goal_support"
+    - bookcase_boards_world_extents: "@obstacles"
+
+# step 3.3: the environment as data.  supports: core/worlds/base_scene.py + backends/scenes/base_scene.py read them; draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).
+scene:
+  supports:
+    - {name: "counter", type: "counter", geom: "counter"}
+    - name: "bookcase_l1"
+      type: "shelf_unit"
+      geom: "bookcase_l1_floor"
+      goal: true
+      levels: 2
+      inner_w: {v: 1.1, tag: "ASSUMED", src: "USER-approved defaults 11-16 (go ahead with the bookcase sizes you proposed as long as you know a solution is possible); inner width of the compartments (y). USER range 0.55-0.70 is INFEASIBLE for any insertion deeper than ~0.04 m: at the hold pose the wrists / elbows stand at |dy| = 0.44-0.52 m from the box centre (links 3-7, MODEL, compiled scene 11-16), so half width >= 0.52 + 0.005 clearance", unit: "m"}
+      inner_h: {v: 0.35, tag: "ASSUMED", src: "USER-approved defaults 11-16; inner height of each level (range 0.30-0.40)", unit: "m"}
+      floor_w: {v: 0.3, tag: "ASSUMED", src: "USER-approved defaults 11-16; width (y) of the l1 floor board, centred (= the pick counter width; 0.40 gave -13 mm: left finger vs the floor board); null = full inner width, INFEASIBLE with the two-sided tab grasp (arm links 3-5 dip 0.06-0.07 m below the support top, MODEL, compiled scene 11-16)", unit: "m"}
+      plinth_h: {v: 0.15, tag: "ASSUMED", src: "USER-approved defaults 11-16; the compartment floor board top is this far BELOW the counter top; arm links dip 0.06-0.07 m below the support top (MODEL), so 0.15 leaves >= 0.08 m; raise in 0.05 steps (max 0.25) if arm_world to the base floor < 20 mm", unit: "m"}
+      depth: {v: 0.45, tag: "ASSUMED", src: "USER-approved defaults 11-16; inner depth (x), opening to back board (range 0.35-0.45)", unit: "m"}
+      board_t: {v: 0.02, tag: "ASSUMED", src: "USER-approved defaults 11-16; board / side / back thickness", unit: "m"}
+      gap_m: {v: -0.25, tag: "ASSUMED", src: "USER-approved defaults 11-16; after the base route the box FRONT face (-x, 0.10 m ahead of the obj origin) stands this far in front of the opening plane (negative = INSIDE: the base route itself drives the box 0.25 m into the compartment, the arms 0.05 m more)", unit: "m"}
+  draws:
+    - obj_dx: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object (crate / tray) start x offset", unit: "m"}
+    - obj_dy: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object start y offset", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): object start yaw", unit: "deg"}
+    - counter_dz: {lo: -0.03, hi: 0.03, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): counter top height", unit: "m"}
+    - box_x: {lo: 0.18, hi: 0.26, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size x", unit: "m"}
+    - box_y: {lo: 0.26, hi: 0.34, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size y", unit: "m"}
+    - box_z: {lo: 0.12, hi: 0.18, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): crate outer size z", unit: "m"}
+    - bc_dx: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase position offset, added to the mirrored crate pose", unit: "m"}
+    - bc_dy: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase position offset y", unit: "m"}
+    - bc_yaw_deg: {lo: -5.0, hi: 5.0, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): bookcase yaw", unit: "deg"}
+    - bc_l1_dh: {lo: -0.03, hi: 0.03, tag: "ASSUMED", src: "nero/base/geom_prior.py (USER 11-19, approved): l1 inner height offset from the shelf_unit inner_h", unit: "m"}
