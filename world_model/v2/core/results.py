@@ -19,6 +19,7 @@ GOLDEN_STORE = "/common/users/ss5772/bimanual_data/results/restructure_goldens_2
 
 # a cached real HPP grasp solution (problem.json + solution.json, read-only): tests/fast/test_hpp_registered.py turns it into segments.
 HPP_GRASP_SOLUTION_W3 = "/common/users/ss5772/bimanual_data/results/hpp_grasp_2026-11-28/dbg4_w3"
+HPP_SOLUTION_W6 = "/common/users/ss5772/bimanual_data/results/hpp_backward_2026-11-29/w6"      # the stored 11-29 HPP solution of drawn box_bookcase world 6 (tests/sim/test_hpp_recovery_sim.py)
 PROBE_CALIB_CLAW_GUARD = "/common/users/ss5772/bimanual_data/results/probe_calib_claw_guard_2026-12-03/CALIB.json"   # MEASURED n=20/task, every probe task (USER 2026-12-03); README next to it
 
 

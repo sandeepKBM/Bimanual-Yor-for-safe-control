@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from world_model.v2.backends.carry import carry as CR
+from world_model.v2.core import results as RS
 from world_model.v2.core.types import BimanualPlan
 from world_model.v2.envs.table_behind.worlds import behind_world
 from world_model.v2.executor import executor as EX
@@ -23,7 +24,7 @@ from world_model.v2.planners import hpp_plan as HP
 from world_model.v2.planners import hpp_recovery as HR
 from world_model.v2.runs import hpp_wb_smoke as WS
 
-SOL_DIR = pathlib.Path("/common/users/ss5772/bimanual_data/results/hpp_backward_2026-11-29/w6")
+SOL_DIR = pathlib.Path(RS.HPP_SOLUTION_W6)
 CMD, A_PLAN, CONTENTS_KG = 0.25, 1.0, 0.5
 START, GOAL = "start_counter", "bookcase_l1"
 pytestmark = pytest.mark.skipif(not SOL_DIR.exists(), reason=f"stored HPP solution {SOL_DIR} missing")
