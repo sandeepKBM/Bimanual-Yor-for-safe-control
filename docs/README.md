@@ -111,6 +111,7 @@ Status: **current** = use it; **superseded by X** = use X instead; **history** =
 
 | Path | Purpose | Status | Date |
 |---|---|---|---|
+| `design/vlm_target_states_2026-12-06.md` | VLM writes target states instead of motion skills; hypotheses, query batches, looking as a planned step; grounding tools; one planner interface (closed_chain, HPP, later planners); router after probes; build order; open questions §10 | current (design, not built) | 12-06 |
 | `design/hpp_recovery_plan_2026-11-30.md` | HPP plans in the recovery pipeline (Rule 1/3/4, cascade) + the mid-carry weight-change scenario on world 6; the 11-30 HPP probe results; open questions §7 | current (plan, not built) | 11-30 |
 | `design/MASTER.md` | old single source of truth (cooperative safety + learned WM) | superseded by `claims_2026-11-02.md`; history | 09-29 |
 | `design/world_facts_interface_2026-10-22.md` | world-facts interface proposal | superseded; idea used in `world_model/v2/stack/` | 10-22 |

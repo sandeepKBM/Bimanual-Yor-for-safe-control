@@ -615,3 +615,34 @@ Related: [[pan-skills-rebuild-2026-10-30]], [[contact-model-2026-10-30]].
 - Not found: a MuJoCo/robosuite/ManiSkill/Isaac skill library with weigh/shake/tilt probes; safe incremental-lift (hefting) code; cooperative bimanual payload ID code.
 - Claude on embodied benchmarks (same day, Sonnet agent): ERQA Claude 3.5 Sonnet 35.5% vs GPT-4o 47.0% (arXiv 2503.20020); BenchLM ERQA board Opus 4.5 46.8%,
   Opus 4.6 51.6% vs Gemini 3 Pro 70.5% (mostly vendor-reported); no Claude 5.x physical/embodied numbers found.
+
+## TAMPAgent 2611.03584 (12-06)
+
+_TAMPAgent (Mishra, Degirmenci, Chen, Xu, Hermans, Garrett; NVIDIA Research, Georgia Tech, Utah) — LVLM agent + belief-space TAMP for mobile
+manipulation; observable uncertainty (location, occlusion, presence, pose); tool-certified actions; read 2026-12-06 (abstract and project
+page in full, arXiv HTML first 40k of 148k chars verbatim, the rest from a summary: marked "summary only")_
+
+"TAMPAgent: Agentic Belief-Space Planning for Mobile Manipulation", arXiv 2611.03584 (v1 2 Nov 2026). The NVIDIA Research publication page
+lists it at the CoRL 2026 Workshop on Learning Effective Abstractions for Planning (LEAP), 12 Nov 2026; the arXiv page does not name a venue.
+Project pages: umishra.me/TAMPAgent (named) and tampagent.github.io (anonymous, "under review"). Code: "code soon" (not released on 12-06).
+- Uncertainty: OBSERVABLE properties: "target objects may lie in other rooms, behind clutter, or inside closed containers"; occluders and
+  grasp blockers. Hidden physical properties (mass, contents) are not treated in the text read.
+- Belief ("hybrid beliefs", sec 3.1): per plan variable a uniform prior (Unif), a language hypothesis written by the agent (Lang), or a
+  tool-certified value (Mask, RGBD, Grasp, Conf, Traj). "the agent reasons in language, but tools certify constraints only on continuous
+  values." No particles, Gaussians or sets.
+- The LVLM writes the problem (objects, goal, belief per variable), a plan skeleton over three actions (detect, pick, place) and a graph of
+  tool calls as Python run in a sandbox, once per step. It picks among tool-certified candidates; it writes no motion numbers: the agent "can
+  pursue a poor plan but not an infeasible action (assuming all tools are correct)."
+- Tools: SAM 3 (mask), Fast-FoundationStereo (depth), GraspGenX (grasps), cuRobo (IK, arm motion), a base motion planner, a placement
+  sampler with cuRobo.
+- Planner: belief-space TAMP; the skeleton is compiled to a constraint problem; an assignment is accepted when every constraint of the FIRST
+  action is certified. Perception is a planned action (detect, observation constraint Obs(o, q, p'), viewpoint chosen).
+- Replanning goes through the agent every step ("rewrite the problem and replan, reusing the rest of a_t where possible"). On a failed
+  certification it escalates: "(1) other candidates or viewpoints, (2) another plan, or (3) new hypotheses." Recoveries are reactive; none are
+  planned ahead.
+- Checks: tool certification of the next action under current perception; "tools can return false positives, so a certified grasp can still
+  fail." No guarantee type, no whole-plan or recovery admission. Robot access through a gateway with a grant for "the exact locked step"
+  (project page).
+- Setup: MuJoCo, RB-Y1 (sim and real) and Unitree G1 (sim, real demo); kitchen tasks T1-T10 (20 episodes each), three-room tasks T11-T13
+  (5 each). Proposer: Codex GPT-6-Astra (low) on RB-Y1, GPT-5.6 Sol (medium) on G1. RB-Y1 kitchen success 77.2% vs CaP 57.2% and GaP 61.1%
+  (arXiv HTML intro; relayed by a subagent, not re-checked). Tokens per sim-minute reported (19.3k in / 1.75k out).
