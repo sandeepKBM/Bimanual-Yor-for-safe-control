@@ -155,7 +155,7 @@ def _margins(backend, task, cmd):
 
 
 def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_bookcase", grow_mode="swept", robot_convex=True,
-                  goal_region=True, grasp=False, start_arms=None, seed_arms=None, hold_cells=None, base_solve="free"):
+                  goal_region=True, grasp=False, start_arms=None, seed_arms=None, hold_cells=None, base_solve="free", goal=None):
     """write the exports and <out_dir>/problem.json -> the path of problem.json.  `backend`: backends/base_sweep (truth: world = a sim world) or
     backends/geom_world (set: world = a GeomWorld).  budget: {part: seconds} overriding BUDGET_S.
     grow_mode "swept" (default; one coal Box per obstacle with swept-sphere radius = the margin) or "exact" (23 pieces per box); both are the
@@ -192,6 +192,9 @@ def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_b
                          start_arms=start_arms if grasp else None)
     qm = ex["robot"]["q_map"]
     ge = ex["goal"]
+    if goal is not None:                       # target-state design: goal pose region, goal support and base region from the GoalSpec (backends/hpp_goal.py)
+        from world_model.v2.backends import hpp_goal as HG
+        ge, goal_region = HG.apply_goal(ge, ex, goal, backend, world, goal_region)
     mapping = dict(x=0, y=1, cos=2, sin=3, lift=qm["lift_1"], lift_2=qm["lift_2"],
                    left=[qm[f"left_arm_joint{i + 1}"] for i in range(7)], right=[qm[f"right_arm_joint{i + 1}"] for i in range(7)], nq=int(qm["nq"]))
     envs = {}

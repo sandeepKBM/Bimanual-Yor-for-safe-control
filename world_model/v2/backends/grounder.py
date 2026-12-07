@@ -221,6 +221,10 @@ def _base_region(pose, region):
     return PoseRegion("world", (cx - ex, cy - ey, 0.0), (cx + ex, cy + ey, 0.0), (yaw + math.radians(region["dyaw_deg"][0]), yaw + math.radians(region["dyaw_deg"][1])))
 
 
+def _offs(region):
+    return {k: [float(v) for v in region[k]] for k in ("dx_m", "dy_m", "dyaw_deg")}
+
+
 @_guarded("regions")
 def regions(world, entity):
     """base region ids near `entity`.  The goal support: one candidate per route form of base_route (route_forms from the start pose to the pose the goal needs, backend required_end_pose),
@@ -233,7 +237,7 @@ def regions(world, entity):
     tags = dict(set=TAGS["set"], base_region=TAGS["base_region"])
     if "goal_support" not in roles:
         reg = _base_region(p0, BASE_REGION_START)
-        cand = dict(id=f"{entity}:start", pose=list(p0), region=_tup(reg), route=[], rank=0)
+        cand = dict(id=f"{entity}:start", pose=list(p0), region=_tup(reg), region_offsets=_offs(BASE_REGION_START), route=[], rank=0)
         return _out("regions", "ok", "", [cand], [], "sampled", 1, tags, entity=entity)
     pe = tuple(float(v) for v in GW.required_end_pose(world))
     ok, bad = [], []
@@ -244,7 +248,7 @@ def regions(world, entity):
             continue
         end = tuple(float(v) for v in BR.route_end(p0, route))
         miss = float(math.hypot(end[0] - pe[0], end[1] - pe[1]))
-        ok.append(dict(id=f"{entity}:{form}", form=form, route=[[k, float(v)] for k, v in route], pose=list(pe), route_end=list(end), end_miss_m=miss, region=_tup(_base_region(pe, BASE_REGION_NOMINAL))))
+        ok.append(dict(id=f"{entity}:{form}", form=form, route=[[k, float(v)] for k, v in route], pose=list(pe), route_end=list(end), end_miss_m=miss, region=_tup(_base_region(pe, BASE_REGION_NOMINAL)), region_offsets=_offs(BASE_REGION_NOMINAL)))
     for i, cd in enumerate(ok):
         cd["rank"] = i
     why = "" if ok else f"no base route form reaches the pose the goal needs ({pe}) inside the route ranges"
