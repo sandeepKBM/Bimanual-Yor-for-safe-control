@@ -38,6 +38,8 @@ def _same(a, b, where=""):
     assert type(a) is type(b), f"{where}: {type(a).__name__} vs {type(b).__name__}"
     if dataclasses.is_dataclass(a):
         for f in dataclasses.fields(a):
+            if f.name == "planners":                       # added after 523f1ba (target-state design); its values are checked in test_planner_select.py
+                continue
             _same(getattr(a, f.name), getattr(b, f.name), f"{where}.{f.name}")
     elif isinstance(a, tuple):
         assert len(a) == len(b), where

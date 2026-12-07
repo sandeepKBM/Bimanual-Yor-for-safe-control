@@ -73,6 +73,8 @@ class TaskDef:
     obj: str = ""                          # object name in the scene
     note: str = ""
     phenomena: tuple = ()                  # PHI(task): the checker's own list of hidden-contents phenomena that must be measured or on an approved fallback (ids of skills/catalog.PHENOMENA)
+    # target-state design: ordered planner list
+    planners: tuple = ()                   # names in core/registry.PLANNERS, tried in order by planners/select.plan_with (USER 2026-12-06: per task here; a run config may override; the VLM never names one)
 
     def U_dict(self):
         return dict(self.U)

@@ -1232,6 +1232,18 @@ class ClosedChainPlanner:
     (its model, world and hold pose are used).  Raises PlanRefused for an unreachable goal."""
     name = NAME
 
+    def capabilities(self):                                              # target-state design (core.types.GoalPlanner): planners/closed_chain_goal_planner.py
+        from world_model.v2.planners import closed_chain_goal_planner as GP
+        return GP.capabilities()
+
+    def plan_goals(self, ws, goals, sim, theta, opts):
+        from world_model.v2.planners import closed_chain_goal_planner as GP
+        return GP.plan_goals(self, ws, goals, sim, theta, opts)
+
+    def plan_recovery(self, ws, plan, branch, goal, sim, theta, opts):
+        from world_model.v2.planners import closed_chain_goal_planner as GP
+        return GP.plan_recovery(self, ws, plan, branch, goal, sim, theta, opts)
+
     def plan(self, ws, task, sim=None, theta=None, a_plan=None, inputs=None):
         ep = getattr(sim, "episode", None) if sim is not None else None
         args = task.args if isinstance(task, SkillCall) else {}

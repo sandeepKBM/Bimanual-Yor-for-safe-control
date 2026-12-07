@@ -10,6 +10,7 @@ goal_terms:
   - z_err: {ub: 0.02, tag: "ASSUMED", src: "AgentChord ac_success (execute.py:25,157), adopted USER 11-09 (success = their rule, both methods): support-relative z_err <= 0.02 m", unit: "m"}
   - obj_tilt_deg: {ub: 45.0, tag: "ASSUMED", src: "AgentChord ac_success (execute.py:25,157), adopted USER 11-09 (success = their rule, both methods): object tilt < 45 deg (strict)", unit: "deg", strict: true}
 rows: ["torque_payload", "support_dest"]
+planners: [closed_chain]            # target-state design: ordered planner list (planners/select.py); a task or a run config overrides it
 U:
   - tau_ratio: {ub: 0.999999, tag: "MODEL", src: "backends/carry/carry.py _check: tau_sat when ratio >= 1 - 1e-6 (strict); ratio = |tau| / config.tau_limit() = MJCF forcerange (USER 11-05)", unit: "ratio", strict: true}
   - obj_tilt_deg: {ub: 10.0, tag: "ASSUMED", src: "backends/carry/carry.py U_TILT_OBJ", unit: "deg"}
