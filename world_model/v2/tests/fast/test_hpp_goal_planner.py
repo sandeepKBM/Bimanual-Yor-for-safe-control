@@ -40,7 +40,7 @@ def stub(monkeypatch, tmp_path):
 
 def test_plan_goals_emits_pathdata_on_every_segment(stub):
     from world_model.v2.planners import hpp_planner as HPL
-    plan = HPL.HPPPlanner().plan_goals(None, [_goal()], None, None, dict(world=object(), cmd=0.25, a_plan=1.0))
+    plan = HPL.HPPPlanner().plan_goals(None, [_goal()], None, None, dict(world=object(), cmd=0.25, a_plan=1.0, task="box_bookcase"))
     assert plan.planner == "hpp" and stub["goal"].support_id == "bookcase_l1_floor" and stub["grasp"] is True
     assert [s.meta["part"] for s in plan.segments][-1] == "release"
     for s in plan.segments:

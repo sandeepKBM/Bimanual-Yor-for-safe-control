@@ -35,3 +35,8 @@ moves:
   - carry: [-0.1, 0, 0]
   - place: [0, 0, -0.05]
 phenomena: ["PH1", "PH2", "PH3", "PH8"]
+# step 3.2: task-set fields (were name tuples in the library; see core/task_load.py)
+seed_id: 7
+fixed_of: null
+grasp: false
+sets: ["proposer"]

@@ -13,6 +13,8 @@ Pair-list fields (list of one-key mappings -> tuple of pairs):
   moves                          : `- segment: [dx, dy, dz]`
   routes                         : `- name: [[kind, arg], ...]`
   world_kw                       : `- field: value` (a list -> tuple, a mapping -> tuple of pairs)
+Task-set fields (step 3.2): grasp (bool), fixed_of (task name | null), seed_id (int | null), sets (list of set names: proposer, contents, rule1, grasp_search).  They INHERIT
+like every scalar / list, so a child that must not share its parent's value sets it (null / []).
 Other: prior = one Bound mapping; geom_tags = list of {fact, tag, src}; shape = {type: Rect, lx, ly} | {type: Disc, r}.
 """
 from __future__ import annotations
@@ -31,7 +33,7 @@ DEFAULTS = "carry_defaults"
 
 _FIELDS = {f.name for f in dataclasses.fields(TaskDef)} - {"name"}
 _STR = {"kind", "backend", "world_ref", "spec_ref", "start_support", "goal_support", "goal_frame", "base", "obj", "note"}
-_STRLIST = {"rows", "phenomena", "segments", "planners"}
+_STRLIST = {"rows", "phenomena", "segments", "planners", "sets"}
 _LIM_PAIRS = {"goal_terms", "U", "R", "R_v2", "reader"}
 _BOUND_KEYS = {"ub", "lb", "lo", "hi", "tag", "src", "unit", "strict"}
 
@@ -146,7 +148,15 @@ def _convert(path, name, d):
             if v is not None and not _is_num(v):
                 _fail(path, k, "must be a number or null")
             kw[k] = v
-        elif k == "r_includes_U":
+        elif k == "seed_id":
+            if v is not None and (not isinstance(v, int) or isinstance(v, bool)):
+                _fail(path, k, "must be an integer or null")
+            kw[k] = v
+        elif k == "fixed_of":
+            if v is not None and not isinstance(v, str):
+                _fail(path, k, "must be a task name or null")
+            kw[k] = v
+        elif k in ("r_includes_U", "grasp"):
             if not isinstance(v, bool):
                 _fail(path, k, "must be true / false")
             kw[k] = v

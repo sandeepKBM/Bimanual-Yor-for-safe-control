@@ -1,3 +1,8 @@
 # tray with 4 mugs: tray6 with n_cups = 4.
 extends: tray6
 n_cups: 4
+# step 3.2: task-set fields (were name tuples in the library; see core/task_load.py)
+seed_id: 4
+fixed_of: null
+grasp: false
+sets: ["proposer", "contents", "rule1"]

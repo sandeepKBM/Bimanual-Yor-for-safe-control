@@ -83,7 +83,7 @@ def plan_goals(planner, ws, goals, sim, theta, opts) -> BimanualPlan:
     BSW = importlib.import_module(RG.HPP_BASE_BACKEND)
     HPR = importlib.import_module(RG.HPP_PROBLEM)
     out_dir = opts.get("out_dir") or tempfile.mkdtemp(prefix="hpp_goals_", dir=os.environ.get("TMPDIR"))
-    pj = HPR.build_problem(out_dir, world, BSW, cmd=cmd, seed=int(opts.get("seed", 0)), task=opts.get("task", "box_bookcase"), grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(world), goal=goal)
+    pj = HPR.build_problem(out_dir, world, BSW, cmd=cmd, seed=int(opts.get("seed", 0)), task=opts["task"], grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(world), goal=goal)
     cached = (pathlib.Path(pj).parent / "cache" / f"{HPL.content_key(pj)}.json").exists()
     if not cached and not pathlib.Path(HPL.HPP_PYTHON).exists():
         raise RuntimeError(f"hpp env unavailable: no interpreter at {HPL.HPP_PYTHON} (a fresh solve needs it) and no cached solution for this problem")

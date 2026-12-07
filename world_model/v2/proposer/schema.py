@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 
 from world_model.v2.core.types import SkillCall
 from world_model.v2.core.reply_json import CUT, last_json_or_reason
+from world_model.v2.core import tasks as _TK
 from world_model.v2.core.tasks import BASE_TASKS, GRASP_TASKS  # noqa: F401  (S.BASE_TASKS / S.GRASP_TASKS; per-task facts live in stack/tasks.py)
 
 V2_KEYS = ("phenomena", "probes", "steps", "recoveries", "fallback")           # schema v2 (11-09): the model names phenomena and probes, no number about the contents
@@ -66,7 +67,7 @@ def reply_of(plan):
     return d
 
 
-TASKS = ("box", "tray2", "tray4", "tray6", "pot", "tray6_behind", "box_behind", "box_bookcase", "box_bookcase_v2")
+TASKS = _TK.task_set("proposer")      # TaskDef.sets; coffee_proposer appends its task
 MAX_STEPS = 8                  # ASSUMED: longest plan accepted (steps incl. place + release)
 MAX_WHY = 400                  # ASSUMED: characters of the free-text reason per step
 

@@ -47,7 +47,8 @@ from world_model.v2.nero.base import geom_prior as GP
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.robots.nero_arm.srs_ik import SRSArm
 
-TASKS = ("box_bookcase", "tray6_behind")
+from world_model.v2.core import tasks as TK
+TASKS = TK.task_set("grasp_search")
 GRID_D = [round(x, 2) for x in np.arange(-0.20, 0.2001, 0.05)]       # ASSUMED search range (ours, 11-20)
 GRID_YAW = [-15, -10, -5, 0, 5, 10, 15]                                # deg, ASSUMED (11-20)
 PITCH_LIST_DEG = (-10, -5, 0, 5, 10)                                   # ASSUMED (12-A1): range = schema.GRASP_PITCH_DEG, the 5 deg step is ours
@@ -320,7 +321,7 @@ def evaluate(ctx, tabs, dls_seeds, jaw_signs=(1, -1), diag=False, check_base=Fal
 def world_info(i, w, task):
     """per-world description: the geometry draw (GP.draw), the object footprint / height and the mug count."""
     dr = GP.draw(task, i)
-    if task == "box_bookcase":
+    if TK.task(task).kind == "box":                         # a box task (crate); the others carry a tray with mugs
         size = [float(v) for v in w.box_outer]
         n_cups = 0
     else:

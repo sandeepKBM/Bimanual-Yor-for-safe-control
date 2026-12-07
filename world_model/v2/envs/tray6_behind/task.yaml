@@ -12,3 +12,8 @@ base: "swerve"
 routes:
   - R1: [["line", -0.5], ["turn", 180.0], ["line", 0.5]]
 note: "table-behind (docs/status/table_behind_design_2026-11-09.md); moves = none: the base route carries it, plans come from the planner; tray of 6 mugs; base_tip = checks/base_tip.py (ZMP in the wheel polygon, measured base card)"
+# step 3.2: task-set fields (were name tuples in the library; see core/task_load.py)
+seed_id: null
+fixed_of: "tray6"
+grasp: false
+sets: ["proposer", "rule1", "grasp_search"]

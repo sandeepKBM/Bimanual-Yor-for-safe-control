@@ -31,6 +31,7 @@ import time
 import numpy as np
 
 from world_model.v2.robots.nero_arm import config as C
+from world_model.v2.core import tasks as TK
 from world_model.v2.core import types as TY
 from world_model.v2.core import registry as RG
 from world_model.v2.core.config import env_snapshot
@@ -310,7 +311,7 @@ def _trial(args):
 WELD_STIFF = C.WELD_STIFF    # weld solref [s, dampratio]: 4 ms (>= 2 x the 1 ms physics step); MuJoCo default 0.02 s bends 2-3 deg (11-03: one source, config)
 
 
-TASK_ID = {"tray2": 2, "tray4": 4, "tray6": 6, "box": 9, "pot": 7}
+TASK_ID = TK.seed_ids()          # task name -> TaskDef.seed_id (seeds the world draws); a mutable copy: envs/coffee adds its own
 
 
 def cell_seed(task, cell, i):

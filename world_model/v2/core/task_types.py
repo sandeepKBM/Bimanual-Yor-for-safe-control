@@ -75,6 +75,11 @@ class TaskDef:
     phenomena: tuple = ()                  # PHI(task): the checker's own list of hidden-contents phenomena that must be measured or on an approved fallback (ids of skills/catalog.PHENOMENA)
     # target-state design: ordered planner list
     planners: tuple = ()                   # names in core/registry.PLANNERS, tried in order by planners/select.plan_with (USER 2026-12-06: per task here; a run config may override; the VLM never names one)
+    # step 3.2 fields (the task-name tuples of the library become fields; envs/<task>/task.yaml sets them)
+    grasp: bool = False                    # the plan STARTS with the grasp step (the crate stands on its start support, the claws open); False = starts welded
+    fixed_of: str | None = None            # a base task: the fixed-base task with the same object and hidden parameters (None = this task is itself fixed-base)
+    seed_id: int | None = None             # integer that seeds this task's world draws (carry_cert.cell_seed, probe seeds); None = no seeded draws
+    sets: tuple = ()                       # named task sets this task belongs to ("proposer", "contents", "rule1", "grasp_search"; any string; core.tasks.in_set / task_set)
 
     def U_dict(self):
         return dict(self.U)

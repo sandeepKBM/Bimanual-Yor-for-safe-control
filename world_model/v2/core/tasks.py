@@ -126,7 +126,7 @@ _T0_KNOWN = Bound(0.0, 0.0, "MODEL", "variant known: nothing in the tray besides
 
 
 def _tray0(name, goal_terms, note):
-    t = replace(_LOADED["tray6"], n_cups=0)
+    t = replace(_LOADED["tray6"], n_cups=0, seed_id=None, sets=())      # not a member of tray6's task sets, no seed of its own
     return replace(t, name=name, goal_terms=goal_terms, prior=_T0_PRIOR, variant_priors=(("unknown", _T0_PRIOR), ("known", _T0_KNOWN)), empty_mass=0.312,
                    rows=("torque_payload", "support_dest"), U=_u_carry(False, False), R=_r_carry(False, False), note=note,
                    phenomena=())                      # coffee tray: out of this build (spec s.4: runs only where the task exists in the NERO sim); PH6 capsule is out of scope
@@ -176,17 +176,26 @@ BOOKCASE_INSERT_M = TASKS["box_bookcase"].insert_m            # m: the arm's str
 GOAL_DXY = {t.kind: t.goal_dxy for t in TASKS.values() if t.backend == "carry" and not t.base}
 
 
-FIXED_OF = {"tray6_behind": "tray6", "box_behind": "box", "box_bookcase": "box", "box_bookcase_v2": "box"}     # base task -> the fixed-base task with the same object and hidden parameters
+FIXED_OF = {t.name: t.fixed_of for t in TASKS.values() if t.fixed_of}     # base task -> the fixed-base task with the same object and hidden parameters (TaskDef.fixed_of)
 
-BASE_TASKS = ("tray6_behind", "box_behind", "box_bookcase", "box_bookcase_v2")      # TaskDef.base == "swerve": the object goes to the counter BEHIND the robot; the base can move (base_move)
-BOOKCASE_TASKS = ("box_bookcase", "box_bookcase_v2")      # the tasks whose goal is the lower compartment of the bookcase
-# tasks whose plan STARTS with the grasp step (the crate stands on counter 1, the claws open); every other task starts welded, as before (11-20 plan
-# series B)
-GRASP_TASKS = ("box_bookcase", "box_bookcase_v2")
+BASE_TASKS = tuple(t.name for t in TASKS.values() if t.base)      # TaskDef.base == "swerve": the object goes to the counter BEHIND the robot; the base can move (base_move)
+BOOKCASE_TASKS = tuple(t.name for t in TASKS.values() if t.goal_support.startswith("bookcase"))      # the tasks whose goal is a compartment of the bookcase
+# tasks whose plan STARTS with the grasp step (the crate stands on its start support, the claws open); every other task starts welded (TaskDef.grasp)
+GRASP_TASKS = tuple(t.name for t in TASKS.values() if t.grasp)
+
+
+def task_set(set_name: str) -> tuple:
+    """the names of the tasks in a named set (TaskDef.sets: "proposer", "contents", "rule1", "grasp_search"), in TASKS order."""
+    return tuple(t.name for t in TASKS.values() if set_name in t.sets)
+
+
+def seed_ids() -> dict:
+    """task name -> TaskDef.seed_id for the tasks that have one (a fresh dict: callers may add entries)."""
+    return {t.name: t.seed_id for t in TASKS.values() if t.seed_id is not None}
 
 
 def fixed_task(name: str) -> str:
-    """the fixed-base task a base task is built on ("tray6_behind" -> "tray6", "box_bookcase" -> "box"); other names unchanged."""
+    """the fixed-base task a base task is built on (TaskDef.fixed_of); other names unchanged."""
     return FIXED_OF.get(str(name), str(name))
 
 
