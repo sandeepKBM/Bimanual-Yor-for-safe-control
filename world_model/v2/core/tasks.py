@@ -23,6 +23,7 @@ from dataclasses import dataclass, field, replace
 from world_model.v2.core.types import Bound
 
 from world_model.v2.core.task_types import INF, Disc, Lim, Rect, TaskDef, lb, ub  # noqa: F401  (the types live in core)
+from world_model.v2.core.task_load import load_tasks
 
 
 # ----------------------------------------------------------------------------------------------------------------------- shared numbers
@@ -93,13 +94,7 @@ _R_PAN_V2 = _R_PAN_COMMON + (
 _XY = ("xy_err", ub(0.05, _ASM, _AC_SRC + ": xy_err <= 0.05 m", "m"))
 _Z = ("z_err", ub(0.02, _ASM, _AC_SRC + ": support-relative z_err <= 0.02 m", "m"))
 _TILT_G = ("obj_tilt_deg", ub(45.0, _ASM, _AC_SRC + ": object tilt < 45 deg (strict)", "deg", strict=True))
-_CUP_TILT_G = ("cup_tilt_deg", ub(45.0, _ASM, _AC_SRC + ": every mug tilt < 45 deg (strict)", "deg", strict=True))
-_PRIOR_SRC = "prior box moved here 11-09 from probe.PRIOR = probe_trace.PRIOR = agentchord tasks.PRIOR (the three agreed)"
-_PLANS_SRC = "nero/contents/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)"
 
-_TRAY_MOVES = (("lift", (0, 0, 0.05)), ("carry", (-0.10, 0, 0)), ("place", (0, 0, -0.05)))
-_BOX_MOVES = (("lift", (0, 0, 0.18)), ("carry", (-0.20, 0, 0)), ("place", (0, 0, -0.03)))
-_POT_RADIUS = 0.09 + 0.0025     # nero/pan/scene.py ASSUMED pan_radius 0.09 + pan_wall_t 0.0025.  MODEL: the pot's contact is its bottom disc, radius R + t (pan/scene.py "pan_bottom")
 
 # pan lift / segment goal terms: pan/segments.py Episode.success
 _LIFT_M = 0.05                                                         # = pan/handle_grasp.LIFT (test checks)
@@ -120,39 +115,6 @@ _CT_TILT = ("obj_tilt_deg", ub(10.0, _ASM, f"{_CT_SRC}: tray_level, tilt < 10 de
 _CT_COMMON = dict(kind="coffee_tray", backend="embodichain", goal_frame="start", obj="tray")
 
 
-# PHI per kind (probe-selection build spec 2026-11-09 s.4, rulings 11-09 Q1 = option c): PH4 liquid slosh, PH5 hidden loose item, PH6 visible loose item are OUT OF SCOPE:
-# no built skill measures them and no row covers them, so they are kept OUT of PHI and stated as a limit in every result (catalog.OUT_OF_SCOPE).
-_PHI = {"box": ("PH1", "PH2", "PH3"), "tray": ("PH1", "PH2", "PH3", "PH7"), "pot": ("PH1", "PH2", "PH3", "PH8")}
-
-
-def _carry_task(name, kind, world_ref, spec_ref, goal_support, moves, shape, rows, n_cups=0, empty_mass=None, empty_com=None, prior=None, cups=False, lid=False,
-                obj="obj", geom_tags=()):
-    gx, gy = {"tray": (-0.10, 0.0), "box": (-0.20, 0.0), "pot": (-0.10, 0.0)}[kind]    # ASSUMED (user-confirmed 11-02): goal xy of the object reference relative to its start
-    return TaskDef(name=name, kind=kind, backend="carry", world_ref=world_ref, n_cups=n_cups, spec_ref=spec_ref, start_support="counter",
-                   goal_support=goal_support, goal_dxy=(gx, gy),
-                   goal_terms=(_XY, _Z, _TILT_G) + ((_CUP_TILT_G,) if cups else ()), shape=shape, geom_tags=geom_tags, empty_mass=empty_mass, empty_com=empty_com,
-                   prior=prior, rows=rows, U=_u_carry(cups, lid), R=_r_carry(cups, lid), moves=moves, obj=obj,
-                   note=f"moves: {_PLANS_SRC}", phenomena=_PHI[kind])
-
-
-_TRAY_GEOM = (("shape", "MODEL", "nero/contents/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"),
-              ("empty_mass", "MODEL", "objects.py:100 TRAY mass"), ("empty_com", "MODEL", "objects.py coffee_tray(): ObjectSpec com (0, 0, 0.004)"))
-_BOX_GEOM = (("shape", "ASSUMED", "nero/contents/objects.py:128 BOX lx, ly (cardboard crate, scenes.py)"), ("empty_mass", "ASSUMED", "objects.py:128 BOX mass"),
-             ("empty_com", "ASSUMED", "objects.py boxed(): COM at lz / 2 (uniform empty crate)"))
-_POT_GEOM = (("shape", "MODEL", "nero/pan/scene.py:102 cylinder geom 'pan_bottom', radius pan_radius + pan_wall_t (both ASSUMED inputs)"),
-             ("empty_mass", "MODEL", "scenes.pot_empty_props() from the scene geometry (adapters/contents_specs.empty_props)"),
-             ("empty_com", "MODEL", "scenes.pot_empty_props()"))
-_TRAY_PRIOR = Bound(0.0, 0.25, _ASM, _PRIOR_SRC + "; fill of each mug, kg per mug (OB.CUP fill_max_kg)", "kg per mug")
-_BOX_PRIOR = Bound(0.5, 5.0, _ASM, _PRIOR_SRC + "; user-approved 11-02 (OB.BOX_CONTENTS_KG)", "kg")
-_POT_PRIOR = Bound(0.02, 1.5, _ASM, _PRIOR_SRC + "; scenes.POT_CONTENTS_KG = pan/theta.py THETA mass (kg of puck)", "kg")
-
-
-def _tray(n):
-    return _carry_task(f"tray{n}", "tray", "world_model.v2.nero.contents.scenes:TrayWorld",
-                       "world_model.v2.nero.contents.objects:coffee_tray", "counter", _TRAY_MOVES, Rect(0.22, 0.33),
-                       ("torque_payload", "open_content", "support_dest"), n_cups=n, empty_mass=0.30, empty_com=(0.0, 0.0, 0.004),
-                       prior=_TRAY_PRIOR, cups=True, geom_tags=_TRAY_GEOM)
-
 # coffee tray in the NERO contents sim (nero/contents/coffee.py, task "tray0" = a tray with no mugs): the capsule must end inside OUR tray's inner footprint
 _T0_SRC = "nero/contents/coffee.py (port of agentchord_probe/coffee_tray/env.py coffee_tray_check to our tray, objects.TRAY 0.22 x 0.33, rim_t 0.008)"
 _T0_IX, _T0_IY = 0.22 / 2 - 0.008, 0.33 / 2 - 0.008
@@ -164,19 +126,16 @@ _T0_KNOWN = Bound(0.0, 0.0, "MODEL", "variant known: nothing in the tray besides
 
 
 def _tray0(name, goal_terms, note):
-    t = _tray(0)
+    t = replace(_LOADED["tray6"], n_cups=0)
     return replace(t, name=name, goal_terms=goal_terms, prior=_T0_PRIOR, variant_priors=(("unknown", _T0_PRIOR), ("known", _T0_KNOWN)), empty_mass=0.312,
                    rows=("torque_payload", "support_dest"), U=_u_carry(False, False), R=_r_carry(False, False), note=note,
                    phenomena=())                      # coffee tray: out of this build (spec s.4: runs only where the task exists in the NERO sim); PH6 capsule is out of scope
 
 
+_LOADED = load_tasks()                  # the carry tasks, from the YAML files
+
 TASKS: dict[str, TaskDef] = {t.name: t for t in (
-    _tray(2), _tray(4), _tray(6),
-    _carry_task("box", "box", "world_model.v2.nero.contents.scenes:BoxWorld", "world_model.v2.nero.contents.objects:boxed", "shelf", _BOX_MOVES,
-                Rect(0.20, 0.30), ("torque_payload", "support_dest"), empty_mass=0.25, empty_com=(0.0, 0.0, 0.15 / 2),
-                prior=_BOX_PRIOR, geom_tags=_BOX_GEOM),
-    _carry_task("pot", "pot", "world_model.v2.nero.contents.scenes:PotWorld", "world_model.v2.nero.contents.scenes:pot_spec", "counter", _TRAY_MOVES,
-                Disc(_POT_RADIUS), ("torque_payload", "open_content", "support_dest"), prior=_POT_PRIOR, lid=True, geom_tags=_POT_GEOM),
+    _LOADED["tray2"], _LOADED["tray4"], _LOADED["tray6"], _LOADED["box"], _LOADED["pot"],
     _tray0("tray0", (("xy_err", ub(0.03, _ASM, f"{_T0_SRC}: tray_at_target, xy <= 0.03 m of start + goal offset", "m")),) + _T0_CAPSULE + (_CT_TILT,),
            "coffee tray, STRICT goal set = coffee_tray_check numbers on our tray; the pipeline task name for both coffee variants"),
     _tray0("tray0_general", (_XY, _Z, _TILT_G) + _T0_CAPSULE, "coffee tray, GENERAL goal set = AgentChord's tray rule (xy <= 5 cm, z <= 2 cm, tilt < 45 deg) + capsule inside; evaluated only"),
@@ -202,60 +161,16 @@ TASKS: dict[str, TaskDef] = {t.name: t for t in (
 )}
 
 
-# ---- table-behind tasks (USER 11-09: the base moves the object to the table BEHIND the robot; box added 11-09 "go, recommendations accepted")
-# Scene: nero/base/scene.py (swerve base; counter2 = the 180-deg mirror of the counter about the mid-point of route R1 -> SAME height).
-# goal_dxy = scene.place_pose_xy(world) - world.obj_xy (MODEL; adapters/tests/test_tasks_match_nero.py recomputes it from the scene).
-_BEHIND_DXY = (-1.76, 0.0209)      # NOMINAL world only (documentation / tests): readers take the world's goal from the geometry backend (adapters/base_sweep.goal); no stack reader uses it
-_R1 = ("R1", (("line", -0.50), ("turn", 180.0), ("line", 0.50)))      # ASSUMED (nero/base/scene.py RETREAT_M / ADVANCE_M, smoke route)
-_BEHIND_NOTE = "table-behind (docs/status/table_behind_design_2026-11-09.md); moves = none: the base route carries it, plans come from the planner"
+# ---- the carry tasks (box, tray2/4/6, pot, box_behind, tray6_behind, box_bookcase, box_bookcase_v2) are DATA: envs/<task>/task.yaml + envs/carry_defaults.yaml,
+# loaded by core/task_load.py.  Their provenance comments live in those files.
+TASKS.update({n: _LOADED[n] for n in ("tray6_behind", "box_behind", "box_bookcase", "box_bookcase_v2")})
 
-
-def _behind(t: TaskDef, name, note):
-    return replace(t, name=name, base="swerve", routes=(_R1,), goal_support="counter2", goal_dxy=_BEHIND_DXY, moves=(), rows=t.rows + ("base_tip",),
-                   note=f"{_BEHIND_NOTE}; {note}; base_tip = checks/base_tip.py (ZMP in the wheel polygon, measured base card)")
-
-
-TASKS.update({t.name: t for t in (
-    _behind(TASKS["tray6"], "tray6_behind", "tray of 6 mugs"),
-    _behind(replace(TASKS["box"], world_kw=(("shelf", False),)), "box_behind",
-            "crate; BoxWorld(shelf=False): no wall shelf, the goal is counter2 at counter height (USER 11-09)"),
-)})
-
-# ---- box_bookcase (USER 11-16): lift, base route, turn, insert the crate into the LOWER compartment of a 2-level bookcase, lower it, release.
-# Scene: core/worlds/base_scene.py bookcase variant (BoxWorld(bookcase=True): bookcase INSTEAD of counter2); sizes there (ASSUMED, USER-approved defaults 11-16).
-# Route: back 0.5, turn 180, forward 1.0 + 0.25 (ASSUMED; |line| <= 1.0 m, 4 segments).  The box origin travels 2*(0.38 + 0.875) = 2.51 m (MODEL).
-# goal_dxy MODEL = scene.place_pose_xy(world) - world.obj_xy, place_pose_xy = mirror(obj_xy, mirror_centre(0.5, 1.25)) - (BC_INSERT_M, 0)
-#   = (-2*(0.38 + 0.875) - BC_INSERT_M, 2*(c_y - obj_y)) with c_y the base rotation-centre y; recomputed in adapters/tests/test_tasks_match_nero.py.
-BOOKCASE_RETREAT_M = 0.50                 # ASSUMED m: the route's first segment, line -BOOKCASE_RETREAT_M (the one source; the scene module derives its BC_RETREAT_M from it)
-BOOKCASE_ADVANCE_SEGS_M = (1.0, 0.25)     # ASSUMED m: the lines after the 180 turn, each <= 1.0 m (the scene's BC_ADVANCE_M is their sum)
-BOOKCASE_INSERT_M = 0.05                  # ASSUMED m: the arm's straight insert move; the arms reach 0.05 m, not the USER range 0.10-0.20 (see core/worlds/base_scene.py BC_INSERT_M)
-_BOOKCASE_ROUTE = ("RB", (("line", -BOOKCASE_RETREAT_M), ("turn", 180.0)) + tuple(("line", x) for x in BOOKCASE_ADVANCE_SEGS_M))      # ASSUMED
-_BOOKCASE_INSERT_M = BOOKCASE_INSERT_M
-_BOOKCASE_DXY = (-2.56, 0.0209)                                                                   # MODEL, NOMINAL world only (see above); readers use adapters/base_sweep.goal(world)
-
-
-TASKS["box_bookcase"] = replace(TASKS["box_behind"], name="box_bookcase", routes=(_BOOKCASE_ROUTE,), goal_support="bookcase_l1", goal_dxy=_BOOKCASE_DXY,
-                                insert_m=_BOOKCASE_INSERT_M, world_kw=(("shelf", False), ("bookcase", True)),
-                                note=f"{_BEHIND_NOTE}; crate into the LOWER compartment of a 2-level bookcase (USER 11-16); BoxWorld(shelf=False, bookcase=True); sizes ASSUMED in nero/base/scene.py; "
-                                     "base_tip = checks/base_tip.py")
-
-# ---- box_bookcase_v2: box_bookcase with the bookcase layout the user approved on 11-23 (config T7CY3 of bookcase_dims_2026-11-23/start_side).  The layout is DATA of the task:
-# the bookcase dimensions (BoxWorld.bc_dims) and the counter / pan-table fields ride in world_kw, so every process that builds a world from (task name, world index) gets them.
-# The route RB is the same as box_bookcase's (retreat 0.50, turn 180, advance 1.25 as lines of <= 1.0 m); only the insert (arm move after the route) is 0.
-_V2 = "ASSUMED (USER 11-23 approved layout T7CY3)"
-_V2_INSERT_M = 0.0            # ASSUMED (USER 11-23 approved layout T7CY3) m: the ONE source of box_bookcase_v2's insert: TaskDef.insert_m AND the world's bc_dims insert_m both read it
-_V2_BC_DIMS = (("inner_w", 1.20),     # ASSUMED (USER 11-23 approved layout T7CY3) m: inner width of the compartments (box_bookcase: 1.10)
-               ("gap_m", -0.22),      # ASSUMED (USER 11-23 approved layout T7CY3) m: box front face this far in front of the opening plane, negative = inside (box_bookcase: -0.25)
-               ("insert_m", _V2_INSERT_M))     # ASSUMED (USER 11-23 approved layout T7CY3) m: the arm's straight insert after the route (box_bookcase: 0.05); = TaskDef.insert_m below
-# inner_h .35, floor_w .30, plinth_h .15, depth .45 are the module constants of core/worlds/base_scene.py (the same as box_bookcase's).
-_V2_COUNTER_HALF = (0.20, 0.12, 0.03)     # ASSUMED (USER 11-23 approved layout T7CY3) m: counter y half 0.12 (box_bookcase: the BoxWorld default 0.15, i.e. -0.03)
-_V2_TABLE_TOP_Z = 0.69                    # ASSUMED (USER 11-23 approved layout T7CY3) m: pan table top (box_bookcase: the BoxWorld default 0.76, i.e. -0.07)
-_V2_DXY = (_BOOKCASE_DXY[0] + _BOOKCASE_INSERT_M, _BOOKCASE_DXY[1])      # MODEL, NOMINAL world only: insert 0 instead of 0.05
-TASKS["box_bookcase_v2"] = replace(TASKS["box_bookcase"], name="box_bookcase_v2", insert_m=_V2_INSERT_M, goal_dxy=_V2_DXY,
-                                   lift_extra_m=0.03,                     # ASSUMED (USER 11-23 approved layout T7CY3) m: lift above the planner zc (box_bookcase oracle: 0.02)
-                                   world_kw=(("shelf", False), ("bookcase", True), ("counter_half", _V2_COUNTER_HALF), ("table_top_z", _V2_TABLE_TOP_Z), ("bc_dims", _V2_BC_DIMS)),
-                                   note=f"{_BEHIND_NOTE}; box_bookcase with the layout approved 11-23 (T7CY3: bookcase inner width 1.20, gap -0.22, insert 0, counter y half 0.12, pan table top -0.07 m); all {_V2}; "
-                                        "base_tip = checks/base_tip.py")
+# Names other modules import, derived from the loaded TaskDefs (not task data of their own):
+_BEHIND_DXY = TASKS["box_behind"].goal_dxy                    # NOMINAL world only (documentation / tests): readers take the world's goal from adapters/base_sweep.goal
+_BOOKCASE_ROUTE = TASKS["box_bookcase"].routes[0]             # ("RB", (("line", -retreat), ("turn", 180.0), ("line", x), ...)): the route is ASSUMED, see envs/box_bookcase/task.yaml
+BOOKCASE_RETREAT_M = -_BOOKCASE_ROUTE[1][0][1]                # m: the route's first segment (the scene module derives its BC_RETREAT_M from it)
+BOOKCASE_ADVANCE_SEGS_M = tuple(x for k, x in _BOOKCASE_ROUTE[1][2:] if k == "line")      # m: the lines after the 180 turn (the scene's BC_ADVANCE_M is their sum)
+BOOKCASE_INSERT_M = TASKS["box_bookcase"].insert_m            # m: the arm's straight insert move
 
 # goal xy offset by kind: the ONE copy (closed_chain.GOAL_DXY deleted 11-09).  Fixed-base tasks only (the table-behind rows have their own goal_dxy).
 GOAL_DXY = {t.kind: t.goal_dxy for t in TASKS.values() if t.backend == "carry" and not t.base}

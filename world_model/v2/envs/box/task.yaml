@@ -1,0 +1,21 @@
+# crate to the wall shelf.  prior: user-approved 11-02 (OB.BOX_CONTENTS_KG).  goal_dxy ASSUMED (user-confirmed 11-02): goal xy of the object reference relative to its start.
+# PHI per kind (probe-selection build spec 2026-11-09 s.4, rulings 11-09 Q1 = option c): PH4 liquid slosh, PH5 hidden loose item, PH6 visible loose item are OUT OF SCOPE (catalog.OUT_OF_SCOPE).
+extends: carry_defaults
+kind: "box"
+world_ref: "world_model.v2.nero.contents.scenes:BoxWorld"
+spec_ref: "world_model.v2.nero.contents.objects:boxed"
+goal_support: "shelf"
+goal_dxy: [-0.2, 0.0]
+shape: {type: "Rect", lx: 0.2, ly: 0.3}
+geom_tags:
+  - {fact: "shape", tag: "ASSUMED", src: "nero/contents/objects.py:128 BOX lx, ly (cardboard crate, scenes.py)"}
+  - {fact: "empty_mass", tag: "ASSUMED", src: "objects.py:128 BOX mass"}
+  - {fact: "empty_com", tag: "ASSUMED", src: "objects.py boxed(): COM at lz / 2 (uniform empty crate)"}
+empty_mass: 0.25
+empty_com: [0.0, 0.0, 0.075]
+prior: {lo: 0.5, hi: 5.0, tag: "ASSUMED", src: "prior box moved here 11-09 from probe.PRIOR = probe_trace.PRIOR = agentchord tasks.PRIOR (the three agreed); user-approved 11-02 (OB.BOX_CONTENTS_KG)", unit: "kg"}
+moves:
+  - lift: [0, 0, 0.18]
+  - carry: [-0.2, 0, 0]
+  - place: [0, 0, -0.03]
+phenomena: ["PH1", "PH2", "PH3"]

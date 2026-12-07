@@ -131,6 +131,7 @@ MOVED_PREFIX = {                                     # new-layout path -> old pa
     ("core", "ir"): ("tray_rep", "sets", "ir"),
     ("core", "zono"): ("tray_rep", "sets", "zono"),
     ("core", "task_types"): ("stack", "tasks"),
+    ("core", "task_load"): ("stack", "tasks"),       # the YAML loader of the task table: yaml + core types only
     ("checks", "outcome"): ("stack", "outcome"),
     ("checks", "theta"): ("stack", "theta"),
     ("checks", "levelset"): ("stack", "levelset"),
