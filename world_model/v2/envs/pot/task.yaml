@@ -1,0 +1,37 @@
+# pot with lid.  Disc radius MODEL = 0.09 + 0.0025 (nero/pan/scene.py ASSUMED pan_radius 0.09 + pan_wall_t 0.0025; the pot's contact is its bottom disc, radius R + t).  goal_dxy ASSUMED (user-confirmed 11-02).  U / R: the lid=True variant.
+extends: carry_defaults
+kind: "pot"
+world_ref: "world_model.v2.backends.scenes.contents:PotWorld"
+spec_ref: "world_model.v2.backends.scenes.contents:pot_spec"
+goal_support: "counter"
+goal_dxy: [-0.1, 0.0]
+shape: {type: "Disc", r: 0.0925}
+geom_tags:
+  - {fact: "shape", tag: "MODEL", src: "nero/pan/scene.py:102 cylinder geom 'pan_bottom', radius pan_radius + pan_wall_t (both ASSUMED inputs)"}
+  - {fact: "empty_mass", tag: "MODEL", src: "scenes.pot_empty_props() from the scene geometry (adapters/contents_specs.empty_props)"}
+  - {fact: "empty_com", tag: "MODEL", src: "scenes.pot_empty_props()"}
+empty_mass: null
+empty_com: null
+prior: {lo: 0.02, hi: 1.5, tag: "ASSUMED", src: "prior box moved here 11-09 from probe.PRIOR = probe_trace.PRIOR = agentchord tasks.PRIOR (the three agreed); scenes.POT_CONTENTS_KG = pan/theta.py THETA mass (kg of puck)", unit: "kg"}
+rows: ["torque_payload", "open_content", "support_dest"]
+U:
+  - tau_ratio: {ub: 0.999999, tag: "MODEL", src: "backends/carry/carry.py _check: tau_sat when ratio >= 1 - 1e-6 (strict); ratio = |tau| / config.tau_limit() = MJCF forcerange (USER 11-05)", unit: "ratio", strict: true}
+  - obj_tilt_deg: {ub: 10.0, tag: "ASSUMED", src: "backends/carry/carry.py U_TILT_OBJ", unit: "deg"}
+  - drop_m: {ub: 0.01, tag: "ASSUMED", src: "backends/carry/carry.py _check: obj_drop when z < z0 - 0.01 (state_carry reads this bound)", unit: "m"}
+  - lid_dz_m: {ub: 0.01, tag: "ASSUMED", src: "backends/carry/carry.py LID_OFF_Z", unit: "m"}
+  - lid_tilt_deg: {ub: 10.0, tag: "ASSUMED", src: "backends/carry/carry.py LID_TILT_DEG (= U_TILT_OBJ)", unit: "deg"}
+  - lid_slide_m: {ub: 0.005, tag: "ASSUMED", src: "backends/carry/carry.py LID_SLIDE_M", unit: "m"}
+  - collision_flag: {ub: 0.0, tag: "MODEL", src: "backends/carry/carry.py _check: robot geom penetration > 1 mm other than the grasp (flag 0/1)", unit: "flag"}
+  - obj_world_clear_m: {lb: 0.005, tag: "ASSUMED", src: "USER 11-16 D9: backends/carry/carry.py U_OBJ_CLEAR_M; min distance load-geom to world-geom over pairs not resting on a support top (SUPPORT_APPROACH_DEG)", unit: "m"}
+R:
+  - obj_speed: {ub: 0.005, tag: "ASSUMED", src: "backends/carry/carry.py R_SPEED (linear speed of the object)", unit: "m/s"}
+  - obj_tilt_deg: {ub: 3.0, tag: "ASSUMED", src: "backends/carry/carry.py R_TILT_OBJ", unit: "deg"}
+  - support_contact: {lb: 1.0, tag: "MODEL", src: "backends/carry/carry.py in_R: object touches the goal support, the counter OR (box only, carry.py:628) the shelf (1/0)", unit: "flag"}
+  - lid_slide_m: {ub: 0.005, tag: "ASSUMED", src: "backends/carry/carry.py LID_SLIDE_M", unit: "m"}
+  - lid_dz_m: {ub: 0.01, tag: "ASSUMED", src: "backends/carry/carry.py LID_OFF_Z", unit: "m"}
+  - lid_tilt_deg: {ub: 10.0, tag: "ASSUMED", src: "backends/carry/carry.py LID_TILT_DEG", unit: "deg"}
+moves:
+  - lift: [0, 0, 0.05]
+  - carry: [-0.1, 0, 0]
+  - place: [0, 0, -0.05]
+phenomena: ["PH1", "PH2", "PH3", "PH8"]

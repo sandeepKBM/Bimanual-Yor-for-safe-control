@@ -1,0 +1,3 @@
+# tray with 4 mugs: tray6 with n_cups = 4.
+extends: tray6
+n_cups: 4

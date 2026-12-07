@@ -1,0 +1,236 @@
+"""core/task_load.py -- load the per-task YAML files into `TaskDef`s.  PURE: yaml + core types; no physics, no import of envs Python.  SIMULATION ONLY.
+
+A task lives in `world_model/v2/envs/<task>/task.yaml`; `world_model/v2/envs/carry_defaults.yaml` is an abstract parent (not a task).  `extends: <parent>` names
+another task or `carry_defaults`; the child is deep-merged over the parent (dict keys: child overrides, recursively; lists and scalars: the child's value replaces
+the parent's, lists do NOT concatenate).  The task name is the folder name (no `name` key).
+
+STRICT: an unknown key, a missing tag / src on a bound, a wrong type, a missing parent or an `extends` cycle raises ValueError naming the file and key.
+Dict key order of the YAML is kept (pair lists are lists of one-key mappings; a nested mapping becomes a tuple of pairs in file order).
+
+Pair-list fields (list of one-key mappings -> tuple of pairs):
+  goal_terms, U, R, R_v2, reader : `- quantity: {ub|lb|lo+hi: x, tag, src, unit?, strict?}`  -> (quantity, Lim)
+  variant_priors                 : `- variant: {lo, hi, tag, src, unit?}`                     -> (variant, Bound)
+  moves                          : `- segment: [dx, dy, dz]`
+  routes                         : `- name: [[kind, arg], ...]`
+  world_kw                       : `- field: value` (a list -> tuple, a mapping -> tuple of pairs)
+Other: prior = one Bound mapping; geom_tags = list of {fact, tag, src}; shape = {type: Rect, lx, ly} | {type: Disc, r}.
+"""
+from __future__ import annotations
+
+import dataclasses
+import math
+from pathlib import Path
+
+import yaml
+
+from world_model.v2.core.task_types import Disc, Lim, Rect, TaskDef
+from world_model.v2.core.types import Bound
+
+ENVS_DIR = Path(__file__).resolve().parents[1] / "envs"     # read at call time (tests patch it)
+DEFAULTS = "carry_defaults"
+
+_FIELDS = {f.name for f in dataclasses.fields(TaskDef)} - {"name"}
+_STR = {"kind", "backend", "world_ref", "spec_ref", "start_support", "goal_support", "goal_frame", "base", "obj", "note"}
+_STRLIST = {"rows", "phenomena", "segments"}
+_LIM_PAIRS = {"goal_terms", "U", "R", "R_v2", "reader"}
+_BOUND_KEYS = {"ub", "lb", "lo", "hi", "tag", "src", "unit", "strict"}
+
+
+def _is_num(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _fail(path, key, msg):
+    raise ValueError(f"{path}: key {key!r}: {msg}")
+
+
+def _merge(parent, child):
+    out = dict(parent)
+    for k, v in child.items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def _read(path):
+    try:
+        d = yaml.safe_load(Path(path).read_text())
+    except yaml.YAMLError as e:
+        raise ValueError(f"{path}: invalid YAML: {e}") from None
+    if d is None:
+        d = {}
+    if not isinstance(d, dict):
+        raise ValueError(f"{path}: top level must be a mapping")
+    return d
+
+
+def _bound(path, key, d, lim):
+    if not isinstance(d, dict):
+        _fail(path, key, "a bound is a mapping")
+    for k in d:
+        if k not in _BOUND_KEYS:
+            _fail(path, f"{key}.{k}", "unknown bound key")
+    for k in ("tag", "src"):
+        if not isinstance(d.get(k), str) or not d[k]:
+            _fail(path, key, f"bound without a {k} (every bound carries tag and src)")
+    unit = d.get("unit", "")
+    if not isinstance(unit, str):
+        _fail(path, f"{key}.unit", "must be a string")
+    if ("ub" in d) + ("lb" in d) + (("lo" in d or "hi" in d)) > 1:
+        _fail(path, key, "use exactly one of ub / lb / (lo + hi)")
+    if "ub" in d:
+        lo, hi = -math.inf, d["ub"]
+    elif "lb" in d:
+        lo, hi = d["lb"], math.inf
+    elif "lo" in d and "hi" in d:
+        lo, hi = d["lo"], d["hi"]
+    else:
+        _fail(path, key, "bound needs ub, lb or lo + hi")
+    for v in (lo, hi):
+        if not _is_num(v):
+            _fail(path, key, f"bound value {v!r} is not a number")
+    strict = d.get("strict", False)
+    if not isinstance(strict, bool):
+        _fail(path, f"{key}.strict", "must be true / false")
+    if lim:
+        return Lim(float(lo), float(hi), d["tag"], d["src"], unit, strict)
+    if "strict" in d or "ub" in d or "lb" in d:
+        _fail(path, key, "a plain Bound uses lo + hi and has no strict")
+    return Bound(float(lo), float(hi), d["tag"], d["src"], unit)
+
+
+def _pairs(path, key, v):
+    """list of one-key mappings -> [(name, value)]"""
+    if not isinstance(v, list):
+        _fail(path, key, "must be a list of one-key mappings")
+    out = []
+    for it in v:
+        if not isinstance(it, dict) or len(it) != 1:
+            _fail(path, key, f"item {it!r} must be a one-key mapping")
+        (k, x), = it.items()
+        out.append((str(k), x))
+    return out
+
+
+def _free(v):
+    if isinstance(v, dict):
+        return tuple((k, _free(x)) for k, x in v.items())
+    if isinstance(v, list):
+        return tuple(_free(x) for x in v)
+    return v
+
+
+def _numlist(path, key, v, n):
+    if not isinstance(v, list) or len(v) != n or not all(_is_num(x) for x in v):
+        _fail(path, key, f"must be a list of {n} numbers")
+    return tuple(v)
+
+
+def _convert(path, name, d):
+    kw = {"name": name}
+    for k, v in d.items():
+        if k not in _FIELDS:
+            _fail(path, k, "unknown key")
+        if k in _STR:
+            if not isinstance(v, str):
+                _fail(path, k, "must be a string")
+            kw[k] = v
+        elif k == "n_cups":
+            if not isinstance(v, int) or isinstance(v, bool):
+                _fail(path, k, "must be an integer")
+            kw[k] = v
+        elif k == "insert_m":
+            if not _is_num(v):
+                _fail(path, k, "must be a number")
+            kw[k] = v
+        elif k in ("lift_extra_m", "empty_mass"):
+            if v is not None and not _is_num(v):
+                _fail(path, k, "must be a number or null")
+            kw[k] = v
+        elif k == "r_includes_U":
+            if not isinstance(v, bool):
+                _fail(path, k, "must be true / false")
+            kw[k] = v
+        elif k in ("goal_dxy", "empty_com"):
+            kw[k] = None if v is None else _numlist(path, k, v, 2 if k == "goal_dxy" else 3)
+        elif k == "shape":
+            if v is None:
+                kw[k] = None
+                continue
+            if not isinstance(v, dict) or v.get("type") not in ("Rect", "Disc"):
+                _fail(path, k, "must be {type: Rect, lx, ly} or {type: Disc, r}")
+            fl = ("lx", "ly") if v["type"] == "Rect" else ("r",)
+            if set(v) != {"type", *fl} or not all(_is_num(v[f]) for f in fl):
+                _fail(path, k, f"{v['type']} needs exactly the numbers {fl}")
+            kw[k] = Rect(v["lx"], v["ly"]) if v["type"] == "Rect" else Disc(v["r"])
+        elif k in _STRLIST:
+            if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+                _fail(path, k, "must be a list of strings")
+            kw[k] = tuple(v)
+        elif k in _LIM_PAIRS:
+            kw[k] = tuple((q, _bound(path, f"{k}.{q}", b, True)) for q, b in _pairs(path, k, v))
+        elif k == "prior":
+            kw[k] = None if v is None else _bound(path, k, v, False)
+        elif k == "variant_priors":
+            kw[k] = tuple((q, _bound(path, f"{k}.{q}", b, False)) for q, b in _pairs(path, k, v))
+        elif k == "geom_tags":
+            if not isinstance(v, list):
+                _fail(path, k, "must be a list of {fact, tag, src}")
+            for it in v:
+                if not isinstance(it, dict) or set(it) != {"fact", "tag", "src"} or not all(isinstance(x, str) and x for x in it.values()):
+                    _fail(path, k, f"item {it!r} must be {{fact, tag, src}} (strings, none empty)")
+            kw[k] = tuple((it["fact"], it["tag"], it["src"]) for it in v)
+        elif k == "moves":
+            kw[k] = tuple((q, _numlist(path, f"{k}.{q}", x, 3)) for q, x in _pairs(path, k, v))
+        elif k == "routes":
+            out = []
+            for q, segs in _pairs(path, k, v):
+                if not isinstance(segs, list) or not all(isinstance(s, list) and len(s) == 2 and isinstance(s[0], str) and _is_num(s[1]) for s in segs):
+                    _fail(path, f"{k}.{q}", "must be a list of [kind, number]")
+                out.append((q, tuple((s[0], s[1]) for s in segs)))
+            kw[k] = tuple(out)
+        elif k == "world_kw":
+            kw[k] = tuple((q, _free(x)) for q, x in _pairs(path, k, v))
+        else:                                                    # pragma: no cover (every field is handled above)
+            _fail(path, k, "no loader rule")
+    return TaskDef(**kw)
+
+
+def load_tasks(envs_dir=None) -> dict:
+    """{task name: TaskDef} for every `<envs_dir>/*/task.yaml`, sorted by name.  envs_dir None = ENVS_DIR (the package's envs folder)."""
+    root = Path(envs_dir) if envs_dir is not None else Path(ENVS_DIR)
+    files = {p.parent.name: p for p in sorted(root.glob("*/task.yaml"))}
+    dpath = root / f"{DEFAULTS}.yaml"
+    if dpath.exists():
+        files[DEFAULTS] = dpath
+    raw = {n: _read(p) for n, p in files.items()}
+    cache = {}
+
+    def resolve(n, stack):
+        if n in cache:
+            return cache[n]
+        if n in stack:
+            raise ValueError(f"{files[n]}: key 'extends': cycle {' -> '.join(stack + [n])}")
+        d = dict(raw[n])
+        parent = d.pop("extends", None)
+        if parent is None:
+            out = d
+        else:
+            if not isinstance(parent, str):
+                _fail(files[n], "extends", "must be a task name")
+            if parent not in raw:
+                _fail(files[n], "extends", f"parent {parent!r} not found (have {sorted(raw)})")
+            out = _merge(resolve(parent, stack + [n]), d)
+        cache[n] = out
+        return out
+
+    tasks = {}
+    for n in sorted(raw):
+        merged = resolve(n, [])
+        if n == DEFAULTS:                                        # abstract: checked for keys and types only
+            _convert(files[n], n, {"kind": "x", "backend": "x", **merged})
+            continue
+        try:
+            tasks[n] = _convert(files[n], n, merged)
+        except TypeError as e:                                   # a required field (kind, backend) is missing after the merge
+            raise ValueError(f"{files[n]}: {e}") from None
+    return tasks
