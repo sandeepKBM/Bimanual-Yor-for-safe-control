@@ -35,6 +35,9 @@ _FIELDS = {f.name for f in dataclasses.fields(TaskDef)} - {"name"}
 _STR = {"kind", "backend", "world_ref", "spec_ref", "start_support", "goal_support", "goal_frame", "base", "obj", "note"}
 _STRLIST = {"rows", "phenomena", "segments", "planners", "sets"}
 _LIM_PAIRS = {"goal_terms", "U", "R", "R_v2", "reader"}
+_PROMPT_STR = {"object_name", "grasp", "instruction"}
+_PROMPT_KEYS = _PROMPT_STR | {"goal_text", "support_aliases", "base_block"}
+_ALIAS_ROLES = ("start_support", "goal_support")
 _BOUND_KEYS = {"ub", "lb", "lo", "hi", "tag", "src", "unit", "strict"}
 
 
@@ -127,6 +130,45 @@ def _numlist(path, key, v, n):
     return tuple(v)
 
 
+def _nested_pairs(path, key, v):
+    """list of one-key mappings whose values are strings or (recursively) such lists -> tuple of (name, str | tuple of pairs)"""
+    out = []
+    for q, x in _pairs(path, key, v):
+        out.append((q, _nested_pairs(path, f"{key}.{q}", x) if isinstance(x, list) else _str_val(path, f"{key}.{q}", x)))
+    return tuple(out)
+
+
+def _str_val(path, key, x):
+    if not isinstance(x, str) or not x:
+        _fail(path, key, "must be a non-empty string")
+    return x
+
+
+def _prompt(path, v):
+    """prompt: {object_name, grasp, instruction : str;  goal_text: {text, src};  support_aliases: [- <canonical support name>: start_support | goal_support];  base_block: nested list of one-key mappings}
+    goal_text carries its own src (who approved the wording).  Text templates use str.format fields (proposer/prompt.py lists them)."""
+    if not isinstance(v, dict):
+        _fail(path, "prompt", "must be a mapping")
+    out = []
+    for k, x in v.items():
+        if k not in _PROMPT_KEYS:
+            _fail(path, f"prompt.{k}", f"unknown key (have {sorted(_PROMPT_KEYS)})")
+        if k in _PROMPT_STR:
+            out.append((k, _str_val(path, f"prompt.{k}", x)))
+        elif k == "goal_text":
+            if not isinstance(x, dict) or set(x) != {"text", "src"}:
+                _fail(path, "prompt.goal_text", "must be {text, src} (every wording carries its src)")
+            out.append((k, (("text", _str_val(path, "prompt.goal_text.text", x["text"])), ("src", _str_val(path, "prompt.goal_text.src", x["src"])))))
+        elif k == "support_aliases":
+            al = tuple((q, _str_val(path, f"prompt.support_aliases.{q}", r)) for q, r in _pairs(path, "prompt.support_aliases", x))
+            if any(r not in _ALIAS_ROLES for _, r in al):
+                _fail(path, "prompt.support_aliases", f"a role is one of {_ALIAS_ROLES}")
+            out.append((k, al))
+        else:
+            out.append((k, _nested_pairs(path, "prompt.base_block", x)))
+    return tuple(out)
+
+
 def _convert(path, name, d):
     kw = {"name": name}
     for k, v in d.items():
@@ -198,6 +240,8 @@ def _convert(path, name, d):
                     _fail(path, f"{k}.{q}", "must be a list of [kind, number]")
                 out.append((q, tuple((s[0], s[1]) for s in segs)))
             kw[k] = tuple(out)
+        elif k == "prompt":
+            kw[k] = _prompt(path, v)
         elif k == "world_kw":
             kw[k] = tuple((q, _free(x)) for q, x in _pairs(path, k, v))
         else:                                                    # pragma: no cover (every field is handled above)

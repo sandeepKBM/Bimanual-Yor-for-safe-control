@@ -22,3 +22,21 @@ seed_id: null
 fixed_of: "box"
 grasp: true
 sets: ["proposer", "rule1", "grasp_search"]
+
+# proposer prompt wording (step 3.4; USER 11-16 goal only, no skill / step hints).  Inherits object_name, grasp from box.  box_bookcase_v2 inherits all of it.
+prompt:
+  instruction: "Put the closed crate (it holds hidden contents) from counter 1 into the lower compartment of the two-level bookcase behind the robot, with the crate centre at xy = ({goal_x}, {goal_y}) on the compartment's support (support name \"{goal_support}\"), and let go."
+  goal_text:
+    text: "Put the closed crate (it holds hidden contents) from the counter in front of the robot into the lower compartment of the two-level bookcase behind the robot, and let go."
+    src: "USER 2026-12-06 approved"
+  support_aliases:
+    - counter: start_support
+    - bookcase_l1: goal_support
+  base_block:
+    - frame: "world; metres; z up"
+    - base_start_pose_xy_yaw_deg: "@base_start"
+    - base_pose_note: "pose of the base rotation centre"
+    - supports_world_frame:
+        - counter_1: "@support:counter"
+        - bookcase_lower_compartment_support: "@goal_support"
+    - bookcase_boards_world_extents: "@obstacles"

@@ -34,12 +34,15 @@ def _dec(x):
     return x
 
 
+_NEW_FIELDS = {"prompt"}      # step 3.4: fields the 523f1ba gold does not have
+
+
 def _same(a, b, where=""):
     """equal, and the same python types (0 vs 0.0 differ)."""
     assert type(a) is type(b), f"{where}: {type(a).__name__} vs {type(b).__name__}"
     if dataclasses.is_dataclass(a):
         for f in dataclasses.fields(a):
-            if f.name == "planners" or (isinstance(a, TT.TaskDef) and f.name in STEP32):   # added after 523f1ba
+            if f.name == "planners" or f.name in _NEW_FIELDS or (isinstance(a, TT.TaskDef) and f.name in STEP32):   # added after 523f1ba
                 continue
             _same(getattr(a, f.name), getattr(b, f.name), f"{where}.{f.name}")
     elif isinstance(a, tuple):

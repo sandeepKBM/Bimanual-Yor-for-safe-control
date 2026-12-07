@@ -40,3 +40,15 @@ seed_id: 7
 fixed_of: null
 grasp: false
 sets: ["proposer"]
+
+# proposer prompt wording (step 3.4)
+prompt:
+  object_name: "covered cooking pot with a loose lid"
+  grasp: "two side handles along the y axis (handle length {handle_len:.2f} m)"
+  instruction: "Carry the covered pot (it holds hidden contents) from where it stands on the counter to the counter at xy = ({goal_x}, {goal_y}) (object centre) and set it down there, then let go.  The lid is loose: do not let it slide off."
+  goal_text:
+    text: "Move the covered pot (it holds hidden contents; the lid is loose) 10 cm toward the robot on the counter in front of it, set it down, and let go. Do not let the lid slide off."
+    src: "USER 2026-12-06 approved"
+  support_aliases:
+    - counter: start_support
+    - counter: goal_support

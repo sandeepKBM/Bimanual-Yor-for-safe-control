@@ -15,3 +15,19 @@ seed_id: null
 fixed_of: "box"
 grasp: false
 sets: ["proposer", "rule1"]
+
+# proposer prompt wording (step 3.4): box prompt keys inherited (object_name, grasp); the rest replaced.  base_block: "@base_start" = base start pose, "@support:<name>" = a support's top / extents, "@goal_support", "@obstacles".
+prompt:
+  instruction: "Carry the closed crate (it holds hidden contents) from where it stands on counter 1 (xy = ({start_x}, {start_y}), object centre) to counter 2 BEHIND the robot, at xy = ({goal_x}, {goal_y}) (object centre), on the support named \"{goal_support}\", set it down there and let go."
+  goal_text:
+    text: "Put the closed crate (it holds hidden contents) from the counter in front of the robot onto the second counter behind the robot, and let go."
+    src: "USER 2026-12-06 approved"
+  support_aliases:
+    - counter: start_support
+    - counter2: goal_support
+  base_block:
+    - start_pose_xy_yaw_deg: "@base_start"
+    - note: "pose of the base rotation centre"
+    - supports_world_frame_xy_m:
+        - counter_1: "@support:counter"
+        - counter_2: "@support:counter2"

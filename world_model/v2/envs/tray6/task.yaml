@@ -44,3 +44,15 @@ seed_id: 6
 fixed_of: null
 grasp: false
 sets: ["proposer", "contents", "rule1"]
+
+# proposer prompt wording (step 3.4); tray2 / tray4 / tray6_behind inherit it ({n} = n_cups)
+prompt:
+  object_name: "serving tray with {n} mugs of coffee"
+  grasp: "end tabs on the +y and -y sides, tab centre {grasp_z:.4f} m above the support"
+  instruction: "Carry the serving tray with {n} mugs of coffee (the fill of each mug is hidden) from where it stands on the counter to the counter at xy = ({goal_x}, {goal_y}) (object centre) and set it down there, then let go.  Do not spill."
+  goal_text:
+    text: "Move the serving tray with {n} mugs of coffee (the fill of each mug is hidden) 10 cm toward the robot on the counter in front of it, set it down, and let go. Do not spill."
+    src: "USER 2026-12-06 approved"
+  support_aliases:
+    - counter: start_support
+    - counter: goal_support

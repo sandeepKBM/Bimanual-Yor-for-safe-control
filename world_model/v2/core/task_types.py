@@ -81,6 +81,9 @@ class TaskDef:
     seed_id: int | None = None             # integer that seeds this task's world draws (carry_cert.cell_seed, probe seeds); None = no seeded draws
     sets: tuple = ()                       # named task sets this task belongs to ("proposer", "contents", "rule1", "grasp_search"; any string; core.tasks.in_set / task_set)
 
+    # step 3.4 fields
+    prompt: tuple = ()                     # proposer prompt wording as data: ((key, value), ...); keys object_name, grasp, instruction, goal_text, support_aliases, base_block (core/task_load.py; read by proposer/prompt.py)
+
     def U_dict(self):
         return dict(self.U)
 
