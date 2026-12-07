@@ -207,3 +207,153 @@ class Checker(Protocol):
 @runtime_checkable
 class Executor(Protocol):
     def run(self, plan: BimanualPlan, sim: Sim, monitors: Sequence[Any] = ()) -> dict: ...   # -> record (segments, viol, truth_end, ...)
+
+
+# ----------------------------------------------------------------------------------------------------------------- target-state contract
+# Design: docs/design/vlm_target_states_2026-12-06.md §3-7.  CONTRACT_VERSION is bumped by the owner only; work packages never edit
+# this section (they stop and report when they need a change).  User answers 2026-12-06 that this contract encodes:
+#   - the VLM picks only among candidate ids the grounding tools return ("IDs only"); it writes no numbers.  Every number in a
+#     GoalSpec comes from a tool answer (with its guarantee and tags), a planner, admission or a probe;
+#   - the planner list is per task, in its YAML (`planners:`), a run config may override it; the VLM never names a planner;
+#   - a query batch holds at most MAX_QUERIES_PER_BATCH queries and costs one planning request;
+#   - recoveries are targets the VLM writes; the planner's plan_recovery makes the motion (no recovery motion templates).
+CONTRACT_VERSION = 1
+MAX_QUERIES_PER_BATCH = 6     # USER 2026-12-06 ("6 queries per batch")
+
+TargetKind = Literal["holding", "on", "in", "base_at", "base_facing", "observed", "released", "hold_still", "back_to"]
+TARGET_KINDS: tuple = ("holding", "on", "in", "base_at", "base_facing", "observed", "released", "hold_still", "back_to")
+KEEP_CONSTRAINTS: tuple = ("level",)
+RECOVERY_KINDS: tuple = ("on", "in", "hold_still", "back_to")   # target kinds a recovery may name
+
+
+@dataclass(frozen=True)
+class Target:
+    """one target state as the validated reply states it (design §3).  Every field is an id: a role name ('carried', 'goal_support')
+    or an id a tool returned (support, region, grasp mode, viewpoint, step).  No numbers."""
+    kind: TargetKind
+    obj: str | None = None          # holding / on / in / released / observed(entity) : role or entity id
+    support: str | None = None      # on: support role or id;  in: compartment id
+    region: str | None = None       # on / in / base_at: a region id from a `placements` / `regions` answer
+    grasp: str | None = None        # holding: a grasp-mode id from a `grasp_modes` answer
+    entity: str | None = None       # base_facing / observed
+    view: str | None = None         # observed: a viewpoint id from a `viewpoints` answer
+    step: str | None = None         # back_to: the step id whose start state to return to
+    keep: tuple = ()                # path constraints, subset of KEEP_CONSTRAINTS
+
+    def __post_init__(self):
+        if self.kind not in TARGET_KINDS:
+            raise ValueError(f"target kind {self.kind!r} not in {TARGET_KINDS}")
+        bad = [k for k in self.keep if k not in KEEP_CONSTRAINTS]
+        if bad:
+            raise ValueError(f"keep {bad} not in {KEEP_CONSTRAINTS}")
+
+
+@dataclass(frozen=True)
+class PoseRegion:
+    """a pose set on the MEASURED set world (never the truth world): position box + yaw interval in `frame`.
+    For an object goal: the object centre region; for a base region: base x, y and yaw (z unused)."""
+    frame: str                      # "world"
+    lo: tuple                       # (x, y, z)
+    hi: tuple                       # (x, y, z)
+    yaw: tuple = (0.0, 0.0)         # (lo, hi) rad
+
+    def contains(self, p, yaw: float | None = None, tol: float = 0.0) -> bool:
+        ok = all(self.lo[i] - tol <= float(p[i]) <= self.hi[i] + tol for i in range(len(p)))
+        return ok and (yaw is None or self.yaw[0] - tol <= yaw <= self.yaw[1] + tol)
+
+
+@dataclass(frozen=True)
+class GoalSpec:
+    """one grounded target (design §4 `resolve(target, world_set)`).  `provenance` holds the query, its answer, the guarantee type
+    and the tag (MEASURED / MODEL / ASSUMED / USER <date>) of every number used.  An empty region is never a GoalSpec: the grounder
+    raises PlanRefused with the reason instead (grounding is a check)."""
+    target: Target
+    obj_region: PoseRegion | None = None    # holding: the hold pose region of the object (None = where it stands); on/in: goal region
+    support_id: str | None = None           # resolved support / compartment entity id
+    support_top: float | None = None        # its surface height on the measured set [m]
+    grasp_mode: str | None = None
+    base_region: PoseRegion | None = None   # None = the planner chooses the base
+    viewpoint: dict | None = None           # observed: {"base": PoseRegion, "lift": float, "camera": str}
+    keep: tuple = ()
+    guarantee: Guarantee = "missing"
+    provenance: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Capabilities:
+    """what a planner plans (design §5).  `covers` is the router's first test; a planner that does not cover a goal is skipped with
+    the returned reason (recorded), never silently substituted."""
+    planner: str
+    targets: frozenset              # target kinds it plans as forward steps
+    recovery_targets: frozenset     # target kinds it plans from a branch point (plan_recovery)
+    keep: frozenset                 # path constraints it honours
+    base: Literal["fixed", "held_per_segment", "free"]
+
+    def covers(self, goals: Sequence[GoalSpec], recovery: bool = False) -> tuple[bool, str]:
+        kinds = self.recovery_targets if recovery else self.targets
+        for g in goals:
+            if g.target.kind not in kinds:
+                return False, f"{self.planner}: target kind {g.target.kind!r} not planned ({'recovery' if recovery else 'step'})"
+            miss = [k for k in g.keep if k not in self.keep]
+            if miss:
+                return False, f"{self.planner}: constraint {miss} not honoured"
+            if g.base_region is not None and self.base == "fixed":
+                return False, f"{self.planner}: base_at given but the planner keeps the base fixed"
+        return True, ""
+
+
+@dataclass(frozen=True)
+class BranchPoint:
+    """a point on a planned path where a recovery must be admitted before motion (Rule 1).  `key` indexes PathData's grid."""
+    seg: int
+    key: int
+    t: float
+
+
+@dataclass
+class PathData:
+    """the planner-independent timed path of one segment, on a uniform grid of `dt` (design §5).  The checkers (static rows, Rule 1,
+    planned-path rows) read only this.  Arrays have N rows; q holds 14 arm joints (left 7, right 7)."""
+    dt: float
+    t: np.ndarray                   # (N,) seconds from the segment start
+    s: np.ndarray                   # (N,) path parameter in [0, 1]
+    base: np.ndarray                # (N, 3) x, y, yaw
+    lift: np.ndarray                # (N,)
+    q: np.ndarray                   # (N, 14)
+    obj_pose: np.ndarray            # (N, 7) x y z qw qx qy qz
+    obj_vel: np.ndarray             # (N, 6) linear, angular
+    limits: dict                    # planned limits used to time it, each a Bound-like dict with its tag
+    branch_keys: tuple = ()         # grid indices of branch points
+    stop_end_keys: tuple = ()       # grid indices where a stop from the matching branch key ends
+    plan_key: str = ""              # hash of the plan inputs + solution bytes
+
+    def validate(self) -> None:
+        n = len(self.t)
+        shapes = {"s": (n,), "base": (n, 3), "lift": (n,), "q": (n, 14), "obj_pose": (n, 7), "obj_vel": (n, 6)}
+        for k, sh in shapes.items():
+            if np.shape(getattr(self, k)) != sh:
+                raise ValueError(f"PathData.{k} has shape {np.shape(getattr(self, k))}, expected {sh}")
+        if n and not np.allclose(np.diff(self.t), self.dt, atol=1e-9):
+            raise ValueError("PathData.t is not a uniform grid of dt")
+        if len(self.branch_keys) != len(self.stop_end_keys):
+            raise ValueError("branch_keys and stop_end_keys differ in length")
+        for k in (*self.branch_keys, *self.stop_end_keys):
+            if not 0 <= k < n:
+                raise ValueError(f"key {k} outside the grid (N={n})")
+        if not self.plan_key:
+            raise ValueError("PathData.plan_key is empty")
+
+
+@runtime_checkable
+class GoalPlanner(Protocol):
+    """the planner interface of the target-state design (§5).  plan_goals plans forward steps; plan_recovery plans from a branch point
+    of an existing plan to a recovery goal.  Each emitted Segment carries its PathData in segment.meta["path"].  A refusal is a
+    PlanRefused with its reason; never a fallback."""
+    name: str
+
+    def capabilities(self) -> Capabilities: ...
+
+    def plan_goals(self, ws: WorldState, goals: Sequence[GoalSpec], sim: Sim, theta: ThetaBox | None, opts: dict) -> BimanualPlan: ...
+
+    def plan_recovery(self, ws: WorldState, plan: BimanualPlan, branch: BranchPoint, goal: GoalSpec, sim: Sim,
+                      theta: ThetaBox | None, opts: dict) -> BimanualPlan: ...
