@@ -245,7 +245,8 @@ def wb_refs(tp):
     """the payload of the ("wb_track", refs, T) phase."""
     """y = [base x, y, yaw, left 7, right 7 (, crate xyz on carry parts)] with y_d, y_dd at DT and its true limits lim_v / lim_a: the executor's path clock
     (executor._clock_step) keeps |y_dd| of the slowed reference within lim_a."""
-    out = dict(t=tp.t, base=tp.base, base_d=tp.base_d, lift=tp.lift, left=tp.left, right=tp.right, left_d=tp.left_d, right_d=tp.right_d)
+    out = dict(t=tp.t, base=tp.base, base_d=tp.base_d, lift=tp.lift, left=tp.left, right=tp.right, left_d=tp.left_d, right_d=tp.right_d,
+               part=tp.name.split("[")[0], s_t=tp.s_t)           # part + path parameter at every sample: where a path-clock stop ended (executor._wb_stop)
     if "lim_v" in tp.summary:
         cols = [tp.base, tp.left, tp.right] + ([tp.crate] if tp.crate is not None else [])
         y = np.hstack(cols)
