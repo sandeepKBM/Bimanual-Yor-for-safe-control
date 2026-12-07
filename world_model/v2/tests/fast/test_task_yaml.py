@@ -14,6 +14,7 @@ from world_model.v2.core.types import Bound
 
 GOLD = json.loads((Path(__file__).parent / "data" / "carry_taskdefs_523f1ba.json").read_text())
 B = "{ub: 1.0, tag: MODEL, src: s}"
+STEP32 = {"grasp", "fixed_of", "seed_id", "sets"}          # fields added after 523f1ba (the fixture predates them): only these are ignored in the comparison
 
 
 def _dec(x):
@@ -38,6 +39,8 @@ def _same(a, b, where=""):
     assert type(a) is type(b), f"{where}: {type(a).__name__} vs {type(b).__name__}"
     if dataclasses.is_dataclass(a):
         for f in dataclasses.fields(a):
+            if isinstance(a, TT.TaskDef) and f.name in STEP32:
+                continue
             _same(getattr(a, f.name), getattr(b, f.name), f"{where}.{f.name}")
     elif isinstance(a, tuple):
         assert len(a) == len(b), where
@@ -50,6 +53,28 @@ def _same(a, b, where=""):
 @pytest.mark.parametrize("name", sorted(GOLD))
 def test_carry_taskdef_equals_523f1ba(name):
     _same(TASKS[name], _dec(GOLD[name]), name)
+
+
+def test_step32_fields_equal_the_old_name_tuples():
+    """the values of the tuples core/tasks.py, carry_cert, proposer.schema, contents_eval, probe_select, grasp_search held before step 3.2."""
+    from world_model.v2.core import tasks as TK
+    assert TK.BASE_TASKS == ("tray6_behind", "box_behind", "box_bookcase", "box_bookcase_v2")
+    assert TK.BOOKCASE_TASKS == ("box_bookcase", "box_bookcase_v2")
+    assert TK.GRASP_TASKS == ("box_bookcase", "box_bookcase_v2")
+    assert TK.FIXED_OF == {"tray6_behind": "tray6", "box_behind": "box", "box_bookcase": "box", "box_bookcase_v2": "box"}
+    assert TK.seed_ids() == {"tray2": 2, "tray4": 4, "tray6": 6, "box": 9, "pot": 7}
+    assert set(TK.task_set("proposer")) == {"box", "tray2", "tray4", "tray6", "pot", "tray6_behind", "box_behind", "box_bookcase", "box_bookcase_v2"}
+    assert TK.task_set("contents") == ("tray2", "tray4", "tray6", "box")
+    assert set(TK.task_set("rule1")) == {"box", "tray2", "tray4", "tray6", "box_behind", "tray6_behind", "box_bookcase"}
+    assert set(TK.task_set("grasp_search")) == {"box_bookcase", "tray6_behind"}
+    assert TK.fixed_task("box_bookcase_v2") == "box" and TK.fixed_task("pot") == "pot"
+    assert TK.TASKS["tray0"].seed_id is None and TK.TASKS["tray0"].sets == ()
+
+
+@pytest.mark.parametrize("field,bad", [("seed_id", "'x'"), ("grasp", "1"), ("sets", "x"), ("fixed_of", "3")])
+def test_step32_field_types_rejected(tmp_path, monkeypatch, field, bad):
+    with pytest.raises(ValueError, match=field):
+        _tree(tmp_path, monkeypatch, {"a/task.yaml": OK + f"{field}: {bad}\n"})
 
 
 def test_loader_returns_the_nine_carry_tasks():

@@ -20,3 +20,8 @@ goal_dxy: [-2.5100000000000002, 0.0209]
 lift_extra_m: 0.03
 insert_m: 0.0
 note: "table-behind (docs/status/table_behind_design_2026-11-09.md); moves = none: the base route carries it, plans come from the planner; box_bookcase with the layout approved 11-23 (T7CY3: bookcase inner width 1.20, gap -0.22, insert 0, counter y half 0.12, pan table top -0.07 m); all ASSUMED (USER 11-23 approved layout T7CY3); base_tip = checks/base_tip.py"
+# step 3.2: task-set fields (were name tuples in the library; see core/task_load.py)
+seed_id: null
+fixed_of: "box"
+grasp: true
+sets: ["proposer"]
