@@ -1,6 +1,6 @@
 """Noise study of the scene probe (backends/geom_probe_run.measure_scene), generic over scene and target list.  SIMULATION ONLY, no network, CPU rendering (osmesa).
 
-The SAME method as nero/results/geom_noise_2026-11-19/study_fill.py + aggregate_fill.py (which made fill_1120b, the tables of runs/carry/geom_loop.py): the four room cameras, one capture
+The SAME method as the 11-19 geometry noise study (its study_fill.py + aggregate_fill.py, in the nero results folder geom_noise of 2026-11-19) (which made fill_1120b, the tables of runs/carry/geom_loop.py): the four room cameras, one capture
 per (world, noise, seed), the noise models `clean` / `zed2i_lab` (perception/carry/geom_probe.lab_clouds), the box fit measure_box (min-area upright rectangle in the top band) inside
 measure_scene, the error = measured - truth, the half-width = max |error| over n.  Truth is read here (study only), never by the probe.
 
