@@ -36,9 +36,9 @@ def result(tmp_path_factory):
     from world_model.v2.envs.table_behind import worlds as SM
     from world_model.v2.perception.carry import geom_probe as GP
     GL.EXACT_TRUTH = GP.true_box                                              # TEST-ONLY hook (the loop source never reads the truth)
-    g = GL.GeoCfg(spec="mock:geo:oracle", cache_dir=tp / "llm_cache", out_dir=tp, noise="clean", noise_seed=1002, exact_readings=True)
+    g = GL.GeoCfg(spec="mock:geo:oracle", task="box_bookcase", cache_dir=tp / "llm_cache", out_dir=tp, noise="clean", noise_seed=1002, exact_readings=True)
     rec = GL.run_world_geo(TASK, 2, SM.behind_world(TASK, 2)[1], g)
-    g2 = GL.GeoCfg(spec="mock:geo:oracle", cache_dir=tp / "llm_cache3", out_dir=tp, noise="clean", noise_seed=1003, exact_readings=True)
+    g2 = GL.GeoCfg(spec="mock:geo:oracle", task="box_bookcase", cache_dir=tp / "llm_cache3", out_dir=tp, noise="clean", noise_seed=1003, exact_readings=True)
     rec3 = GL.run_world_geo(TASK, 3, SM.behind_world(TASK, 3)[1], g2)       # budgets are per world: a second world starts at 0
     GL.EXACT_TRUTH = None
     return tp, rec, rec3

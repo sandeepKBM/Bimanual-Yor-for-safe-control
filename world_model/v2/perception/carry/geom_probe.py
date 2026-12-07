@@ -9,7 +9,7 @@ image's mono pose; observe_pose.render uses it and so has that 34 mm lateral bia
 
 SEGMENTATION = privileged sim segmentation (ASSUMED stand-in for a real segmenter, as in observe_pose and the FoundationPose bench).
 The target's points are chosen by the segmentation pass's geom ids of the named entity (entity_geoms).  The hidden contents body is never
-measured: entity_geoms("crate") is the geoms of body "obj" only.
+measured: entity_geoms(CARRIED) is the geoms of the carried object's bodies (CARRIED_BODIES: `obj`), never `contents` or the pot lid.
 
 Conventions of measure_box (all MODEL = our choices, not measured):
   * footprint (sx, sy, yaw): minimum-area rectangle (rotating calipers over the convex hull) of the xy points in the TOP BAND, i.e. points with
@@ -35,9 +35,17 @@ BAND_M = 0.02                          # MODEL (our choice): top band depth for 
 DENS_R, DENS_N = 0.015, 15            # MODEL (our choice): density outlier filter on the band xy: drop points with < DENS_N neighbours within DENS_R [m]
 ERODE_PX = 3                           # MODEL (our choice): label-boundary erosion window [px] (was 11, which shrank silhouettes ~2.3 cm per side; flying pixels are now also removed by a depth-discontinuity test)
 SEGMENTATION = "privileged sim segmentation (ASSUMED stand-in)"
-ENTITY_NAMES = ("crate", "counter", "pan_table", "bookcase_l1_floor", "bookcase_l1_base", "bookcase_mid", "bookcase_top",
-                "bookcase_side_left", "bookcase_side_right", "bookcase_back", "bookcase_plinth")
-SCENE_ENTITY_NAMES = ENTITY_NAMES + ("shelf",)     # the names of every scene (ENTITY_NAMES + the wall shelf of the fixed-base box scene); a caller passes it as `names=` (default = ENTITY_NAMES)
+from world_model.v2.core.worlds import base_scene as _BSC      # noqa: E402  (physics-free: the task scenes)
+
+CARRIED = _BSC.CARRIED                     # the sim entity of the carried object (every geom of body `obj`, plus the pot's `lid` body)
+CARRIED_BODIES = ("obj",)                 # MODEL: the carried object body (the pot lid is a separate body and is not part of the measured pot: truth = the pan bounding square, tests/fast/test_geom_scene_keys)
+ENTITY_NAMES = _BSC.all_entity_names()     # every sim entity of any task scene (scene_entity_names(scene_of(task)) = one task's); a name absent from a model is skipped by the callers
+SCENE_ENTITY_NAMES = ENTITY_NAMES          # kept name: the same list (the wall shelf, counter 2 and its table are in it)
+
+
+def entity_names(task=None):
+    """the sim entity names of a task's scene (core/worlds/base_scene.scene_entity_names of the TaskDef scene); None = ENTITY_NAMES (every scene)."""
+    return ENTITY_NAMES if task is None else _BSC.scene_entity_names(_BSC.scene_of(task))
 _NONROBOT_BODIES = ("obj", "contents", "pan", "lid", "hidden")   # free objects: not the robot, so not self-filtered
 
 
@@ -48,11 +56,11 @@ def _mj():
 
 
 def entity_geoms(m, name, names=None):
-    """-> sorted geom ids of the named entity.  'crate' = all geoms of body 'obj' (NOT 'contents').  names = the entity list the name must be in (default ENTITY_NAMES; SCENE_ENTITY_NAMES adds the shelf)."""
+    """-> sorted geom ids of the named entity.  CARRIED ('crate') = all geoms of the bodies in CARRIED_BODIES (NOT 'contents').  names = the entity list the name must be in (default ENTITY_NAMES: every scene's)."""
     names = ENTITY_NAMES if names is None else names
     mj = _mj()
-    if name == "crate":
-        ids = [g for g in range(m.ngeom) if m.geom_bodyid[g] == m.body("obj").id]
+    if name == CARRIED:
+        ids = [g for g in range(m.ngeom) if m.body(m.geom_bodyid[g]).name in CARRIED_BODIES]
     elif name == "pan_table":
         ids = [g for g in range(m.ngeom) if (m.geom(g).name or "").startswith("pan_table_top")]
     elif name in names:
@@ -80,7 +88,7 @@ def true_box(m, d, name, names=None):
     crate: union of the body's wall / floor / lid box geoms (tabs excluded: they are not part of the crate's box), upright, footprint from its walls.
     A body with cylinder geoms (the pot): the footprint is the bounding square of its cylinder geoms, the z extent the union of all its (non-tab) geoms (USER 12-06 "Bounding square")."""
     ids = entity_geoms(m, name, names)
-    if name == "crate":
+    if name == CARRIED:
         ids = [g for g in ids if not (m.geom(g).name or "").startswith("tab")]
     cyl = [g for g in ids if m.geom_type[g] == _mj().mjtGeom.mjGEOM_CYLINDER]
     lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
@@ -89,7 +97,7 @@ def true_box(m, d, name, names=None):
         R = d.geom_xmat[g].reshape(3, 3)
         he = np.abs(R) @ _half(m, g)
         lo, hi = np.minimum(lo, d.geom_xpos[g] - he), np.maximum(hi, d.geom_xpos[g] + he)
-    if name == "crate":
+    if name == CARRIED:
         yaw = float(np.arctan2(*d.geom_xmat[ids[0]].reshape(3, 3)[[1, 0], 0]))
         # footprint from the walls in the body frame, then back to world: take the body yaw and the oriented extents of all geoms
         R0 = d.geom_xmat[ids[0]].reshape(3, 3)

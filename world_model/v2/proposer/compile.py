@@ -41,6 +41,12 @@ ASSUMPTIONS = dict(CLEAR_M=dict(tag="ASSUMED", value=dict(CCP.CLEAR_M), src="pla
                    ranges=dict(tag="ASSUMED", value=S.RANGE_TAG, src="schema.STEP_SKILLS"))
 
 
+def _start_key(task):
+    """the name of the support the task starts on (TaskDef.start_support): the key of the spec's / the set's supports."""
+    from world_model.v2.core import tasks as TK
+    return TK.task(str(task)).start_support
+
+
 def clear_m(task):
     """the object-underside clearance above its start support for horizontal motion: the planner's CLEAR_M of the task's object kind (one source, USER 11-24 "CLEAR_M everywhere")."""
     from world_model.v2.core import tasks as TK
@@ -133,8 +139,6 @@ def _compile_plan(plan, task, world=None, build=True, cmd=None, cmd_pre=None):
     cmd_pre: the base command (float, an element of core/base_box.CARD_GRID) of the base_move BEFORE the grasp (grasp tasks; None = `cmd`).
     cmd: the base command of a base_move step, chosen by the caller (backends.base_envelope.pick_command(task, spec)); None with a base_move -> PlanRejected
     ("planner": no base command passes the tip row).  Ignored for fixed-base plans."""
-    if PR.is_set_world(world) and task not in S.BASE_TASKS:       # G3 11-20: set mode is built for the base tasks only; no point fallback for the others
-        _reject([f"set world: compile on a measured set is built for {S.BASE_TASKS} only (task {task!r})"])
     if isinstance(plan, dict):
         if plan.get("status") != "ok":
             raise S.PlanRejected(plan.get("stage", "schema"), plan.get("reasons", ["not an ok plan"]))
@@ -148,8 +152,21 @@ def _compile_plan(plan, task, world=None, build=True, cmd=None, cmd_pre=None):
         return _compile_behind(tp, task, world, build, cmd, pid, spec, cmd_pre)
     CLR = clear_m(task)
     sup = spec["supports"]
-    t0 = sup["counter"]["top"]                      # the object starts on the counter
+    start = _start_key(task)
+    t0 = sup[start]["top"]                          # the object starts on its start support
     sx, sy = spec["start_xy"]
+    setm = PR.is_set_world(world)                   # set mode (fixed base): FAILS CLOSED like the base tasks: the set backend, a crate and the support bounds, no point fallback
+    sb, crate_hw, t0_lo = {}, (0.0, 0.0), None
+    if setm:
+        be = BR.default_backend()
+        if getattr(be, "__name__", "").rsplit(".", 1)[-1] != "geom_world":
+            _reject(["set world: the plan must be compiled with the set backend (BR.use_backend(adapters.geom_world)), the active backend is not it"])
+        gb = BR.geo_bounds(be, world)
+        sb = gb["supports"]
+        if not gb.get("crate") or start not in sb:
+            _reject(["set world: the set has no crate or no start-support bounds (a degenerate point check is not accepted in set mode)"])
+        crate_hw = tuple(float(v) for v in gb["crate"]["pos_hw"])
+        t0_lo = float(sb[start]["top"][0])
     pos = np.zeros(3)
     names, deltas, backups, steps = [], [], [], []
     errs = []
@@ -165,8 +182,16 @@ def _compile_plan(plan, task, world=None, build=True, cmd=None, cmd_pre=None):
             d = np.array([0.0, 0.0, top - (t0 + pos[2])])
             cx, cy = sx + pos[0], sy + pos[1]
             s = sup[a["support"]]
-            if not _over(s, cx, cy):
-                errs.append(f"step {i} place({a['support']}): the object centre ({cx:.3f}, {cy:.3f}) is not over the support (x {s['x']}, y {s['y']})")
+            sbk = sb.get(a["support"])
+            if setm and sbk is None:
+                errs.append(f"step {i} place({a['support']}): support {a['support']!r} has no set geometry (set mode does not fall back to a point check)")
+            if not (_over_all(s, sbk, cx, cy, crate_hw) if setm else _over(s, cx, cy)):
+                errs.append(f"step {i} place({a['support']}): the object centre ({cx:.3f}, {cy:.3f}) is not over the support (x {s['x']}, y {s['y']})"
+                            + (f" for every member of the measured set (crate position +-({crate_hw[0]:.4f}, {crate_hw[1]:.4f}) m)" if setm else ""))
+            if setm and sbk is not None:               # the smallest descent over the set: goal top at its highest, start top at its lowest
+                dw_worst = d[2] + (float(sbk["top"][1]) - 0.5 * (float(sbk["top"][0]) + float(sbk["top"][1]))) + (0.5 * (float(sb[start]["top"][0]) + float(sb[start]["top"][1])) - t0_lo)
+                if dw_worst > -MIN_MOVE_M and d[2] <= -MIN_MOVE_M:
+                    errs.append(f"step {i} place({a['support']}): over the measured set the object underside may be at most {-dw_worst:.4f} m above the support top (needs >= {MIN_MOVE_M} m to lower)")
             if d[2] > -MIN_MOVE_M:
                 errs.append(f"step {i} place({a['support']}): the object underside is at {t0 + pos[2]:.3f} m, the support top at {top:.3f} m; nothing to lower (needs >= {MIN_MOVE_M} m)")
         new = pos + d
@@ -189,10 +214,15 @@ def _compile_plan(plan, task, world=None, build=True, cmd=None, cmd_pre=None):
     goal = dict(goal_xy=spec["goal_xy"], goal_support=spec["goal_support"], goal_tol_m=spec["goal_tol_m"], end_xy=end,
                 end_support=tp.steps[n_motion - 1].call.args.get("support") if n_motion else None,
                 miss_m=float(np.hypot(end[0] - spec["goal_xy"][0], end[1] - spec["goal_xy"][1])))
+    e_goal = float(np.hypot(*crate_hw))              # set mode: the end xy of any member is within the crate's start-position half-width norm of the point end
+    if e_goal > 0.0:
+        goal["miss_worst_m"] = float(goal["miss_m"] + e_goal)
+        goal["miss_worst_tag"] = "point miss + |crate start-position half-widths| (proof under MODEL over the measured set)"
     if goal["end_support"] != spec["goal_support"]:
         errs.append(f"the plan places on {goal['end_support']!r}, the task goal is on {spec['goal_support']!r}")
-    if goal["miss_m"] > spec["goal_tol_m"]:
-        errs.append(f"the plan ends at xy ({end[0]:.3f}, {end[1]:.3f}), {goal['miss_m']:.3f} m from the goal ({spec['goal_xy'][0]}, {spec['goal_xy'][1]}); tolerance {spec['goal_tol_m']} m")
+    if goal["miss_m"] + e_goal > spec["goal_tol_m"]:
+        errs.append(f"the plan ends at xy ({end[0]:.3f}, {end[1]:.3f}), {goal['miss_m']:.3f} m from the goal ({spec['goal_xy'][0]}, {spec['goal_xy'][1]})"
+                    + (f" (+{e_goal:.4f} m for the crate position set)" if e_goal > 0.0 else "") + f"; tolerance {spec['goal_tol_m']} m")
     if errs:
         _reject(errs)
     wp = CCP.WaypointPlan(tuple(names), tuple(deltas), tuple(backups), True)
@@ -210,14 +240,15 @@ def _compile_behind(tp, task, world, build, cmd, pid, spec, cmd_pre=None):
         _reject(["set world: the plan must be compiled with the set backend (BR.use_backend(adapters.geom_world)), the active backend is not it"])
     CLR = clear_m(task)
     sup = spec["supports"]
-    t0 = sup["counter"]["top"]
+    start = _start_key(task)
+    t0 = sup[start]["top"]
     sx, sy = spec["start_xy"]
     gb = BR.geo_bounds(be, w)                                   # M2: bounds of the scene facts (degenerate for the truth backend: every check below is then today's)
     sb = gb["supports"]
-    if setm and (not gb.get("crate") or "counter" not in sb):
+    if setm and (not gb.get("crate") or start not in sb):
         _reject(["set world: the set has no crate or no start-support bounds (a degenerate point check is not accepted in set mode)"])
     crate_hw = tuple(float(v) for v in (gb["crate"]["pos_hw"] if gb.get("crate") else (0.0, 0.0)))     # crate start-position half-widths (world axes at the start)
-    t0_lo = float(sb["counter"]["top"][0]) if "counter" in sb else None
+    t0_lo = float(sb[start]["top"][0]) if start in sb else None
     steps_all = tp.steps[:len(tp.steps) - 1]
     i0, pre_wp, grasp_wp, pre_steps = 0, (), (), []
     errs = []
@@ -288,7 +319,7 @@ def _compile_behind(tp, task, world, build, cmd, pid, spec, cmd_pre=None):
                 errs.append(f"step {i} place({a['support']}): the object centre ({cx:.3f}, {cy:.3f}) is not over the support (x {s_['x']}, y {s_['y']})"
                             + (f" for every member of the measured set (crate position +-({e_pos[0]:.4f}, {e_pos[1]:.4f}) m, support centre +-{tuple(round(v, 4) for v in sbk['centre_hw'])} m, yaw +-{sbk['yaw_hw']:.4f} rad)" if widths else "")
                             + ("" if bases else "; the plan has no base_move: the goal is behind the robot"))
-            dw_worst = dw[2] + ((float(sbk["top"][1]) - 0.5 * (float(sbk["top"][0]) + float(sbk["top"][1]))) if sbk else 0.0) + ((0.5 * (float(sb["counter"]["top"][0]) + float(sb["counter"]["top"][1])) - t0_lo) if t0_lo is not None else 0.0)
+            dw_worst = dw[2] + ((float(sbk["top"][1]) - 0.5 * (float(sbk["top"][0]) + float(sbk["top"][1]))) if sbk else 0.0) + ((0.5 * (float(sb[start]["top"][0]) + float(sb[start]["top"][1])) - t0_lo) if t0_lo is not None else 0.0)
             if dw_worst > -MIN_MOVE_M:                            # the smallest descent over the set: goal top at its highest, start top at its lowest (0 extra for the truth backend)
                 errs.append(f"step {i} place({a['support']}): the object underside is at {t0 + pos[2]:.3f} m, the support top at {top:.3f} m; nothing to lower (needs >= {MIN_MOVE_M} m)")
         d = np.array([*(BR.rot(dyaw).T @ dw[:2]), dw[2]])

@@ -101,11 +101,14 @@ BOOK_SPAN = ("bookcase_l1_base", "bookcase_mid", "bookcase_top")        # span t
 BOOK_NARROW = ("bookcase_l1_floor", "bookcase_plinth")                  # own y pair (C4)
 BOOK_TOPPED = ("bookcase_l1_floor", "bookcase_l1_base", "bookcase_mid", "bookcase_top")   # boards whose top_z is observed (C5)
 BOOK_ALL = (BOOK_BACK,) + BOOK_SIDES + BOOK_SPAN + BOOK_NARROW
-SLABS = ("counter", "pan_table")
-SCENE_ENTITIES = ("crate",) + SLABS + BOOK_ALL
-SHELF = "shelf"                                # the wall shelf of the fixed-base box scene: a free slab like the counter (C7, C11); not in SCENE_ENTITIES (box_bookcase has none): a caller passes scene_entities=
-FREE_SLABS = SLABS + (SHELF,)
-SCENE_ENTITIES_ALL = SCENE_ENTITIES + (SHELF,)
+from world_model.v2.core.worlds import base_scene as _BSC
+from world_model.v2.core import tasks as _TK
+CARRIED = _BSC.CARRIED
+SLABS = (_BSC.START_GEOM, _BSC.PAN_TABLE)
+SCENE_ENTITIES = (CARRIED,) + SLABS + BOOK_ALL            # the default scene of measure_scene / run_scene: the bookcase scene (a task's own: GP.entity_names(task), passed as `task=`)
+_EXTRA_SLABS = tuple(n for n in _BSC.all_entity_names() if n not in SCENE_ENTITIES)     # the other free slabs of the task scenes (wall shelf, counter 2 and its table): flat boxes like the counter (C7, C11)
+FREE_SLABS = SLABS + _EXTRA_SLABS
+SCENE_ENTITIES_ALL = SCENE_ENTITIES + _EXTRA_SLABS         # every sim entity of every task scene
 TASK_DATA_PREFIXES = ("cup",)                  # USER 12-06 "Task data, not measured": the mug bodies (cup0, cup1, ...) of the tray scenes are never measured entities; they are known from the task
 YAW_MIN_BOARDS = 3          # MODEL (our choice): the shared yaw needs this many boards with an observed own yaw
 
@@ -138,14 +141,12 @@ def _task_data(e):
 
 
 def scene_kind(task):
-    """the object kind of a task's scene, the prefix of the error-table keys of the NEW scenes: 'tray' (tray2 / tray4 / tray6 and their _behind forms), 'pot', 'box' (the fixed-base box scene: wall shelf);
-    None = the box_bookcase scenes, whose table keys are the plain target names (the 11-19/11-20 tables, unchanged)."""
-    if task.startswith("box_bookcase"):
+    """the object kind of a task's scene, the prefix of the error-table keys of the NEW scenes: 'tray' (tray2 / tray4 / tray6 and their _behind forms), 'pot', 'box' (the fixed-base box scene: wall shelf, and
+    the table-behind box) = TaskDef.kind; None = the bookcase scenes (a shelf_unit goal support), whose table keys are the plain target names (the 11-19/11-20 tables, unchanged)."""
+    td = _TK.task(str(task))
+    if _BSC.supports_of_type(_BSC.scene_of(td), "shelf_unit"):
         return None
-    for k in ("tray", "pot", "box"):
-        if task.startswith(k):
-            return k
-    return None
+    return td.kind
 
 
 def table_key(kind, target):
@@ -180,7 +181,7 @@ def measure_scene(clouds, m, entities=SCENE_ENTITIES, rng=None, scene_entities=N
         if v is not None and math.isfinite(v):
             der[e][f] = dict(value=float(v), how=how)
 
-    r1 = {e: GP.measure_box(clouds, ids[e], rng=np.random.default_rng(0) if rng is None else rng) for e in ents if e != "crate"}
+    r1 = {e: GP.measure_box(clouds, ids[e], rng=np.random.default_rng(0) if rng is None else rng) for e in ents if e != CARRIED}
     # ---- free slabs and the crate (C7, C8)
     for e in FREE_SLABS:
         if e not in r1:
@@ -205,12 +206,12 @@ def measure_scene(clouds, m, entities=SCENE_ENTITIES, rng=None, scene_entities=N
         if bot is not None:
             put(e, "sz", fl["top_z"]["value"] - bot["value"], f"C7 top_z - p{GP.BOTTOM_PCT:g} z of {bot['n_points']} face points")
             put(e, "cz", 0.5 * (fl["top_z"]["value"] + bot["value"]), "C7")
-    if "crate" in ents:
-        sup = der.get("counter", {}).get("top_z")
-        rc = GP.measure_box(clouds, ids["crate"], support_top_z=None if sup is None else sup["value"], rng=np.random.default_rng(0) if rng is None else rng)
+    if CARRIED in ents:
+        sup = der.get(_BSC.START_GEOM, {}).get("top_z")
+        rc = GP.measure_box(clouds, ids[CARRIED], support_top_z=None if sup is None else sup["value"], rng=np.random.default_rng(0) if rng is None else rng)
         for f in G.FIELDS:
             if rc["fields"][f]["observed"]:
-                put("crate", f, rc["fields"][f]["value"], "own fit: " + "/".join(rc["fields"][f]["faces_used"]) + ("; C8 support_top_z = measured counter top_z" if f in ("cz", "sz") else ""))
+                put(CARRIED, f, rc["fields"][f]["value"], "own fit: " + "/".join(rc["fields"][f]["faces_used"]) + ("; C8 support_top_z = measured counter top_z" if f in ("cz", "sz") else ""))
     # ---- the bookcase
     bk = [e for e in BOOK_ALL if e in r1]
     if not bk:
@@ -321,19 +322,22 @@ def probe_group(target, entities=None):
     entities = a scene's entity list (default None = no filter): the group is restricted to the members that are in it."""
     if target in BOOK_ALL:
         g = BOOK_ALL
-    elif target in ("crate", "counter"):
-        g = ("crate", "counter")
+    elif target in (CARRIED, _BSC.START_GEOM):
+        g = (CARRIED, _BSC.START_GEOM)
     else:
         g = (target,)
     return g if entities is None else tuple(e for e in g if e in entities)
 
 
-def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None, n_table=None, clouds=None, probe_entity=None, scene_entities=None):
+def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None, n_table=None, clouds=None, probe_entity=None, scene_entities=None, task=None):
     """fill `gs` from the four room cameras: one Reading per derived field of every entity of `gs` that has a sim target (name or mapping[name]) AND an error-table entry.  Fail closed: no table entry,
     no reading, no field.  -> list of (entity, field, Reading).  Never reads the true box (m / d only render and segment).
     probe_entity (a model entity name, e.g. the entity of a requested probe): restrict the measurement to the assembly of that entity's sim target (probe_group): only the model entities whose
-    target is in the group are measured and written; the others get no reading from this probe.  None = every entity of gs (the whole scene)."""
+    target is in the group are measured and written; the others get no reading from this probe.  None = every entity of gs (the whole scene).
+    task: the task whose scene names the sim entities (GP.entity_names(task)) when scene_entities is not given; neither = the bookcase scene (SCENE_ENTITIES)."""
     from world_model.v2.perception.carry import geom_probe as GP
+    if scene_entities is None and task is not None:
+        scene_entities = GP.entity_names(task)
     mapping = mapping or {}
     tgt = {e: mapping.get(e, e) for e in gs.entities}
     if probe_entity is not None:

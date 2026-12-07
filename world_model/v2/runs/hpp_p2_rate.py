@@ -38,7 +38,7 @@ def main(argv=None):
     from world_model.v2.planners import hpp_planner as HPL
     out = pathlib.Path(a.out).resolve()
     _, w = behind_world("box_bookcase", a.world, nominal=bool(a.nominal))
-    pj = HPR.build_problem(out, w, BSW, a.cmd, seed=a.seed, budget=dict(P2=a.budget))
+    pj = HPR.build_problem(out, w, BSW, a.cmd, seed=a.seed, budget=dict(P2=a.budget), task="box_bookcase")
     jf = out / "junctions.json"
     t0 = time.time()
     r = subprocess.run([HPL.HPP_PYTHON, str(HPL.SERVER), pj, str(jf), "--parts", "P2", "--junctions-only", "--seed", str(a.seed)],

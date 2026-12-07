@@ -52,7 +52,7 @@ def test_tab_handles_equal_hold_handles(wi, nominal):
 
 def test_grasp_problem_of_unreachable_world(tmp_path):
     _, w = behind_world("box_bookcase", 0, nominal=False)
-    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, grasp=True, start_arms=AP.TUCKED_Q)
+    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, grasp=True, start_arms=AP.TUCKED_Q, task="box_bookcase")
     P = json.loads(pathlib.Path(pj).read_text())
     assert P["mode"] == "grasp"
     G = P["grasp"]
@@ -70,7 +70,7 @@ def test_grasp_mode_server(tmp_path, base_solve):
         pytest.skip("HPP env missing")
     from world_model.v2.planners import hpp_planner as HPL
     _, w = behind_world("box_bookcase", 3, nominal=False)
-    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, seed=0, grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
+    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, seed=0, task="box_bookcase", grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
                            budget={k: SHORT_BUDGET_S for k in ("G0", "G1", "P1", "P2", "P3")}, base_solve=base_solve)
     r = HPL.run(pj, parts=["G0", "G1", "G2", "P1"], cache_dir=str(tmp_path / "cache"))
     for n in ("G0", "G1", "G2", "P1"):

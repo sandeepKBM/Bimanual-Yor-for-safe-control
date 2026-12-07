@@ -107,7 +107,7 @@ def is_set_world(world) -> bool:
 
 def size_vertices(world):
     """[(label, sim world)] the worlds one row must hold for.  Truth backend (a sim world or None): [("truth", world)], exactly today's single world.
-    Set backend (GeomWorld): the planning point (interval midpoints, label "mid") + the carried crate's size on the 3x3x3 grid lo / mid / hi of sx, sy, sz (label "sx<lo|mid|hi>_sy..._sz...":
+    Set backend (GeomWorld): a tray / pot task: [("mid", planning point)] only (the object is not drawn).  A crate task: the planning point (interval midpoints, label "mid") + the carried crate's size on the 3x3x3 grid lo / mid / hi of sx, sy, sz (label "sx<lo|mid|hi>_sy..._sz...":
     box_outer replaced; the all-mid point equals the planning point and is dropped) = 27 worlds.  Raises stack.geometry.GeometryMissing when a crate size has no reading (fail closed)."""
     if not is_set_world(world):
         return [("truth", world)]
@@ -115,6 +115,8 @@ def size_vertices(world):
     import itertools
     from world_model.v2.backends import geom_world as GW
     pw = GW.point_world(world)
+    if not hasattr(pw, "box_outer"):                   # MODEL: only a crate world takes the measured outer size (box_outer); the tray and the pot are the task's fixed object model (USER 2026-12-06), so there is one member
+        return [("mid", pw)]
     b = GW.object_box_bounds(world)
     out = [("mid", pw)]
     mid = tuple(float(x) for x in pw.box_outer)

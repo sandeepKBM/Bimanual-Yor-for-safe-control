@@ -474,14 +474,14 @@ def score(reply, truth):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------- truth (MuJoCo; the only physics in this module)
-def _settled(world):
-    """(m, d) exactly as plan_images.render_world builds the state the photos show: BS.build_spec, compile, SC.settle(SETTLE_S), mj_forward."""
+def _settled(world, task=None):
+    """(m, d) exactly as plan_images.render_world builds the state the photos show: BS.build_spec (of the task's scene and base when `task` is given), compile, SC.settle(SETTLE_S), mj_forward."""
     os.environ.setdefault("MUJOCO_GL", "osmesa")
     import mujoco
     from world_model.v2.backends.scenes import base_scene as BS
     from world_model.v2.perception.carry import plan_images as PI
     from world_model.v2.backends.scenes import contents as SC
-    m = BS.build_spec(world).compile()
+    m = BS.build_spec(world, **({} if task is None else BS.build_kw(task))).compile()
     d = mujoco.MjData(m)
     SC.settle(m, d, PI.SETTLE_S)
     mujoco.mj_forward(m, d)

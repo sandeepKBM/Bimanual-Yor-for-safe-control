@@ -572,8 +572,8 @@ def geo_set_spec(task, world):
                    **({"yaw_deg": round(float(np.degrees(v["yaw"])), 2)} if abs(v.get("yaw", 0.0)) > 0.0 else {})) for k, v in be.supports(world).items()}
     goal = [round(float(v), 4) for v in be.goal(world)["goal_xy"]]
     ob = be.object_box(world)
-    obj = dict(name="closed crate", footprint_xy_m=[round(2 * float(ob["half"][0]), 4), round(2 * float(ob["half"][1]), 4)], height_m=round(2 * float(ob["half"][2]), 4),
-               start_xy=[round(float(ob["xy"][0]), 4), round(float(ob["xy"][1]), 4)], start_support="counter")
+    obj = dict(name=prompt_map(td)["object_name"].format(n=td.n_cups), footprint_xy_m=[round(2 * float(ob["half"][0]), 4), round(2 * float(ob["half"][1]), 4)], height_m=round(2 * float(ob["half"][2]), 4),
+               start_xy=[round(float(ob["xy"][0]), 4), round(float(ob["xy"][1]), 4)], start_support=td.start_support)
     return dict(task=task, instruction=geo_task_spec(task), start_xy=obj["start_xy"], goal_xy=goal, goal_support=td.goal_support, goal_top=sup[td.goal_support]["top"],
                 goal_tol_m=GOAL_TOL_M, supports=sup, object=obj,
                 note="measured set, POINT values = interval midpoints (ASSUMED planning point); the rows run over the set")

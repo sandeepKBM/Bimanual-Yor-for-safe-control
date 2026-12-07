@@ -154,7 +154,7 @@ def _margins(backend, task, cmd):
     return clr, float(thr), tags, lv
 
 
-def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_bookcase", grow_mode="swept", robot_convex=True,
+def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, *, task, grow_mode="swept", robot_convex=True,
                   goal_region=True, grasp=False, start_arms=None, seed_arms=None, hold_cells=None, base_solve="free", goal=None):
     """write the exports and <out_dir>/problem.json -> the path of problem.json.  `backend`: backends/base_sweep (truth: world = a sim world) or
     backends/geom_world (set: world = a GeomWorld).  budget: {part: seconds} overriding BUDGET_S.
@@ -165,7 +165,8 @@ def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_b
     start; seed_arms = {side: (7,)} a hold pose used only as the projection guess of JG (None: random and start-arm guesses); hold_cells =
     grasp_cells(world) (the hold-solver seeds: the server tries each cell's base pose with its hold as the guess, before its random draws).
     base_solve "free" (USER 2026-11-29): the grasp and goal base poses come out of the projection from base_guesses (grasp.base_guesses around the
-    start crate, nominal = the start pose; goal.base_guesses around the goal crate, nominal = the route-end pose); "locked": the 11-28 draws."""
+    start crate, nominal = the start pose; goal.base_guesses around the goal crate, nominal = the route-end pose); "locked": the 11-28 draws.
+    task: the task name (required, no default); its scene names the start and goal support geoms (hpp_scene.goal_geom_name(model, task))."""
     if base_solve not in BASE_SOLVES:
         raise ValueError(f"base_solve must be one of {BASE_SOLVES}")
     out = pathlib.Path(out_dir).resolve()
@@ -188,7 +189,7 @@ def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_b
     else:
         robot_world, hq = world, backend.hold_q(world)
         scene, crate_model = backend._episode(world).m, None
-    ex = HS.export_world(out, scene, robot_world, hq, m_still, grow_mode=grow_mode, crate_model=crate_model, extra_env_grows={"move": m_move},
+    ex = HS.export_world(out, scene, robot_world, hq, m_still, grow_mode=grow_mode, crate_model=crate_model, extra_env_grows={"move": m_move}, task=task,
                          start_arms=start_arms if grasp else None)
     qm = ex["robot"]["q_map"]
     ge = ex["goal"]
