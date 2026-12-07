@@ -73,6 +73,8 @@ class TaskDef:
     obj: str = ""                          # object name in the scene
     note: str = ""
     phenomena: tuple = ()                  # PHI(task): the checker's own list of hidden-contents phenomena that must be measured or on an approved fallback (ids of skills/catalog.PHENOMENA)
+    # step 3.4 fields
+    prompt: tuple = ()                     # proposer prompt wording as data: ((key, value), ...); keys object_name, grasp, instruction, goal_text, support_aliases, base_block (core/task_load.py; read by proposer/prompt.py)
 
     def U_dict(self):
         return dict(self.U)

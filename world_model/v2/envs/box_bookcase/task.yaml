@@ -16,3 +16,20 @@ insert_m: 0.05
 routes:
   - RB: [["line", -0.5], ["turn", 180.0], ["line", 1.0], ["line", 0.25]]
 note: "table-behind (docs/status/table_behind_design_2026-11-09.md); moves = none: the base route carries it, plans come from the planner; crate into the LOWER compartment of a 2-level bookcase (USER 11-16); BoxWorld(shelf=False, bookcase=True); sizes ASSUMED in nero/base/scene.py; base_tip = checks/base_tip.py"
+# proposer prompt wording (step 3.4; USER 11-16 goal only, no skill / step hints).  Inherits object_name, grasp from box.  box_bookcase_v2 inherits all of it.
+prompt:
+  instruction: "Put the closed crate (it holds hidden contents) from counter 1 into the lower compartment of the two-level bookcase behind the robot, with the crate centre at xy = ({goal_x}, {goal_y}) on the compartment's support (support name \"{goal_support}\"), and let go."
+  goal_text:
+    text: "Put the closed crate (it holds hidden contents) from the counter in front of the robot into the lower compartment of the two-level bookcase behind the robot, and let go."
+    src: "USER 2026-12-06 approved"
+  support_aliases:
+    - counter: start_support
+    - bookcase_l1: goal_support
+  base_block:
+    - frame: "world; metres; z up"
+    - base_start_pose_xy_yaw_deg: "@base_start"
+    - base_pose_note: "pose of the base rotation centre"
+    - supports_world_frame:
+        - counter_1: "@support:counter"
+        - bookcase_lower_compartment_support: "@goal_support"
+    - bookcase_boards_world_extents: "@obstacles"

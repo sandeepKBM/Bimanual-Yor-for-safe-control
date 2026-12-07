@@ -12,3 +12,18 @@ base: "swerve"
 routes:
   - R1: [["line", -0.5], ["turn", 180.0], ["line", 0.5]]
 note: "table-behind (docs/status/table_behind_design_2026-11-09.md); moves = none: the base route carries it, plans come from the planner; tray of 6 mugs; base_tip = checks/base_tip.py (ZMP in the wheel polygon, measured base card)"
+# proposer prompt wording (step 3.4): tray6 prompt keys inherited (object_name, grasp); the rest replaced (base_block as box_behind)
+prompt:
+  instruction: "Carry the serving tray with {n} mugs of coffee (the fill of each mug is hidden) from where it stands on counter 1 (xy = ({start_x}, {start_y}), object centre) to counter 2 BEHIND the robot, at xy = ({goal_x}, {goal_y}) (object centre), on the support named \"{goal_support}\", set it down there and let go.  Do not spill."
+  goal_text:
+    text: "Put the serving tray with {n} mugs of coffee (the fill of each mug is hidden) from the counter in front of the robot onto the second counter behind the robot, and let go. Do not spill."
+    src: "USER 2026-12-06 approved"
+  support_aliases:
+    - counter: start_support
+    - counter2: goal_support
+  base_block:
+    - start_pose_xy_yaw_deg: "@base_start"
+    - note: "pose of the base rotation centre"
+    - supports_world_frame_xy_m:
+        - counter_1: "@support:counter"
+        - counter_2: "@support:counter2"

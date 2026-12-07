@@ -31,113 +31,97 @@ def _world(task, world=None):
 
 
 def task_spec(task, world=None):
-    """the task input: -> dict(instruction, start_xy, goal_xy, goal_support, goal_top, goal_tol_m, supports {name: dict(top, x, y)}, object {...}).  Frames: world."""
+    """the task input: -> dict(instruction, start_xy, goal_xy, goal_support, goal_top, goal_tol_m, supports {name: dict(top, x, y)}, object {...}, base {...} for a base task).  Frames: world.
+    One builder for every task: the wording (object words, instruction, grasp sentence, base block) is the task's `prompt:` section (envs/<task>/task.yaml); the numbers are computed from the world."""
     if is_set_world(world):                                   # G3 11-20: a measured set (adapters/geom_world.GeomWorld): the spec is read from the set backend, never from a sim world
         return geo_set_spec(task, world)
+    from world_model.v2.core import tasks as TK
+    td = TK.task(str(task))
+    P = prompt_map(td)
+    if td.base:
+        return _spec_base(task, td, P, world)
+    return _spec_fixed(task, td, P, world)
+
+
+def prompt_map(td):
+    """the `prompt:` section of a TaskDef as a dict: str values, goal_text -> dict(text, src), support_aliases -> [(canonical support name, role)], base_block -> dict (nested)."""
+    d = dict(td.prompt)
+    if "goal_text" in d:
+        d["goal_text"] = dict(d["goal_text"])
+    if "base_block" in d:
+        d["base_block"] = _unpairs(d["base_block"])
+    return d
+
+
+def _unpairs(x):
+    return {k: _unpairs(v) for k, v in x} if isinstance(x, tuple) else x
+
+
+def _object(td, w, P):
+    """the object dict of the prompt: the numbers per object kind (from the world and objects.py), the words (name, grasp sentence) from the task's prompt section."""
     from world_model.v2.core.worlds import objects as OB
     from world_model.v2.backends.scenes import contents as SC
-    from world_model.v2.planners import closed_chain as CCP
+    kw = dict(n=td.n_cups, grasp_z=SC.GRASP_Z, handle_len=SC.POT_HANDLE_LEN)
+    name, grasp = P["object_name"].format(**kw), P["grasp"].format(**kw)
+    if td.kind == "box":
+        return dict(name=name, footprint_xy_m=[w.box_outer[0], w.box_outer[1]], height_m=w.box_outer[2], empty_mass_kg=OB.BOX["mass"], grasp=grasp)
+    if td.kind == "tray":
+        n = td.n_cups
+        return dict(name=name, footprint_xy_m=[OB.TRAY["lx"], OB.TRAY["ly"]], rim_height_m=OB.TRAY["rim_h"],
+                    empty_mass_kg=OB.TRAY["mass"] + n * OB.CUP["empty"], mugs=dict(n=n, diameter_m=OB.CUP["D"], height_m=OB.CUP["H"], empty_kg_each=OB.CUP["empty"],
+                                                                                  capacity_kg_each=OB.CUP["fill_max_kg"]),
+                    grasp=grasp)
+    r = SC.PS.ASSUMED["pan_radius"] + SC.PS.ASSUMED["pan_wall_t"]
+    return dict(name=name, footprint_radius_m=round(float(r), 4), empty_mass_kg=round(float(SC.pot_empty_props()[0]), 3), grasp=grasp)
+
+
+def _spec_fixed(task, td, P, world=None):
+    """a fixed-base task: goal = the object start + the kind's GOAL_DXY, on the task's goal support."""
+    from world_model.v2.backends.scenes import contents as SC
     from world_model.v2.core import tasks as TK
-    if str(task) in TK.BOOKCASE_TASKS:
-        return _task_spec_bookcase(task, world)
-    if getattr(TK.TASKS.get(str(task)), "base", ""):
-        return _task_spec_behind(task, world)
     w = _world(task, world)
-    kind = CCP.kind_of(task)
     tops = SC.support_tops(w)
-    gx, gy = TK.GOAL_DXY[kind]
+    gx, gy = TK.GOAL_DXY[td.kind]
     goal = [round(float(w.obj_xy[0] + gx), 4), round(float(w.obj_xy[1] + gy), 4)]
-    goal_support = TK.of_kind(kind).goal_support if TK.of_kind(kind).goal_support in tops else "counter"
+    goal_support = td.goal_support if td.goal_support in tops else "counter"
     sup = {k: dict(top=round(float(v["top"]), 4), x=[round(float(a), 4) for a in v["x"]], y=[round(float(a), 4) for a in v["y"]]) for k, v in tops.items()}
-    if kind == "box":
-        obj = dict(name="closed crate", footprint_xy_m=[w.box_outer[0], w.box_outer[1]], height_m=w.box_outer[2], empty_mass_kg=OB.BOX["mass"],
-                   grasp="end tabs on the +y and -y sides, tab centre %.4f m above the support" % SC.GRASP_Z)
-        text = (f"Carry the closed crate (it holds hidden contents) from where it stands on the counter and put it on the shelf at xy = ({goal[0]}, {goal[1]}) "
-                f"(object centre), then let go.")
-    elif kind == "tray":
-        n = int(task[4:])
-        obj = dict(name=f"serving tray with {n} mugs of coffee", footprint_xy_m=[OB.TRAY["lx"], OB.TRAY["ly"]], rim_height_m=OB.TRAY["rim_h"],
-                   empty_mass_kg=OB.TRAY["mass"] + n * OB.CUP["empty"], mugs=dict(n=n, diameter_m=OB.CUP["D"], height_m=OB.CUP["H"], empty_kg_each=OB.CUP["empty"],
-                                                                                 capacity_kg_each=OB.CUP["fill_max_kg"]),
-                   grasp="end tabs on the +y and -y sides, tab centre %.4f m above the support" % SC.GRASP_Z)
-        text = (f"Carry the serving tray with {n} mugs of coffee (the fill of each mug is hidden) from where it stands on the counter to the counter at "
-                f"xy = ({goal[0]}, {goal[1]}) (object centre) and set it down there, then let go.  Do not spill.")
-    else:
-        r = SC.PS.ASSUMED["pan_radius"] + SC.PS.ASSUMED["pan_wall_t"]
-        obj = dict(name="covered cooking pot with a loose lid", footprint_radius_m=round(float(r), 4), empty_mass_kg=round(float(SC.pot_empty_props()[0]), 3),
-                   grasp="two side handles along the y axis (handle length %.2f m)" % SC.POT_HANDLE_LEN)
-        text = (f"Carry the covered pot (it holds hidden contents) from where it stands on the counter to the counter at xy = ({goal[0]}, {goal[1]}) "
-                f"(object centre) and set it down there, then let go.  The lid is loose: do not let it slide off.")
+    obj = _object(td, w, P)
     obj["start_xy"] = [round(float(w.obj_xy[0]), 4), round(float(w.obj_xy[1]), 4)]
     obj["start_support"] = "counter"
+    text = P["instruction"].format(goal_x=goal[0], goal_y=goal[1], start_x=obj["start_xy"][0], start_y=obj["start_xy"][1], n=td.n_cups, goal_support=goal_support)
     return dict(task=task, instruction=text, start_xy=obj["start_xy"], goal_xy=goal, goal_support=goal_support, goal_top=sup[goal_support]["top"],
                 goal_tol_m=GOAL_TOL_M, supports=sup, object=obj)
 
 
-def _task_spec_behind(task, world=None):
-    """table-behind tasks (tray6_behind, box_behind; docs/status/table_behind_design_2026-11-09.md section 2 "Proposer prompt").  Goal = TaskDef.goal_dxy on TaskDef.goal_support
-    (counter2), world frame.  Two counters with their world extents (MODEL: nero/base/scene mirror), the base start pose.  Skill facts (what base_move does, what the planner refuses) are in the skill cards, not here.  NO contents prior and no sanity ranges (user 11-08: skills supply numbers, the model names phenomena)."""
-    from world_model.v2.core.worlds import objects as OB
-    from world_model.v2.backends.scenes import contents as SC
-    from world_model.v2.core import tasks as TK
+def _spec_base(task, td, P, world=None):
+    """a base task (table behind, bookcase; USER 11-09 / 11-16: the goal in words, map facts, no skill or step hints; docs/status/table_behind_design_2026-11-09.md section 2).  Goal = the world's goal
+    from the geometry backend (TaskDef.goal_support, world frame); `base` = the task's base_block with its @refs resolved.  NO contents prior and no sanity ranges (user 11-08: skills supply numbers,
+    the model names phenomena).  Images (torso camera) are attached by the caller (nero/contents/plan_images.py)."""
     from world_model.v2.backends import base_route as BR
-    td = TK.task(str(task))
     be = BR.default_backend()
     w = world if world is not None else be.world_default(task)
     sup = {k: dict(top=round(float(v["top"]), 4), x=[round(float(a), 4) for a in v["x"]], y=[round(float(a), 4) for a in v["y"]],
                    **({"yaw_deg": round(float(np.degrees(v["yaw"])), 2)} if abs(v.get("yaw", 0.0)) > 0.0 else {})) for k, v in be.supports(w).items()}      # x / y = the AABB of an oriented top
     goal = [round(float(v), 4) for v in be.goal(w)["goal_xy"]]               # the world's goal (geometry backend), not start + a fixed offset
     p0 = be.start_pose(w)
-    if td.kind == "box":
-        obj = dict(name="closed crate", footprint_xy_m=[w.box_outer[0], w.box_outer[1]], height_m=w.box_outer[2], empty_mass_kg=OB.BOX["mass"],
-                   grasp="end tabs on the +y and -y sides, tab centre %.4f m above the support" % SC.GRASP_Z)
-        what = "the closed crate (it holds hidden contents)"
-        tail = ""
-    else:
-        n = td.n_cups
-        obj = dict(name=f"serving tray with {n} mugs of coffee", footprint_xy_m=[OB.TRAY["lx"], OB.TRAY["ly"]], rim_height_m=OB.TRAY["rim_h"],
-                   empty_mass_kg=OB.TRAY["mass"] + n * OB.CUP["empty"], mugs=dict(n=n, diameter_m=OB.CUP["D"], height_m=OB.CUP["H"], empty_kg_each=OB.CUP["empty"],
-                                                                                 capacity_kg_each=OB.CUP["fill_max_kg"]),
-                   grasp="end tabs on the +y and -y sides, tab centre %.4f m above the support" % SC.GRASP_Z)
-        what = f"the serving tray with {n} mugs of coffee (the fill of each mug is hidden)"
-        tail = "  Do not spill."
-    text = (f"Carry {what} from where it stands on counter 1 (xy = ({round(float(w.obj_xy[0]), 4)}, {round(float(w.obj_xy[1]), 4)}), object centre) to counter 2 BEHIND the robot, "
-            f"at xy = ({goal[0]}, {goal[1]}) (object centre), on the support named \"counter2\", set it down there and let go.{tail}")
+    obj = _object(td, w, P)
     obj["start_xy"] = [round(float(w.obj_xy[0]), 4), round(float(w.obj_xy[1]), 4)]
     obj["start_support"] = "counter"
-    base = dict(start_pose_xy_yaw_deg=[round(float(p0[0]), 4), round(float(p0[1]), 4), round(float(np.degrees(p0[2])), 2)],
-                note="pose of the base rotation centre",
-                supports_world_frame_xy_m=dict(counter_1=sup["counter"], counter_2=sup["counter2"]))
+    text = P["instruction"].format(goal_x=goal[0], goal_y=goal[1], start_x=obj["start_xy"][0], start_y=obj["start_xy"][1], n=td.n_cups, goal_support=td.goal_support)
+    refs = {"@base_start": [round(float(p0[0]), 4), round(float(p0[1]), 4), round(float(np.degrees(p0[2])), 2)], "@goal_support": sup[td.goal_support],
+            "@obstacles": be.obstacles(w) if hasattr(be, "obstacles") else None}
+
+    def resolve(x):
+        if isinstance(x, dict):
+            return {k: resolve(v) for k, v in x.items()}
+        if isinstance(x, str) and x.startswith("@support:"):
+            return sup[x[len("@support:"):]]
+        return refs[x] if isinstance(x, str) and x.startswith("@") else x
     return dict(task=task, instruction=text, start_xy=obj["start_xy"], goal_xy=goal, goal_support=td.goal_support, goal_top=sup[td.goal_support]["top"],
-                goal_tol_m=GOAL_TOL_M, supports=sup, object=obj, base=base)
+                goal_tol_m=GOAL_TOL_M, supports=sup, object=obj, base=resolve(P["base_block"]))
 
 
-def _task_spec_bookcase(task, world=None):
-    """box_bookcase (USER 11-16): GOAL ONLY ("we do not need to tell what skills to use", "we should not give steps"): one goal sentence + map facts (supports, the
-    bookcase boards' world extents, the base start pose, the crate size and grasp tabs).  No skill or step hints, no known-good route, no turning hint (the system
-    prompt already lists the skills and their limits).  Images (torso camera) are attached by the caller (nero/contents/plan_images.py)."""
-    from world_model.v2.core.worlds import objects as OB
-    from world_model.v2.backends.scenes import contents as SC
-    from world_model.v2.core import tasks as TK
-    from world_model.v2.backends import base_route as BR
-    td = TK.task(str(task))
-    be = BR.default_backend()
-    w = world if world is not None else be.world_default(task)
-    sup = {k: dict(top=round(float(v["top"]), 4), x=[round(float(a), 4) for a in v["x"]], y=[round(float(a), 4) for a in v["y"]],
-                   **({"yaw_deg": round(float(np.degrees(v["yaw"])), 2)} if abs(v.get("yaw", 0.0)) > 0.0 else {})) for k, v in be.supports(w).items()}      # x / y = the AABB of an oriented top
-    goal = [round(float(v), 4) for v in be.goal(w)["goal_xy"]]               # the world's goal (geometry backend), not start + a fixed offset
-    p0 = be.start_pose(w)
-    obj = dict(name="closed crate", footprint_xy_m=[w.box_outer[0], w.box_outer[1]], height_m=w.box_outer[2], empty_mass_kg=OB.BOX["mass"],
-               grasp="end tabs on the +y and -y sides, tab centre %.4f m above the support" % SC.GRASP_Z,
-               start_xy=[round(float(w.obj_xy[0]), 4), round(float(w.obj_xy[1]), 4)], start_support="counter")
-    text = (f"Put the closed crate (it holds hidden contents) from counter 1 into the lower compartment of the two-level bookcase behind the robot, "
-            f"with the crate centre at xy = ({goal[0]}, {goal[1]}) on the compartment's support (support name \"{td.goal_support}\"), and let go.")
-    scene = dict(frame="world; metres; z up", base_start_pose_xy_yaw_deg=[round(float(p0[0]), 4), round(float(p0[1]), 4), round(float(np.degrees(p0[2])), 2)],
-                 base_pose_note="pose of the base rotation centre",
-                 supports_world_frame=dict(counter_1=sup["counter"], bookcase_lower_compartment_support=sup[td.goal_support]),
-                 bookcase_boards_world_extents=be.obstacles(w) if hasattr(be, "obstacles") else None)
-    return dict(task=task, instruction=text, start_xy=obj["start_xy"], goal_xy=goal, goal_support=td.goal_support, goal_top=sup[td.goal_support]["top"],
-                goal_tol_m=GOAL_TOL_M, supports=sup, object=obj, base=scene)
+_task_spec_behind = _task_spec_bookcase = lambda task, world=None: task_spec(task, world)      # the old names (proposer/agentchord_probe/nero/behind.py, tests call them)
 
 
 def robot_limits():
@@ -262,12 +246,6 @@ def system(task=None):
     return SYSTEM_V3_GRASP if task in S.GRASP_TASKS else SYSTEM_V3
 
 
-def __getattr__(name):                        # PR.SYSTEM is read at call time (propose.py), so the env switch applies per call
-    if name == "SYSTEM":
-        return system()
-    raise AttributeError(name)
-
-
 RETURN_MARK = "Return the JSON object now."       # the last line of every prompt; rejection_prompt strips it from the original prompt by this constant
 
 
@@ -382,9 +360,7 @@ def rejection_prompt(task, attempts, facts=None, world=None, prefix=None, named_
 # ----------------------------------------------------------------------------------------------------------------------- geometry mode (USER 11-19; BIMANUAL_GEOM_PROBE=1)
 # Codex gets NO scene numbers in its first prompt: the goal in words, the robot's own facts, four room photos (attached by the caller), the geometry schema, the probe cards.
 # It answers with priors (+ reasons), a 2D box per entity per photo (the robot's segmentation: privileged sim segmentation until Phase 8, ASSUMED) and probe requests.
-GEO_TASKS = ("box_bookcase", "box_bookcase_v2")
-GEO_GOAL = ("Put the closed crate (it holds hidden contents) from the counter in front of the robot into the lower compartment of the two-level bookcase behind the robot, "
-            "and let go.")
+# The goal sentence is the task's `prompt.goal_text` (envs/<task>/task.yaml); geometry mode is open to every task that has one.
 GEO_PHOTOS = ("IMAGES: four photos from fixed lab cameras, one on each wall of the room (room_front, room_left, room_back, room_right, in this order), taken before anything moves. "
               "Each photo is 2208 x 1242 pixels. "      # camera fact (USER 11-20; = nero/contents/plan_images.room_size(), pinned by nero/contents/tests/test_box_score.py), not a scene number
               "Pixel coordinates (u right, v down) are those of the photo.")
@@ -413,14 +389,26 @@ def geom_probe_on():
 
 
 def _geo_check_task(task):
-    if str(task) not in GEO_TASKS:
-        raise ValueError(f"geometry mode is built for {GEO_TASKS} only (got {task!r})")
+    from world_model.v2.core import tasks as TK
+    td = TK.TASKS.get(str(task))
+    if td is None or "goal_text" not in dict(td.prompt):
+        raise ValueError(f"geometry mode needs a task with prompt.goal_text (got {task!r})")
 
 
 def geo_task_spec(task):
-    """the goal in words; no number."""
+    """the goal in words (the task's prompt.goal_text, {n} = n_cups); no number."""
     _geo_check_task(task)
-    return GEO_GOAL
+    from world_model.v2.core import tasks as TK
+    td = TK.task(str(task))
+    return prompt_map(td)["goal_text"]["text"].format(n=td.n_cups)
+
+
+def __getattr__(name):                        # PR.SYSTEM is read at call time (propose.py), so the env switch applies per call
+    if name == "SYSTEM":
+        return system()
+    if name == "GEO_GOAL":                    # the old constant: box_bookcase's goal sentence
+        return geo_task_spec("box_bookcase")
+    raise AttributeError(name)
 
 
 GEO_REPLY_FORMAT = (
@@ -497,7 +485,13 @@ from world_model.v2.proposer import geo_schema as _GS        # noqa: E402  (pure
 GEO_ROUND_MARK = "GEOMETRY ROUND:"                 # a round prompt carries this line (the mock keys on it)
 GEO_REJECT_MARK = "GEOMETRY REPLY REJECTED"        # a geometry rejection prompt carries this line (the mock keys on it)
 GEO_REJECT_KINDS = ("invalid_reply", "binding", "geometry_missing")
-GEO_SUPPORT_ALIASES = {"counter": "start_support", "bookcase_l1": "goal_support"}      # canonical support name (scene.support_tops_behind keys) -> the role of the model's entity
+DEFAULT_ALIAS_TASK = "box_bookcase"      # canonical_plan without a task: the aliases of this task (the only geometry task before 12-06)
+
+
+def support_aliases(task=None):
+    """[(canonical support name the checker uses, role of the model's entity)] from the task's prompt.support_aliases."""
+    from world_model.v2.core import tasks as TK
+    return list(prompt_map(TK.task(str(task or DEFAULT_ALIAS_TASK))).get("support_aliases", ()))
 
 
 def is_set_world(world):
@@ -520,14 +514,14 @@ def _support_names(gs):
     return dict(goal=goal, start=start, all=allsup)
 
 
-def canonical_plan(plan, gs):
-    """the plan with every place step's `support` argument translated from the MODEL's entity name to the canonical name the checker uses (GEO_SUPPORT_ALIASES: the entity with role
-    goal_support -> "bookcase_l1", the start support -> "counter"), one simultaneous substitution.  A name with no alias is left as it is (compile then refuses it: not a support of the scene).
+def canonical_plan(plan, gs, task=None):
+    """the plan with every place step's `support` argument translated from the MODEL's entity name to the canonical name the checker uses (the task's prompt.support_aliases: the entity with role
+    goal_support -> its goal support name, e.g. "bookcase_l1", the start support -> "counter"; task None = box_bookcase), one simultaneous substitution.  A name with no alias is left as it is (compile then refuses it: not a support of the scene).
     plan_id is recomputed (the model's id is kept as plan_id_model).  The input is not changed."""
     import copy
     sup = _support_names(gs)
     role_name = {"goal_support": sup["goal"], "start_support": sup["start"]}
-    mp = {role_name[r]: c for c, r in GEO_SUPPORT_ALIASES.items() if role_name.get(r) is not None}
+    mp = {role_name[r]: c for c, r in support_aliases(task) if role_name.get(r) is not None}
     new = copy.deepcopy(plan)
     changed = False
     for st in new.get("steps", []) or []:
@@ -580,7 +574,7 @@ def geo_set_spec(task, world):
     ob = be.object_box(world)
     obj = dict(name="closed crate", footprint_xy_m=[round(2 * float(ob["half"][0]), 4), round(2 * float(ob["half"][1]), 4)], height_m=round(2 * float(ob["half"][2]), 4),
                start_xy=[round(float(ob["xy"][0]), 4), round(float(ob["xy"][1]), 4)], start_support="counter")
-    return dict(task=task, instruction=GEO_GOAL, start_xy=obj["start_xy"], goal_xy=goal, goal_support=td.goal_support, goal_top=sup[td.goal_support]["top"],
+    return dict(task=task, instruction=geo_task_spec(task), start_xy=obj["start_xy"], goal_xy=goal, goal_support=td.goal_support, goal_top=sup[td.goal_support]["top"],
                 goal_tol_m=GOAL_TOL_M, supports=sup, object=obj,
                 note="measured set, POINT values = interval midpoints (ASSUMED planning point); the rows run over the set")
 
