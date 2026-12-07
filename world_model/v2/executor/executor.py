@@ -27,6 +27,7 @@ import numpy as np
 from world_model.v2.backends.carry import carry as CR
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.checks import theta as TH
+from world_model.v2.controllers.path_clock import clock_step
 from world_model.v2.core import base_box as BX
 from world_model.v2.core.types import SIDES, BimanualPlan
 
@@ -83,34 +84,40 @@ def _path_stop(ep, t, dur):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ phases
-def _clock_step(refs, tau, r, r_goal, T, dt=None):
-    """one control step of the wb_track path clock -> (tau', r').  The reference is y(tau) with tau' = tau + r' dt, so its acceleration is
-    rdot * y_d(tau) + r^2 * y_dd(tau).  rdot moves r toward r_goal (the base's alignment gate, in [gate_min, 1]) as fast as keeps every
-    coordinate within its planned limit |.| <= lim_a (the plan's own TOPP-RA limits, no new number); r <= 1 keeps the speeds within lim_v.
-    If no rdot fits (the plan sits at a limit), r is held."""
-    dt = CR.DT if dt is None else dt
-    yd, ydd, a = refs["y_d"], refs["y_dd"], refs["lim_a"]
-    x = min(max(tau / dt, 0.0), len(yd) - 1.0)
-    k = min(int(x), len(yd) - 2) if len(yd) > 1 else 0
-    w = x - k if len(yd) > 1 else 0.0
-    v = (1 - w) * yd[k] + w * yd[min(k + 1, len(yd) - 1)]
-    acc = (1 - w) * ydd[k] + w * ydd[min(k + 1, len(yd) - 1)]
-    def bounds(rr):
-        lo, hi = -np.inf, np.inf
-        for vi, ai, li in zip(v, acc, a):
-            if abs(vi) < 1e-9:
-                continue
-            b1, b2 = (-li - rr * rr * ai) / vi, (li - rr * rr * ai) / vi
-            lo, hi = max(lo, min(b1, b2)), min(hi, max(b1, b2))
-        return lo, hi
-    rd, r2 = 0.0, r
-    for _ in range(3):                                   # the r^2 term at both ends of the step (r and the new r)
-        lo, hi = bounds(r)
-        lo2, hi2 = bounds(r2)
-        lo, hi = max(lo, lo2), min(hi, hi2)
-        rd = 0.0 if lo > hi else float(np.clip((r_goal - r) / dt, lo, hi))
-        r2 = float(np.clip(r + rd * dt, 0.0, 1.0))
-    return min(tau + r2 * dt, T), r2
+DT = CR.DT                                            # control period (run_phases keeps its local alias)
+BRANCH_S = 0.25                                       # the snapshot / branch grid [s] of the path (= checks/rule1.BRANCH_DT, ASSUMED there)
+_clock_step = clock_step                            # moved to controllers/path_clock.py (one implementation; tests and the planner call that)
+
+
+def _run_wb(ep, refs, dur, branch, r_goal_fn, t0, tau=0.0, r=1.0, until_rest=False):
+    """the wb_track step loop, one copy (hpp_recovery_plan_2026-11-30 build step 1).  The joint paths over [t0, t0 + dur] and the base tracker are already
+    registered; this steps the episode while the path clock runs.  Path clock (USER 2026-11-29 "yes to ... 8"): tau runs at rate r <= 1 that follows
+    r_goal_fn() (the base's alignment gate), so arms and base slow together while a wheel module swings; the path shape is unchanged.  Without y_d / lim_a in
+    refs, r stays 1 (plain time).  Start from (tau, r); until_rest=True also ends the loop when r reaches 0 (a path stop: call it with r_goal_fn = lambda: 0.0).
+    branch(ep, t) fires when tau (before the step) reaches a multiple of 0.25 s of the path (> 0) and gets that grid time, so with r < 1 the snapshot times
+    equal the Rule 1 branch-table times (checks/rule1.branch_times); with r = 1 this is i * DT, as before.  -> (tau, r, steps, capped)."""
+    n_ = int(round(dur / DT))
+    clocked = "lim_a" in refs
+    cap = int(np.ceil(n_ / max(float(ep.driver.sb.lim.gate_min), 1e-3))) + n_       # r follows the gate, which never falls below gate_min
+    i, m_next = 0, int(math.floor(tau / BRANCH_S + 1e-9)) + 1
+    ep.wb_clock(t0, dur, tau, r)
+    while tau < dur - 1e-12 and i < cap:
+        if until_rest and clocked and r <= 0.0:
+            break
+        tau_b = tau
+        if clocked:
+            tau, r = clock_step(refs, tau, r, r_goal_fn(), dur)
+        else:
+            tau = min(tau + DT, dur)
+        if not ep.wb_clock(t0, dur, tau, r, update=True):       # a stop / backup trimmed the plan: the clock is gone
+            break
+        if branch is not None and tau_b > 1e-12 and tau_b >= m_next * BRANCH_S - 1e-9:
+            branch(ep, m_next * BRANCH_S)
+            m_next += 1
+        ep._step()
+        i += 1
+    ep.wb_clock(None, None, None, None)
+    return tau, r, i, bool(i >= cap)
 
 
 def run_phases(ep, phases, branch=None):
@@ -172,26 +179,9 @@ def run_phases(ep, phases, branch=None):
                 for s in SIDES:
                     ep._add_joint_path(s, t, t + dur, refs[s])
                 ep.base_track_start(refs, BX.from_dict(refs["box"]))     # the admitted command box rides in the refs (planners/hpp_plan.segments)
-                # path clock (USER 2026-11-29 "yes to ... 8"): tau runs at rate r <= 1 that follows the base's alignment gate, so arms and base slow
-                # together while a wheel module swings; the path shape is unchanged.  Without y_d / lim_a in refs, r stays 1 (plain time).
-                tau, r, i = 0.0, 1.0, 0
-                clocked = "lim_a" in refs
-                cap = int(np.ceil(n_ / max(float(ep.driver.sb.lim.gate_min), 1e-3))) + n_       # r follows the gate, which never falls below gate_min
-                ep.wb_clock(t, dur, tau, r)
-                while tau < dur - 1e-12 and i < cap:
-                    if clocked:
-                        tau, r = _clock_step(refs, tau, r, ep.driver.track_gate(), dur)
-                    else:
-                        tau = min(tau + DT, dur)
-                    if not ep.wb_clock(t, dur, tau, r, update=True):    # a stop / backup trimmed the plan: the clock is gone
-                        break
-                    if branch is not None and i > 0 and i % int(0.25 / DT) == 0:
-                        branch(ep, i * DT)
-                    ep._step()
-                    i += 1
-                ep.wb_clock(None, None, None, None)
+                tau, r, i, capped = _run_wb(ep, refs, dur, branch, lambda: ep.driver.track_gate(), t)
                 rec = ep.base_track_stop()
-                rec.update(clock_T_s=dur, wall_T_s=i * DT, clock_capped=bool(i >= cap))
+                rec.update(clock_T_s=dur, wall_T_s=i * DT, clock_capped=bool(capped))
             continue
         elif ph[0] == "track":                                  # closed_chain plan: the planned joint trajectory of segment ph[1] (no continuation IK)
             pc = ep.cc.segment(ph[1])
