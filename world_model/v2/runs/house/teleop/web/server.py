@@ -18,6 +18,7 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 import argparse
 import asyncio
 import collections
+import gc
 import inspect
 import json
 import math
@@ -33,6 +34,8 @@ import numpy as np
 from aiohttp import web, WSMsgType
 
 from world_model.v2.backends.house.teleop.web import inputs as IN
+from world_model.v2.backends.house.teleop.web import episode as EP
+from world_model.v2.backends.house.teleop.web import pick_link as PLK
 
 HERE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))), "house", "teleop", "web")  # static/ stays in house/teleop/web
 DOORWAYS = {"h5": ((3.875, 4.94),)}                 # map-frame doorway centres for --d-wall-door (h5: door|4|7 frame-to-frame span 3.45..4.31 m at y = 4.94)
@@ -65,6 +68,9 @@ class SimWorker(threading.Thread):
         self.render_ms = collections.deque(maxlen=30)
         self.render_n = collections.deque(maxlen=60)
         self.frame_wall = 0.0
+        self.episode = None                                   # episode.Episode (None with --episode off)
+        self.pick = None                                      # pick_link.PickLink (only --task pick)
+        self._ep_events: list = []
         self.lang = None                                      # house/lang WebLang (only with --lang; default off = nothing below runs)
 
     # ------------------------------------------------------------------ build / reset
@@ -82,7 +88,11 @@ class SimWorker(threading.Thread):
             FP.install_split_hook(TeleopSim)                            # no-op once sim.py carries the 2-line hook itself
         carry = a.task == "carry"
         people = getattr(a, "people", "on")
-        kw = dict(scene_name=a.scene, grasped=carry, counter=not carry, desk=not carry, seed=a.seed, with_people=people != "off")
+        pick = a.task == "pick"
+        if pick:                                                  # free arms + pick table + props (house/pick); same kwargs as pick/smoke.py
+            kw = dict(scene_name=a.scene, seed=a.seed, with_people=people != "off", task="pick", pick_props=a.pick_props)
+        else:
+            kw = dict(scene_name=a.scene, grasped=carry, counter=not carry, desk=not carry, seed=a.seed, with_people=people != "off")
         if people == "on":
             kw["people_clock"] = "time"      # the walker's track clock runs with sim time.  The legacy clock only advances while the CURRENT segment velocity is non-zero, so a track
                                              # that starts with a stationary segment (h5 p_walker: t 0..2 s) never left its start (3.6, 3.8) -- see INTERFACE.md "People"
@@ -105,10 +115,13 @@ class SimWorker(threading.Thread):
             cfg.doorways = tuple(DOORWAYS.get(a.scene, ()))
         self.shield = SH.Shield(cfg, occ=sim.occ, a_hw=sim.a_hw)
         self.hub.tuck_goal = None
-        self.shield.docks = [wp["cafe_counter_pick"][:2]] if carry else [wp["cafe_counter_pick"][:2], wp["lab_desk_place"][:2]]
+        self.shield.docks = [] if pick else ([wp["cafe_counter_pick"][:2]] if carry else [wp["cafe_counter_pick"][:2], wp["lab_desk_place"][:2]])
+        goal = None if pick else wp["cafe_counter_pick"][:2] if carry else wp["lab_desk_place"][:2]
+        self.episode = EP.Episode(a.task, goal, timeout_s=getattr(a, "episode_timeout", 0.0), grasp_mode=a.grasp_mode) if getattr(a, "episode", "on") == "on" else None
+        self._ep_events = []
         self.passthru = SH.Passthrough()
-        self.ghost = GH.Predictor()                             # operator-intent ghost: re-created (= cleared) on every episode reset
         self.arm_intent = GH.ArmIntent(sim.of, iters=4)
+        self.ghost = GH.Predictor(viz_tau=float(getattr(a, "viz_tau", GH.VIZ_TAU)), arm_ref=self.arm_intent.refs())   # operator-intent ghost + magnitudes: re-created (= cleared) on every episode reset
         self.ghost_draw = GH.Drawer(sim.m)
         self.gf = None
         if getattr(a, "lang", "off") != "off":                    # language layer (flag-gated): instruction box -> grounding + spec + mu prior -> shield
@@ -125,8 +138,15 @@ class SimWorker(threading.Thread):
         self.fovy0 = float(sim.m.vis.global_.fovy)
         if a.render_mode == "thread":
             self._make_thread_renderers()
-        for _ in range(3):                                            # warm-up (numba compile of the FL-MPC) with a zero command
+        for _ in range(25 if pick else 3):                            # warm-up (numba compile of the FL-MPC) with a zero command; pick: props settle (as pick/smoke.py)
             sim.tick(self.hub.to_cmd(IN.Intent(), 1.0))
+        if pick:                                                     # one PickSession per built sim (its camera / snapshots belong to this model); MOCK labels unless --pick-backend says otherwise
+            from world_model.v2.executor.house.pick import session as PSE
+            from world_model.v2.runs.house.pick import smoke as PSM
+            if self.pick is not None:
+                self.pick.close()
+            self.pick = PLK.PickLink(PSE.PickSession(planner=a.pick_planner, backend=a.pick_backend, mock_labels=PSM.LABELS, seed=a.seed,
+                                                     log=lambda m: print(f"[pick] {m}", flush=True)))
         if a.render_mode == "process":
             if getattr(self, "link", None) is None:
                 self.link = self._make_link()
@@ -152,10 +172,26 @@ class SimWorker(threading.Thread):
         self.render_n.append(time.perf_counter())
 
     def close(self):
+        if self.pick is not None:
+            self.pick.close()
+            self.pick = None
         link = getattr(self, "link", None)
         if link is not None:
             link.close()
             self.link = None
+
+    def _release_episode(self):
+        """episode reset, sim thread, before build(): drop every reference to the old sim and free it, so two scenes are never in
+        memory at once.  The flat RSS over resets comes from pin_mmap_threshold(); this step alone left most of the growth.
+        Other threads read these attributes only while self.ready is True; the caller has set it False."""
+        if self.pick is not None:
+            self.pick.close()
+            self.pick = None
+        self.sim = self.shield = self.passthru = self.arm_intent = self.ghost = self.ghost_draw = None
+        self.gf = None
+        self.episode = None
+        self.r = self.r_in = None
+        gc.collect()
 
     def _close_renderers(self):
         if self.a.render_mode != "thread":
@@ -173,7 +209,8 @@ class SimWorker(threading.Thread):
         if camname in WRIST:
             r.update_scene(sim.d, camera=WRIST[camname])
         elif camname == "ego":
-            self.sim.m.vis.global_.fovy = RP.ego_cam(self.cam, sim.base.x, sim.base.y, sim.base.yaw, sim.lift_actual())
+            self.sim.m.vis.global_.fovy = RP.ego_cam(self.cam, sim.base.x, sim.base.y, sim.base.yaw, sim.lift_actual(),
+                                                        RP.EGO_LEFT_EYE_DY if self.a.task == "pick" else 0.0)     # pick: ZED left eye (the proposals' camera)
             r.update_scene(sim.d, camera=self.cam)
             self.ghost_draw.add(r.scene, sim.d, self.gf, which="arms", z_arrow=GH.Z_ARROW_EGO)
         else:
@@ -225,12 +262,18 @@ class SimWorker(threading.Thread):
                 self.inset = not self.inset
             elif ev == "ghost_toggle":
                 self.ghost_on = not self.ghost_on
-                self.ghost.reset()
+                self.ghost.reset()                                # also clears the smoothed magnitudes
+            elif ev == "episode_end":
+                self._ep_events.append(ev)
             elif ev == "reset":
                 self.ready = False
                 self.telemetry = dict(ready=False, msg="resetting")
                 self._close_renderers()
+                self._release_episode()
                 self.build()
+                if self.episode is not None:                  # a new episode starts disarmed in IDLE (Enter / Start begins it); --episode off keeps the Alpha behaviour
+                    with self.hub.lock:
+                        self.hub._stop("new episode - Enter / Start to begin")
                 self.interv_hist.clear()
                 self.wall_hist.clear()
                 self.ready = True
@@ -258,10 +301,13 @@ class SimWorker(threading.Thread):
         while not self.stop_ev.is_set():
             if self.clients <= 0:                                     # nobody watching: pause, stay safe
                 self.hub.disconnect(None)
+                if self.pick is not None:
+                    self.pick.on_disconnect()
                 time.sleep(0.05)
                 next_t = time.perf_counter()
                 self.wall_hist.clear()
                 continue
+            sim = obs = o = cmd = safe = sh = pk = ep = info = None     # drop last tick's references: an episode reset below must free the old sim before it builds the new one
             self.handle_server_events()
             if self.lang is not None:
                 self.apply_lang()
@@ -270,6 +316,15 @@ class SimWorker(threading.Thread):
             obs = sim.observe()
             obs["tray_offset"] = (sim.of.dp.copy(), float(_log_R(sim.of.dR)[2]))     # commanded tray offset from the normal carry pose: the tuck / carry presets drive it
             cmd = self.hub.step(obs)
+            ep = self.episode
+            pk = self.pick
+            if pk is not None:
+                st_ = self.hub.status()
+                pk.pre_tick(sim, self.hub.enabled, latched=self.hub.latched, watchdog=bool(st_.get("watchdog")),
+                            ep_state=None if ep is None else ep.state, ready=self.ready)
+                cmd = pk.interlock(cmd)                               # no operator base / lift / jog motion while a skill runs
+            if ep is not None and ep.blocks_motion:
+                cmd = PLK.zero_cmd(cmd, motion_only=False)            # OUTCOME: every command stays zero until a reset
             sh = self.shield if self.shield_on else self.passthru
             safe, info = sh.filter(sim, cmd)
             self.gf = self.ghost_frame(sim, cmd, safe, info) if self.ghost_on else None     # read-only: before sim.tick, from the same state
@@ -283,7 +338,11 @@ class SimWorker(threading.Thread):
                 print(f"[shield] t={sim.t:.2f} {lab} pose=({sim.base.x:.2f},{sim.base.y:.2f},{sim.base.yaw:.2f}) v={np.round(sim.base.v, 2).tolist()} "
                       f"cmd={np.round(np.asarray(getattr(cmd, 'base', [0, 0, 0]), float), 2).tolist()} tiers={getattr(self.shield, 'dbg', {})} tightest={tight}", flush=True)
             self._last_lab = lab
+            if pk is not None:
+                pk.step(sim)
             o = sim.tick(safe)
+            if ep is not None:
+                self.episode_tick(ep, sim, o, info)
             t1 = time.perf_counter()
             self.tick_ms.append((t1 - t0) * 1e3)
             self.wall_hist.append((t1, sim.t))
@@ -310,13 +369,44 @@ class SimWorker(threading.Thread):
             elif slack < -0.5:
                 next_t = time.perf_counter()
 
+    def episode_tick(self, ep, sim, o, info):
+        """sim thread, after sim.tick: advance the episode state machine from the values the telemetry uses; disarm the hub when an episode ends."""
+        lost = sim.cup_lost_t is not None
+        tel = dict(cup_lost=lost, beads_out=int(o["beads_out"]), cup_state="LOST" if lost else ("SPILLED" if o["beads_out"] > 0 else "ok"),
+                   speed=float(np.hypot(sim.base.v[0], sim.base.v[1])), pose=[float(x) for x in sim.pose()],
+                   interv_now=float(info.get("intervention_norm", 0.0)), shield_label=str(info.get("label", "")),
+                   wall_clr=float(o["wall"]), person_clr=float(o["pdist"]), cup_tilt=float(o["cup_tilt"]), latched=self.hub.latched,
+                   assist=({"place": sim.assist.metrics_.get("place", {}).get("ok")} if getattr(sim, "assist", None) is not None else None),
+                   pick=None if self.pick is None else {"status": self.pick.status})
+        evs, self._ep_events = self._ep_events, []
+        ep.update(sim.t, time.time(), self.hub.enabled, tel, evs)
+        if ep.consume_disarm():
+            with self.hub.lock:
+                self.hub._stop("episode over - Backspace = new episode")
+
     def ghost_frame(self, sim, cmd, safe, info):
         """operator-intent ghost (teleop/ghost.py): raw command vs the shield's, from the current measured state.  Visual only."""
         active = self.shield_on
-        arm_dq = self.arm_intent.dq(cmd.jog, safe.jog) if active else None
+        hub, pk, ep = self.hub, self.pick, self.episode
+        # motion magnitudes are live only while the operator's command is: armed, not latched, no watchdog, no autonomous skill, no OUTCOME freeze
+        armed = bool(hub.enabled and not hub.latched and not hub.watchdog_tripped
+                     and not (pk is not None and pk.status in PLK.INTERLOCK) and not (ep is not None and ep.blocks_motion))
+        it = self.arm_intent.intent(cmd.jog, safe.jog) if active else None
         return self.ghost.step(sim.pose(), sim.base.v, cmd.twist, safe.twist, float(info.get("intervention_norm", 0.0)),
                                float(info.get("intervention_aux", 0.0)), lift=(sim.lift_h, sim.lift_v, cmd.lift_v, safe.lift_v),
-                               arm_dq=arm_dq, active=active)
+                               arm_dq=None if it is None else it["dq"], active=active, armed=armed,
+                               arm_viz=None if it is None else it["viz"])
+
+    def viz_telemetry(self):
+        """per-tick normalized smoothed magnitudes {channel: {req, perm}}; zeros when the ghost is off."""
+        if self.gf is None or not self.ghost_on:
+            return {c: dict(req=0.0, perm=0.0) for c in GH.VIZ_CHANNELS}
+        return self.ghost.viz_state()
+
+    def viz_meta(self):
+        """hello-message `viz` block (cmap, tau_s, ref, channels, draw_min)."""
+        g = getattr(self, "ghost", None)
+        return (g if g is not None else GH.Predictor(viz_tau=float(getattr(self.a, "viz_tau", GH.VIZ_TAU)))).viz_meta()
 
     def ghost_telemetry(self):
         gf = self.gf
@@ -354,11 +444,14 @@ class SimWorker(threading.Thread):
             grasped=bool(o["grasped"]), can_grasp=bool(obs["can_grasp"]), infeasible=bool(o["infeasible"]),
             bumps=int(o["bump_contacts"]), cmd_twist=[round(float(x), 3) for x in cmd.twist],
             safe_twist=[round(float(x), 3) for x in safe.twist], cam=CAMERAS[self.cam_i], inset=self.inset,
-            impl=getattr(sim.ctl.fl, "impl", "?"), task=self.a.task, scene=self.a.scene, ghost=self.ghost_telemetry(),
+            impl=getattr(sim.ctl.fl, "impl", "?"), task=self.a.task, scene=self.a.scene, ghost=self.ghost_telemetry(), viz=self.viz_telemetry(),
             people=getattr(self.a, "people", "on"), render_ms=round(rms, 1) if rms == rms else None,
             fp_mode=self.shield.cfg.footprint, fp_w=round(fp["y"][1] - fp["y"][0], 3), fp_l=round(fp["x"][1] - fp["x"][0], 3),
             fp_ms=round(self.shield.fp_ms[0] / max(self.shield.fp_ms[1], 1), 3),
             tray_off=([round(float(x), 3) for x in self.hub.tray_off[0]] + [round(self.hub.tray_off[1], 3)]) if self.hub.tray_off is not None else None,
+            **({"episode": self.episode.to_json()} if self.episode is not None else {}),
+            **({"pick": self.pick.telemetry(sim.pose(), sim.lift_actual(), None if self.episode is None else self.episode.state, self.hub.enabled)}
+               if self.pick is not None else {}),
             **({"assist": dict(state=str(sim.assist.state), attempt=int(sim.assist.attempt), t_state=round(float(sim.assist.t_state), 1),
                                fail=str(sim.assist.fail_reason or ""), place=sim.assist.metrics_.get("place", {}).get("ok"))}
                if getattr(sim, "assist", None) is not None else {}))
@@ -403,7 +496,9 @@ def make_app(args, hub, worker, token):
         await ws.send_str(json.dumps(dict(type="hello", kbd_axes={k: list(v) for k, v in IN.KBD_AXES.items()}, kbd_events=IN.KBD_EVENTS,
                                           presets=list(hub.cfg["presets"]), preset_names=list(hub.cfg["preset_names"]),
                                           watchdog_s=hub.cfg["watchdog_s"], cameras=list(CAMERAS), task=args.task, scene=args.scene,
-                                          lang=(args.lang if getattr(args, "lang", "off") != "off" else None))))
+                                          lang=(args.lang if getattr(args, "lang", "off") != "off" else None),
+                                          pick=(dict(planner=args.pick_planner, backend=args.pick_backend) if args.task == "pick" else None),
+                                          episode=getattr(args, "episode", "on") == "on", viz=worker.viz_meta())))
 
         async def writer():
             last_frame, last_tel, last_lang = -1, 0.0, -1
@@ -440,6 +535,14 @@ def make_app(args, hub, worker, token):
                             await ws.send_str(json.dumps(dict(type="pong", id=msg.get("id"))))
                         elif msg.get("type") == "pad_gone":
                             hub.disconnect("pad")
+                        elif msg.get("type") in ("pick_propose", "pick_select", "pick_cancel") and worker.pick is not None and worker.ready:
+                            t_ = msg["type"]
+                            if t_ == "pick_propose":
+                                worker.pick.enqueue_propose()
+                            elif t_ == "pick_cancel":
+                                worker.pick.enqueue_cancel()
+                            elif isinstance(msg.get("id"), int) and not isinstance(msg.get("id"), bool):
+                                worker.pick.enqueue_select(msg["id"])
                         elif msg.get("type") == "lang" and worker.lang is not None and worker.ready:
                             worker.lang.submit(msg.get("instruction", ""), sim=worker.sim)       # background thread; the sim keeps running
                         elif msg.get("type") == "lang_clear" and worker.lang is not None:
@@ -466,11 +569,12 @@ def parse_args(argv=None):
     ap = argparse.ArgumentParser(description="browser teleop server (SIMULATION ONLY, binds 127.0.0.1)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--scene", default="h5", choices=["h5", "office"])
-    ap.add_argument("--task", choices=["carry", "coffee"], default="carry")
+    ap.add_argument("--task", choices=["carry", "coffee", "pick"], default="carry")
     ap.add_argument("--shield", dest="shield", action="store_true", default=True)
     ap.add_argument("--no-shield", dest="shield", action="store_false")
     ap.add_argument("--fps", type=float, default=15.0, help="render/stream rate")
     ap.add_argument("--no-ghost", dest="ghost", action="store_false", default=True, help="start with the operator-intent ghost off (key O toggles)")
+    ap.add_argument("--viz-tau", dest="viz_tau", type=float, default=GH.VIZ_TAU, help="motion-magnitude display smoothing time constant [s] (display only)")
     ap.add_argument("--view", choices=["ego", "chase"], default="ego", help="initial camera: ego = torso head camera (robot's-eye view, the default), chase = behind the robot.  C cycles all views")
     ap.add_argument("--people", choices=["on", "off", "static"], default="on",
                     help="on = scripted people walk (sim-time track clock); static = they stand still at their track start; off = no people (no person keep-out)")
@@ -501,11 +605,32 @@ def parse_args(argv=None):
     ap.add_argument("--lang-cache", default="/data/local/ss5772/molmospaces/lang/web_cache", help="VLM response cache (replays are offline)")
     ap.add_argument("--grasp-mode", dest="grasp_mode", default=None, help="passed to TeleopSim(grasp_mode=...) if that kwarg exists")
     ap.add_argument("--spawn-at", dest="spawn_at", default=None, help="scene waypoint to spawn at (e.g. cafe_counter_pick); default = the scene start")
+    ap.add_argument("--episode", choices=["on", "off"], default="on", help="episode lifecycle (IDLE/ACTIVE/OUTCOME, disarm at the end; telemetry key `episode`).  off = Alpha behaviour")
+    ap.add_argument("--episode-timeout", dest="episode_timeout", type=float, default=0.0, help="sim seconds after which an ACTIVE episode fails (0 = no timeout)")
+    ap.add_argument("--pick-props", dest="pick_props", default="default", help="--task pick: prop set name (house/pick/props.py SETS)")
+    ap.add_argument("--pick-planner", dest="pick_planner", choices=["rule", "vlm", "vlm+veto"], default="rule")
+    ap.add_argument("--pick-backend", dest="pick_backend", choices=["mock", "auto", "live"], default="mock", help="mock = offline labels (privileged shortcut); live needs the VLM service and is not used in tests")
     return ap.parse_args(argv)
+
+
+MMAP_THRESHOLD = 128 * 1024      # [bytes] glibc malloc: allocations at least this large get their own mmap and go back to the OS when freed
+
+
+def pin_mmap_threshold(nbytes=MMAP_THRESHOLD):
+    """glibc only (else a no-op, returns False).  A fixed M_MMAP_THRESHOLD switches off glibc's dynamic threshold.  With the dynamic
+    threshold each episode reset freed the old scene's large arrays, glibc raised the threshold, the new scene's arrays went into
+    the heap, and the freed space stayed there: +50 to 150 MB of server RSS per reset.  Fixed at 128 KiB the RSS stays flat over
+    resets at the same tick time (MEASURED 2026-11-24: the safeteleop_leak run under bimanual_data/results, rlab1, 9 resets in 8 min)."""
+    try:
+        import ctypes
+        return ctypes.CDLL("libc.so.6").mallopt(-3, int(nbytes)) == 1     # -3 = M_MMAP_THRESHOLD
+    except (OSError, AttributeError):
+        return False
 
 
 def main(argv=None):
     a = parse_args(argv)
+    pin_mmap_threshold()
     from world_model.v2.backends.house.teleop.sim import TeleopSim
     if a.grasp_mode is not None and "grasp_mode" not in inspect.signature(TeleopSim.__init__).parameters:
         sys.exit("TeleopSim has no grasp_mode kwarg in this checkout; omit --grasp-mode")

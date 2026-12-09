@@ -103,7 +103,8 @@ def test_drawer_is_visualisation_only_and_reuses_the_robot_geoms(sim):
         assert b.rgba[3] < 0.5
     r.update_scene(d, camera=cam)
     gf = GH.GhostFrame(pose=pose, ghost=GH.se2_compose(pose, [0.3, 0, 0.2]), alpha=1.0, warn=True,
-                       req_end=pose[:2] + 0.3, perm_end=pose[:2])
+                       req_end=pose[:2] + 0.3, perm_end=pose[:2],
+                       viz=np.r_[0.5, np.zeros(11)])                 # requested base-translation magnitude 0.5 (arrows follow the magnitude, not the ghost)
     added = Dr.add(r.scene, d, gf)
     assert added == n_tmpl + 1                                      # + the requested arrow (the permitted one has zero length)
     img = r.render()
