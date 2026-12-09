@@ -330,15 +330,15 @@ def test_canonical_plan():
     plan = json.loads(_mock("ok").ask(PR.user_prompt(TASK, PR.geo_facts(TASK, gs, None)))["texts"][0])
     plan = dict(plan, status="ok", task=TASK, plan_id="abc")
     before = copy.deepcopy(plan)
-    cp = PR.canonical_plan(plan, gs)
+    cp = PR.canonical_plan(plan, gs, "box_bookcase")
     assert plan == before                                                                # input untouched
     place = [s for s in cp["steps"] if s["skill"] == "place"][0]
     assert place["args"]["support"] == "bookcase_l1" and cp["plan_id"] != "abc" and cp["plan_id_model"] == "abc"
     assert [s for s in plan["steps"] if s["skill"] == "place"][0]["args"]["support"] == GOAL_NAME
     S.validate(S.reply_of(cp), TASK, ("counter", "bookcase_l1"))
-    same = PR.canonical_plan(dict(before, steps=[dict(s, args=dict(s["args"], support="counter")) if s["skill"] == "place" else s for s in before["steps"]]), gs)
+    same = PR.canonical_plan(dict(before, steps=[dict(s, args=dict(s["args"], support="counter")) if s["skill"] == "place" else s for s in before["steps"]]), gs, "box_bookcase")
     assert [s for s in same["steps"] if s["skill"] == "place"][0]["args"]["support"] == "counter" and same["plan_id"] == "abc"    # start-support alias; nothing to change for it
-    unk = PR.canonical_plan(dict(before, steps=[dict(s, args=dict(s["args"], support="moon")) if s["skill"] == "place" else s for s in before["steps"]]), gs)
+    unk = PR.canonical_plan(dict(before, steps=[dict(s, args=dict(s["args"], support="moon")) if s["skill"] == "place" else s for s in before["steps"]]), gs, "box_bookcase")
     assert [s for s in unk["steps"] if s["skill"] == "place"][0]["args"]["support"] == "moon"      # no alias: left for compile to refuse
 
 
@@ -367,7 +367,7 @@ def test_compile_set_mode_refuses_non_base_task():
 def test_compile_set_mode_needs_set_backend():
     from world_model.v2.proposer import compile as PC
     gs = _gs_set()
-    plan = PR.canonical_plan(_plan_for(gs), gs)
+    plan = PR.canonical_plan(_plan_for(gs), gs, "box_bookcase")
     with pytest.raises(S.PlanRejected) as e:                    # truth backend active: it would answer for the wrong world
         PC.compile_plan(plan, TASK, world=_gw(gs), build=False, cmd=0.25)
     assert e.value.stage == "compile" and "set backend" in " ".join(e.value.reasons)
@@ -379,7 +379,7 @@ def test_compile_set_mode_on_real_set():
     from world_model.v2.proposer import compile as PC
     gs = _gs_set()
     gw = _gw(gs)
-    plan = PR.canonical_plan(_plan_for(gs), gs)
+    plan = PR.canonical_plan(_plan_for(gs), gs, "box_bookcase")
     with BR.use_backend(GW):
         with pytest.raises(S.PlanRejected) as e0:               # the mock plan is the nominal route; this set's goal is 5 cm off it: a named compile reason with the set's numbers
             PC.compile_plan(plan, TASK, world=gw, build=False, cmd=0.25)
@@ -411,7 +411,7 @@ def test_compile_set_mode_support_without_set_geometry(monkeypatch):
     from world_model.v2.proposer import compile as PC
     gs = _gs_set()
     gw = _gw(gs)
-    plan = PR.canonical_plan(_plan_for(gs), gs)
+    plan = PR.canonical_plan(_plan_for(gs), gs, "box_bookcase")
     real = GW.geo_bounds
 
     def no_goal(world):

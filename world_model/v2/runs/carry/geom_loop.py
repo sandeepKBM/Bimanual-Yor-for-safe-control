@@ -50,6 +50,12 @@ def err_table_path(noise):
     return ERR_DIR / f"halfwidth_{noise}.json"
 
 
+def scene_err_table_path(noise):
+    """the MEASURED error table of the tray / pot / box scenes (core/results.GEOM_NOISE_SCENES)."""
+    from world_model.v2.core import results as R
+    return Path(R.GEOM_NOISE_SCENES) / f"halfwidth_{noise}.json"
+
+
 @dataclass
 class GeoCfg:
     spec: str                                 # "mock:geo" | "mock:geo:<variant>" | "claude:claude-sonnet-5-5:high"
@@ -147,7 +153,16 @@ class _Run:
         if not path.exists():
             raise _Refuse("err_table_missing", f"error table {path} does not exist (noise {g.noise})", "pre")
         self.errs, self.ns = GPR.err_table_from_study(path)
-        self.errs, self.ns = GPR.scene_tables(self.errs, self.ns, GPR.scene_kind(task))      # '<kind>:<target>' entries of the tray / pot / box scenes (plain keys = the fallback); box_bookcase: unchanged
+        kind = GPR.scene_kind(task)
+        if kind is not None:                          # the tray / pot / box scenes: their own MEASURED '<kind>:<target>' tables; the bookcase scenes read only `path` (unchanged)
+            spath = scene_err_table_path(g.noise)
+            if not spath.exists():
+                raise _Refuse("err_table_missing", f"scene error table {spath} does not exist (noise {g.noise}, kind {kind})", "pre")
+            se, sn = GPR.err_table_from_study(spath)
+            self.errs.update({k: v for k, v in se.items() if k.startswith(kind + ":")})
+            self.ns.update({k: v for k, v in sn.items() if k.startswith(kind + ":")})
+            self.rec["geometry"]["err_table_scene"] = dict(path=str(spath), sha256=_sha(spath), tag="MEASURED runs/geom_noise_study (code 260b9ff, worlds 0..49: IN-SAMPLE for Run 3)")
+        self.errs, self.ns = GPR.scene_tables(self.errs, self.ns, kind)      # '<kind>:<target>' entries of the tray / pot / box scenes (plain keys = the fallback); box_bookcase: unchanged
         self.rec["geometry"]["err_table"] = dict(path=str(path), sha256=_sha(path), tag="MEASURED nero/results/geom_noise_2026-11-19 (worlds 0..49: IN-SAMPLE for Run 3)")
         self.m, self.d = BSC._settled(self.world, task)                              # the TRUE scene, exactly as the photos show it (sim only: photos, segmentation, point clouds)
         pi = PI.render_views(task, i, "room4", Path(g.out_dir) / "photos" / f"w{i:02d}")
@@ -366,7 +381,7 @@ class _Run:
         from world_model.v2.proposer import compile as PC
         from world_model.v2.runs.carry import behind_job as BJ
         try:
-            cp = PC.compile_plan(PR.canonical_plan(plan, self.gs), self.task, world=self.gw, cmd=BJ.CHECK_CMD)
+            cp = PC.compile_plan(PR.canonical_plan(plan, self.gs, self.task), self.task, world=self.gw, cmd=BJ.CHECK_CMD)
         except GM.GeometryMissing:
             raise S.PlanRejected("compile", ["the geometry set lacks a field the checker needs for this plan (fields with status 'missing' or 'contradiction' in GEOMETRY STRUCTURE are unusable)"])
         key = json.dumps(cp.wp.key_data(level=True), default=str)
@@ -523,7 +538,7 @@ class _Run:
             return self.geo_check(pl)
 
         def at_cmd(pd, cmd):
-            return PC.compile_plan(PR.canonical_plan(pd, self.gs), task, world=gw, build=False, cmd=cmd).wp
+            return PC.compile_plan(PR.canonical_plan(pd, self.gs, task), task, world=gw, build=False, cmd=cmd).wp
 
         def pre_rows(world, wp, t):
             key = json.dumps(wp.key_data(level=True), default=str)

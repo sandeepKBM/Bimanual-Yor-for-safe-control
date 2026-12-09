@@ -485,13 +485,12 @@ from world_model.v2.proposer import geo_schema as _GS        # noqa: E402  (pure
 GEO_ROUND_MARK = "GEOMETRY ROUND:"                 # a round prompt carries this line (the mock keys on it)
 GEO_REJECT_MARK = "GEOMETRY REPLY REJECTED"        # a geometry rejection prompt carries this line (the mock keys on it)
 GEO_REJECT_KINDS = ("invalid_reply", "binding", "geometry_missing")
-DEFAULT_ALIAS_TASK = "box_bookcase"      # canonical_plan without a task: the aliases of this task (the only geometry task before 12-06)
 
 
-def support_aliases(task=None):
+def support_aliases(task):
     """[(canonical support name the checker uses, role of the model's entity)] from the task's prompt.support_aliases."""
     from world_model.v2.core import tasks as TK
-    return list(prompt_map(TK.task(str(task or DEFAULT_ALIAS_TASK))).get("support_aliases", ()))
+    return list(prompt_map(TK.task(str(task))).get("support_aliases", ()))
 
 
 def is_set_world(world):
@@ -514,9 +513,9 @@ def _support_names(gs):
     return dict(goal=goal, start=start, all=allsup)
 
 
-def canonical_plan(plan, gs, task=None):
+def canonical_plan(plan, gs, task):
     """the plan with every place step's `support` argument translated from the MODEL's entity name to the canonical name the checker uses (the task's prompt.support_aliases: the entity with role
-    goal_support -> its goal support name, e.g. "bookcase_l1", the start support -> "counter"; task None = box_bookcase), one simultaneous substitution.  A name with no alias is left as it is (compile then refuses it: not a support of the scene).
+    goal_support -> its goal support name, e.g. "bookcase_l1", the start support -> "counter"), one simultaneous substitution.  A name with no alias is left as it is (compile then refuses it: not a support of the scene).
     plan_id is recomputed (the model's id is kept as plan_id_model).  The input is not changed."""
     import copy
     sup = _support_names(gs)

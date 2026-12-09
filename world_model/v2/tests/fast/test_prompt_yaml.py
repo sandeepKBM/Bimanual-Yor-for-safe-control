@@ -79,5 +79,5 @@ def test_geometry_gate_needs_goal_text():
 
 
 def test_support_aliases_per_task():
-    assert PR.support_aliases() == [("counter", "start_support"), ("bookcase_l1", "goal_support")]
+    assert PR.support_aliases("box_bookcase") == [("counter", "start_support"), ("bookcase_l1", "goal_support")]
     assert PR.support_aliases("box_behind") == [("counter", "start_support"), ("counter2", "goal_support")]

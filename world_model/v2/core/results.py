@@ -17,6 +17,10 @@ BASE_END_ERROR_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error
 # the restructure golden store runs/goldens.py checks against by default (OSMesa; README.txt there names the commit, and per smoke the cause and ruling of each change).
 GOLDEN_STORE = "/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-12-05_optc"
 
+# MEASURED in sim (runs/geom_noise_study.py, code 260b9ff, worlds 0..49, clean seed 0 + zed2i_lab seeds 0-3, README.md there): the error tables of the tray / pot / box scenes,
+# keys "<kind>:<target>" (crate, pan_table, counter, and shelf / counter2 / table2_top where the scene has them).  The bookcase scenes read nero/results/geom_noise_2026-11-19.
+GEOM_NOISE_SCENES = "/common/users/ss5772/bimanual_data/results/geom_noise_scenes_2026-12-07"
+
 # a cached real HPP grasp solution (problem.json + solution.json, read-only): tests/fast/test_hpp_registered.py turns it into segments.
 HPP_GRASP_SOLUTION_W3 = "/common/users/ss5772/bimanual_data/results/hpp_grasp_2026-11-28/dbg4_w3"
 HPP_SOLUTION_W6 = "/common/users/ss5772/bimanual_data/results/hpp_backward_2026-11-29/w6"      # the stored 11-29 HPP solution of drawn box_bookcase world 6 (tests/sim/test_hpp_recovery_sim.py)
