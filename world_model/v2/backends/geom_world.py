@@ -809,11 +809,16 @@ def geo_bounds(world):
 
 @_guard
 def load_margin(world):
-    """MODEL [m]: every member of the crate set lies within this distance of the GROWN crate (the upper-size crate at the midpoint pose): |(cx, cy, cz) half-widths| (translation) + the half
-    diagonal of the upper size x the yaw half-width (a rotation by d about the centre moves a point by <= 2 sin(d/2) r <= d r).  The load group's distances shrink by at most this."""
+    """MODEL [m]: every vertex of every member crate of the set lies within this distance of the GROWN crate (the upper-size crate at the midpoint pose and yaw, resting on the grown, capped start
+    support).  Derivation (z): the grown crate's bottom is at most start_top_cap = cz_hi - sz_lo/2 (it rests on the capped counter top and grows upward only: _cap_top), a member's bottom is at
+    least cz_lo - sz_hi/2, so a member vertex hangs at most (cz_hi - cz_lo) + (sz_hi - sz_lo)/2 = 2 cz_hw + sz_hw below it; its top is below the grown top (bottom + sz_hi) by construction.
+    (xy): the centre moves by the (cx, cy) half-widths, every vertex of a smaller crate lies inside the upper rectangle, and a yaw offset d moves a point at radius r by 2 r sin(d/2) <= r d, r =
+    the half diagonal of the upper size.  Total = |(cx_hw, cy_hw, 2 cz_hw + sz_hw)| + r yaw_hw (the translation parts are orthogonal and the rotation is in xy, so hypot(a + t, z) <= hypot(a, z) + t).
+    The load group's distances shrink by at most this."""
     c = geo_bounds(world)["crate"]
     diag = 0.5 * math.hypot(c["size_hi"][0], c["size_hi"][1])                  # rotation is about z: the xy half diagonal
-    return float(math.hypot(c["pos_hw"][0], c["pos_hw"][1], c["z_hw"]) + diag * c["yaw_hw"])
+    z = 2.0 * c["z_hw"] + 0.5 * (c["size_hi"][2] - c["size_lo"][2])           # the grown crate's bottom is the highest member bottom: 2 cz_hw + sz_hw
+    return float(math.hypot(c["pos_hw"][0], c["pos_hw"][1], z) + diag * c["yaw_hw"])
 
 
 def _bounds_dict(b_sup, crate, e_pos, footprint_lo=None):

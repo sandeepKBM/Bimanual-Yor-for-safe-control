@@ -293,7 +293,9 @@ def test_load_margin_covers_every_member_crate():
         b = GW.field_bounds(gw, CRATE)
         mid = {f: 0.5 * sum(b[f]) for f in F7}
         hx, hy = gb["size_hi"][0] / 2, gb["size_hi"][1] / 2
-        zlo, zhi = mid["cz"] - gb["size_hi"][2] / 2, mid["cz"] + gb["size_hi"][2] / 2
+        hb = GW.grown_boxes(gw)[GW.counter_entity(gw)]                    # the grown crate rests on the grown (capped) counter top and grows upward only
+        zlo = float(hb["centre"][2] + hb["half"][2])
+        zhi = zlo + gb["size_hi"][2]
         R = _rot(-mid["yaw"])
         for mem in _members(gw, N_MEMBERS, SEED_BASE + 300 + k):
             m = mem[CRATE]
