@@ -53,26 +53,26 @@ class PickCfg:
     clearance_min_m: float = CLEARANCE_MIN          # ASSUMED robots/nero_arm/clearance.py CLEARANCE_MIN (5 mm, the pan pre-grasp threshold)
     grasp_clearance_m: float = NG.GRASP_CLEARANCE_M  # ASSUMED (USER 11-03 example, nyu_gripper.py): clearance per side between a pad and the object at the TCP
     payload_kg: float = C.MANUAL["payload_kg"]      # MEASURED datasheet (NERO_USER_MANUAL sec. 2.1, 3 kg per arm, "controlled test environment"); taken at the flange, gripper mass not subtracted
-    payload_split: float = 0.5                      # ASSUMED: a two-arm squeeze shares the hi mass equally (the split of a squeezed object is statically indeterminate)
-    standoff_m: float = 0.10                        # ASSUMED: pre-grasp distance back along the approach axis (finger tips reach +0.053 m past the TCP, nyu_gripper)
-    lift_m: float = 0.10                            # ASSUMED: straight-up lift after the grasp
-    leg_step_rad: float = 0.05                      # ASSUMED: max joint change between two clearance samples of a joint-space leg (infinity norm)
-    psi_step_deg: float = 5.0                       # ASSUMED: arm-angle grid of the IK enumeration (srs_ik default is 2 deg; 5 deg is the search-time trade-off)
-    joint_margin_min_rad: float = 0.05              # ASSUMED: a solution must stay this far (about 3 deg) inside every joint limit at the pre-grasp, grasp and lift poses
-    ik_keep: int = 6                                # ASSUMED: per candidate and arm, the full check (pre-grasp, lift, legs) runs on the first this many IK solutions (best joint margin first) whose grasp pose clears (search budget)
-    ik_keep_pair: int = 4                           # ASSUMED: squeeze: solutions kept per arm after its own grasp-pose check; all pairs of those are checked jointly
-    yaw_offsets_deg: tuple = (0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0)   # ASSUMED: top-grasp yaw steps of the closing axis about the vertical, from the narrower box axis
-    allow_top: bool = True                          # ASSUMED: approach directions: straight down ...
-    allow_side: bool = True                         # ASSUMED: ... and horizontal onto the four vertical faces (no tilted approaches)
+    payload_split: float = 0.5                      # USER 2026-12-09 ("approved for all of those"): a two-arm squeeze shares the hi mass equally (the split of a squeezed object is statically indeterminate)
+    standoff_m: float = 0.10                        # USER 2026-12-09 ("approved for all of those"): pre-grasp distance back along the approach axis (finger tips reach +0.053 m past the TCP, nyu_gripper)
+    lift_m: float = 0.10                            # USER 2026-12-09 ("approved for all of those"): straight-up lift after the grasp
+    leg_step_rad: float = 0.05                      # USER 2026-12-09 ("approved for all of those"): max joint change between two clearance samples of a joint-space leg (infinity norm)
+    psi_step_deg: float = 5.0                       # USER 2026-12-09 ("approved for all of those"): arm-angle grid of the IK enumeration (srs_ik default is 2 deg; 5 deg is the search-time trade-off)
+    joint_margin_min_rad: float = 0.05              # USER 2026-12-09 ("approved for all of those"): a solution must stay this far (about 3 deg) inside every joint limit at the pre-grasp, grasp and lift poses
+    ik_keep: int = 6                                # USER 2026-12-09 ("approved for all of those"): per candidate and arm, the full check (pre-grasp, lift, legs) runs on the first this many IK solutions (best joint margin first) whose grasp pose clears (search budget)
+    ik_keep_pair: int = 4                           # USER 2026-12-09 ("approved for all of those"): squeeze: solutions kept per arm after its own grasp-pose check; all pairs of those are checked jointly
+    yaw_offsets_deg: tuple = (0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0)   # USER 2026-12-09 ("approved for all of those"): top-grasp yaw steps of the closing axis about the vertical, from the narrower box axis
+    allow_top: bool = True                          # USER 2026-12-09 ("approved for all of those"): approach directions: straight down ...
+    allow_side: bool = True                         # USER 2026-12-09 ("approved for all of those"): ... and horizontal onto the four vertical faces (no tilted approaches)
     side_closing: tuple = ("tangent", "vertical")   # ASSUMED: side-grasp jaw closing axis: horizontal across the face, or vertical across the height
-    pad_overlap_min_m: float = 0.02                 # ASSUMED: least length of object between the pads along the approach axis (fingertip pinch)
-    palm_standoff_m: float = 0.010                  # ASSUMED: palm front kept this far off the near face of the object at the grasp
+    pad_overlap_min_m: float = 0.02                 # USER 2026-12-09 ("approved for all of those"): least length of object between the pads along the approach axis (fingertip pinch)
+    palm_standoff_m: float = 0.010                  # USER 2026-12-09 ("approved for all of those"): palm front kept this far off the near face of the object at the grasp
     finger_transit_min_m: float = 0.0               # ASSUMED: jaw-vs-object distance required on the approach-leg samples (0 = no penetration; contact is allowed because the open jaw
                                                     #   gap leaves only grasp_clearance_m per side)
-    support_tol_m: float = 0.005                    # ASSUMED: a static geom within this of the target box at the start is the object's support (exempt while the object is lifted off it; = clearance_min_m)
-    target_match_tol_m: float = 0.01                # ASSUMED: a free geom wholly inside the target box inflated by this is the target and is replaced by the analytic box
+    support_tol_m: float = 0.005                    # USER 2026-12-09 ("approved for all of those"): a static geom within this of the target box at the start is the object's support (exempt while the object is lifted off it; = clearance_min_m)
+    target_match_tol_m: float = 0.01                # USER 2026-12-09 ("approved for all of those"): a free geom wholly inside the target box inflated by this is the target and is replaced by the analytic box
     dmax_m: float = 0.10                            # MODEL: clearance distances are capped here (clearance._DMAX)
-    refusal_replays: int = 64                       # ASSUMED: a COLLISION refusal recomputes the exact penetration depth of the first penetrating failure of up to this many (candidate, arm) pairs (reporting budget, ~40 ms each)
+    refusal_replays: int = 64                       # USER 2026-12-09 ("approved for all of those"): a COLLISION refusal recomputes the exact penetration depth of the first penetrating failure of up to this many (candidate, arm) pairs (reporting budget, ~40 ms each)
     squeeze: bool = True                            # ASSUMED: try the two-arm squeeze when no single-arm candidate fits the jaws
 
 
