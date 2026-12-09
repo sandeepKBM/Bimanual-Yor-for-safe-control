@@ -94,3 +94,34 @@ def test_colour_needs_a_colour_on_the_proposal():
 def test_infeasible_proposal_is_still_matched():                      # the select gate refuses it, the matcher does not hide it
     scan = [dict(P(1, "mug"), feasible=False)]
     assert PQ.match("mug", scan)["chosen_id"] == 1
+
+
+# ---- review findings (2026-12-09): filler / colour words inside labels, -es plurals, malformed frame, exact centre ----
+_RP = [dict(id=1, label="tin can", box2d=[0, 0, 100, 50]), dict(id=2, label="red mug", box2d=[500, 0, 600, 50]),
+       dict(id=3, label="bus", box2d=[300, 0, 340, 50]), dict(id=4, label="potato", box2d=[0, 0, 10, 10])]
+
+
+def test_filler_word_that_is_a_label_word_matches():
+    assert PQ.match("pick the can", _RP)["chosen_id"] == 1
+    assert PQ.match("can", _RP)["chosen_id"] == 1
+
+
+def test_colour_word_inside_a_label_matches():
+    assert PQ.match("red mug", _RP)["chosen_id"] == 2
+
+
+def test_es_plurals_match_singular_labels():
+    assert PQ.match("buses", _RP)["chosen_id"] == 3
+    assert PQ.match("potatoes", _RP)["chosen_id"] == 4
+
+
+def test_malformed_frame_width_never_raises():
+    for fw in (None, 0, "ab", ["a"], float("nan")):
+        r = PQ.match("left can", _RP, frame_w=fw)
+        assert r["status"] == PQ.NO_MATCH and "left" in r["why"]
+
+
+def test_box_on_the_image_centre_is_neither_side():
+    p = [dict(id=9, label="mug", box2d=[300, 0, 340, 50])]
+    assert PQ.match("left mug", p, frame_w=640)["status"] == PQ.NO_MATCH
+    assert PQ.match("right mug", p, frame_w=640)["status"] == PQ.NO_MATCH

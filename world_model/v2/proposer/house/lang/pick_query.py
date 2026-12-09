@@ -51,6 +51,32 @@ def words(text):
     return [singular(t) for t in re.findall(r"[a-z0-9]+", str(text).lower())]
 
 
+def _forms(w):
+    """every stem a word may have: itself, minus s, minus es, ies -> y (so buses~bus, potatoes~potato, houses~house)."""
+    f = {w}
+    if len(w) > 2 and w.endswith("s"):
+        f.add(w[:-1])
+    if len(w) > 3 and w.endswith("es"):
+        f.add(w[:-2])
+    if len(w) > 3 and w.endswith("ies"):
+        f.add(w[:-3] + "y")
+    return f
+
+
+def _label_forms(p, canon=False):
+    out = set()
+    for w in re.findall(r"[a-z0-9]+", str(p.get("label") or "").lower()):
+        out |= _forms(w)
+    return {SYNONYMS.get(w, w) for w in out} if canon else out
+
+
+def _has(word, label_forms, canon=False):
+    f = _forms(word)
+    if canon:
+        f = {SYNONYMS.get(w, w) for w in f}
+    return bool(f & label_forms)
+
+
 def _canon(ws):
     return {SYNONYMS.get(w, w) for w in ws}
 
@@ -61,9 +87,13 @@ def _row(p):
 
 def _side(p, frame_w):
     b = p.get("box2d")
-    if not b or len(b) < 4:
+    try:
+        cx, half = 0.5 * (float(b[0]) + float(b[2])), 0.5 * float(frame_w)
+    except (TypeError, ValueError, IndexError):
         return None
-    return "left" if 0.5 * (float(b[0]) + float(b[2])) < 0.5 * frame_w else "right"
+    if not b or len(b) < 4 or not half > 0:
+        return None
+    return "left" if cx < half else ("right" if cx > half else None)   # a box centred exactly on the image is neither
 
 
 def match(text, proposals, frame_w=640):
@@ -72,10 +102,13 @@ def match(text, proposals, frame_w=640):
     if not props:
         out.update(status=NO_SCAN, why="no scan yet: press Scan first")
         return out
-    ws = [w for w in words(text) if w not in FILLER]
-    sides = [w for w in ws if w in SIDES]
-    cols = [w for w in ws if w in COLOURS]
-    nouns = [w for w in ws if w not in SIDES and w not in COLOURS]
+    all_forms = set().union(*(_label_forms(p) for p in props))
+    # a filler or colour word that is a word of some label is part of the object name ("tin can", "red mug")
+    raw = re.findall(r"[a-z0-9]+", str(text).lower())[:40]   # raw words: _forms makes the plural stems on both sides
+    ws = [w for w in raw if singular(w) not in FILLER or _has(w, all_forms)]
+    sides = [w for w in ws if singular(w) in SIDES and not _has(w, all_forms)]
+    cols = [w for w in ws if singular(w) in COLOURS and not _has(w, all_forms)]
+    nouns = [w for w in ws if w not in sides and w not in cols]
     if not ws:
         out["why"] = "empty query: name an object, e.g. " + (out["labels"][0] if out["labels"][0] else "mug")
         return out
@@ -88,19 +121,18 @@ def match(text, proposals, frame_w=640):
     if not nouns:
         cand, rule = list(props), "attribute"
     else:
-        cand = [p for p in props if set(nouns) <= set(words(p.get("label")))]
+        cand = [p for p in props if all(_has(n, _label_forms(p)) for n in nouns)]
         rule = "exact"
         if not cand:
-            qn = _canon(nouns)
-            cand = [p for p in props if qn <= _canon(words(p.get("label")))]
+            cand = [p for p in props if all(_has(n, _label_forms(p, canon=True), canon=True) for n in nouns)]
             rule = "synonym"
     if not cand:
         out["why"] = f"no object matches '{' '.join(nouns)}'; scan has: {', '.join(sorted(set(out['labels'])))}"
         return out
     if sides:
-        cand = [p for p in cand if _side(p, frame_w) == sides[0]]
+        cand = [p for p in cand if _side(p, frame_w) == singular(sides[0])]
     if cols:
-        cand = [p for p in cand if cols[0] in (str(p.get("color") or p.get("colour") or "").lower(),)]
+        cand = [p for p in cand if singular(cols[0]) in (str(p.get("color") or p.get("colour") or "").lower(),)]
     if not cand:
         what = " ".join(sides + cols)
         extra = " (proposals carry no colour)" if cols and not any(p.get("color") or p.get("colour") for p in props) else ""

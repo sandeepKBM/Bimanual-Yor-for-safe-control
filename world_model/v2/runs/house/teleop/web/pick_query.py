@@ -20,8 +20,9 @@ def handle(worker, msg):
     if pick is None:
         return dict(type="pick_query_result", text=text, status=PQ.NO_SCAN, chosen_id=None, candidates=[], labels=[], rule=None, why="not a pick task")
     tel = (getattr(worker, "telemetry", None) or {}).get("pick") or {}
-    fr = tel.get("frame") or [640, 360]
-    r = PQ.match(text, tel.get("proposals") or [], frame_w=fr[0])
+    fr = tel.get("frame")
+    fw = fr[0] if isinstance(fr, (list, tuple)) and fr else None   # a missing or malformed frame: side words cannot match
+    r = PQ.match(text, tel.get("proposals") or [], frame_w=fw)
     if r["status"] == PQ.CHOSEN:
         pick.enqueue_select(r["chosen_id"])
     return dict(type="pick_query_result", text=text, **r)
