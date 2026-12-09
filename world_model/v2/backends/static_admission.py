@@ -56,7 +56,11 @@ def support_geo_for(world, goal):
     """the support geometry of the goal landing + `bounds` when the backend has them (a set backend: the support row is then the minimum over every member, checks/support.py); the truth backend
     adds nothing (same pattern as rule1_contents.Ctx.support_geo)."""
     from world_model.v2.backends import base_route as BR
-    be = BR.default_backend()
+    if CS.is_set_world(world):                                                    # a set world always reads the set backend (fixed-base tasks too: the support rectangle = the set's, never the midpoint scene's)
+        from world_model.v2.backends import geom_world as GW
+        be = GW
+    else:
+        be = BR.default_backend()
     geo = be.support_geo(world, goal)
     fb = getattr(be, "support_geo_bounds", None)
     return dict(geo, bounds=fb(world, goal)) if callable(fb) else geo
@@ -88,8 +92,13 @@ def _admit_one(task: str, cell, world, spec, path: AD.PathSamples, planner: str,
         d[:2] = end_xy - be.o_ref()[:2]
         path = AD.PathSamples(path.offs, path.per_seg, path.cap, d)
     geo = None
-    if t.base:
-        geo = support_geo_for(world, t.goal_support)
+    if t.base or CS.is_set_world(world):                 # a set world's support row holds for EVERY member (bounds: centre / yaw / lower size, crate pose / yaw / lower footprint), never for the midpoint support only
+        from world_model.v2.core.geometry import GeometryMissing
+        try:
+            geo = support_geo_for(world, t.goal_support)
+        except GeometryMissing as e:                    # the bounds cannot be formed: refused by name, never the midpoint row
+            from world_model.v2.backends.carry import carry_cert as CCT
+            return CCT.refused_static(task, cell, spec, f"support_dest: the support bounds are not available (MISSING): {e}")
     adm = AD.admit(t, spec, path, be, (sup["x"], sup["y"], geo) if geo else (sup["x"], sup["y"]))
     rows = {}
     by_name = {r.name[len("torque_payload["):-1]: r for r in adm.rows if r.name.startswith("torque_payload[")}

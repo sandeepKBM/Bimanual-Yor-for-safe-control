@@ -41,7 +41,7 @@ def support_row(t: TaskDef, dest_xy, sup_x, sup_y, empty_mass, empty_com, conten
     the smallest signed distance to the 8 half-planes (identical to the axis-aligned numbers when both yaws are 0 and the footprint is TaskDef.shape)."""
     dest = np.asarray(dest_xy, float)[:2]
     bnd = geo.get("bounds") if geo else None
-    if bnd is not None and isinstance(t.shape, Rect):
+    if bnd is not None and isinstance(t.shape, (Rect, Disc)):
         miss = [k for k in _BKEYS if k not in bnd]
         if miss:
             return _missing_row(miss)
@@ -172,8 +172,10 @@ def rect_margin_corners(d, e, half, yaw, yaw_hw):
 
 
 def _support_row_set(t, dest, sup_x, sup_y, empty_mass, empty_com, contents, geo, b):
-    """support_row over every member of the measured geometry box (module doc).  Rect shapes only (a disc keeps the point row: no set backend for pots)."""
-    fx, fy = (float(v) for v in b["footprint_lo"])
+    """support_row over every member of the measured geometry box (module doc).  Rect: the object's lower footprint; Disc (pot): the bottom disc of radius shape.r (a fixed model, the COM offset must stay
+    inside it: yaw-free in the object frame), the support faces are the same."""
+    disc = t.shape.r if isinstance(t.shape, Disc) else None
+    fx, fy = (2 * disc, 2 * disc) if disc is not None else (float(v) for v in b["footprint_lo"])
     hx, hy = fx / 2, fy / 2
     hs = np.asarray(b["sup_half_lo"], float)
     sup_c = np.asarray(geo.get("sup_centre") if geo.get("sup_centre") is not None else ((sup_x[0] + sup_x[1]) / 2, (sup_y[0] + sup_y[1]) / 2), float)
@@ -187,9 +189,9 @@ def _support_row_set(t, dest, sup_x, sup_y, empty_mass, empty_com, contents, geo
         if not M > 0.0:
             raise ValueError(f"support_row: total mass {M} (empty {empty_mass} + contents {pi[0]}); the COM is undefined")
         off = (empty_mass * com_e[:2] + pi[1:3]) / M                                        # c_tot - dest in the OBJECT frame
-        arc = 2.0 * float(np.linalg.norm(off)) * math.sin(yhw / 2.0)                        # MODEL: R(yaw) off over yaw0 +- yhw stays within this of R(yaw0) off, per axis
+        arc = 2.0 * float(np.linalg.norm(off)) * math.sin(min(yhw, math.pi) / 2.0)                        # MODEL: R(yaw) off over yaw0 +- yhw stays within this of R(yaw0) off, per axis
         m_sup = rect_margin(dest + _rot(obj_yaw) @ off - sup_c, e_sup + arc, hs, sup_yaw, float(b["sup_yaw_hw"]))
-        m_obj = rect_margin(off, (0.0, 0.0), (hx, hy), 0.0, 0.0)                            # COM and footprint turn together: yaw-free in the object frame
+        m_obj = rect_margin(off, (0.0, 0.0), (hx, hy), 0.0, 0.0) if disc is None else disc - float(np.linalg.norm(off))      # COM and footprint turn together: yaw-free in the object frame
         marg = min(m_sup, m_obj)
         if marg < worst or marg != marg:
             worst, worst_v = float(marg), dict(m=round(float(pi[0]), 3), c=(pi[1:4] / max(pi[0], 1e-9)).round(4).tolist(), face="support" if m_sup <= m_obj else "object")

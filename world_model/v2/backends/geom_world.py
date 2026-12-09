@@ -715,8 +715,24 @@ def place_pose_xy(world):
     return BSW.place_pose_xy(point_world(world))
 
 
+def _support_geo_fixed(world, goal_support):
+    """MODEL: the support row's geo of a FIXED-base task (no base turn): the goal support = the SET's oriented rectangle (midpoint centre / size / yaw of its entity, not the sim scene's axis-aligned
+    point support) and the carried object's midpoint yaw; the row's `bounds` (support_geo_bounds) carry the half-widths."""
+    sups = geo_bounds(world)["supports"]
+    if goal_support not in sups:
+        raise GeometryMissing(f"support_geo: goal support {goal_support!r} is not a support of the set (have {sorted(sups)})")
+    sb = sups[goal_support]
+    fb = field_bounds(world, sb["entity"])
+    ob = object_box(world)
+    return dict(sup_yaw=float(sb["yaw"]), sup_centre=tuple(float(v) for v in sb["centre"]), sup_half=(0.25 * (fb["sx"][0] + fb["sx"][1]), 0.25 * (fb["sy"][0] + fb["sy"][1])),
+                obj_yaw=float((ob["yaw"] + np.pi) % (2 * np.pi) - np.pi),
+                footprint=(2 * ob["half"][0], 2 * ob["half"][1]) if hasattr(point_world(world), "box_outer") else None)
+
+
 @_guard
 def support_geo(world, goal_support):
+    if is_fixed(world):
+        return _support_geo_fixed(world, goal_support)
     _episode(world)
     return BSW.support_geo(point_world(world), goal_support)
 
@@ -810,7 +826,8 @@ def support_geo_bounds(world, goal_support):
     """the `bounds` of checks/support.support_row for the GOAL landing: the support's centre / yaw / lower size, the crate's lower footprint and yaw half-width, and the crate's
     position half-widths carried through the base turn (|R(turn)| hw: the route is exact, only where the crate starts is uncertain)."""
     gb = geo_bounds(world)
-    return _bounds_dict(gb["supports"][goal_support], gb["crate"], _abs_rot_hw(gb["crate"]["pos_hw"], _turn(world)))
+    turn = 0.0 if is_fixed(world) else _turn(world)               # a fixed-base task has no base turn: the crate lands where it started + the plan's displacement
+    return _bounds_dict(gb["supports"][goal_support], gb["crate"], _abs_rot_hw(gb["crate"]["pos_hw"], turn))
 
 
 @_guard
