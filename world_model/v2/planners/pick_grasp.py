@@ -232,7 +232,7 @@ class _Ctx:
         self.srs = {}
         for s in arms:
             a = SRSArm(m, s)
-            a.refresh_base(self.pc.d)                 # base pose of the snapshot
+            a.refresh_base(self.pc.d, sync_fk=True)   # base pose AND base / lift joints of the snapshot (the IK frame and the FK residual frame agree)
             self.srs[s] = a
         pf = [self.pc.hand_extents(s) for s in arms]
         self.hand = hand_geom(min(p[0] for p in pf), min(p[1] for p in pf))

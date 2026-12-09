@@ -18,9 +18,10 @@ from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN
 TABLE_TOP = 0.76          # same table height as the pan / contents scenes (core/worlds/pan.py)
 
 
-def build(box_half, box_xy, table_top=TABLE_TOP, table_half=(0.30, 0.45), table_cx=0.5, mass=0.3, obstacles=()):
-    """-> model, data, PickTarget-centre z.  The NERO robot on the fixed-base YOR body, a floor, a table, the object as a free box body 'obj'."""
-    spec = mujoco.MjSpec.from_string(BV.variant_xml(base="fixed", tau=C.tau_limits()))
+def build(box_half, box_xy, table_top=TABLE_TOP, table_half=(0.30, 0.45), table_cx=0.5, mass=0.3, obstacles=(), lift=0.0, base_move=None):
+    """-> model, data, PickTarget-centre z.  The NERO robot on the fixed-base YOR body, a floor, a table, the object as a free box body 'obj'.
+    lift > 0: the lift variant with both sliders at `lift` m.  base_move = (dx, dy, dyaw): the swerve variant with its floating base moved from its start pose."""
+    spec = mujoco.MjSpec.from_string(BV.variant_xml(base="fixed" if base_move is None else "swerve", lift=lift > 0.0, tau=C.tau_limits()))
     W = spec.worldbody
     W.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05], contype=1, conaffinity=1)
     W.add_geom(name="pick_table_top", type=mujoco.mjtGeom.mjGEOM_BOX, size=[table_half[0], table_half[1], 0.01], pos=[table_cx, box_xy[1], table_top - 0.01],
@@ -33,6 +34,15 @@ def build(box_half, box_xy, table_top=TABLE_TOP, table_half=(0.30, 0.45), table_
         W.add_geom(name=f"obstacle{i}", type=mujoco.mjtGeom.mjGEOM_BOX, size=list(hs), pos=list(pos), contype=1, conaffinity=1)
     m = spec.compile()
     d = mujoco.MjData(m)
+    if lift > 0.0:
+        for j in ("Slider_1", "Slider_2"):
+            d.qpos[m.joint(j).qposadr[0]] = lift
+    if base_move is not None:
+        a = m.joint("floating_base").qposadr[0]
+        d.qpos[a], d.qpos[a + 1] = d.qpos[a] + base_move[0], d.qpos[a + 1] + base_move[1]
+        qz = np.array([np.cos(base_move[2] / 2), 0.0, 0.0, np.sin(base_move[2] / 2)])
+        q0 = d.qpos[a + 3:a + 7].copy()
+        mujoco.mju_mulQuat(d.qpos[a + 3:a + 7], qz, q0)
     mujoco.mj_forward(m, d)
     return m, d, zc
 
@@ -195,3 +205,15 @@ def test_e_obstacle_over_object():
     assert isinstance(r, PG.PickRefusal) and r.code == "COLLISION"
     assert r.evidence["best_attempt_clearance_m"] < CLEARANCE_MIN
     assert any("obstacle" in k for k in r.evidence["fail_pairs"]), r.evidence["fail_pairs"]           # the cage is among the recorded blockers
+
+
+def test_p1_lift_and_moved_base():
+    """the IK residual check runs in the snapshot's own base / lift frame: a reachable target is planned with the lift raised and with a moved swerve base."""
+    for tag, kw in (("lift 0.05", dict(lift=0.05, table_top=TABLE_TOP + 0.10)),      # two sliders of 0.05 m: the arm base is 0.10 m higher, so is the table
+                    ("base moved", dict(base_move=(-0.04, 0.0, 0.1)))):
+        m, d, zc = build(MUG, MUG_XY, **kw)
+        r = PG.plan_pick(m, d, target_of(MUG, MUG_XY, zc), arms=("right",))
+        print(f"\n(p1 {tag}) {type(r).__name__} {getattr(r, 'why', '')[:150]}")
+        assert isinstance(r, PG.GraspPlan), (tag, r)
+        n = recheck_with_mujoco(m, d, r)                                  # the waypoints and the grasp TCP hold in the snapshot's own frame
+        assert n > 0
