@@ -329,6 +329,12 @@ def probe_group(target, entities=None):
     return g if entities is None else tuple(e for e in g if e in entities)
 
 
+def scene_reading(f, value, err, noise_model, n, note):
+    """the Reading of one measured field of the scene probe.  A yaw is folded (the error table's yaw entry is a FOLDED error, mod YAW_PERIOD, as runs/geom_noise_study._err): its Reading is read
+    modulo the period, so a v +- err that crosses the fold boundary covers the whole period instead of a linear interval that can miss the truth."""
+    return G.Reading(probe="measure_scene", value=value, err=float(err), guarantee="sampled", noise_model=noise_model, n=n, source="MEASURED", note=note, fold=G.YAW_PERIOD if f == "yaw" else None)
+
+
 def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None, n_table=None, clouds=None, probe_entity=None, scene_entities=None, task=None, missing=None):
     """fill `gs` from the four room cameras: one Reading per derived field of every entity of `gs` that has a sim target (name or mapping[name]) AND an error-table entry.  Fail closed: no table entry,
     no reading, no field.  -> list of (entity, field, Reading).  Never reads the true box (m / d only render and segment).
@@ -366,8 +372,7 @@ def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None,
                 continue
             cids = sorted(set(re.findall(r"C\d+", rec["how"])))
             tag = f"MEASURED+MODEL({','.join(cids)})" if cids else "MEASURED"      # D-M4: derived through assumed contacts -> MODEL part named (G.Reading.source stays in its vocabulary)
-            r = G.Reading(probe="measure_scene", value=rec["value"], err=float(tab[f]), guarantee="sampled", noise_model=nm, n=ntab.get(f), source="MEASURED",
-                          note=f"{tag}: {rec['how']} (MODEL contacts C1-C11 of adapters/geom_probe_run.py)")
+            r = scene_reading(f, rec["value"], tab[f], nm, ntab.get(f), f"{tag}: {rec['how']} (MODEL contacts C1-C11 of adapters/geom_probe_run.py)")
             gs.add_reading(e, f, r)
             out.append((e, f, r))
     return out

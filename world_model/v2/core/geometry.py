@@ -20,6 +20,7 @@ from dataclasses import dataclass, field as dc_field
 from world_model.v2.core.interval import Interval
 
 FIELDS = ("cx", "cy", "cz", "sx", "sy", "sz", "yaw")     # m, m, m (box centre height), m, m, m (full sizes), rad about +z
+YAW_PERIOD = math.pi / 2     # MODEL: a measured box yaw is known modulo this (the noise study folds the yaw error and the truth mod 90 deg into [-pi/4, pi/4): runs/geom_noise_study._fold / _err)
 KINDS = ("object", "support", "obstacle")
 ROLES = ("carried", "goal_support", "start_support")
 SOURCES = ("MEASURED", "MODEL")
@@ -50,10 +51,13 @@ class Reading:
     n: "int | None" = None      # sample count behind err
     source: str = "MEASURED"    # "MEASURED" | "MODEL"
     note: str = ""
+    fold: "float | None" = None  # the period the value is read modulo (YAW_PERIOD for a yaw): err is a FOLDED error, so the true value is v +- err modulo `fold`
 
     def __post_init__(self):
         if not (math.isfinite(self.value) and math.isfinite(self.err) and self.err >= 0):
             raise ValueError(f"reading {self.probe!r}: need finite value and err >= 0 (got {self.value}, {self.err})")
+        if self.fold is not None and not (math.isfinite(self.fold) and self.fold > 0):
+            raise ValueError(f"reading {self.probe!r}: fold must be a positive period (got {self.fold})")
         if self.guarantee not in GUARANTEES:
             raise ValueError(f"unknown guarantee {self.guarantee!r}; have {GUARANTEES}")
         if self.source not in SOURCES:
@@ -61,17 +65,29 @@ class Reading:
 
     @property
     def interval(self) -> Interval:
-        return Interval(self.value - self.err, self.value + self.err)
+        """[value - err, value + err].  A folded reading (fold = P) is known modulo P: the value is taken into [-P/2, P/2); when v +- err leaves that range (a fold boundary is crossed, or err >= P/2)
+        the true value (folded into the same range) may sit on either side, so the interval is the whole range [-P/2, P/2] (the one interval that covers both pieces; never narrower)."""
+        v, e = self.value, self.err
+        if self.fold is not None:
+            P = float(self.fold)
+            if not -P / 2 <= v < P / 2:
+                v = (v + P / 2) % P - P / 2          # only an out-of-range value is moved (an in-range one keeps its bits)
+            if v - e < -P / 2 or v + e > P / 2:
+                return Interval(-P / 2, P / 2)
+        return Interval(v - e, v + e)
 
     def to_json(self) -> dict:
-        return {"probe": self.probe, "value": self.value, "err": self.err, "guarantee": self.guarantee,
-                "noise_model": self.noise_model, "n": self.n, "source": self.source, "note": self.note}
+        out = {"probe": self.probe, "value": self.value, "err": self.err, "guarantee": self.guarantee,
+               "noise_model": self.noise_model, "n": self.n, "source": self.source, "note": self.note}
+        if self.fold is not None:
+            out["fold"] = self.fold                                  # absent = unfolded (every record written before the fold existed reads back unchanged)
+        return out
 
     @staticmethod
     def from_json(d) -> "Reading":
         return Reading(probe=d["probe"], value=float(d["value"]), err=float(d["err"]), guarantee=d["guarantee"],
                        noise_model=d.get("noise_model", ""), n=d.get("n"), source=d.get("source", "MEASURED"),
-                       note=d.get("note", ""))
+                       note=d.get("note", ""), fold=d.get("fold"))
 
 
 @dataclass
