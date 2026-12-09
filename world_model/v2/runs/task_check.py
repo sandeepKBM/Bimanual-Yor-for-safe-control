@@ -161,8 +161,8 @@ def measured(task):
         import json
         from world_model.v2.backends import geom_probe_run as GPR
         from world_model.v2.runs.carry import geom_loop as GL
-        path = GL.err_table_path("clean")
         kind = GPR.scene_kind(task)
+        path = GL.err_table_path("clean") if kind is None else GL.scene_err_table_path("clean")
         try:
             tab = json.loads(path.read_text())
             has = ("crate" in tab) if kind is None else any(k.startswith(kind + ":") for k in tab)
