@@ -23,13 +23,13 @@ import re
 
 CHOSEN, NO_SCAN, NO_MATCH, AMBIGUOUS = "CHOSEN", "NO_SCAN", "NO_MATCH", "AMBIGUOUS"
 
-# ---- ASSUMED data (chosen by the author, not measured, not yet user-approved; listed in the report) ----------------------------------
-# ASSUMED: words that carry no object meaning in a pick command (dropped before matching).
+# ---- USER 2026-12-09 data (src: the user approved these lists: "approved for those words") -------------------------------------------
+# USER 2026-12-09: words that carry no object meaning in a pick command (dropped before matching).
 FILLER = frozenset("""the a an pick up grab take get fetch bring me please that this it object thing one to of my on from can you
                       i want would like select choose find hand give""".split())
-# ASSUMED: synonym groups; every word maps to the first word of its group.  A group is used only when no label matches exactly.
+# USER 2026-12-09: synonym groups; every word maps to the first word of its group.  A group is used only when no label matches exactly.
 SYNONYM_GROUPS = (("mug", "cup"), ("bottle", "flask"), ("box", "cube", "carton"), ("crate", "case"), ("basket", "bin"))
-# ASSUMED: attribute words.  SIDE is read from the box centre against the image centre; COLOUR needs a `color`/`colour` on the proposal.
+# USER 2026-12-09: attribute words.  SIDE is read from the box centre against the image centre; COLOUR needs a `color`/`colour` on the proposal.
 SIDES = ("left", "right")
 COLOURS = frozenset("red green blue yellow orange purple pink white black grey gray brown".split())
 # ----------------------------------------------------------------------------------------------------------------------------------------
