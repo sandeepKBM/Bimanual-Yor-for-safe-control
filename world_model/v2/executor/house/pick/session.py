@@ -68,10 +68,12 @@ class PickSession:
         self._ids = {}                    # id -> last centroid (stable ids across refreshes)
         self._next_id = 1
         self._fut_prop = None
+        self._fut_prop_gen = 0            # the _prop_gen the running scan was started under
         self._snap_req = False
         self._snap = None
         self._sel = None                  # requested id
         self._plan_fut = None
+        self._plan_fut_gen = 0            # the _plan_gen the latest plan job was started under
         self._plan_gen = 0                # bumped by request and cancel; a plan job commits only if its generation is current
         self._wp = None
         self._plan_info = None
@@ -98,14 +100,15 @@ class PickSession:
             mujoco.mj_copyData(d, m, sim.d)
             snap = dict(d=d, base=sim.pose().copy(), lift=sim.lift_actual(), t=sim.t, sim_m=m, robot_geom=np.array(sim.robot_geom, bool), ctl=sim.ctl, gen=self._prop_gen)
             self._snap = snap
+            self._fut_prop_gen = snap["gen"]
             self._fut_prop = self._ex.submit(self._propose_job, snap)
         if blocking:
             self._fut_prop.result(timeout=timeout)
         return self.proposals()
 
     def propose_busy(self):
-        """a scan is running in the worker (a new propose() call is then dropped)."""
-        return self._fut_prop is not None and not self._fut_prop.done()
+        """a scan of the CURRENT generation is running in the worker (a new propose() call is then dropped).  A scan started before reset() does not count: it will not publish, and a new scan may start behind it."""
+        return self._fut_prop is not None and not self._fut_prop.done() and self._fut_prop_gen == self._prop_gen
 
     def proposals(self):
         with self._lock:
@@ -127,6 +130,9 @@ class PickSession:
 
     def _propose_job(self, snap):
         t0 = time.time()
+        with self._lock:
+            if snap.get("gen", self._prop_gen) != self._prop_gen:
+                return                    # reset() came while this scan was queued: skip the work (bounds the stale scans to the one already running)
         try:
             cam = self._ensure_cam(snap)
             mujoco.mj_copyData(cam.d, cam.m, snap["d"])
@@ -156,7 +162,8 @@ class PickSession:
             self._t.update(render_ms=round((t2 - t1) * 1000, 1), geometry_ms=round((t3 - t2) * 1000, 1), propose_ms=round((time.time() - t0) * 1000, 1))
         except Exception as e:      # noqa: BLE001
             import traceback
-            self._error = f"propose: {type(e).__name__}: {str(e)[:200]}"
+            if snap.get("gen", self._prop_gen) == self._prop_gen:
+                self._error = f"propose: {type(e).__name__}: {str(e)[:200]}"
             self.log(traceback.format_exc())
             raise
 
@@ -256,8 +263,8 @@ class PickSession:
         """start the pick of proposal `obj_id`.  False if unknown / busy."""
         with self._lock:
             tgt = next((p for p in self._props if p["id"] == obj_id), None)
-        if tgt is None or not tgt.get("feasible", True) or self._skill is not None and self._skill.state not in ("FAILED", "DONE_RELEASED") or (self._plan_fut is not None and not self._plan_fut.done()):
-            return False
+        if tgt is None or not tgt.get("feasible", True) or self._skill is not None and self._skill.state not in ("FAILED", "DONE_RELEASED") or (self._plan_fut is not None and not self._plan_fut.done() and self._plan_fut_gen == self._plan_gen):
+            return False                  # a plan job whose generation was discarded (cancel / reset) does not block: its result is ignored by _commit_plan
         with self._lock:
             self._plan_gen += 1
             gen = self._plan_gen
@@ -266,6 +273,7 @@ class PickSession:
             self._error = None
             self._wp = None
             self._skill = None
+        self._plan_fut_gen = gen
         self._plan_fut = self._ex.submit(self._plan_job, tgt, self._latest_snapshot(), gen)
         return True
 
@@ -292,6 +300,10 @@ class PickSession:
 
     def _plan_job(self, tgt, snap, gen=None):
         t0 = time.time()
+        with self._lock:
+            if gen is not None and gen != self._plan_gen:
+                self._events.append("plan discarded (cancelled)")
+                return                    # cancelled / superseded while queued: skip the work (the worker has one thread, so at most one discarded job is ever running)
         try:
             scr = SK.Scratch(types_sim(snap))
             self.refresh_decisions()
