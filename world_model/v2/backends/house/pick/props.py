@@ -112,16 +112,40 @@ FINGER_OPEN = 0.035
 
 def set_ready(rig):
     """task="pick": put the arms in READY_Q with open fingers (and make it the controller's hold/reference pose).  Called by TeleopSim before the controller is built."""
-    from world_model.v2.backends.house import build as B
-    m, d = rig.m, rig.d
-    for side, names in (("left", B.LEFT_J), ("right", B.RIGHT_J)):
-        qa, _, _ = B._jaddr(m, names)
-        d.qpos[qa] = READY_Q[side]
-        for k, sg in ((7, 1.0), (8, -1.0)):
-            d.qpos[m.jnt_qposadr[m.joint(f"{side}_arm_joint{k}").id]] = sg * FINGER_OPEN
-            d.ctrl[m.actuator(f"{side}_arm_joint{k}_pos").id] = sg * FINGER_OPEN
-    rig.info["hold_q"] = {k: list(v) for k, v in READY_Q.items()}
+    m, d, arm = rig.m, rig.d, rig.arm
+    ready = READY_Q if arm.kind == "piper" else _nero_ready_q(rig)
+    for side in ("left", "right"):
+        qa, _ = arm.addrs(m, side)
+        d.qpos[qa] = ready[side]
+        opening = FINGER_OPEN if arm.kind == "piper" else arm.finger_open
+        arm.set_fingers(m, d, side, opening)
+        arm.set_finger_ctrl(m, d, side, opening)
+    rig.info["hold_q"] = {k: list(v) for k, v in ready.items()}
+    rig.info["ready_q"] = {k: list(v) for k, v in ready.items()}
     mujoco.mj_forward(m, d)
+
+
+READY_SITE = dict(x=0.40, y_centre=-0.21, y_half=0.20, z=0.85)     # ASSUMED NERO READY: jaws down, jaw axis y.  The Piper READY (x 0.36, y +-0.30, z 0.95) has NO in-limit NERO SRS solution (grid scan 11-09: every z >= 0.95 and every x 0.50 fail; x 0.30-0.40, y +-0.10..0.20 at z 0.85 solve); site 0.17 m above the pick table top
+
+
+def _nero_ready_q(rig):
+    """NERO READY pose: the SRS IK solution of the same hand targets READY_Q was solved for (jaws down, jaw axis y, site at READY_SITE), seeded on the
+    hold pose and nearest to it.  Raises when a side has no in-limit solution (the arms of that kind cannot take that READY pose)."""
+    from world_model.v2.backends.house import arms as AR
+    m, d, info = rig.m, rig.d, rig.info
+    sp, yaw = np.array(info["spawn"]), info["yaw"]
+    c, s = math.cos(yaw), math.sin(yaw)
+    out = {}
+    for side, sg in (("left", 1.0), ("right", -1.0)):
+        loc = np.array([READY_SITE["x"], READY_SITE["y_centre"] + sg * READY_SITE["y_half"]])
+        hand = np.array([sp[0] + c * loc[0] - s * loc[1], sp[1] + s * loc[0] + c * loc[1], READY_SITE["z"]])
+        app = np.array([0.0, 0.0, -1.0])
+        jaw = np.array([-s, c, 0.0])                                       # robot y axis in the world
+        q = AR.nero_solve_near(m, d, side, hand, app, jaw, seed=np.array(info["hold_q"][side]))
+        if q is None:
+            raise RuntimeError(f"arms=nero: no in-limit IK solution for the {side} READY pose (site {loc.tolist()} z {READY_SITE['z']}, jaws down)")
+        out[side] = q.tolist()
+    return out
 
 
 def place_props(m, d, spawn_xy, yaw, overrides=None):

@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import mujoco
 
+from world_model.v2.backends.house import arms as AR
 from world_model.v2.backends.house.teleop import sim as S
 from world_model.v2.backends.house.grasp.hands import HandServo
 from world_model.v2.planners.house.pick import ik as IK
@@ -118,7 +119,7 @@ class Scratch:
         self.arm_geom = anc[sim.m.geom_bodyid]
         self.lq, self.rq = np.asarray(sim.ctl.lq), np.asarray(sim.ctl.rq)
         self.qL0, self.qR0 = sim.d.qpos[self.lq].copy(), sim.d.qpos[self.rq].copy()
-        self.fing = {s: [int(sim.m.jnt_qposadr[sim.m.joint(f"{s}_arm_joint{k}").id]) for k in (7, 8)] for s in SIDES}
+        self.fing = {s: [int(sim.m.jnt_qposadr[sim.m.joint(n).id]) for n in AR.arm_desc().finger_joint_names(s)] for s in SIDES}     # arm description (Piper joint7 / joint8)
 
     fingers = PP.FINGER_OPEN                      # finger opening used by the collision checks (bimanual plans set 0: closed paddles)
 
@@ -127,7 +128,10 @@ class Scratch:
         m, d = self.m, self.d
         d.qpos[self.lq], d.qpos[self.rq] = qL, qR
         for s in SIDES:
-            d.qpos[self.fing[s][0]], d.qpos[self.fing[s][1]] = fingers, -fingers
+            if AR.arm_desc().kind == "piper":
+                d.qpos[self.fing[s][0]], d.qpos[self.fing[s][1]] = fingers, -fingers
+            else:                                         # NERO: opening fraction (the Piper default `PP.FINGER_OPEN` = open -> the arm row's open fraction)
+                AR.arm_desc().set_fingers(m, d, s, AR.arm_desc().finger_open if fingers == PP.FINGER_OPEN else fingers)
         mujoco.mj_forward(m, d)
         bad = []
         for i in range(d.ncon):
@@ -389,8 +393,9 @@ class PickSkill:
         d, m = self.sim.d, self.sim.m
         out = {}
         for s in SIDES:
-            q7 = float(d.qpos[m.jnt_qposadr[m.joint(f"{s}_arm_joint7").id]])
-            q8 = float(d.qpos[m.jnt_qposadr[m.joint(f"{s}_arm_joint8").id]])
+            n7, n8 = AR.arm_desc().finger_joint_names(s)
+            q7 = float(d.qpos[m.jnt_qposadr[m.joint(n7).id]])
+            q8 = float(d.qpos[m.jnt_qposadr[m.joint(n8).id]])
             out[s] = (q7, q8)
         return out
 
@@ -401,8 +406,7 @@ class PickSkill:
     def _write_fingers(self):
         d, m = self.sim.d, self.sim.m
         for s in SIDES:
-            d.ctrl[m.actuator(f"{s}_arm_joint7_pos").id] = self.fq[s]
-            d.ctrl[m.actuator(f"{s}_arm_joint8_pos").id] = -self.fq[s]
+            AR.arm_desc().set_finger_ctrl(m, d, s, self.fq[s])             # Piper: joint7 = +fq, joint8 = -fq
 
     def _slew_fingers(self, target, sides=None):
         dq = V_CLOSE * TICK
@@ -547,7 +551,7 @@ class PickSkill:
         elif st == "RETREAT":
             self.hs.active = False
             self._slew_fingers(PP.FINGER_OPEN)
-            rem = self._slew_ref({s: np.asarray(PP.READY_Q[s], float) for s in self.arms})
+            rem = self._slew_ref({s: np.asarray(PP.READY_Q[s] if AR.arm_desc().kind == "piper" else self.sim.rig.info["ready_q"][s], float) for s in self.arms})
             if rem < 1e-6 and el > 0.5:
                 self._enter("FAILED" if self.fail is not None else "DONE_RELEASED")      # a recovered failure keeps its code and ends FAILED (also when a cancel came meanwhile)
         self._write_fingers()
