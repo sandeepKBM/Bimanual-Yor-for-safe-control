@@ -184,6 +184,7 @@ class _Run:
         self.phase = "geometry"
         prompt0 = PR.geo_first_prompt(task)
         prompt, kind = prompt0, "geometry"
+        prev_sig = None                                                # (missing pairs, measured pairs) of the previous geometry_missing round
         while True:
             self.phase = "geometry"
             res = self.ask(kind, prompt, self.paths)
@@ -231,6 +232,12 @@ class _Run:
                 self.rec["geometry"].setdefault("geometry_missing", []).append(dict(i=self.plan_bud.used, fields=miss, why=str(e)[:200]))
                 if not miss:                        # an uncovered scene box: the message names sim geoms, which never go to the model: refuse
                     raise _Refuse("geometry_missing", f"compose(strict): {e}", "set_world", model_visible=False)
+                sig = (frozenset(miss), frozenset(self.measured_pairs()))
+                if sig == prev_sig:                 # the re-ask added no reading and the missing set is unchanged: the probes re-run on the same stored clouds cannot give these fields, so another re-ask only burns the budget
+                    named = [f"{n}.{f}" for n, f in miss]
+                    raise _Refuse("geometry_missing", f"{len(miss)} (entity, field) pairs have no reading and the previous round (a re-ask) added none: {named}"[:560], "set_world",
+                                  model_visible=True, missing=[list(m) for m in miss], rounds=self.plan_bud.used)
+                prev_sig = sig
                 prompt, kind = PR.geo_rejection_prompt("geometry_missing", miss, prompt=prompt0, reply=text), "geometry_missing"
                 continue
             return
@@ -238,6 +245,10 @@ class _Run:
     def missing_pairs(self):
         from world_model.v2.core.geometry import FIELDS
         return [(n, f) for n, e in self.gs.entities.items() for f in FIELDS if e.fields[f].status != "ok"]
+
+    def measured_pairs(self):
+        from world_model.v2.core.geometry import FIELDS
+        return [(n, f) for n, e in self.gs.entities.items() for f in FIELDS if e.fields[f].status == "ok"]
 
     def build_gw(self):
         from world_model.v2.backends import geom_world as GW
