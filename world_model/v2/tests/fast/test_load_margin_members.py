@@ -63,3 +63,21 @@ def test_the_margin_has_the_z_term_2_cz_hw_plus_sz_hw():
     z = 2 * c["z_hw"] + 0.5 * (c["size_hi"][2] - c["size_lo"][2])
     diag = 0.5 * math.hypot(c["size_hi"][0], c["size_hi"][1])
     assert GW.load_margin(gw) == pytest.approx(math.hypot(c["pos_hw"][0], c["pos_hw"][1], z) + diag * c["yaw_hw"])
+
+
+def test_a_set_world_without_a_margin_fails_closed():
+    """collision_rows.load_margin_of: a GeomWorld under the truth backend (base_sweep.load_margin = 0) or a backend without the call raises; it never answers 0.0 for a set."""
+    import types
+
+    from world_model.v2.backends import base_route as BR
+    from world_model.v2.backends import collision_rows as RCOL
+    gw = _gw()
+    inp = types.SimpleNamespace(task_name="box", task="box", world=gw)
+    with pytest.raises(RuntimeError, match="set world"):
+        RCOL.load_margin_of(inp)                                           # the truth backend is active
+    with pytest.raises(RuntimeError, match="set world"):
+        with BR.use_backend(types.SimpleNamespace()):                      # a backend with no load_margin
+            RCOL.load_margin_of(inp)
+    with BR.use_backend(GW):
+        assert RCOL.load_margin_of(inp) == pytest.approx(GW.load_margin(gw))
+    assert RCOL.load_margin_of(types.SimpleNamespace(task_name="box", task="box", world=None)) == 0.0          # a sim world / None: the truth backend's 0 stands

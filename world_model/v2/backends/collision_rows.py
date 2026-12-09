@@ -149,13 +149,20 @@ def d_min_table():
 
 def load_margin_of(inp):
     """M3: [m] by which the carried crate of the measured set can sit from the POINT pose the scene (the grown scene of a set backend) holds it at: the geometry backend's load_margin(world).
-    0.0 for the truth backend, for a test double without the call and for a non-base task whose world is a sim world (a fixed-base task's measured set world, a GeomWorld, takes the margin too)."""
+    0.0 for a sim world (truth backend: the crate is the drawn one, no set).  A SET world (GeomWorld, a fixed-base task's too) has no margin-free reading: when the active backend is the truth backend
+    (base_sweep.load_margin = 0) or has no `load_margin`, this RAISES (a set row with no margin would be unsound), it never returns 0."""
     from world_model.v2.backends import contents_specs as CSP
-    if not TK.is_base_task(getattr(inp, "task_name", inp.task)) and not CSP.is_set_world(getattr(inp, "world", None)):
+    world = getattr(inp, "world", None)
+    is_set = CSP.is_set_world(world)
+    if not TK.is_base_task(getattr(inp, "task_name", inp.task)) and not is_set:
         return 0.0
     from world_model.v2.backends import base_route as BR
+    from world_model.v2.backends import base_sweep as BSW
     be = BR.default_backend()
     f = getattr(be, "load_margin", None)
+    if is_set and (f is None or be is BSW):
+        raise RuntimeError(f"load_margin_of: a set world (task {getattr(inp, 'task_name', None)!r}) needs the set backend's load margin, but the active backend {getattr(be, '__name__', be)!r} "
+                           "has " + ("none" if f is None else "the truth backend's 0") + " (fail closed: a set row without its crate-set margin is unsound)")
     return float(f(inp.world)) if f is not None else 0.0
 
 

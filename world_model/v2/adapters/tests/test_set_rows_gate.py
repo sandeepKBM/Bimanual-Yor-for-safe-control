@@ -327,7 +327,11 @@ def test_collision_class_margin():
     with BR.use_backend(GW):
         t = RCOL.d_min_table_for(inp)
     assert t["obj_world"] == pytest.approx(base["obj_world"] + GW.load_margin(gw)) and t["arm_world"] == base["arm_world"] and t["arm_arm"] == base["arm_arm"]
-    assert RCOL.load_margin_of(types.SimpleNamespace(task_name="box", task="box", world=gw)) == 0.0          # a fixed-base task: never
+    with pytest.raises(RuntimeError, match="set world"):                       # a set world under the truth backend has no margin: fail closed, never 0.0
+        RCOL.load_margin_of(types.SimpleNamespace(task_name="box", task="box", world=gw))
+    with pytest.raises(RuntimeError, match="set world"):                       # a backend without the call
+        with BR.use_backend(types.SimpleNamespace()):
+            RCOL.load_margin_of(types.SimpleNamespace(task_name="box", task="box", world=gw))
 
 
 def _route_poses(gw):
