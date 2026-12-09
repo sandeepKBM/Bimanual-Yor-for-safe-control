@@ -1,6 +1,6 @@
-"""nero/contents/run3_geo.py -- Run 3: the geometry-mode loop (geom_loop.run_world_geo) over worlds of box_bookcase.  SIMULATION ONLY.   (G6, 11-20)
+"""nero/contents/run3_geo.py -- Run 3: the geometry-mode loop (geom_loop.run_world_geo) over worlds of a carry task (--task, required).  SIMULATION ONLY.   (G6, 11-20)
 
-  python -m world_model.v2.runs.carry.run3_geo --worlds 0-9 --spec mock:geo:ok --noise clean --out <dir> [--resume] [--offline] [--cache DIR] [--noise-seed-base 1000] [--procs N] [--timeout-s S]
+  python -m world_model.v2.runs.carry.run3_geo --task <task> --worlds 0-9 --spec mock:geo:ok --noise clean --out <dir> [--resume] [--offline] [--cache DIR] [--noise-seed-base 1000] [--procs N] [--timeout-s S]
   python -m world_model.v2.runs.carry.run3_geo --out <dir> --summarize          # regenerate SUMMARY.md / summary.json from <dir>/worlds/*.json
 
 One LLM call at a time: a live spec (claude: / codex:) runs the worlds sequentially in this process (--procs > 1 is refused).  A mock spec may use --procs N (spawn Pool, maxtasksperchild = 3).
@@ -8,8 +8,8 @@ Output: <out>/CONFIG.json, <out>/worlds/w<ii>.json (atomic: .tmp then os.replace
 --resume skips a world whose w<ii>.json exists and parses (schema run3_geo/1); a leftover .tmp is deleted and the world rerun.
 
 Scoring (truth_in_set, truth feasibility) is computed HERE after the world, never inside the loop (geom_loop does not import it): the set interval of every bound entity field against the true box
-(geom_probe.true_box, scoring only), and the 2026-11-20 truth-backend feasibility class of the world (MEASURED, /common/users/ss5772/downloads/bimanual/2026-11-20_grasp_alternatives/01_table.md):
-default_ok (default grasp reachable) | base_move (needs a pre-grasp base move) | none (no feasible grasp under any tried alternative).
+(geom_probe.true_box, scoring only), and the truth-backend feasibility class of the world, read from the task's YAML `truth_classes` (box_bookcase: MEASURED 2026-11-20, /common/users/ss5772/downloads/bimanual/2026-11-20_grasp_alternatives/01_table.md):
+default_ok (default grasp reachable) | base_move (needs a pre-grasp base move) | none (a task WITH classes, world in neither list: no feasible grasp under any tried alternative) | unscored (a task with no classes).
 Read every outcome against that class: a "none" world cannot deliver on any backend.  The error tables were measured on worlds 0..49: Run 3 on those worlds is IN-SAMPLE.
 """
 from __future__ import annotations
@@ -27,22 +27,25 @@ os.environ.setdefault("MUJOCO_GL", "osmesa")                      # CPU renderin
 for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
     os.environ.setdefault(_k, "1")
 
-from world_model.v2.core.tasks import BOOKCASE_TASKS  # noqa: E402
+from world_model.v2.core import tasks as TK  # noqa: E402
 from world_model.v2.core.results import finish_run_dir  # noqa: E402
 from world_model.v2.runs.carry import geom_loop as GL  # noqa: E402
 
-TASK = "box_bookcase"
 NOISE_SEED_BASE = 1000                      # ASSUMED: Run 3 noise seed = base + world (disjoint from the study seeds 0..3)
-# MEASURED (truth backend, 2026-11-20 grasp alternatives, worlds 0..49): the default grasp is reachable / needs a pre-grasp base move / no feasible grasp
-DEFAULT_OK = frozenset({1, 2, 3, 9, 14, 16, 19, 20, 23, 25, 33, 35, 37, 38, 49})
-BASE_MOVE = frozenset({5, 6, 10, 13, 18, 22, 24, 26, 27, 29, 31, 41, 45, 47, 48})
+CLASS_NAMES = ("default_ok", "base_move", "none", "unscored")
 
 
-CLASSES = {"box_bookcase": (DEFAULT_OK, BASE_MOVE)}     # per task; box_bookcase_v2 has none measured (empty: every world "none"), never box_bookcase's
+def carry_tasks():
+    """the registered carry tasks run3_geo accepts: a YAML task (envs/<task>/task.yaml) of the carry backend (it has a scene)."""
+    return tuple(t.name for t in TK.TASKS.values() if t.backend == "carry" and t.scene)
 
 
-def feasibility_class(i, task=TASK):
-    ok, mv = CLASSES.get(task, (frozenset(), frozenset()))
+def feasibility_class(i, task):
+    """default_ok | base_move | none from the task's YAML truth_classes (MEASURED, see the task file); 'unscored' when the task has none."""
+    sets = TK.task(task).truth_class_sets()
+    if sets is None:
+        return "unscored"
+    ok, mv = sets
     return "default_ok" if i in ok else ("base_move" if i in mv else "none")
 
 
@@ -65,7 +68,7 @@ def is_live(spec):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ scoring (after the world, outside the loop)
-def truth_in_set(rec, world, task=TASK):
+def truth_in_set(rec, world, task=None):
     """-> {"<entity>.<field>": bool | None, "_n_unmatched": int, "_unmatched": [names]} over the fields of every entity that has a set; truth = geom_probe.true_box of the bound sim entity (scoring only).
     yaw compared mod pi/2 folded.  An entity with no sim binding, or whose true box cannot be read, is counted in _n_unmatched / _unmatched and each of its fields is None (unknown, never True)."""
     import numpy as np
@@ -75,7 +78,7 @@ def truth_in_set(rec, world, task=TASK):
     st = (rec.get("geometry") or {}).get("set") or {}
     if not tg or not st:
         return {}
-    m, d = BSC._settled(world)
+    m, d = BSC._settled(world, task)                                  # the task's own scene (identical to the default for box_bookcase / box_bookcase_v2: checked, geom_pos and qpos)
     out = {}
     unmatched = []
     for e in st.get("entities", []):
@@ -112,14 +115,14 @@ def truth_in_set(rec, world, task=TASK):
 def add_scoring(rec, world):
     tis = {}
     try:
-        tis = truth_in_set(rec, world, rec.get("task", TASK))
+        tis = truth_in_set(rec, world, rec["task"])
     except Exception as ex:
         tis = {"_error": repr(ex)[:200]}
     vals = [v for k, v in tis.items() if not k.startswith("_")]
     n_unknown = sum(1 for v in vals if v is None)                       # None = unknown (entity or field not matched): never counted in the set
     rec["scoring"] = dict(truth_in_set=tis, n_fields=len(vals), n_in_set=sum(1 for v in vals if v is True), n_unknown=n_unknown,
-                          n_unmatched=int(tis.get("_n_unmatched", 0)), unmatched=list(tis.get("_unmatched", [])), truth_feasibility_2026_11_20=feasibility_class(int(rec["world"]), rec.get("task", TASK)),
-                          tag="scoring only: never read by the loop; truth = geom_probe.true_box; feasibility = MEASURED 2026-11-20 grasp alternatives table")
+                          n_unmatched=int(tis.get("_n_unmatched", 0)), unmatched=list(tis.get("_unmatched", [])), truth_feasibility_2026_11_20=feasibility_class(int(rec["world"]), rec["task"]),
+                          tag="scoring only: never read by the loop; truth = geom_probe.true_box; feasibility = " + ("MEASURED 2026-11-20 grasp alternatives table" if TK.task(rec["task"]).truth_classes else "unscored (the task has no truth classes)"))
     return rec
 
 
@@ -205,12 +208,12 @@ def summarize(out):
         sc = r.get("scoring") or {}
         rq = r.get("requests") or {}
         rows.append(dict(world=r["world"], outcome=r.get("outcome"), refused_by=r.get("refused_by"), plan_used=(rq.get("plan") or {}).get("used"), plan_max=(rq.get("plan") or {}).get("max"),
-                         cb_used=(rq.get("callback") or {}).get("used"), wall_s=r.get("wall_s"), feasibility=sc.get("truth_feasibility_2026_11_20", feasibility_class(r["world"], r.get("task", TASK))),
+                         cb_used=(rq.get("callback") or {}).get("used"), wall_s=r.get("wall_s"), feasibility=sc.get("truth_feasibility_2026_11_20", feasibility_class(r["world"], r["task"])),
                          in_set=f"{sc.get('n_in_set')}/{sc.get('n_fields')}" + (f" ({sc['n_unknown']} unknown)" if sc.get("n_unknown") else "") if sc.get("n_fields") is not None else "-", guarantees=sorted({x.get("guarantee") for x in r.get("rows", []) if x.get("guarantee")}),
                          n_rows=len(r.get("rows", []))))
     by_out = Counter(x["outcome"] for x in rows)
     by_ref = Counter(x["refused_by"] for x in rows if x["refused_by"])
-    by_cls = {c: Counter(x["outcome"] for x in rows if x["feasibility"] == c) for c in ("default_ok", "base_move", "none")}
+    by_cls = {c: Counter(x["outcome"] for x in rows if x["feasibility"] == c) for c in CLASS_NAMES}
     cfgp = Path(out) / "CONFIG.json"
     cfg = json.loads(cfgp.read_text()) if cfgp.exists() else {}
     doc = dict(n=len(rows), outcomes=dict(by_out), refused_by=dict(by_ref), by_feasibility={c: dict(v) for c, v in by_cls.items()}, rows=rows, config=cfg)
@@ -221,7 +224,7 @@ def summarize(out):
          "Examples, not rates, unless n is large.  Read each outcome against its truth-backend feasibility class (a `none` world cannot deliver on any backend).", "",
          "outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(by_out.items())), "refused_by: " + (", ".join(f"{k} {v}" for k, v in sorted(by_ref.items())) or "-"), "",
          "| class | " + " | ".join(sorted(by_out)) + " |", "|---|" + "---|" * len(by_out)]
-    for c in ("default_ok", "base_move", "none"):
+    for c in CLASS_NAMES:
         L.append(f"| {c} | " + " | ".join(str(by_cls[c].get(k, 0)) for k in sorted(by_out)) + " |")
     L += ["", "| world | class | outcome | refused_by | plan req | cb req | truth in set | rows | guarantees | wall s |", "|---|---|---|---|---|---|---|---|---|---|"]
     ex = [r["world"] for r in recs if r.get("exact_readings")]
@@ -264,6 +267,14 @@ def _git_rev():
     return "unknown"
 
 
+def _feasibility_tag(task):
+    sets = TK.task(task).truth_class_sets()
+    if sets is None:
+        return f"none measured for {task} (every world class 'unscored')"
+    c = dict(TK.task(task).truth_classes)
+    return f"{c['tag']} {c['src']}: default_ok {len(sets[0])}, base_move {len(sets[1])} worlds"
+
+
 def write_config(out, a, gcfg_d, worlds):
     from world_model.v2.proposer.pan import llm as LLM
     from world_model.v2.proposer import prompt as PR
@@ -274,8 +285,7 @@ def write_config(out, a, gcfg_d, worlds):
                noise_seeds={i: a.noise_seed_base + i for i in worlds}, budgets=dict(plan=a.plan_budget, callback=a.callback_budget), offline=bool(a.offline), procs=a.procs,
                err_table=dict(path=str(errp), sha256=GL._sha(errp) if errp.exists() else None, tag="MEASURED worlds 0..49 (in-sample for Run 3)"), assumptions=GL.assumptions_list(),
                review_base_clearance_m=gcfg_d.get("review_base_clearance_m"),
-               feasibility_tag=("MEASURED 2026-11-20 grasp alternatives (truth backend): default_ok %d, base_move %d worlds of 0..49" % (len(DEFAULT_OK), len(BASE_MOVE))) if a.task == TASK
-               else f"none measured for {a.task} (every world class 'none', no oracle pre-move)")
+               feasibility_tag=_feasibility_tag(a.task))
     _write_atomic(Path(out) / "CONFIG.json", cfg)
     return cfg
 
@@ -295,7 +305,7 @@ def main(argv=None):
     ap.add_argument("--plan-budget", type=int, default=8)
     ap.add_argument("--callback-budget", type=int, default=4)
     ap.add_argument("--err-table", default=None)
-    ap.add_argument("--task", default=TASK)
+    ap.add_argument("--task", default=None, help="a registered carry task (required, except with --summarize)")
     ap.add_argument("--summarize", action="store_true")
     ap.add_argument("--cause", default="", help="why this run exists; written to README.md")
     ap.add_argument("--no-finish", action="store_true", help=argparse.SUPPRESS)   # screen_worlds finishes the folder itself
@@ -307,10 +317,12 @@ def main(argv=None):
         summarize(out)
         print(f"summary: {out / 'SUMMARY.md'}", flush=True)
         return 0
+    if a.task is None:
+        raise SystemExit(f"--task is required (a registered carry task: {', '.join(carry_tasks())})")
+    if a.task not in carry_tasks():
+        raise SystemExit(f"unknown task {a.task!r}: run3_geo takes a registered carry task ({', '.join(carry_tasks())})")
     if is_live(a.spec) and a.procs > 1:
         raise SystemExit(f"--procs {a.procs} refused: a live spec ({a.spec}) runs one LLM call at a time (sequential worlds)")
-    if a.task not in BOOKCASE_TASKS:
-        raise SystemExit(f"run3_geo is built for {TASK} only (got {a.task})")
     worlds = parse_worlds(a.worlds)
     out.mkdir(parents=True, exist_ok=True)
     (out / "worlds").mkdir(exist_ok=True)

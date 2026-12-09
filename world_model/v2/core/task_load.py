@@ -219,6 +219,56 @@ def _scene(path, v):
     return tuple(out)
 
 
+_TAGS = ("MEASURED", "MODEL", "ASSUMED")
+
+
+def _tag_src(path, key, v):
+    for t in ("tag", "src"):
+        if not isinstance(v.get(t), str) or not v[t]:
+            _fail(path, key, f"needs a {t} (every number carries tag and src)")
+    if v["tag"] not in _TAGS and not v["tag"].startswith("USER"):
+        _fail(path, f"{key}.tag", f"must be one of {_TAGS} or start with USER")
+    return (("tag", v["tag"]), ("src", v["src"]))
+
+
+def _truth_classes(path, v):
+    """truth_classes: {default_ok: [world, ...], base_move: [world, ...], tag, src}  (null = none).  The two lists are disjoint."""
+    if v is None:
+        return ()
+    if not isinstance(v, dict) or set(v) != {"default_ok", "base_move", "tag", "src"}:
+        _fail(path, "truth_classes", "must be {default_ok, base_move, tag, src} or null")
+    out = []
+    for k in ("default_ok", "base_move"):
+        x = v[k]
+        if not isinstance(x, list) or not all(isinstance(i, int) and not isinstance(i, bool) and i >= 0 for i in x):
+            _fail(path, f"truth_classes.{k}", "must be a list of world indices (integers >= 0)")
+        out.append((k, tuple(x)))
+    if set(v["default_ok"]) & set(v["base_move"]):
+        _fail(path, "truth_classes", "a world is in both default_ok and base_move")
+    return tuple(out) + _tag_src(path, "truth_classes", v)
+
+
+def _mock(path, v):
+    """mock: {fixture_dir?: str (path under world_model/v2) | null = the default proposer/fixtures/geo_boxes_<task>, oracle_premove?: {tag, src, table: {world: [dx, dy, dyaw]}} | null}  (null = none)."""
+    if v is None:
+        return ()
+    if not isinstance(v, dict) or set(v) - {"fixture_dir", "oracle_premove"}:
+        _fail(path, "mock", "must be a mapping with keys fixture_dir, oracle_premove")
+    out = []
+    if v.get("fixture_dir") is not None:
+        out.append(("fixture_dir", _str_val(path, "mock.fixture_dir", v["fixture_dir"])))
+    pm = v.get("oracle_premove")
+    if pm is not None:
+        if not isinstance(pm, dict) or set(pm) != {"tag", "src", "table"}:
+            _fail(path, "mock.oracle_premove", "must be {tag, src, table} or null")
+        tb = pm["table"]
+        if not isinstance(tb, dict) or not all(isinstance(w, int) and not isinstance(w, bool) and w >= 0 for w in tb):
+            _fail(path, "mock.oracle_premove.table", "must be a mapping world index -> [dx, dy, dyaw]")
+        rows = tuple((w, _numlist(path, f"mock.oracle_premove.table.{w}", x, 3)) for w, x in tb.items())
+        out.append(("oracle_premove", _tag_src(path, "mock.oracle_premove", pm) + (("table", rows),)))
+    return tuple(out)
+
+
 def _convert(path, name, d):
     kw = {"name": name}
     for k, v in d.items():
@@ -295,6 +345,10 @@ def _convert(path, name, d):
 
         elif k == "scene":
             kw[k] = _scene(path, v)
+        elif k == "truth_classes":
+            kw[k] = _truth_classes(path, v)
+        elif k == "mock":
+            kw[k] = _mock(path, v)
         elif k == "world_kw":
             kw[k] = tuple((q, _free(x)) for q, x in _pairs(path, k, v))
         else:                                                    # pragma: no cover (every field is handled above)

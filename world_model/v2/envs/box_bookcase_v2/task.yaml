@@ -26,6 +26,12 @@ fixed_of: "box"
 grasp: true
 sets: ["proposer"]
 
+# step 3.6: no truth classes and no pre-move table measured for this scene (box_bookcase's are not inherited); its fixtures are in the default folder.
+truth_classes: null
+mock:
+  fixture_dir: null                 # the default folder proposer/fixtures/geo_boxes_<task>
+  oracle_premove: null
+
 # step 3.3: the environment as data.  supports: core/worlds/base_scene.py + backends/scenes/base_scene.py read them; draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).
 scene:
   # draws: the box_bookcase list restated (lists replace on extends); only obj_dy differs: +-0.05 scaled by the counter y-half 0.12 / 0.15 (USER 11-26 "Scale by counter width"; world 28 fell off the narrower counter).  Same key order = the same random numbers.

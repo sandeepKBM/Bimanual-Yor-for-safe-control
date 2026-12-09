@@ -23,6 +23,35 @@ fixed_of: "box"
 grasp: true
 sets: ["proposer", "rule1", "grasp_search"]
 
+# step 3.6: Run 3 scoring classes and the mock proposer's data (were run3_geo.DEFAULT_OK / BASE_MOVE / CLASSES and proposer/mock.py FIXTURE_DIR / ORACLE_PREMOVE).
+# Worlds of 0..49 that are in neither list score "none" (no feasible grasp under any tried alternative); a task without this key scores "unscored".
+truth_classes:
+  default_ok: [1, 2, 3, 9, 14, 16, 19, 20, 23, 25, 33, 35, 37, 38, 49]
+  base_move: [5, 6, 10, 13, 18, 22, 24, 26, 27, 29, 31, 41, 45, 47, 48]
+  tag: "MEASURED"
+  src: "/common/users/ss5772/downloads/bimanual/2026-11-20_grasp_alternatives/01_table.md (truth backend, sim, worlds 0..49): default grasp reachable / needs a pre-grasp base move"
+mock:
+  fixture_dir: "stack/proposer/fixtures/geo_boxes"
+  oracle_premove:
+    tag: "MEASURED"
+    src: "/common/users/ss5772/downloads/bimanual/2026-11-20_grasp_alternatives/02_per_world_json/w<ii>.json (n = 50 worlds, sim, sampled; the search grid 5 cm x 5 deg is ASSUMED): per world the first feasible cell of the base grid (smallest |dx|+|dy|, then |dyaw|), (dx m, dy m, dyaw deg) in the world frame = the pre-grasp base offset; worlds not listed compile with the default grasp"
+    table:
+      5: [0.0, 0.0, -5.0]
+      6: [0.0, -0.05, 0.0]
+      10: [0.0, 0.0, 10.0]
+      13: [0.0, -0.1, 0.0]
+      18: [0.0, -0.05, 0.0]
+      22: [0.0, -0.05, 0.0]
+      24: [0.0, 0.0, 15.0]
+      26: [0.0, 0.05, -10.0]
+      27: [0.0, 0.0, 5.0]
+      29: [0.0, 0.05, 0.0]
+      31: [0.0, 0.0, 5.0]
+      41: [0.0, 0.0, 5.0]
+      45: [0.0, -0.05, 10.0]
+      47: [0.0, -0.05, 5.0]
+      48: [0.0, -0.05, 0.0]
+
 # proposer prompt wording (step 3.4; USER 11-16 goal only, no skill / step hints).  Inherits object_name, grasp from box.  box_bookcase_v2 inherits all of it.
 prompt:
   instruction: "Put the closed crate (it holds hidden contents) from counter 1 into the lower compartment of the two-level bookcase behind the robot, with the crate centre at xy = ({goal_x}, {goal_y}) on the compartment's support (support name \"{goal_support}\"), and let go."

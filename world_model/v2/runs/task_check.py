@@ -9,7 +9,7 @@ Items 1-4 gate the exit code (0 only if every checked task passes 1-4); item 5 (
   3 prompts   proposer/prompt.py builds the task's texts (system, task_spec, scene_facts, user_prompt) and, when the YAML has prompt.goal_text, the geometry prompts.
   4 mock      the mock fixture plan (proposer/mock.fixture_plan_v3, world 0; base tasks at command 0.25) compiles through proposer/compile.compile_plan.  A task the chain does not support yet FAILs here with the reason.
   5 measured  base end-error card entry (backends/base_route.carry_end_error, base tasks), claw_guard calibration (backends/carry/probe._claw_calib), truth classes for run3 scoring
-              (runs/carry/run3_geo.CLASSES), geometry noise error tables (runs/carry/geom_loop.err_table_path + backends/geom_probe_run.scene_tables).
+              (TaskDef.truth_classes, envs/<task>/task.yaml), geometry noise error tables (runs/carry/geom_loop.err_table_path + backends/geom_probe_run.scene_tables).
 Also checks (once, with --all) that nero/base/geom_prior.draw raises for a task without scene.draws (no silent {}).
 """
 from __future__ import annotations
@@ -143,17 +143,17 @@ def measured(task):
     if not gt:
         out.append(("truth_classes", PASS, "n/a (no prompt.goal_text: no geometry run)"))
     else:
-        from world_model.v2.runs.carry import run3_geo as R3
-        ok, mv = R3.CLASSES.get(task, (frozenset(), frozenset()))
+        from world_model.v2.core import tasks as TK
+        ok, mv = TK.task(task).truth_class_sets() or (frozenset(), frozenset())
         if ok or mv:
             out.append(("truth_classes", PASS, f"{len(ok)} default_ok + {len(mv)} base_move worlds"))
         else:
             from world_model.v2.runs.carry import grasp_search as GS
             if task in GS.TASKS:
-                cmd = f"{mod}.carry.grasp_search --task {task} --worlds 0-49 --out <dir>, then copy the classes into runs/carry/run3_geo.CLASSES by hand"
+                cmd = f"{mod}.carry.grasp_search --task {task} --worlds 0-49 --out <dir>, then copy the classes into truth_classes of envs/{task}/task.yaml by hand"
             else:
                 cmd = f"no producer (runs/carry/grasp_search.py --task takes only {sorted(GS.TASKS)})"
-            out.append(("truth_classes", MISSING, f"run3 truth classes for {task} (every world scores 'none'), {cmd}"))
+            out.append(("truth_classes", MISSING, f"run3 truth classes for {task} (every world scores 'unscored'), {cmd}"))
     # geometry noise error tables
     if not gt:
         out.append(("noise_tables", PASS, "n/a (no prompt.goal_text)"))

@@ -116,13 +116,13 @@ def test_truth_in_set_unmatched(monkeypatch):
     from world_model.v2.runs.carry import run3_geo as R3
     from world_model.v2.runs.carry import box_score as BSC
     from world_model.v2.perception.carry import geom_probe as GP
-    monkeypatch.setattr(BSC, "_settled", lambda w: (None, None))
+    monkeypatch.setattr(BSC, "_settled", lambda w, task=None: (None, None))
     monkeypatch.setattr(GP, "true_box", lambda m, d, sim: {"x": 0.5} if sim == "a" else (_ for _ in ()).throw(KeyError(sim)))
     rec = dict(geometry=dict(binding=dict(targets={"A": "a", "C": "c"}), set=dict(entities=[
         dict(name="A", fields={"x": dict(set=[0, 1])}),
         dict(name="B", fields={"x": dict(set=[0, 1])}),
-        dict(name="C", fields={"x": dict(set=[0, 1])})])), world=0)
-    t = R3.truth_in_set(rec, None)
+        dict(name="C", fields={"x": dict(set=[0, 1])})])), world=0, task="box_bookcase")
+    t = R3.truth_in_set(rec, None, "box_bookcase")
     assert t["A.x"] is True and t["B.x"] is None and t["C.x"] is None
     assert t["_n_unmatched"] == 2 and t["_unmatched"] == ["B", "C"]
     sc = R3.add_scoring(rec, None)["scoring"]
