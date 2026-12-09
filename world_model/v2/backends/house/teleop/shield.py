@@ -96,6 +96,7 @@ class ShieldCfg:
     doorways: tuple = ()               # [(x, y)] map-frame doorway centres: within door_radius the wall buffer is d_wall_door (opt-in; needs d_wall_door)
     d_wall_door: float | None = None   # m, wall buffer inside a doorway (None = off: d_wall everywhere)
     door_radius: float = 0.5           # m, distance from the footprint rectangle to the doorway centre under which d_wall_door applies
+    fp_wall: dict | None = None        # OPT-IN (task=pick): footprint box {x: [lo, hi], y: [lo, hi]} used by the WALL rows only (people / cup rows keep fp_now); None = the same footprint as the other rows
 
     @property
     def ratio(self):
@@ -168,6 +169,7 @@ class Shield:
         self.n_veto = 0
         self.n_calls = 0
         self._pts = GM.boundary_pts(step=0.05)
+        self._pts_wall = GM.boundary_pts(self.cfg.fp_wall, step=0.05) if self.cfg.fp_wall is not None else None
         self._cup_N = _poly_normals(16)
         self._jerk_N = _poly_normals(12)
         self.last = {}
@@ -275,6 +277,8 @@ class Shield:
         R = GM.rot(pose[2])
         a_b = cfg.a_brk_frac * cfg.a_lim_flat
         pts = self._pts if cfg.footprint != "live" else GM.boundary_pts(self.fp_now, step=0.05)
+        if self._pts_wall is not None:
+            pts = self._pts_wall
         if self.occ is not None:
             w = pts @ R.T + pose[:2]
             d, gx, gy = GM.grid_lookup_grad(self.occ, w[:, 0], w[:, 1])

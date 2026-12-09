@@ -73,6 +73,8 @@ class Config:
     f5_eps_a: float = _f("BIMANUAL_F5_EPS_A", "0.08", float, "MEASURED", "tray_rep filter eps_a; 0.08 = VAL calibration (tray_rep/sets README)")
     fl_residual: bool = _f("BIMANUAL_FL_RESIDUAL", "1", _not0, "ASSUMED", "nero/fl_log.py residual logging")
     geom_probe: bool = _f("BIMANUAL_GEOM_PROBE", "", _on1, "ASSUMED", "proposer prompt: geometry probe section")
+    pick_table: str = _f("BIMANUAL_PICK_TABLE", "on", lambda s: s if s in ("on", "off") else "on", "ASSUMED",
+                         "task=pick: 'on' = the added pick table (top z 0.68) holds the pp_* props (default for now); 'off' = the props stand on the scene's own furniture (core/worlds/pick_placement.py)")
     proposer_schema: str = _f("BIMANUAL_PROPOSER_SCHEMA", "v3", str, "ASSUMED", "proposer reply schema: v3 (motion skills, default; old runs replay) | v4 (target states, proposer/schema_v4.py)")
 
 

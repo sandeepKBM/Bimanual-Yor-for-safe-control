@@ -90,7 +90,7 @@ class SimWorker(threading.Thread):
         people = getattr(a, "people", "on")
         pick = a.task == "pick"
         if pick:                                                  # free arms + pick table + props (house/pick); same kwargs as pick/smoke.py
-            kw = dict(scene_name=a.scene, seed=a.seed, with_people=people != "off", task="pick", pick_props=a.pick_props)
+            kw = dict(scene_name=a.scene, seed=a.seed, with_people=people != "off", task="pick", pick_props=a.pick_props, pick_table=getattr(a, "pick_table", None))
         else:
             kw = dict(scene_name=a.scene, grasped=carry, counter=not carry, desk=not carry, seed=a.seed, with_people=people != "off")
         if people == "on":
@@ -113,9 +113,17 @@ class SimWorker(threading.Thread):
         if getattr(a, "d_wall_door", None) is not None:        # opt-in doorway buffer (default off)
             cfg.d_wall_door = a.d_wall_door
             cfg.doorways = tuple(DOORWAYS.get(a.scene, ()))
-        self.shield = SH.Shield(cfg, occ=sim.occ, a_hw=sim.a_hw)
+        docks = None
+        if pick:                                             # B21: chassis-only wall footprint (the arms reach over the table / furniture top) + docks at the stand-off poses
+            from world_model.v2.core.worlds import pick_placement as PD
+            cfg.fp_wall = dict(x=list(PD.CHASSIS["x"]), y=list(PD.CHASSIS["y"]))
+            cfg.d_wall_dock = PD.PICK_D_WALL_DOCK
+            docks = [tuple(sim.rig.info["spawn"])] if sim.pick_layout is None else [(so.x, so.y) for so in sim.pick_layout.standoffs.values()]
+            if getattr(a, "standoff", None):
+                sim.teleport_standoff(a.standoff)
+        self.shield = SH.Shield(cfg, occ=sim.occ_ctrl, a_hw=sim.a_hw)   # == sim.occ (the static house grid) except task=pick, where it also holds the pick table / props / furniture tops
         self.hub.tuck_goal = None
-        self.shield.docks = [] if pick else ([wp["cafe_counter_pick"][:2]] if carry else [wp["cafe_counter_pick"][:2], wp["lab_desk_place"][:2]])
+        self.shield.docks = docks if pick else ([wp["cafe_counter_pick"][:2]] if carry else [wp["cafe_counter_pick"][:2], wp["lab_desk_place"][:2]])
         goal = None if pick else wp["cafe_counter_pick"][:2] if carry else wp["lab_desk_place"][:2]
         self.episode = EP.Episode(a.task, goal, timeout_s=getattr(a, "episode_timeout", 0.0), grasp_mode=a.grasp_mode) if getattr(a, "episode", "on") == "on" else None
         self._ep_events = []
@@ -608,6 +616,9 @@ def parse_args(argv=None):
     ap.add_argument("--episode", choices=["on", "off"], default="on", help="episode lifecycle (IDLE/ACTIVE/OUTCOME, disarm at the end; telemetry key `episode`).  off = Alpha behaviour")
     ap.add_argument("--episode-timeout", dest="episode_timeout", type=float, default=0.0, help="sim seconds after which an ACTIVE episode fails (0 = no timeout)")
     ap.add_argument("--pick-props", dest="pick_props", default="default", help="--task pick: prop set name (house/pick/props.py SETS)")
+    ap.add_argument("--pick-table", dest="pick_table", choices=["on", "off"], default=None,
+                    help="--task pick: on = the added pick table holds the props (default via core.config pick_table); off = props + tray stand on the scene's furniture (core/worlds/pick_placement.py)")
+    ap.add_argument("--standoff", default=None, help="--task pick --pick-table off: teleport to this stand-off pose after the build (h5: worktop | worktop_w | dining | chest; office: worktop | desk)")
     ap.add_argument("--pick-planner", dest="pick_planner", choices=["rule", "vlm", "vlm+veto"], default="rule")
     ap.add_argument("--pick-backend", dest="pick_backend", choices=["mock", "auto", "live"], default="mock", help="mock = offline labels (privileged shortcut); live needs the VLM service and is not used in tests")
     return ap.parse_args(argv)
