@@ -2,7 +2,7 @@
 
 Scope: simulation only. The visualisation is a display. It does not enter the shield, the controllers or the physics.
 
-Source: `world_model/v2/house/teleop/ghost.py` (constants, `Predictor`, `ArmIntent`, `Drawer`), `teleop/web/server.py` (`ghost_frame`, `viz_telemetry`, `viz_meta`), `teleop/web/render_proc.py`, `teleop/web/static/app.js` (legend). Commit 759def6 added the colours; 52985c8 added the legend horizon. Tests: `teleop/tests/test_viz_magnitude.py` (15 tests).
+Source (paths relative to `world_model/v2/`): `backends/house/teleop/ghost.py` (constants, `Predictor`, `ArmIntent`, `Drawer`), `runs/house/teleop/web/server.py` (`ghost_frame`, `viz_telemetry`, `viz_meta`), `backends/house/teleop/web/render_proc.py`, `house/teleop/web/static/app.js` (legend). Commit 759def6 added the colours; 52985c8 added the legend horizon. Tests: `tests/fast/test_viz_magnitude.py` (15 tests).
 
 Tags: MODEL = derived from the simulation model (formula given). ASSUMED = a display choice made by the developer. Display choices are not safety bounds.
 
@@ -47,9 +47,9 @@ Each reference is the largest displacement the model can give over H under the f
 | `tray` (translation) | `jog_v_max * H` = 0.064 | m | `arm_refs` (single-axis full jog) |
 | `tray` (rotation) | `jog_w_max * H` = 0.12 | rad | `arm_refs` |
 
-`jog_v_max = 0.08 m/s` and `jog_w_max = 0.15 rad/s` equal `ShieldCfg.jog_v_max` and `jog_w_max` in `teleop/shield.py`. A test asserts the equality.
+`jog_v_max = 0.08 m/s` and `jog_w_max = 0.15 rad/s` equal `ShieldCfg.jog_v_max` and `jog_w_max` in `backends/house/teleop/shield.py`. A test asserts the equality.
 
-`V_STICK`, `A_HW` and the lift constants are copied from `teleop/base.py` and `teleop/sim.py`. The server sends every reference with its unit and source string in the `hello` message (`Predictor.viz_meta`).
+`V_STICK`, `A_HW` and the lift constants are copied from `robots/yor_base/house/teleop/base.py` and `backends/house/teleop/sim.py`. The server sends every reference with its unit and source string in the `hello` message (`Predictor.viz_meta`).
 
 A full command from rest gives n below 1, because the base has not reached full speed within H. A cruise at full speed gives n = 1. Test: `test_full_command_from_rest_is_below_one_and_cruise_is_one`.
 
@@ -144,7 +144,7 @@ Reset: `Predictor.reset` clears the smoothed values. The server calls it on the 
 
 ## 9. Rendering integration
 
-- The sim thread builds one `GhostFrame` per tick, before `sim.tick`, from the same state (`server.py:314`). `GhostFrame.to_vec` packs it into a vector of `G_LEN` = 61 floats. `G_LEN` = 3+3+12+1+1+1+2+2+2+3+3+12+2+2+12; the viz block is 12 floats (requested x 6, then permitted x 6).
+- The sim thread builds one `GhostFrame` per tick, before `sim.tick`, from the same state (`server.py:330`). `GhostFrame.to_vec` packs it into a vector of `G_LEN` = 61 floats. `G_LEN` = 3+3+12+1+1+1+2+2+2+3+3+12+2+2+12; the viz block is 12 floats (requested x 6, then permitted x 6).
 - In process render mode, the vector is written into the shared-memory header after the nine header values (`GH0` = 9 in `render_proc.py`). The render process rebuilds the frame with `GhostFrame.from_vec` and draws it with its own `Drawer`. In thread mode, the server draws it (`server.py:_render_one`).
 - Views:
 

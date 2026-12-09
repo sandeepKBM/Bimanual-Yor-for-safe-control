@@ -21,7 +21,7 @@ Software: Python 3.12.13, mujoco 3.9.0, aiohttp 3.13.3, numpy 2.4.3 (`config.jso
 
 | Suite | Result | Code |
 |---|---|---|
-| `pick/tests`, `teleop/web/tests`, `teleop/tests` (CPU, osmesa) | 167 passed (143 s) | `f7f04ef` |
+| `pick/tests`, `teleop/web/tests`, `teleop/tests` (folders of `world_model/v2/house/` at that commit; CPU, osmesa) | 167 passed (143 s) | `f7f04ef` |
 | Same | 169 passed (138 s) | `eee67d5` |
 | Full `world_model` tree, per file (`cdx-agent --suite world_model --jobs 8`) | 36 files pass; `door_test.py` is a script with no tests (pytest exit 5) | `557e76e` (`bimanual_data/test_runs/2026-11-24_safeteleop_release_baseline/`) |
 
@@ -108,7 +108,7 @@ episode reset every 3 minutes. Figures are p50 / p95 over 10-second windows (n a
 | Ping round trip (ms) | 0.5 / 9.2 | 0.5 / 5.7 | - |
 | Disconnects / client errors / server tracebacks | 0 / 0 / 0 | 0 / 0 / 0 | - |
 
-Definitions (`validate/soak.py`): rendered fps = the server's render rate; streamed fps = video frames received per second;
+Definitions (`world_model/v2/runs/house/teleop/validate/soak.py`): rendered fps = the server's render rate; streamed fps = video frames received per second;
 ack latency = from sending a keyboard message to the first telemetry that acknowledges it (includes the up-to-50 ms telemetry
 cadence); RSS = resident memory of the server and its child processes.
 

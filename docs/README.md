@@ -135,4 +135,5 @@ Status: **current** = use it; **superseded by X** = use X instead; **history** =
 | `runbooks/slurm.md` | sbatch rule: generous `--time`, self-release | current as a general rule; who may submit where: `AGENTS.md` + user's compute rules | 09-06 |
 | `runbooks/slurm_rules_vendor_skill.md` | vendor Slurm rules copy | superseded for node choice; history | 09-06 |
 | `offload.md` | Box uploader + Slurm gateway adapter | reference; network actions need the user's approval | 09-21 |
+| `safeteleop_release/` | SafeTeleop (browser teleop, simulation only): `RELEASE_HANDOFF.md` (install, start, check), `RELEASE_NOTES.md`, `VALIDATION_RESULTS.md`, `FEATURE_AUDIT.md`, `VISUALIZATION_DESIGN.md`, `PROTOCOL_BETA.md`; code in `world_model/v2/runs/house/teleop/` and the layer folders | current | 11-24 |
 | `README.md` | this index | current | 11-17 |
