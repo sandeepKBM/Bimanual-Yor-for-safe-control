@@ -121,6 +121,7 @@ class _Run:
         self.rng = np.random.default_rng(int(g.noise_seed))
         self.clouds = None
         self.probed = set()
+        self.err_missing = {}                     # (entity, field) -> dict(entity, field, target, reason="err_table_missing", table): a measured field whose target has no error-table entry (never a reading)
         self.rounds_used = 0
         self.nominal = CS.build_world(task)
         self.pre_cache = {}
@@ -234,9 +235,9 @@ class _Run:
                     raise _Refuse("geometry_missing", f"compose(strict): {e}", "set_world", model_visible=False)
                 sig = (frozenset(miss), frozenset(self.measured_pairs()))
                 if sig == prev_sig:                 # the re-ask added no reading and the missing set is unchanged: the probes re-run on the same stored clouds cannot give these fields, so another re-ask only burns the budget
-                    named = [f"{n}.{f}" for n, f in miss]
+                    named = self.missing_named(miss)
                     raise _Refuse("geometry_missing", f"{len(miss)} (entity, field) pairs have no reading and the previous round (a re-ask) added none: {named}"[:560], "set_world",
-                                  model_visible=True, missing=[list(m) for m in miss], rounds=self.plan_bud.used)
+                                  model_visible=True, missing=[list(m) for m in miss], err_table_missing=[dict(v) for v in self.err_missing.values()], rounds=self.plan_bud.used)
                 prev_sig = sig
                 prompt, kind = PR.geo_rejection_prompt("geometry_missing", miss, prompt=prompt0, reply=text), "geometry_missing"
                 continue
@@ -249,6 +250,14 @@ class _Run:
     def measured_pairs(self):
         from world_model.v2.core.geometry import FIELDS
         return [(n, f) for n, e in self.gs.entities.items() for f in FIELDS if e.fields[f].status == "ok"]
+
+    def missing_named(self, miss):
+        """'entity.field' of each missing pair; a field the error table has no entry for says so (reason err_table_missing, the table)."""
+        out = []
+        for n, f in miss:
+            em = self.err_missing.get((n, f))
+            out.append(f"{n}.{f}" + (f" (err_table_missing: target {em['target']!r} not in {em['table']})" if em else ""))
+        return out
 
     def build_gw(self):
         from world_model.v2.backends import geom_world as GW
@@ -283,7 +292,9 @@ class _Run:
             if self.g.exact_readings:
                 out = self._exact_scene(mapping, ent)
             else:
-                out = GPR.run_scene(self.m, self.d, self.world, self.gs, self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent, task=self.task)
+                nomiss = []
+                out = GPR.run_scene(self.m, self.d, self.world, self.gs, self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent, task=self.task, missing=nomiss)
+                self.note_err_missing(nomiss)
             self.probed.add(ent)
             parts = self.binding.report.get("parts", {})
             self.probed.update(next(([n] + ls for n, ls in parts.items() if ent == n or ent in ls), [ent]))   # the parts of a multi-part entity are measured by the same probe
@@ -294,6 +305,16 @@ class _Run:
         self.rec["geometry"]["readings"] = list(self.readings)
         return new
 
+    def note_err_missing(self, items):
+        """record (entity, field) readings the probe could not make for want of an error-table entry (backends/geom_probe_run.run_scene `missing`): in the record and, on a refusal, named in it."""
+        g = self.rec["geometry"]
+        tabs = [g[k]["path"] for k in ("err_table_scene", "err_table") if k in g]
+        for it in items:
+            key = (it["entity"], it["field"])
+            if key not in self.err_missing:
+                self.err_missing[key] = dict(it, table=tabs[0] if tabs else None, tables=tabs)
+        g["err_table_missing"] = [dict(v) for v in self.err_missing.values()]
+
     def _exact_scene(self, mapping, ent):
         """TEST-ONLY (GeoCfg.exact_readings): run_scene on a scratch copy of the set (which fields / entities a probe would give), then write the TRUE value of each (entity, field) with half-width 0 into the real set."""
         import copy
@@ -301,7 +322,9 @@ class _Run:
         from world_model.v2.core import geometry as G
         if EXACT_TRUTH is None:
             raise RuntimeError("exact_readings needs geom_loop.EXACT_TRUTH (a TEST-ONLY hook (m, d, sim_name) -> dict of the 7 true fields) set by the caller; the loop source never reads the truth")
-        scratch = GPR.run_scene(self.m, self.d, self.world, copy.deepcopy(self.gs), self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent, task=self.task)
+        nomiss = []
+        scratch = GPR.run_scene(self.m, self.d, self.world, copy.deepcopy(self.gs), self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent, task=self.task, missing=nomiss)
+        self.note_err_missing(nomiss)
         out = []
         for e, f, r0 in scratch:
             tb = EXACT_TRUTH(self.m, self.d, mapping[e])

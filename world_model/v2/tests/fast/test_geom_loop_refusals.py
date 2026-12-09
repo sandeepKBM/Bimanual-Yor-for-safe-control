@@ -1,6 +1,7 @@
 """geom_loop's geometry phase refuses by NAME instead of burning the request budget.  No physics, no network: the rounds are a stub.
 
 D1  a re-ask that adds no reading and leaves the missing (entity, field) set unchanged  -> refused_by "geometry_missing" at round 2 (not "request_cap" after 8)
+D2  a measured field whose target has no error-table entry gets NO reading and is recorded / named as err_table_missing (no half-width is invented)
 """
 import types
 
@@ -81,3 +82,29 @@ def test_d1_a_round_that_adds_a_reading_is_asked_again(monkeypatch):
     r, state = _run(monkeypatch, [_fill({("crate", "cx"), ("crate", "cy")}), _fill({("crate", "cy")}), _fill(set())])
     r.geometry_phase()                                                   # round 2 read cx (a new reading): asked again, round 3 completes the set
     assert state["n"] == 3
+
+
+def test_d2_the_refusal_names_the_field_without_a_table_entry(monkeypatch):
+    def rnd(r, gs):
+        _fill({("crate", "cx")})(r, gs)
+        r.note_err_missing([dict(entity="crate", field="cx", target="pot:crate", reason="err_table_missing")])
+    r, state = _run(monkeypatch, [rnd])
+    with pytest.raises(GL._Refuse) as ei:
+        r.geometry_phase()
+    rec = r.rec["geometry"]["err_table_missing"]
+    assert rec == [dict(entity="crate", field="cx", target="pot:crate", reason="err_table_missing", table="/t/scene.json", tables=["/t/scene.json", "/t/plain.json"])]
+    assert "err_table_missing" in ei.value.why and "pot:crate" in ei.value.why and "/t/scene.json" in ei.value.why
+    assert ei.value.extra["err_table_missing"] == rec
+
+
+def test_d2_run_scene_records_the_field_it_drops(monkeypatch):
+    """pot:crate under zed2i_lab has a table entry for cz, sz, yaw only: cx, cy, sx, sy are measured but get NO reading (no half-width is invented) and are listed in `missing`."""
+    from world_model.v2.backends import geom_probe_run as GPR
+    der = dict(crate={f: dict(value=0.1, how="own plane") for f in ("cx", "cy", "cz", "sx", "sy", "sz", "yaw", "top_z")})
+    monkeypatch.setattr(GPR, "measure_scene", lambda clouds, m, targets, **kw: (der, {}))
+    gs = _gs()
+    miss = []
+    out = GPR.run_scene(None, None, None, gs, dict(crate=dict(cz=0.01, sz=0.01, yaw=0.1)), clouds=object(), scene_entities=("crate",), missing=miss)
+    assert sorted(f for _, f, _ in out) == ["cz", "sz", "yaw"]
+    assert sorted((m["entity"], m["field"], m["target"], m["reason"]) for m in miss) == [("crate", f, "crate", "err_table_missing") for f in ("cx", "cy", "sx", "sy")]     # top_z is no set field: not listed
+    assert all(gs.entities["crate"].fields[f].status == "missing" for f in ("cx", "cy", "sx", "sy"))

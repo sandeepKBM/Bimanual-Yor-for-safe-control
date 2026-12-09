@@ -329,12 +329,14 @@ def probe_group(target, entities=None):
     return g if entities is None else tuple(e for e in g if e in entities)
 
 
-def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None, n_table=None, clouds=None, probe_entity=None, scene_entities=None, task=None):
+def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None, n_table=None, clouds=None, probe_entity=None, scene_entities=None, task=None, missing=None):
     """fill `gs` from the four room cameras: one Reading per derived field of every entity of `gs` that has a sim target (name or mapping[name]) AND an error-table entry.  Fail closed: no table entry,
     no reading, no field.  -> list of (entity, field, Reading).  Never reads the true box (m / d only render and segment).
     probe_entity (a model entity name, e.g. the entity of a requested probe): restrict the measurement to the assembly of that entity's sim target (probe_group): only the model entities whose
     target is in the group are measured and written; the others get no reading from this probe.  None = every entity of gs (the whole scene).
-    task: the task whose scene names the sim entities (GP.entity_names(task)) when scene_entities is not given; neither = the bookcase scene (SCENE_ENTITIES)."""
+    task: the task whose scene names the sim entities (GP.entity_names(task)) when scene_entities is not given; neither = the bookcase scene (SCENE_ENTITIES).
+    missing: a list; a measured field of a set entity (G.FIELDS) whose target has NO error-table entry gets no reading (no half-width is invented) and is appended here as
+    dict(entity, field, target, reason="err_table_missing"), so the record and the refusal can name it."""
     from world_model.v2.perception.carry import geom_probe as GP
     if scene_entities is None and task is not None:
         scene_entities = GP.entity_names(task)
@@ -356,7 +358,11 @@ def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None,
         e = inv[t]
         tab, ntab = (err_table or {}).get(t, {}), (n_table or {}).get(t, {})
         for f, rec in fl.items():
-            if f not in G.FIELDS or f not in tab:
+            if f not in G.FIELDS:
+                continue
+            if f not in tab:
+                if missing is not None:
+                    missing.append(dict(entity=e, field=f, target=t, reason="err_table_missing"))
                 continue
             cids = sorted(set(re.findall(r"C\d+", rec["how"])))
             tag = f"MEASURED+MODEL({','.join(cids)})" if cids else "MEASURED"      # D-M4: derived through assumed contacts -> MODEL part named (G.Reading.source stays in its vocabulary)
