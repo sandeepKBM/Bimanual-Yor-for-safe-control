@@ -1,7 +1,8 @@
-"""geom_loop's geometry phase refuses by NAME instead of burning the request budget.  No physics, no network: the rounds are a stub.
+"""geom_loop's geometry phase refuses by NAME instead of burning the request budget or crashing.  No physics, no network: the rounds are a stub.
 
 D1  a re-ask that adds no reading and leaves the missing (entity, field) set unchanged  -> refused_by "geometry_missing" at round 2 (not "request_cap" after 8)
 D2  a measured field whose target has no error-table entry gets NO reading and is recorded / named as err_table_missing (no half-width is invented)
+D3  a carried-crate size interval with lower bound <= 0 (the measurement does not bound the object from below) -> refused_by "geometry_degenerate", never a ValueError from the spec compile
 """
 import types
 
@@ -43,7 +44,7 @@ def _run(monkeypatch, rounds, task="tray6"):
 
     r.ask = ask
     r.run_probes = run_probes
-    r.build_gw = lambda: None
+    r.build_gw = lambda: setattr(r, "gw", _gw_box((0.232, 0.004)))                 # a real positive-size set: check_degenerate passes
     r.answer_queries = lambda q: None
 
     def compose_check():
@@ -108,3 +109,39 @@ def test_d2_run_scene_records_the_field_it_drops(monkeypatch):
     assert sorted(f for _, f, _ in out) == ["cz", "sz", "yaw"]
     assert sorted((m["entity"], m["field"], m["target"], m["reason"]) for m in miss) == [("crate", f, "crate", "err_table_missing") for f in ("cx", "cy", "sx", "sy")]     # top_z is no set field: not listed
     assert all(gs.entities["crate"].fields[f].status == "missing" for f in ("cx", "cy", "sx", "sy"))
+
+
+def _gw_box(sx):
+    from world_model.v2.backends import geom_world as GW
+    gs = G.GeometrySet()
+    for name, kind, roles, iv in (("crate", "object", ("carried",), dict(cx=(0.4, 0.01), cy=(-0.24, 0.01), cz=(0.9, 0.005), sx=sx, sy=(0.26, 0.004), sz=(0.15, 0.003), yaw=(0.0, 0.01))),
+                                  ("counter", "support", ("start_support",), dict(cx=(0.33, 0), cy=(-0.22, 0), cz=(0.82, 0.01), sx=(0.4, 0), sy=(0.3, 0), sz=(0.02, 0), yaw=(0.0, 0))),
+                                  ("shelf", "support", ("goal_support",), dict(cx=(0.165, 0), cy=(-0.22, 0), cz=(0.96, 0), sx=(0.21, 0), sy=(0.28, 0), sz=(0.02, 0), yaw=(0.0, 0)))):
+        gs.add_entity(name, kind, roles)
+        for f, (v, e) in iv.items():
+            gs.add_reading(name, f, G.Reading("test", v, e, "sampled", "TEST", None))
+    return GW.GeomWorld(gs, "box", entity_geom=dict(counter="counter", shelf="shelf"))
+
+
+def test_d3_a_size_interval_reaching_zero_is_refused_by_name(monkeypatch):
+    """crate sx = 0.02 +- 0.03 = [-0.01, 0.05]: members() / size_vertices() would build a crate of size <= 0 (ValueError: size 0 must be positive at the spec compile)."""
+    from world_model.v2.backends import contents_specs as CS
+    from world_model.v2.backends import geom_world as GW
+    ok = _gw_box((0.232, 0.004))
+    assert len(GW.members(ok)) > 1 and len(CS.size_vertices(ok)) > 1                    # a positive lower bound: unchanged
+    gw = _gw_box((0.02, 0.03))
+    for call in (GW.members, CS.size_vertices, GW.require_positive_sizes):
+        with pytest.raises(G.GeometryDegenerate) as ei:
+            call(gw)
+        assert "crate.sx" in str(ei.value) and "-0.0100" in str(ei.value) and ei.value.items == [("crate", "sx", pytest.approx(-0.01), pytest.approx(0.05))]
+
+
+def test_d3_the_loop_refuses_geometry_degenerate(monkeypatch):
+    r, _ = _run(monkeypatch, [_fill(set())])
+    r.gw = _gw_box((0.02, 0.03))
+    with pytest.raises(GL._Refuse) as ei:
+        r.check_degenerate()
+    assert ei.value.code == "geometry_degenerate" and ei.value.code in GL.REFUSAL_CODES
+    assert ei.value.extra["fields"] == [["crate", "sx", -0.01, 0.05]]
+    r.gw = _gw_box((0.232, 0.004))
+    r.check_degenerate()                                                                # a positive lower bound passes

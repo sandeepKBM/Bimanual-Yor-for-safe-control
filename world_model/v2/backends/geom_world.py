@@ -38,7 +38,7 @@ from dataclasses import asdict, dataclass, field, replace
 import numpy as np
 import mujoco
 
-from world_model.v2.core.geometry import GeometryMissing, FIELDS   # noqa: F401  (GeometryMissing re-exported)
+from world_model.v2.core.geometry import GeometryMissing, GeometryDegenerate, FIELDS   # noqa: F401  (GeometryMissing / GeometryDegenerate re-exported)
 from world_model.v2.backends import base_sweep as BSW
 from world_model.v2.backends.scenes import base_scene as BS
 from world_model.v2.backends import swerve_episode as SM
@@ -627,6 +627,19 @@ def hold_q(world, grasp=None):
     return BSW.hold_q(point_world(world), grasp)
 
 
+def require_positive_sizes(world):
+    """a crate world (the point world has a drawn crate, box_outer): every size interval of the carried crate must have a lower bound > 0, else GeometryDegenerate (named, never a ValueError from the spec
+    compile).  A lower bound <= 0 says the measurement does not bound the crate from below; clipping it to some positive minimum would invent a number and change the set, so the world is refused.
+    Uses of a non-positive lower size that stay safe and are NOT refused here: a tray / pot world (no drawn crate: members() and size_vertices() use only the pose), inner_box (clips the half extent at 0),
+    the support row's lower half / footprint (a half <= 0 gives a negative margin: the row fails closed), the grown scene (hull_box uses the UPPER size).  GeometryMissing when a size has no reading."""
+    if not hasattr(point_world(world), "box_outer"):
+        return
+    b = field_bounds(world, carried_entity(world))
+    bad = [(carried_entity(world), f, b[f][0], b[f][1]) for f in ("sx", "sy", "sz") if b[f][0] <= 0.0]
+    if bad:
+        raise GeometryDegenerate("; ".join(f"{e}.{f} in [{lo:.4f}, {hi:.4f}] m: lower bound <= 0 (the measurement does not bound the crate from below)" for e, f, lo, hi in bad), bad)
+
+
 @_guard
 def members(world):
     """the sim worlds an answer / a hold check must hold for (11 when no interval is degenerate): the planning point (midpoint size), the crate at its all-lower and all-upper size (at the
@@ -634,6 +647,7 @@ def members(world):
     crate, _goal_kw).  ASSUMED member set (raised): cz has no sim-world field (the crate rests on the counter), its half-width is covered by load_margin / the grown scene, not here.
     The check over them is `sampled` (n = len), not a proof over the set."""
     pw = point_world(world)
+    require_positive_sizes(world)                    # a lower size <= 0 would reach the spec compile (ValueError size 0 must be positive): a named refusal instead
     b = object_box_bounds(world)
     lo = tuple(float(b[f][0]) for f in ("sx", "sy", "sz"))
     hi = tuple(float(b[f][1]) for f in ("sx", "sy", "sz"))

@@ -31,6 +31,15 @@ class GeometryMissing(Exception):
     """a field the checker needs has no reading, or its readings contradict."""
 
 
+class GeometryDegenerate(Exception):
+    """a size interval of the carried object reaches 0 or below (lower bound <= 0): the measurement does not bound the object from below, so no physics spec can be built for the set's
+    smallest member.  .items = [(entity, field, lo, hi)].  Not a GeometryMissing: a re-ask cannot read a field that IS read."""
+
+    def __init__(self, msg, items=()):
+        super().__init__(msg)
+        self.items = [tuple(i) for i in items]
+
+
 @dataclass(frozen=True)
 class Reading:
     probe: str

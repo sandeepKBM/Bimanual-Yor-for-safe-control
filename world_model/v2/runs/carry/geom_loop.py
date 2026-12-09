@@ -37,7 +37,7 @@ import numpy as np
 
 SCHEMA = "run3_geo/1"
 PHASES = ("pre", "geometry", "binding", "probes", "queries", "set_world", "rounds", "plan", "run")
-REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "err_table_missing", "missing_card", "request_cap", "proposer_error", "oracle_refused", "planner_refused", "grasp_unreachable", "facts_error", "compile", "planner", "pre_grasp_rows", "static",
+REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "geometry_degenerate", "err_table_missing", "missing_card", "request_cap", "proposer_error", "oracle_refused", "planner_refused", "grasp_unreachable", "facts_error", "compile", "planner", "pre_grasp_rows", "static",
                  "base_cmd", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "grown_scene_inconsistent", "search_exhausted", "error")
 MAX_PLAN_NOW = 1          # ASSUMED: a "more" reply after MAX_GEO_ROUNDS rounds is answered once with "reply with the plan now" (charged); another "more" refuses the world (proposer_error)
 ERR_DIR = Path(__file__).resolve().parents[2] / "nero" / "results" / "geom_noise_2026-11-19" / "fill_1120b"      # MEASURED error tables (n = 160 per field)
@@ -214,6 +214,7 @@ class _Run:
             self.phase = "probes"
             self.run_probes(probes)
             self.build_gw()
+            self.check_degenerate()
             self.phase = "queries"
             self.answer_queries(queries)
             self.phase = "set_world"
@@ -258,6 +259,18 @@ class _Run:
             em = self.err_missing.get((n, f))
             out.append(f"{n}.{f}" + (f" (err_table_missing: target {em['target']!r} not in {em['table']})" if em else ""))
         return out
+
+    def check_degenerate(self):
+        """a carried-crate size whose interval reaches 0 refuses the world BY NAME (geometry_degenerate), before any query or spec builds the crate of the lower size (geom_world.require_positive_sizes).
+        A missing field is the geometry_missing path's business (re-ask)."""
+        from world_model.v2.backends import geom_world as GW
+        from world_model.v2.core import geometry as GM
+        try:
+            GW.require_positive_sizes(self.gw)
+        except GM.GeometryDegenerate as e:
+            raise _Refuse("geometry_degenerate", str(e), "probes", model_visible=True, fields=[[n, f, round(lo, 6), round(hi, 6)] for n, f, lo, hi in e.items])
+        except GM.GeometryMissing:
+            pass
 
     def build_gw(self):
         from world_model.v2.backends import geom_world as GW

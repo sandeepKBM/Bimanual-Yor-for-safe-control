@@ -117,6 +117,7 @@ def size_vertices(world):
     pw = GW.point_world(world)
     if not hasattr(pw, "box_outer"):                   # MODEL: only a crate world takes the measured outer size (box_outer); the tray and the pot are the task's fixed object model (USER 2026-12-06), so there is one member
         return [("mid", pw)]
+    GW.require_positive_sizes(world)                   # the "lo" vertex builds a crate of the lower size: GeometryDegenerate (named) when a lower size is <= 0, never a spec-compile ValueError
     b = GW.object_box_bounds(world)
     out = [("mid", pw)]
     mid = tuple(float(x) for x in pw.box_outer)
