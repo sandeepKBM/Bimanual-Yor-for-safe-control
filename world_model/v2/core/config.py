@@ -56,6 +56,8 @@ class Config:
     mu_eff_file: str = _f("BIMANUAL_MU_EFF_FILE", "", str, "ASSUMED", "tray_rep reach: effective-friction table file ('' = built-in)")
     gate_out: str | None = _f("BIMANUAL_GATE_OUT", None, _opt_str, "ASSUMED", "where slow gates write their records (None = nowhere)")
     # --- house teleop, grasp and filter tuning
+    arms: str = _f("BIMANUAL_ARMS", "piper", lambda s: s or "piper", "ASSUMED",
+                   "house teleop / pick robot arms: piper (default, the 6-DoF Piper of the SafeTeleop robot) | nero (NERO 7-DoF + NYU gripper); rows in backends/house/arms.py")
     teleop_fast: bool = _f("BIMANUAL_TELEOP_FAST", "0", _truthy, "ASSUMED", "house teleop fast path")
     teleop_split: bool = _f("BIMANUAL_TELEOP_SPLIT", "0", _truthy, "ASSUMED", "mj_step1 / controller / mj_step2 split")
     grasp_look: bool = _f("BIMANUAL_GRASP_LOOK", "1", _on1, "ASSUMED", "house grasp assist: look step")
