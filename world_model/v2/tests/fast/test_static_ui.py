@@ -88,6 +88,16 @@ def test_viz_contract_consumed():
         assert tok in JS
 
 
+def test_pick_query_hud():
+    # pick-by-name: text box + button in the pick panel, the message both ways, ambiguous candidates click through pick_select
+    for i in ("pick_q", "pick_q_go", "pick_q_out"):
+        assert f'id="{i}"' in HTML and f'"{i}"' in JS
+    assert HTML.index('id="pick"') < HTML.index('id="pick_q"') < HTML.index('id="lang"')
+    assert 'type: "pick_query", text:' in JS and 'm.type === "pick_query_result"' in JS
+    assert re.search(r'function onPickQuery.*?AMBIGUOUS.*?type: "pick_select", id: c\.id', JS, re.S)
+    assert 'qi.addEventListener("focus", () => { clearAll(); })' in JS      # stop held keys before typing
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not on PATH")
 def test_node_check():
     r = subprocess.run(["node", "--check", os.path.join(STATIC, "app.js")], capture_output=True, text=True)

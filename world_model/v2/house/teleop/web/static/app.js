@@ -20,6 +20,7 @@ function connect() {
       const m = JSON.parse(ev.data);
       if (m.type === "hello") { hello = m; Object.keys(m.kbd_axes).concat(Object.keys(m.kbd_events)).forEach(k => HANDLED.add(k)); initLang(); initPick(); initViz(); }
       else if (m.type === "tel") { tel = m; onTel(); }
+      else if (m.type === "pick_query_result") { onPickQuery(m); }
       else if (m.type === "lang") { langState = m; onLang(); }
       else if (m.type === "pong") { const t = pingSent[m.id]; if (t) { rtt = performance.now() - t; delete pingSent[m.id]; } }
       else if (m.type === "bye") { banner.textContent = m.why; }
@@ -411,6 +412,12 @@ function initPick() {
     b.addEventListener("mousedown", e => e.preventDefault());
     b.onclick = () => { sendJ(msg); b.blur(); };
   }
+  const qi = document.getElementById("pick_q"), qb = document.getElementById("pick_q_go");   // typed object name -> pick_query (server matches, then the normal select gates apply)
+  qi.addEventListener("focus", () => { clearAll(); });                      // stop any held key before typing
+  const qgo = () => { if (qi.value.trim()) sendJ({ type: "pick_query", text: qi.value.trim() }); };
+  qb.addEventListener("mousedown", e => e.preventDefault());
+  qb.onclick = () => { qgo(); qb.blur(); };
+  qi.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); qgo(); } else if (e.key === "Escape") qi.blur(); });
   ovCv = document.getElementById("ov"); ovCtx = ovCv.getContext("2d");
   ovCv.style.display = "block";
   ovCv.addEventListener("mousedown", e => e.preventDefault());
@@ -422,6 +429,23 @@ function initPick() {
     if (id != null) sendJ({ type: "pick_select", id });
   });
   window.addEventListener("resize", () => updatePick(tel));
+}
+function onPickQuery(m) {   // reply of pick_query: CHOSEN (select was queued; a refusal shows as "rejected:" in the status below), NO_SCAN, NO_MATCH, AMBIGUOUS (candidates are buttons = normal click-select)
+  const out = document.getElementById("pick_q_out");
+  if (!out) return;
+  out.textContent = "";
+  const line = (cls, txt) => { const d = document.createElement("div"); d.className = cls; d.textContent = txt; out.appendChild(d); return d; };
+  if (m.status === "CHOSEN") line("ok", `"${m.text}" -> ${m.chosen_id}:${(m.candidates[0] || {}).label || ""} (${m.rule}); select sent`);
+  else if (m.status === "AMBIGUOUS") {
+    line("warn", `"${m.text}": ${m.why}`);
+    for (const c of m.candidates || []) {
+      const b = document.createElement("button");
+      b.textContent = `${c.id}:${c.label}`;
+      b.addEventListener("mousedown", e => e.preventDefault());
+      b.onclick = () => { sendJ({ type: "pick_select", id: c.id }); b.blur(); };
+      out.appendChild(b); out.appendChild(document.createTextNode(" "));
+    }
+  } else line("bad", `${m.status}: ${m.why}`);
 }
 function syncOverlay() {   // place the overlay exactly over the displayed canvas content (CSS-scaled size, inside the border)
   const w = cv.clientWidth, h = cv.clientHeight;
