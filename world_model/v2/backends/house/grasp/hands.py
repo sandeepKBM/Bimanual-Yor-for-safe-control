@@ -41,7 +41,8 @@ class HandServo:
         self.v_max, self.w_max = V_MAX, W_MAX     # target slew limits [m/s], [rad/s] (the assist raises them in its fast mode)
         self.w_rot = 1.0                  # weight of the rotation error in the IK (1 = as the operator's jog)
         # true joint limits with a 5 mrad margin (the operator jog keeps 30 mrad; the hold pose itself sits at -1.188 vs a -1.17 jog limit)
-        rng = lambda s_: np.array([self.m.jnt_range[self.m.joint(f"{s_}_arm_joint{i}").id] for i in range(1, 7)])
+        jn = sim.ctl.arm.joints if getattr(sim.ctl, "arm", None) is not None else (lambda s_: [f"{s_}_arm_joint{i}" for i in range(1, 7)])
+        rng = lambda s_: np.array([self.m.jnt_range[self.m.joint(n).id] for n in jn(s_)])
         self.jlo = [rng(s_)[:, 0] + 0.005 for s_ in ("left", "right")]
         self.jhi = [rng(s_)[:, 1] - 0.005 for s_ in ("left", "right")]
 

@@ -43,7 +43,7 @@ from world_model.v2.backends.house.teleop.web import render_proc as RP
 from world_model.v2.backends.house.teleop import ghost as GH
 
 CAMERAS = RP.CAMERAS                                 # ("ego", "chase", "top", "wrist_l", "wrist_r"): ego = torso head camera (proposed ZED mount), the default view
-WRIST = {"wrist_l": "left_arm_egocentric", "wrist_r": "right_arm_egocentric"}
+WRIST = RP.WRIST                                     # Piper camera names; the NERO model carries `<side>_arm_wrist_rgb` (RP.wrist_cams(model))
 
 
 class SimWorker(threading.Thread):
@@ -109,7 +109,10 @@ class SimWorker(threading.Thread):
             SCN.freeze_people(sim.scene)
             sim.set_people()
         wp = sim.scene.waypoints
-        cfg = SH.ShieldCfg(footprint=getattr(a, "footprint", "fixed"), fallback=getattr(a, "fallback", "brake"))
+        fpm = getattr(a, "footprint", "fixed")
+        if getattr(a, "arms", None) == "nero" and fpm == "fixed":
+            fpm = "live"                                   # geom.FP is the Piper hold-pose box (NERO sticks out ~6 cm further in -y: its AABB is not that box)
+        cfg = SH.ShieldCfg(footprint=fpm, fallback=getattr(a, "fallback", "brake"))
         if getattr(a, "d_wall_door", None) is not None:        # opt-in doorway buffer (default off)
             cfg.d_wall_door = a.d_wall_door
             cfg.doorways = tuple(DOORWAYS.get(a.scene, ()))
@@ -121,7 +124,7 @@ class SimWorker(threading.Thread):
         self._ep_events = []
         self.passthru = SH.Passthrough()
         self.arm_intent = GH.ArmIntent(sim.of, iters=4)
-        self.ghost = GH.Predictor(viz_tau=float(getattr(a, "viz_tau", GH.VIZ_TAU)), arm_ref=self.arm_intent.refs())   # operator-intent ghost + magnitudes: re-created (= cleared) on every episode reset
+        self.ghost = GH.Predictor(viz_tau=float(getattr(a, "viz_tau", GH.VIZ_TAU)), arm_ref=self.arm_intent.refs(), ndq=self.arm_intent.ndq)   # operator-intent ghost + magnitudes: re-created (= cleared) on every episode reset
         self.ghost_draw = GH.Drawer(sim.m)
         self.gf = None
         if getattr(a, "lang", "off") != "off":                    # language layer (flag-gated): instruction box -> grounding + spec + mu prior -> shield
@@ -207,7 +210,7 @@ class SimWorker(threading.Thread):
         sim = self.sim
         self.sim.m.vis.global_.fovy = self.fovy0
         if camname in WRIST:
-            r.update_scene(sim.d, camera=WRIST[camname])
+            r.update_scene(sim.d, camera=RP.wrist_cams(sim.m)[camname])
         elif camname == "ego":
             self.sim.m.vis.global_.fovy = RP.ego_cam(self.cam, sim.base.x, sim.base.y, sim.base.yaw, sim.lift_actual(),
                                                         RP.EGO_LEFT_EYE_DY if self.a.task == "pick" else 0.0)     # pick: ZED left eye (the proposals' camera)
@@ -609,10 +612,13 @@ def parse_args(argv=None):
     ap.add_argument("--episode-timeout", dest="episode_timeout", type=float, default=0.0, help="sim seconds after which an ACTIVE episode fails (0 = no timeout)")
     ap.add_argument("--pick-props", dest="pick_props", default="default", help="--task pick: prop set name (house/pick/props.py SETS)")
     ap.add_argument("--pick-planner", dest="pick_planner", choices=["rule", "vlm", "vlm+veto"], default="rule")
+    ap.add_argument("--arms", choices=["piper", "nero"], default=None,
+                    help="robot arms (core.config `arms`, rows in backends/house/arms.py): piper = the 6-DoF Piper of the SafeTeleop robot (default); nero = NERO 7-DoF + NYU gripper")
     ap.add_argument("--pick-backend", dest="pick_backend", choices=["mock", "auto", "live"], default="mock", help="mock = offline labels (privileged shortcut); live needs the VLM service and is not used in tests")
     return ap.parse_args(argv)
 
 
+_ARMS_SETTING = None
 MMAP_THRESHOLD = 128 * 1024      # [bytes] glibc malloc: allocations at least this large get their own mmap and go back to the OS when freed
 
 
@@ -630,6 +636,11 @@ def pin_mmap_threshold(nbytes=MMAP_THRESHOLD):
 
 def main(argv=None):
     a = parse_args(argv)
+    if a.arms is not None:                       # the setting for the whole process (sim thread, render child); stays set until the server exits
+        from world_model.v2.core.config import override
+        global _ARMS_SETTING
+        _ARMS_SETTING = override(arms=a.arms)        # held at module level: a collected context manager would restore the old value
+        _ARMS_SETTING.__enter__()
     pin_mmap_threshold()
     from world_model.v2.backends.house.teleop.sim import TeleopSim
     if a.grasp_mode is not None and "grasp_mode" not in inspect.signature(TeleopSim.__init__).parameters:

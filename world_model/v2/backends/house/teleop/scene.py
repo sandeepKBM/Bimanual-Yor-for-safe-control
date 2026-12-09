@@ -27,6 +27,7 @@ import numpy as np
 import mujoco
 
 from world_model.v2.backends.house import build as B
+from world_model.v2.backends.house import arms as AR
 from world_model.v2.backends.house import phase1 as P1            # puts experiments/ab_smooth_vs_bangbang on sys.path (sim_common, mpc_fl)
 
 REPO = B.REPO
@@ -48,6 +49,7 @@ BASE_FOLLOW_TC = 0.01     # solref time constant of the root-follows-target weld
 # tray-frame x in [-0.07,-0.02], |y|<=0.07 is >=5 mm from both arms (the tray centre is 9 mm from the left arm).  The cup is placed at the
 # middle of that region, and cup-vs-arm clearance is checked explicitly in set_hold (info['cup_arm_clear_m']).
 CUP_TRAY_XY = (-0.045, 0.0)
+HOLD_MIN_H = 0.05          # NERO hold pair: min arm-arm proxy clearance h (nero/ik.set_hold_state min_h default)
 
 
 # ---------------------------------------------------------------------------------------------- scene registry
@@ -251,6 +253,7 @@ class Rig:
     scene: SceneSpec
     n_beads: int = 8
     person_mocap: list = field(default_factory=list)
+    arm: object = None                 # arms.ArmDesc of the robot (the controllers read nv / joint names / limits from it)
 
 
 def build_rig(scene: SceneSpec, spawn_xy, yaw, dt=0.005, with_people=True, counter_at=None, desk_at=None, cup=True,
@@ -263,9 +266,9 @@ def build_rig(scene: SceneSpec, spawn_xy, yaw, dt=0.005, with_people=True, count
     solver -- required for a FRICTION grasp (a mocap root gives the solver zero base velocity: a tray held by pad friction would be
     left behind).  finger_contact (OPT-IN): the four finger pads collide with the tray (private bit PAD_BIT; they still do not collide
     with the counter slab / cup / house)."""
-    import sim_common as sc
+    arm = AR.arm_desc()                                                # config().arms: "piper" (default) | "nero"
     house = scene.spec_loader() if scene.spec_loader else B.load_house_spec(scene.house, True)
-    robot = mujoco.MjSpec.from_string(B.YOR_MJCF.read_text())
+    robot = AR.robot_spec(arm)
     from world_model.v2.backends.testbeds.b_tray_ball import tray_env as TE
     tray_spec = mujoco.MjSpec.from_string(TE.tray_xml(TE.BallParams(mu=MU_TRUE), lip=False, home=(0.0, 0.0, 5.0)))
     if finger_contact:
@@ -324,7 +327,7 @@ def build_rig(scene: SceneSpec, spawn_xy, yaw, dt=0.005, with_people=True, count
         from world_model.v2.backends.house.pick import props as PP
         pick_names = PP.add_pick_props(house, spawn_xy, yaw, pick_props)
         house.worldbody.add_camera(name="pick_head", pos=[0, 0, 0], fovy=70.0)
-    sc._patch_real_collision_geoms(house)
+    AR.patch_collision(arm, house)
     m = house.compile()
     own = B._robot_tray_bodies(m)
     for b in range(m.nbody):                      # cup, beads, tables, people are NOT house geoms: no arm bits
@@ -340,8 +343,8 @@ def build_rig(scene: SceneSpec, spawn_xy, yaw, dt=0.005, with_people=True, count
             n_or += 1
     if finger_contact:
         for side in ("left", "right"):
-            for k in (7, 8):
-                g = m.geom(f"{side}_arm_link{k}_pad").id
+            for pn in arm.pad_geoms:
+                g = m.geom(f"{side}_arm_{pn}").id
                 m.geom_contype[g] |= PAD_BIT
                 m.geom_conaffinity[g] |= PAD_BIT
                 m.geom_solimp[g] = PAD_SOLIMP                         # stiff pad contact: with the stock (0.95, 0.99) a 10 N pinch sinks 4 mm into the 6 mm plate
@@ -356,7 +359,7 @@ def build_rig(scene: SceneSpec, spawn_xy, yaw, dt=0.005, with_people=True, count
         # finger servo gain: the stock kp = 200 N/m with the command clipped to the joint range [0, 0.035] can push a 6 mm plate
         # (3 mm per finger) with kp * 3 mm = 0.6 N only.  Friction grasp needs ~10 N: raise the POSITION GAIN (forcerange +-20 N and the
         # command range are untouched, so no limit of the robot model changes).
-        for side in ("left", "right"):
+        for side in ("left", "right") if arm.kind == "piper" else ():      # NERO: the NYU nut servo (nyu_gripper.NUT_KP) and the jaw inertia stay as built
             for k in (7, 8):
                 a = m.actuator(f"{side}_arm_joint{k}_pos").id
                 m.actuator_gainprm[a, 0] = FINGER_KP_GRASP
@@ -365,17 +368,17 @@ def build_rig(scene: SceneSpec, spawn_xy, yaw, dt=0.005, with_people=True, count
                 # stiffness scales with that mass (measured: 4 mm pad sink at 6 N, 6 deg tray tilt in the pinch).  A geared gripper drive reflects
                 # far more inertia than the link; FINGER_ARMATURE [kg] on the slide joint stiffens the contact ~12x (0.05 mm sink at 12 N).
                 m.dof_armature[m.jnt_dofadr[m.joint(f"{side}_arm_joint{k}").id]] = FINGER_ARMATURE
-    m.opt.timestep = dt
+    m.opt.timestep = dt / arm.substeps                 # Piper: 1 substep (= dt); NERO: config.substeps_default() physics steps per control step
     m.opt.gravity[:] = B.CANON_GRAVITY
     d = mujoco.MjData(m)
     for p in ([q for q in scene.people if q.dynamic] if with_people else []):
         pm.append(int(m.body_mocapid[m.body(p.name).id]))
     info = dict(scene=scene.name, spawn=spawn_xy.tolist(), yaw=yaw, dt=dt, n_conaff_or=n_or, nbody=m.nbody, ngeom=m.ngeom, nv=m.nv,
                 nmocap=m.nmocap, model_hash=B.model_hash(m), has_tray=True, lift_h=0.0, lift_mode="locked", has_cup=cup,
-                mu_true=MU_TRUE, dynamic_base=dynamic_base, finger_contact=finger_contact)
+                mu_true=MU_TRUE, dynamic_base=dynamic_base, finger_contact=finger_contact, arms=arm.kind)
     if pick_names:
         info["pick_props"] = pick_names
-    rig = Rig(m, d, info, scene, n_beads=(cont.n_balls if cont else 0), person_mocap=pm)
+    rig = Rig(m, d, info, scene, n_beads=(cont.n_balls if cont else 0), person_mocap=pm, arm=arm)
     return rig
 
 
@@ -421,16 +424,25 @@ def set_hold(rig: Rig, grasped: bool = True, tray_xy_yaw=None):
         d.qpos[ra_:ra_ + 3] = base
         d.qpos[ra_ + 3:ra_ + 7] = B.yaw_quat(yaw)
     c, hl, hr, al, ar, jw = B.tray_hold_targets(TRAY_LOCAL, "side", across=True)
-    solsL = B.solve_hold_ik(hl, al, jw, "left", collect=8, seeds=200)
-    solsR = B.solve_hold_ik(hr, ar, jw, "right", collect=8, seeds=200)
-    la, _, _ = B._jaddr(m, B.LEFT_J)
-    ra, _, _ = B._jaddr(m, B.RIGHT_J)
+    arm = rig.arm
+    if arm.kind == "piper":
+        solsL = B.solve_hold_ik(hl, al, jw, "left", collect=8, seeds=200)
+        solsR = B.solve_hold_ik(hr, ar, jw, "right", collect=8, seeds=200)
+        la, _, _ = B._jaddr(m, B.LEFT_J)
+        ra, _, _ = B._jaddr(m, B.RIGHT_J)
+        min_h = None
+    else:                                    # NERO: analytic SRS IK in the world frame (robots/nero_arm/srs_ik) of the robot at its spawn pose
+        solsL = AR.nero_candidates(m, d, "left", base + R @ hl, R @ al, R @ jw)
+        solsR = AR.nero_candidates(m, d, "right", base + R @ hr, R @ ar, R @ jw)
+        la, _ = arm.addrs(m, "left")
+        ra, _ = arm.addrs(m, "right")
+        min_h = AR.min_h_fn(arm, m)          # arm-arm proxy clearance of a hold pair (nero/ik.set_hold_state min_h)
     ql = qr = None
     for (q1, e1) in solsL:
         for (q2, e2) in solsR:
             d.qpos[la] = q1; d.qpos[ra] = q2
             mujoco.mj_forward(m, d)
-            if _arm_contacts(m, d) == 0:
+            if _arm_contacts(m, d) == 0 and (min_h is None or min_h(d) >= HOLD_MIN_H):
                 ql, el, qr, er = q1, e1, q2, e2
                 break
         if ql is not None:
@@ -438,10 +450,9 @@ def set_hold(rig: Rig, grasped: bool = True, tray_xy_yaw=None):
     if ql is None:
         raise RuntimeError("no contact-free IK pair for the hold pose")
     d.qpos[la] = ql; d.qpos[ra] = qr
-    fin = 0.0175
+    fin = arm.hold_finger
     for side in ("left", "right"):
-        d.qpos[m.jnt_qposadr[m.joint(f"{side}_arm_joint7").id]] = fin
-        d.qpos[m.jnt_qposadr[m.joint(f"{side}_arm_joint8").id]] = -fin
+        arm.set_fingers(m, d, side, fin)
     tray_c = base + R @ c
     tq = B.yaw_quat(yaw + math.pi / 2)
     ta = m.jnt_qposadr[m.joint("tray_free").id]
@@ -450,7 +461,8 @@ def set_hold(rig: Rig, grasped: bool = True, tray_xy_yaw=None):
     cupnames = (["cup"] + [f"ball_{i}" for i in range(rig.n_beads)]) if rig.info["has_cup"] else []
     for nm in cupnames:          # cup + beads were spawned at (spawn_xy, z=6): move onto the tray (cup base 0.5 mm above the surface)
         q = m.jnt_qposadr[m.joint(f"{nm}_free").id]
-        off = B._rotz(yaw + math.pi / 2) @ np.array([CUP_TRAY_XY[0], CUP_TRAY_XY[1], 0.0])
+        cxy = CUP_TRAY_XY if arm.kind == "piper" else arm.cup_tray_xy
+        off = B._rotz(yaw + math.pi / 2) @ np.array([cxy[0], cxy[1], 0.0])
         d.qpos[q:q + 3] += tray_c + off + np.array([0.0, 0.0, 0.0005]) - np.array([sp[0], sp[1], 6.0])
     mujoco.mj_forward(m, d)
     # weld relposes: nominal hold geometry (tray at its hold pose relative to the grippers)
@@ -488,10 +500,9 @@ def new_rig(scene_name="h5", spawn=None, grasped=True, dt=0.005, with_people=Tru
     rig = build_rig(scene, spawn[:2], spawn[2], dt=dt, with_people=with_people, counter_at=counter_at, desk_at=desk_at, cup=cup,
                     dynamic_base=dynamic_base, finger_contact=finger_contact, pick_props=pick_props)
     set_hold(rig, grasped=grasped, tray_xy_yaw=tray_at)
-    B.disable_arm_servos(rig.m)
+    rig.arm.disable_servos(rig.m)
     fin = rig.info["finger"]
     for side in ("left", "right"):
-        rig.d.ctrl[rig.m.actuator(f"{side}_arm_joint7_pos").id] = fin
-        rig.d.ctrl[rig.m.actuator(f"{side}_arm_joint8_pos").id] = -fin
+        rig.arm.set_finger_ctrl(rig.m, rig.d, side, fin)
     mujoco.mj_forward(rig.m, rig.d)
     return rig

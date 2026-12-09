@@ -20,6 +20,7 @@ from dataclasses import dataclass
 import numpy as np
 import mujoco
 
+from world_model.v2.backends.house import arms as AR
 from world_model.v2.backends.house import build as B
 from world_model.v2.robots.yor_base.house.teleop import base as BS
 from world_model.v2.backends.house.teleop import geom as GM
@@ -88,10 +89,14 @@ class TeleopSim:
             tx = pick[0] + c * SC.TRAY_LOCAL[0] - s * SC.TRAY_LOCAL[1]
             ty = pick[1] + s * SC.TRAY_LOCAL[0] + c * SC.TRAY_LOCAL[1]
             tray_at = (tx, ty, pick[2] + math.pi / 2, SC.TRAY_HOLD_Z)
+        if task == "pick":
+            AR.apply_pick_limits(AR.arm_desc())          # jaw opening / payload of the arm row into the pick assignment rule (Piper: no-op)
         if task == "pick":                   # stow the tray (+cup) on the pick table, left end (robot frame fwd 0.80, lat +0.22), table-top height
             from world_model.v2.backends.house.pick import props as PP
             tw = PP.robot_to_world(spawn[:2], spawn[2], 0.80, 0.22)
             tray_at = (float(tw[0]), float(tw[1]), spawn[2] + math.pi / 2, PP.TABLE_TOP_Z + 0.006)
+        if AR.arm_desc().kind != "piper" and (grasp_mode == "friction" or setting("teleop_fast") or setting("teleop_split")):
+            raise NotImplementedError("arms=nero: grasp_mode='friction' (Piper finger servo / wrist-camera assist) and the fast / split paths (Piper barrier kernels) are not ported")
         self.rig = SC.new_rig(scene_name, spawn=spawn, grasped=grasped, dt=DT, with_people=with_people,
                               counter_at=counter_at, desk_at=desk_at, tray_at=tray_at,
                               dynamic_base=grasp_mode == "friction", finger_contact=grasp_mode == "friction" or task == "pick",
@@ -379,15 +384,17 @@ class TeleopSim:
             d.mocap_quat[0] = B.yaw_quat(poses[s, 2])
             self.t += DT
             mujoco.mj_copyData(self.dn, m, d)
-            self.dn.qpos[ctl.lq] += self.rng.normal(0, ENC_Q, 6); self.dn.qpos[ctl.rq] += self.rng.normal(0, ENC_Q, 6)
-            self.dn.qvel[ctl.ld] += self.rng.normal(0, ENC_V, 6); self.dn.qvel[ctl.rd] += self.rng.normal(0, ENC_V, 6)
+            nv = self.rig.arm.nv
+            self.dn.qpos[ctl.lq] += self.rng.normal(0, ENC_Q, nv); self.dn.qpos[ctl.rq] += self.rng.normal(0, ENC_Q, nv)
+            self.dn.qvel[ctl.ld] += self.rng.normal(0, ENC_V, nv); self.dn.qvel[ctl.rd] += self.rng.normal(0, ENC_V, nv)
             te, ti = ctl.tau(self.dn)
             d.qfrc_applied[:] = 0.0
             d.qfrc_applied[ctl.ld] = te
             d.qfrc_applied[ctl.rd] = ti
             if self.assist is not None:
                 self.assist.substep()           # finger force command (per physics step)
-            mujoco.mj_step(m, d)
+            for _ in range(self.rig.arm.substeps):          # Piper: 1 (5 ms step); NERO: config.substeps_default() steps of dt/substeps, torque held
+                mujoco.mj_step(m, d)
             if s == N_SUB - 1:
                 self._count_bumps()
         self.k += 1

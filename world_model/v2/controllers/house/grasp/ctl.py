@@ -43,7 +43,8 @@ class FFArmCtl(ArmCtl):
         # unmodelled-load offset of the shoulder joints (0.02-0.035 rad measured) that the friction compensation does not touch.
         self.jint_ki = config().jint_ki
         self.jint_lim = 0.05
-        self.jint = [np.zeros(6), np.zeros(6)]
+        self.nv = 6 if getattr(C, "arm", None) is None else C.arm.nv
+        self.jint = [np.zeros(self.nv), np.zeros(self.nv)]
         self.fric_L = self.m.dof_frictionloss[self.ld].copy()
         self.fric_R = self.m.dof_frictionloss[self.rd].copy()
         self._bodies = {}
@@ -66,7 +67,7 @@ class FFArmCtl(ArmCtl):
         m = self.m
         out = []
         for side, dofs, pl in (("left", self.ld, self.payload[0]), ("right", self.rd, self.payload[1])):
-            extra = np.zeros(6)
+            extra = np.zeros(self.nv)
             for b in self._bodies[side]:
                 mujoco.mj_jacBodyCom(m, d, self._jp, None, b)
                 extra += self._jp[:, dofs].T @ (m.body_mass[b] * self.a_world)
@@ -82,12 +83,12 @@ class FFArmCtl(ArmCtl):
 
     def tau(self, d):
         mujoco.mj_forward(self.m, d)
-        pairs = self.sc.all_pair_barriers(self.m, d, self.ld, self.rd)
+        pairs = (self.pairs_fn or self.sc.all_pair_barriers)(self.m, d, self.ld, self.rd)
         kw = dict(left_ee_body=self.lee, tilt_max_rad=TILT_MAX, cup_cone_facets=CONE_FACETS) if self.tilt else {}
         if self.ff_on:
             ffl, ffr = self.ff_torque(d)
         else:
-            ffl = ffr = np.zeros(6)
+            ffl = ffr = np.zeros(self.nv)
         qeR, qiR = self.qe_ref, self.qi_ref
         if self.jint_ki > 0.0:
             dt = self.fl.DT

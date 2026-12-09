@@ -186,14 +186,28 @@ def arm_refs(r_lever=None, H=H_LOOK, jog_v=JOG_V_MAX, jog_w=JOG_W_MAX):
 
 
 # ------------------------------------------------------------------------------------------------------------------ frame
-G_LEN = 3 + 3 + 12 + 1 + 1 + 1 + 2 + 2 + 2 + 3 + 3 + 12 + 2 + 2 + 12     # see GhostFrame.to_vec
+def g_len(ndq=12):
+    """length of GhostFrame.to_vec() for `ndq` arm joints (2 x joints per arm: Piper 12, NERO 14)."""
+    return 3 + 3 + ndq + 1 + 1 + 1 + 2 + 2 + 2 + 3 + 3 + 12 + 2 + 2 + 12     # see GhostFrame.to_vec
+
+
+G_LEN = g_len(12)
+
+
+def arm_nv(m):
+    """joints per arm of a compiled model: 7 with the NERO NYU gripper (its nut joint exists), else 6 (Piper; its joint7 / joint8 are fingers)."""
+    try:
+        m.joint("left_arm_gripper_nut")
+        return 7
+    except KeyError:
+        return 6
 
 
 @dataclass
 class GhostFrame:
     pose: np.ndarray = field(default_factory=lambda: np.zeros(3))       # physical base pose the ghost was built on (x, y, yaw)
     ghost: np.ndarray = field(default_factory=lambda: np.zeros(3))      # ghost base pose (world)
-    dq: np.ndarray = field(default_factory=lambda: np.zeros(12))        # ghost - physical arm joints (left 6, right 6)
+    dq: np.ndarray = field(default_factory=lambda: np.zeros(12))        # ghost - physical arm joints (left nv, right nv; 12 = Piper)
     dh: float = 0.0                                                      # ghost - physical lift height
     alpha: float = 0.0                                                   # 0 = hidden
     warn: bool = False                                                   # shield intervening
@@ -212,20 +226,22 @@ class GhostFrame:
                                self.gap, self.u_op, self.u_safe, self.viz, self.yaw, self.dlift, self.hand]).astype(float)
 
     @staticmethod
-    def from_vec(v):
+    def from_vec(v, ndq=12):
         v = np.asarray(v, float)
-        return GhostFrame(pose=v[0:3].copy(), ghost=v[3:6].copy(), dq=v[6:18].copy(), dh=float(v[18]), alpha=float(v[19]), warn=bool(v[20] > 0.5),
-                          req_end=v[21:23].copy(), perm_end=v[23:25].copy(), gap=v[25:27].copy(), u_op=v[27:30].copy(), u_safe=v[30:33].copy(),
-                          viz=v[33:45].copy(), yaw=v[45:47].copy(), dlift=v[47:49].copy(), hand=v[49:61].copy())
+        s = ndq - 12                       # every field after dq moves by the extra arm joints (0 for Piper)
+        return GhostFrame(pose=v[0:3].copy(), ghost=v[3:6].copy(), dq=v[6:18 + s].copy(), dh=float(v[18 + s]), alpha=float(v[19 + s]), warn=bool(v[20 + s] > 0.5),
+                          req_end=v[21 + s:23 + s].copy(), perm_end=v[23 + s:25 + s].copy(), gap=v[25 + s:27 + s].copy(), u_op=v[27 + s:30 + s].copy(), u_safe=v[30 + s:33 + s].copy(),
+                          viz=v[33 + s:45 + s].copy(), yaw=v[45 + s:47 + s].copy(), dlift=v[47 + s:49 + s].copy(), hand=v[49 + s:61 + s].copy())
 
 
 # ------------------------------------------------------------------------------------------------------------------ prediction
 class Predictor:
     """per-tick ghost state.  step() is pure in its inputs except for the display smoothing state; reset() clears it."""
 
-    def __init__(self, H=H_LOOK, tau=TAU, dt=TICK, a_hw=BS.A_HW, viz_tau=VIZ_TAU, arm_ref=None):
+    def __init__(self, H=H_LOOK, tau=TAU, dt=TICK, a_hw=BS.A_HW, viz_tau=VIZ_TAU, arm_ref=None, ndq=12):
         """tau: ghost smoothing; viz_tau: magnitude smoothing (display only).  arm_ref: ArmIntent.refs() (None = ASSUMED lever arm)."""
         self.H, self.tau, self.dt, self.a_hw = H, tau, dt, np.asarray(a_hw, float)
+        self.ndq = int(ndq)                     # arm joints of both arms (12 Piper, 14 NERO)
         self.viz_tau = float(viz_tau)
         bt, br = base_refs(H, dt, self.a_hw)
         self.ref = {"base_t": dict(value=bt, unit="m", source="MODEL ||p(H)|| of BaseSim.advance from v = u = full-stick (V_STICK vx, vy), A_HW slew"),
@@ -239,7 +255,7 @@ class Predictor:
     def reset(self):
         self._D = np.zeros(3)
         self._dh = 0.0
-        self._dq = np.zeros(12)
+        self._dq = np.zeros(self.ndq)
         self._n = np.zeros((2, len(VIZ_CHANNELS)))      # smoothed normalized magnitudes [requested / permitted][channel]
 
     def viz_meta(self):
@@ -281,7 +297,7 @@ class Predictor:
             lr, lp = hr - lift[0], hp - lift[0]
             if active and not same:
                 dh = hr - hp
-        dq = np.asarray(arm_dq, float) if (active and arm_dq is not None) else np.zeros(12)
+        dq = np.asarray(arm_dq, float) if (active and arm_dq is not None) else np.zeros(self.ndq)
         k = 1.0 - math.exp(-self.dt / self.tau)
         self._D = self._D + k * np.r_[D[:2] - self._D[:2], BS.wrap(D[2] - self._D[2])]
         self._dh += k * (dh - self._dh)
@@ -344,6 +360,7 @@ class ArmIntent:
 
     def __init__(self, of, H=H_LOOK, dt=TICK, iters=8):
         self.of, self.H, self.dt, self.iters = of, H, dt, iters
+        self.ndq = len(of.qL) + len(of.qR)
         self.ds = mujoco.MjData(of.m)
         self.ds.qpos[:] = of.ds.qpos
         self.ds.mocap_pos[:] = of.ds.mocap_pos
@@ -424,12 +441,12 @@ class ArmIntent:
         o_sf = o_op if same else self._offset(jog_safe)
         m_op, h_op = self._disp(o_op)
         m_sf, h_sf = (m_op, h_op) if same else self._disp(o_sf)
-        dq = np.zeros(12) if (same or not ik) else self._ik(*o_op) - self._ik(*o_sf)
+        dq = np.zeros(self.ndq) if (same or not ik) else self._ik(*o_op) - self._ik(*o_sf)
         return dict(dq=dq, viz=(np.stack([m_op, m_sf]), np.stack([h_op, h_sf])))
 
     def dq(self, jog_op, jog_safe):
         if np.allclose(jog_op, jog_safe, atol=1e-9):
-            return np.zeros(12)
+            return np.zeros(self.ndq)
         return self._ik(*self._offset(jog_op)) - self._ik(*self._offset(jog_safe))
 
 
@@ -450,7 +467,7 @@ class Drawer:
         arm_body = np.array([(m.body(b).name or "").startswith(("left_arm", "right_arm")) for b in range(m.nbody)])
         self.mask_all = in_robot[m.geom_bodyid]
         self.mask_arms = (in_robot & arm_body)[m.geom_bodyid]
-        self.arm_q = np.array([m.jnt_qposadr[m.joint(f"{s}_arm_joint{i}").id] for s in ("left", "right") for i in range(1, 7)])
+        self.arm_q = np.array([m.jnt_qposadr[m.joint(f"{s}_arm_joint{i}").id] for s in ("left", "right") for i in range(1, arm_nv(m) + 1)])
         self.slider_q = [int(m.jnt_qposadr[m.joint(f"Slider_{i}").id]) for i in (1, 2)
                          if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"Slider_{i}") >= 0]
         self.ds = mujoco.MjData(m)
