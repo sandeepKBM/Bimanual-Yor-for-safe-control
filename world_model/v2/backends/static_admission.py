@@ -29,6 +29,9 @@ def support_top(task: str, world) -> dict:
     if t.base:
         from world_model.v2.backends import base_route as BR
         return BR.default_backend().supports(world)[t.goal_support]
+    if CS.is_set_world(world):                                                    # a fixed-base task's measured set: the set backend's supports (the point world's tops, same format)
+        from world_model.v2.backends import geom_world as GW
+        return GW.supports(world)[t.goal_support]
     return SC.support_tops(world)[t.goal_support]
 
 

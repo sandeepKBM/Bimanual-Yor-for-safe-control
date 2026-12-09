@@ -220,8 +220,19 @@ def _rest_envelope(task, planner=None, world=None):
     pl = CR.carry_planner(planner)
     k = (task, pl, None if (world is None or pl != "closed_chain") else NH._hold_key(world), _settings_key())
     if k not in _REST:
-        _REST[k] = _rest_envelope_c(task, pl, world if pl == "closed_chain" else None)
+        with _truth_for_sim_world(world):
+            _REST[k] = _rest_envelope_c(task, pl, world if pl == "closed_chain" else None)
     return _REST[k]
+
+
+def _truth_for_sim_world(world):
+    """the probe's rest pose of a SIM world (the run episode's truth world, read by the probe's own rows) is a physics call: it asks the truth backend even when a set backend is active
+    (geometry mode, runs/carry/geom_loop).  A set world (GeomWorld: the admission rows) and no world keep the active backend; with no override active this changes nothing."""
+    from world_model.v2.backends import base_route as BR
+    from world_model.v2.backends import contents_specs as CSP
+    if world is None or CSP.is_set_world(world) or BR._BACKEND_OVERRIDE is None:
+        return contextlib.nullcontext()
+    return BR.use_backend(None)
 
 
 def _rest_envelope_c(task, planner, world=None):
