@@ -162,6 +162,56 @@ def test_single_arm_closes_on_nothing_fails(monkeypatch):
     sk = SK.PickSkill(sim, make_wp("single", ("right",)))
     states = run(sim, sk)
     assert states[-1] == "FAILED" and sk.fail[0] == "NO_GRASP", (states, sk.fail)
+    assert states[-3:] == ["RELEASE", "RETREAT", "FAILED"], states                  # a failure after leaving READY recovers first
+    assert np.allclose(sk.qref["right"], PP.READY_Q["right"], atol=1e-6) and not sk.recovering
+    a7 = sim.m.actuator("right_arm_joint7_pos").id
+    assert sim.d.ctrl[a7] > 0.03                                                    # fingers re-opened
+
+
+def test_failure_in_close_recovers_to_ready_and_keeps_the_code(monkeypatch):
+    monkeypatch.setattr(SK, "HandServo", FakeHS)
+    sim = FakeSim(obj_width=0.0)
+    sk = SK.PickSkill(sim, make_wp("single", ("left",)))
+    sim.d.qpos[sim.ctl.lq] = 0.3
+    rec = []
+    states = [sk.state]
+    for i in range(3000):
+        sk.step(sim)
+        sim.phys()
+        if sk.state != states[-1]:
+            states.append(sk.state)
+        rec.append((sk.state, sk.recovering, sk.fail is not None))
+        if sk.state == "FAILED":
+            break
+    assert states[states.index("CLOSE"):] == ["CLOSE", "RELEASE", "RETREAT", "FAILED"], states
+    assert sk.fail[0] == "NO_GRASP"
+    assert all(r for st, r, f in rec if st in ("RELEASE", "RETREAT")) and not rec[-1][1]          # recovering exactly in RELEASE / RETREAT
+    assert all(f for st, r, f in rec if st in ("RELEASE", "RETREAT"))                              # the code is set from the start of the recovery
+    assert np.allclose(sk.qref["left"], PP.READY_Q["left"], atol=1e-6)
+
+
+def test_cancel_during_recovery_continues_the_retreat(monkeypatch):
+    monkeypatch.setattr(SK, "HandServo", FakeHS)
+    sim = FakeSim(obj_width=0.0)
+    sk = SK.PickSkill(sim, make_wp("single", ("left",)))
+    sim.d.qpos[sim.ctl.lq] = 0.3
+    for i in range(3000):
+        sk.step(sim)
+        sim.phys()
+        if sk.recovering:
+            break
+    assert sk.recovering
+    sk.cancel()
+    states = [sk.state]
+    for i in range(3000):
+        sk.step(sim)
+        sim.phys()
+        if sk.state != states[-1]:
+            states.append(sk.state)
+        if sk.state in ("FAILED", "DONE_RELEASED"):
+            break
+    assert states[-1] == "FAILED" and "RETREAT" in states, states                  # the retreat was not skipped; the failure code is kept
+    assert sk.fail[0] == "NO_GRASP" and np.allclose(sk.qref["left"], PP.READY_Q["left"], atol=1e-6)
 
 
 def test_single_arm_slip_detected(monkeypatch):
@@ -176,6 +226,7 @@ def test_single_arm_slip_detected(monkeypatch):
         if sk.state in ("FAILED", "HOLD"):
             break
     assert sk.state == "FAILED" and sk.fail[0] == "SLIP"
+    assert "RELEASE" in [t[0] for t in sk.timeline] and np.allclose(sk.qref["left"], PP.READY_Q["left"], atol=1e-6)
 
 
 def test_bimanual_stall_contact_squeeze_lift(monkeypatch):

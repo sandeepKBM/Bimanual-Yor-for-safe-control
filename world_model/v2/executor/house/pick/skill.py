@@ -370,9 +370,20 @@ class PickSkill:
         self.timeline.append((st, self.sim.t))
 
     def _fail(self, code, msg):
-        self.fail = (code, msg)
+        """record the failure (first one wins).  After the arm left READY (APPROACH / SQUEEZE / CLOSE / LIFT / HOLD) the skill first recovers like a cancel (RELEASE -> RETREAT to READY_Q,
+        `recovering` is True) and only then ends in FAILED, so a retry plans its transit from READY instead of from the failed grasp pose.  Other failures (TRANSIT) end in FAILED at once."""
+        if self.fail is None:
+            self.fail = (code, msg)
         self.log(f"[pick] FAILED {code}: {msg}")
-        self._enter("FAILED")
+        if self.state in ("APPROACH", "SQUEEZE", "CLOSE", "LIFT", "HOLD"):
+            self._enter("RELEASE")
+        elif self.state not in ("RELEASE", "RETREAT"):
+            self._enter("FAILED")
+
+    @property
+    def recovering(self):
+        """True while a failed pick opens the fingers and retreats to READY_Q (state RELEASE / RETREAT with the failure code already set)."""
+        return self.fail is not None and self.state in ("RELEASE", "RETREAT")
 
     def _fingers(self):
         d, m = self.sim.d, self.sim.m
@@ -492,7 +503,9 @@ class PickSkill:
             if len(self.gap_hist) > 12:
                 self.gap_hist.pop(0)
             stalled = len(self.gap_hist) >= 12 and (max(self.gap_hist) - min(self.gap_hist)) < 0.0006
-            if self.fq[s] <= 0.0 or stalled:
+            # judge only the SETTLED gap: the finger joints lag their slewed targets, so when the targets reach 0 the gap still
+            # reads a few mm on an empty close (pick video: 4.3 mm, 2.8 mm one tick later) and a miss would pass as a grip
+            if stalled:
                 if g < 0.004:
                     self._fail("NO_GRASP", f"fingers closed on nothing (gap {g*1000:.1f} mm)")
                 elif g > self.wp.width + 0.015:
@@ -536,7 +549,7 @@ class PickSkill:
             self._slew_fingers(PP.FINGER_OPEN)
             rem = self._slew_ref({s: np.asarray(PP.READY_Q[s], float) for s in self.arms})
             if rem < 1e-6 and el > 0.5:
-                self._enter("DONE_RELEASED")
+                self._enter("FAILED" if self.fail is not None else "DONE_RELEASED")      # a recovered failure keeps its code and ends FAILED (also when a cancel came meanwhile)
         self._write_fingers()
 
     # ---------------------------------------------------------------- pieces
