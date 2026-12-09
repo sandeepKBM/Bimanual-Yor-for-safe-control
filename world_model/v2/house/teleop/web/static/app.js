@@ -21,6 +21,7 @@ function connect() {
       if (m.type === "hello") { hello = m; Object.keys(m.kbd_axes).concat(Object.keys(m.kbd_events)).forEach(k => HANDLED.add(k)); initLang(); initPick(); initViz(); }
       else if (m.type === "tel") { tel = m; onTel(); }
       else if (m.type === "pick_query_result") { onPickQuery(m); }
+      else if (m.type === "pick_reach_result") { onPickReach(m); }
       else if (m.type === "lang") { langState = m; onLang(); }
       else if (m.type === "pong") { const t = pingSent[m.id]; if (t) { rtt = performance.now() - t; delete pingSent[m.id]; } }
       else if (m.type === "bye") { banner.textContent = m.why; }
@@ -417,6 +418,9 @@ function initPick() {
   const qgo = () => { if (qi.value.trim()) sendJ({ type: "pick_query", text: qi.value.trim() }); };
   qb.addEventListener("mousedown", e => e.preventDefault());
   qb.onclick = () => { qgo(); qb.blur(); };
+  const rb = document.getElementById("pick_q_reach");      // "Can I pick it?": read-only reach question for the typed object (never selects or moves anything)
+  rb.addEventListener("mousedown", e => e.preventDefault());
+  rb.onclick = () => { if (qi.value.trim()) sendJ({ type: "pick_reach", text: qi.value.trim() }); rb.blur(); };
   qi.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); qgo(); } else if (e.key === "Escape") qi.blur(); });
   ovCv = document.getElementById("ov"); ovCtx = ovCv.getContext("2d");
   ovCv.style.display = "block";
@@ -429,6 +433,27 @@ function initPick() {
     if (id != null) sendJ({ type: "pick_select", id });
   });
   window.addEventListener("resize", () => updatePick(tel));
+}
+function onPickReach(m) {   // pick_reach_result: PLANNING (interim), then the final YES / NO / UNKNOWN answer line (a read-only query: nothing was selected)
+  const out = document.getElementById("pick_reach_out");
+  if (!out) return;
+  out.textContent = "";
+  const d = document.createElement("div");
+  let cls = "dim", txt = "";
+  const who = m.label ? `${m.chosen_id}:${m.label}` : (m.chosen_id != null ? String(m.chosen_id) : `"${m.text}"`);
+  if (m.status === "PLANNING") txt = `${who}: checking...`;
+  else if (m.answer === "YES") {
+    cls = "ok";
+    const g = (m.grasp || {}).kind || (m.grasp || {}).type || "";
+    txt = `YES, ${who} from here: arm ${(m.arms || []).join("+")}${g ? ", " + g : ""}` + (m.clearance_min_m != null ? `, clearance ${(m.clearance_min_m * 1000).toFixed(0)} mm` : "")
+        + (m.joint_margin_min_rad != null ? `, joint margin ${(m.joint_margin_min_rad * 57.2958).toFixed(1)} deg` : "");
+  } else if (m.answer === "NO") {
+    cls = "warn";
+    const r = m.refusal || {}, b = r.binding;
+    txt = `NO, ${who}: ${r.code} - ${r.why}` + (b ? ` (${b.name} = ${typeof b.value === "number" ? +b.value.toPrecision(3) : b.value})` : "");
+  } else txt = `UNKNOWN, ${who}: ${m.why || ""}`;
+  if (m.stale) txt += " [scan is stale: rescan]";
+  d.className = cls; d.textContent = txt; out.appendChild(d);
 }
 function onPickQuery(m) {   // reply of pick_query: CHOSEN (select was queued; a refusal shows as "rejected:" in the status below), NO_SCAN, NO_MATCH, AMBIGUOUS (candidates are buttons = normal click-select)
   const out = document.getElementById("pick_q_out");

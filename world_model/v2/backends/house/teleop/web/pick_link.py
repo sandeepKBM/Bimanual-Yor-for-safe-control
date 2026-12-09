@@ -77,8 +77,9 @@ def _wrap(a):
 
 
 class PickLink:
-    def __init__(self, session):
+    def __init__(self, session, reach=None):
         self.ps = session
+        self.reach = reach               # reach_query.ReachQuery or None (read-only "can I pick it from here?" planner on a copy of the sim)
         self.q: queue.Queue = queue.Queue()
         self.last_reject = ""
         self.snap_pose = None            # (x, y, yaw, lift) of the snapshot behind the proposals on screen (the session reports it)
@@ -93,6 +94,10 @@ class PickLink:
 
     def enqueue_cancel(self):
         self.q.put(("cancel", None))
+
+    def enqueue_reach(self, job):
+        """read-only reach query (pick_reach): the sim thread snapshots the sim, a worker plans on the copy.  Never selects or moves anything."""
+        self.q.put(("reach", job))
 
     # ------------------------------------------------------------------ sim thread
     def _status(self):
@@ -169,6 +174,8 @@ class PickLink:
                 self._select(sim, arg, bool(enabled), ep_state, ready)
             elif kind == "cancel":
                 self.ps.cancel()
+            elif kind == "reach" and self.reach is not None:
+                self.reach.submit(sim, arg)
         self.snap_pose = self.ps.proposals_pose()
         self.status = self._status()
         if self.running() and self.status not in ("cancelling", "recovering") and (not enabled or latched or watchdog):
@@ -209,6 +216,8 @@ class PickLink:
                           last_reject=self.last_reject, backend=st.get("backend"), planner=st.get("planner")))
 
     def close(self):
+        if self.reach is not None:
+            self.reach.close()
         try:
             self.ps.close()
         except Exception:      # noqa: BLE001

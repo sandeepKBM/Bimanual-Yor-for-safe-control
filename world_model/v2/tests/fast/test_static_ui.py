@@ -98,6 +98,15 @@ def test_pick_query_hud():
     assert 'qi.addEventListener("focus", () => { clearAll(); })' in JS      # stop held keys before typing
 
 
+def test_pick_reach_hud():
+    # "Can I pick it?" button next to the pick-by-name box, the message both ways, an answer line
+    for i in ("pick_q_reach", "pick_reach_out"):
+        assert f'id="{i}"' in HTML and f'"{i}"' in JS
+    assert HTML.index('id="pick_q_go"') < HTML.index('id="pick_q_reach"') < HTML.index('id="pick_q_out"') < HTML.index('id="pick_reach_out"') < HTML.index('id="lang"')
+    assert 'type: "pick_reach", text:' in JS and 'm.type === "pick_reach_result"' in JS
+    assert re.search(r'function onPickReach.*?"YES".*?"NO".*?UNKNOWN', JS, re.S)
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not on PATH")
 def test_node_check():
     r = subprocess.run(["node", "--check", os.path.join(STATIC, "app.js")], capture_output=True, text=True)
