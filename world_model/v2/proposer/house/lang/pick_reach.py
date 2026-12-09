@@ -11,8 +11,8 @@ import re
 
 from world_model.v2.proposer.house.lang import pick_query as PQ
 
-# ---- ASSUMED 2026-12-09 (agent-chosen, NOT user-approved; raised in the T4b report): words that only carry the reach question, dropped before matching.
-# ASSUMED: "can/could/you/i/it/pick/from" are already in pick_query.FILLER (USER 2026-12-09); these are the rest.
+# ---- USER 2026-12-09 (src: the user approved these words: "approved for all of those"): words that only carry the reach question, dropped before matching.
+# "can/could/you/i/it/pick/from" are already in pick_query.FILLER (USER 2026-12-09); these are the rest.
 REACH_WORDS = frozenset("""reach reachable reaching here there possible able is are do does could far within near""".split())
 # ---------------------------------------------------------------------------------------------------------------------------------------------------
 
