@@ -97,11 +97,16 @@ def check_mock(task):
     from world_model.v2.core import tasks as TK
     from world_model.v2.proposer import compile as PC, mock as MK
     try:
+        import dataclasses
+        from world_model.v2.core import base_box
         w = _world(task)
+        if hasattr(w, "bc_dxy"):
+            # the fixture's route is written for the nominal scene: judge it there, not on the sampled bookcase offset of world 0
+            w = dataclasses.replace(w, bc_dxy=(0.0, 0.0), bc_yaw=0.0)
         plan = dict(MK.fixture_plan_v3(task), status="ok", task=task)
         cmd = None
         if TK.is_base_task(task):
-            cmd = 0.25                                      # the command the base tests use (a level of core/base_box.CARD_GRID)
+            cmd = base_box.ROUTE_CMD                        # USER 2026-12-04 ("Always 0.1"): the command every loaded route is checked at
         cp = PC.compile_plan(plan, task, world=w, build=False, cmd=cmd)
         return PASS, f"steps {list(getattr(cp, 'names', []))}"
     except Exception as e:  # noqa: BLE001

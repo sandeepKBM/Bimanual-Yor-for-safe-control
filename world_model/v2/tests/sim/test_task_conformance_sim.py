@@ -8,12 +8,11 @@ from world_model.v2.runs import task_check as TC
 
 CARRY = tuple(TK.task_set("proposer"))
 
-# task -> the reason item 4 fails today (world 0, base tasks at command 0.25), measured 2026-12-07 at 2a33011
+# task -> the reason item 4 fails today (base tasks at core/base_box.ROUTE_CMD = 0.1; the bookcase at its nominal pose)
 KNOWN_MOCK_FAILS = {
-    "tray6_behind": "PlanRejected plan_rejected[compile] reason=missing_card: no MEASURED path deviation for loaded:tray6_behind/0.25 in the end-error card (CARD_end_error.json)",
-    "box_behind": "PlanRejected plan_rejected[compile] reason=missing_card: no MEASURED path deviation for loaded:box_behind/0.25 in the end-error card (CARD_end_error.json)",
-    "box_bookcase": "PlanRejected plan_rejected[compile]: the plan ends 0.125 m from the goal (tolerance 0.05 m; +0.8161 m MEASURED base end-error) with the fixture plan in world 0",
-    "box_bookcase_v2": "PlanRejected plan_rejected[compile] reason=missing_card: no MEASURED path deviation for loaded:box_bookcase_v2/0.25 in the end-error card (CARD_end_error.json)",
+    "tray6_behind": "PlanRejected plan_rejected[compile] reason=missing_card: no MEASURED path deviation for loaded:tray6_behind/0.1 in the end-error card (CARD_end_error.json)",
+    "box_behind": "PlanRejected plan_rejected[compile] reason=missing_card: no MEASURED path deviation for loaded:box_behind/0.1 in the end-error card (CARD_end_error.json)",
+    "box_bookcase_v2": "PlanRejected plan_rejected[compile] reason=missing_card: no MEASURED path deviation for loaded:box_bookcase_v2/0.1 in the end-error card (CARD_end_error.json)",
 }
 
 
