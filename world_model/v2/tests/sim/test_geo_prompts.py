@@ -257,7 +257,7 @@ def test_mock_ok():
 
 def test_mock_fixture_world_lookup():
     assert MK._world_of(["/a/photos/w07/room_front.png"]) == 7 and MK._world_of(["/a/b.png"]) is None and MK._world_of([]) is None
-    if not (MK.FIXTURE_DIR / "w05.json").exists():
+    if not (MK.fixture_dir(TASK) / "w05.json").exists():
         with pytest.raises(FileNotFoundError):
             _mock("ok").ask(PR.geo_first_prompt(TASK), ["/x/photos/w05/room_front.png"])
     assert MK.load_geo_fixture("box_bookcase", 2)[0]["name"] == "crate"

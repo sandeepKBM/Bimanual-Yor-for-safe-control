@@ -32,17 +32,20 @@ def test_parse_worlds():
 
 
 def test_feasibility_classes():
-    assert R3.feasibility_class(2) == "default_ok" and R3.feasibility_class(5) == "base_move" and R3.feasibility_class(0) == "none"
-    assert len(R3.DEFAULT_OK) == 15 and len(R3.BASE_MOVE) == 15
+    from world_model.v2.core import tasks as TK
+    bc = "box_bookcase"
+    assert R3.feasibility_class(2, bc) == "default_ok" and R3.feasibility_class(5, bc) == "base_move" and R3.feasibility_class(0, bc) == "none"
+    ok, mv = TK.task(bc).truth_class_sets()
+    assert len(ok) == 15 and len(mv) == 15
 
 
 def test_live_spec_refuses_procs(tmp_path):
     with pytest.raises(SystemExit):
-        R3.main(["--worlds", "0-1", "--spec", "claude:claude-sonnet-5-5:high", "--procs", "2", "--out", str(tmp_path)])
+        R3.main(["--task", "box_bookcase", "--worlds", "0-1", "--spec", "claude:claude-sonnet-5-5:high", "--procs", "2", "--out", str(tmp_path)])
 
 
 def _fake(i, **kw):
-    return dict(schema=GL.SCHEMA, task=R3.TASK, world=int(i), outcome="refused", refused_by="proposer_error", refusal=dict(code="proposer_error", why="fake", phase="plan"),
+    return dict(schema=GL.SCHEMA, task="box_bookcase", world=int(i), outcome="refused", refused_by="proposer_error", refusal=dict(code="proposer_error", why="fake", phase="plan"),
                 requests=dict(plan=dict(max=8, used=1, log=[]), callback=dict(max=4, used=0, log=[])), rows=[], wall_s=0.1,
                 proposer=dict(spec="mock:geo:ok"), geometry=dict(noise="clean"), **kw)   # proposer.spec / geometry.noise: --resume refuses records of another configuration (dd70c38)
 
@@ -54,7 +57,7 @@ def test_resume_atomic(tmp_path, monkeypatch):
     monkeypatch.setattr(SM, "behind_world", lambda task, i: (0, object()))
     monkeypatch.setattr(R3, "add_scoring", lambda rec, w: rec)
     out = tmp_path / "o"
-    args = ["--worlds", "1-3", "--spec", "mock:geo:ok", "--out", str(out)]
+    args = ["--task", "box_bookcase", "--worlds", "1-3", "--spec", "mock:geo:ok", "--out", str(out)]
     R3.main(args)
     assert ran == [1, 2, 3] and [p.name for p in sorted((out / "worlds").glob("*"))] == ["w01.json", "w02.json", "w03.json"]
     cfg = json.loads((out / "CONFIG.json").read_text())
@@ -77,7 +80,7 @@ def e2e(tmp_path_factory):
     mp.setenv("BIMANUAL_NO_NETWORK", "1")
     mp.setenv("BIMANUAL_PLAN_CACHE", str(base / "plancache"))
     out = base / "run"
-    R3.main(["--worlds", "2", "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out)])           # the oracle plan is aimed from the TRUE world (mock only): it reaches the carry
+    R3.main(["--task", "box_bookcase", "--worlds", "2", "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out)])           # the oracle plan is aimed from the TRUE world (mock only): it reaches the carry
     yield out
     mp.undo()
 
@@ -124,7 +127,7 @@ def test_mock_end_to_end_world(e2e):
     orig = GL.run_world_geo
     GL.run_world_geo = lambda *a, **k: ran.append(1) or orig(*a, **k)
     try:
-        R3.main(["--worlds", "2", "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out), "--resume"])   # same spec as the record (resume refuses another configuration)
+        R3.main(["--task", "box_bookcase", "--worlds", "2", "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out), "--resume"])   # same spec as the record (resume refuses another configuration)
     finally:
         GL.run_world_geo = orig
     assert ran == []

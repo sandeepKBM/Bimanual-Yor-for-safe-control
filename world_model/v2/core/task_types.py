@@ -87,6 +87,26 @@ class TaskDef:
     # step 3.3 fields
     scene: tuple = ()                      # the environment as data (YAML `scene:`): (("supports", (<support mapping as pairs>, ...)), ("draws", ((name, Bound), ...)), ("groups", ((group, (name, ...)), ...))); core/worlds/base_scene.py reads it
 
+    # step 3.6 fields
+    truth_classes: tuple = ()              # Run 3 scoring classes as data: (("default_ok", (world, ...)), ("base_move", (world, ...)), ("tag", t), ("src", s)); () = none measured (core/task_load.py)
+    mock: tuple = ()                       # mock proposer data: (("fixture_dir", "<path under world_model/v2>"), ("oracle_premove", (("tag", t), ("src", s), ("table", ((world, (dx, dy, dyaw)), ...)))))
+
+    def truth_class_sets(self):
+        """(default_ok, base_move) as frozensets of world indices, or None when the task has no truth classes."""
+        if not self.truth_classes:
+            return None
+        d = dict(self.truth_classes)
+        return frozenset(d["default_ok"]), frozenset(d["base_move"])
+
+    def mock_fixture_dir(self):
+        """the fixture folder named by the YAML (relative to world_model/v2), or None = the default proposer/fixtures/geo_boxes_<task>."""
+        return dict(self.mock).get("fixture_dir")
+
+    def oracle_premove(self):
+        """{world: (dx m, dy m, dyaw deg)} pre-grasp base offsets of the mock oracle; {} = none."""
+        t = dict(dict(self.mock).get("oracle_premove") or ())
+        return {int(w): tuple(v) for w, v in t.get("table", ())}
+
     def U_dict(self):
         return dict(self.U)
 

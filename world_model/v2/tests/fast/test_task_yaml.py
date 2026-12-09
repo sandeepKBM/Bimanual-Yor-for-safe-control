@@ -35,7 +35,7 @@ def _dec(x):
 
 
 _NEW_FIELDS = {"prompt"}      # step 3.4: fields the 523f1ba gold does not have
-NEW_FIELDS = {"scene"}      # step 3.3: fields added after 523f1ba (tests/fast/test_scene_data.py covers it)
+NEW_FIELDS = {"scene", "truth_classes", "mock"}      # step 3.3 scene (tests/fast/test_scene_data.py covers it), step 3.6 truth_classes + mock (tests/fast/test_run3_task.py): fields added after 523f1ba
 
 
 def _same(a, b, where=""):

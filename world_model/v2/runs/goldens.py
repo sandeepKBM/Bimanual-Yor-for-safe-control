@@ -130,7 +130,7 @@ def smoke_run3_mock(world=0):
     os.environ["BIMANUAL_PLAN_CACHE"] = str(base / "plancache")
     out = base / "run"
     try:
-        R3.main(["--worlds", str(world), "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out)])
+        R3.main(["--task", "box_bookcase", "--worlds", str(world), "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out)])
     finally:
         for k in set(os.environ) - set(env0):
             del os.environ[k]

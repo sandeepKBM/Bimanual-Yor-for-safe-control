@@ -1,6 +1,6 @@
 """runs/carry/screen_worlds.py -- the Run 3 world screen (USER 11-23 "Screen worlds on truth").  SIMULATION ONLY, no model calls.
 
-  python -m world_model.v2.runs.carry.screen_worlds --out DIR [--worlds 0-49] [--take 10] [--procs N] [--resume] [--spec mock:geo:search] [--review-base-clearance-m M]
+  python -m world_model.v2.runs.carry.screen_worlds --task <task> --out DIR [--worlds 0-49] [--take 10] [--procs N] [--resume] [--spec mock:geo:search] [--review-base-clearance-m M]
 
 Pre-registration (written to DIR/PREREG.json BEFORE any world runs):
   plan      the mock oracle (proposer/mock.py, spec mock:geo:oracle): the fixture plan aimed from the TRUE world (no model)
@@ -35,14 +35,14 @@ def _rev():
         return f"unknown ({e})"
 
 
-def prereg(worlds, take, spec=SPEC, review_clr=None, task=R3.TASK):
+def prereg(worlds, take, spec=SPEC, review_clr=None, task=None):
     return dict(date=datetime.date.today().isoformat(), ruling="USER 11-23 'Screen worlds on truth'", task=task, worlds=list(worlds), spec=spec, noise=NOISE,
                 review_base_clearance_m=review_clr, review_note=None if review_clr is None else "DIAGNOSTIC: not the adopted clearance; never selects worlds for a reported run",
                 pass_rule=f"outcome == {PASS!r}", take=int(take), take_rule="the first `take` passing worlds in index order", git_rev=_rev(),
                 caveat="geometry = clean measured set (MEASURED half-widths <= 7 mm), not the exact truth; the oracle is the mock's, not a model")
 
 
-def select(out, worlds, take, task=R3.TASK):
+def select(out, worlds, take, task=None):
     rows = []
     for i in worlds:
         f = Path(out) / "worlds" / f"w{i:02d}.json"
@@ -65,7 +65,7 @@ def select(out, worlds, take, task=R3.TASK):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
-    ap.add_argument("--task", default=R3.TASK, choices=R3.BOOKCASE_TASKS)
+    ap.add_argument("--task", required=True, choices=R3.carry_tasks())
     ap.add_argument("--worlds", default="0-49")
     ap.add_argument("--take", type=int, default=10)
     ap.add_argument("--procs", type=int, default=1)

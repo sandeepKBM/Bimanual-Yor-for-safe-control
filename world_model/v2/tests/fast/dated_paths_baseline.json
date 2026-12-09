@@ -80,9 +80,6 @@
   "results.geom_noise_2026-11-19": 2,
   "results/geom_noise_2026-11-19": 3
  },
- "runs/carry/geo_box_fixtures.py": {
-  "results.geom_noise_2026-11-19": 1
- },
  "runs/carry/geom_loop.py": {
   "results/geom_noise_2026-11-19": 2
  },

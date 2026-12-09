@@ -3,6 +3,7 @@ Prior: an independent dict with equal values; mock geometry fixtures: its own fo
 No sim, no network."""
 import pytest
 
+from world_model.v2.core import tasks as TK
 from world_model.v2.nero.base import geom_prior as GP
 from world_model.v2.proposer import mock as MK
 from world_model.v2.runs.carry import geo_box_fixtures as GF
@@ -22,10 +23,10 @@ def test_prior_independent_copy_scaled_start_y():
 
 
 def test_fixture_folders_by_task():
-    assert MK.fixture_dir("box_bookcase") == MK.FIXTURE_DIR
+    assert MK.fixture_dir("box_bookcase").parts[-4:] == ("stack", "proposer", "fixtures", "geo_boxes")
     d = MK.fixture_dir("box_bookcase_v2")
-    assert d != MK.FIXTURE_DIR and d.name == "geo_boxes_box_bookcase_v2" and d.parent == MK.TASK_FIXTURE_ROOT
-    assert GF.out_dir_of("box_bookcase_v2") == d and GF.out_dir_of("box_bookcase") == GF.OUT_DIR
+    assert d != MK.fixture_dir("box_bookcase") and d.name == "geo_boxes_box_bookcase_v2" and d.parent == MK.TASK_FIXTURE_ROOT
+    assert GF.out_dir_of("box_bookcase_v2") == d and GF.out_dir_of("box_bookcase") == MK.fixture_dir("box_bookcase")
     assert MK.load_geo_fixture("box_bookcase", 4)
 
 
@@ -38,7 +39,7 @@ def test_v2_fixture_absent_raises_naming_task_never_v1(tmp_path, monkeypatch):
 
 def test_v2_fixture_read_from_its_own_folder(tmp_path, monkeypatch):
     import json
-    src = MK.FIXTURE_DIR / "w04.json"
+    src = MK.fixture_dir("box_bookcase") / "w04.json"
     d = tmp_path / "geo_boxes_box_bookcase_v2"
     d.mkdir()
     (d / "w04.json").write_text(src.read_text())
@@ -56,13 +57,7 @@ def test_v2_world16_has_no_fixture():
 
 
 def test_oracle_tables_by_task():
-    assert MK.oracle_premove("box_bookcase") is MK.ORACLE_PREMOVE and MK.ORACLE_PREMOVE
+    assert MK.oracle_premove("box_bookcase") and set(MK.oracle_premove("box_bookcase")) == set(TK.task("box_bookcase").truth_class_sets()[1])
     assert MK.oracle_premove("box_bookcase_v2") == {}
-    assert R3.feasibility_class(2) == "default_ok" and R3.feasibility_class(5, "box_bookcase") == "base_move"
-    assert all(R3.feasibility_class(i, "box_bookcase_v2") == "none" for i in range(50))
-
-
-def test_run3_geo_allows_bookcase_tasks_only():
-    assert set(R3.BOOKCASE_TASKS) == {"box_bookcase", "box_bookcase_v2"}
-    with pytest.raises(SystemExit, match="built for box_bookcase only"):
-        R3.main(["--task", "tray6_behind", "--worlds", "0", "--spec", "mock:geo:oracle", "--out", "/nonexistent_x"])
+    assert R3.feasibility_class(2, "box_bookcase") == "default_ok" and R3.feasibility_class(5, "box_bookcase") == "base_move"
+    assert all(R3.feasibility_class(i, "box_bookcase_v2") == "unscored" for i in range(50))
