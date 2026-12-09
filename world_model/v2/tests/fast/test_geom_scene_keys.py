@@ -33,3 +33,14 @@ def test_pot_truth_is_the_bounding_square():
     s = S._fold(S._true_carried(m, d)[0])
     for k in ("cx", "cy", "cz", "sx", "sy", "sz"):
         assert abs(s[k] - t[k]) < 1e-4, k
+
+
+def test_noise_study_targets_are_the_task_scene():
+    """the noise study measures every entity of a task's own scene (counter 2 and its table on the behind tasks, the wall shelf on box), never a mug; the bookcase scenes keep SCENE_ENTITIES."""
+    from world_model.v2.runs import geom_noise_study as NS
+    assert NS.default_targets("box_bookcase", None) == GR.SCENE_ENTITIES
+    assert set(NS.default_targets("box_behind", None)) == {"crate", "pan_table", "counter", "counter2", "table2_top"}
+    assert set(NS.default_targets("tray6_behind", None)) == {"crate", "pan_table", "counter", "counter2", "table2_top"}
+    assert set(NS.default_targets("box", None)) == {"crate", "pan_table", "counter", "shelf"}
+    for t in ("tray2", "tray4", "tray6", "pot"):
+        assert set(NS.default_targets(t, None)) == {"crate", "pan_table", "counter"}

@@ -10,7 +10,8 @@ measure_scene, the error = measured - truth, the half-width = max |error| over n
 --worlds A:B is half-open (A-B = inclusive); --shard K/N takes the worlds A+K, A+K+N, ... of the range.  One JSON per (task, world, noise, seed) in DIR/runs/, written atomically, skipped
 if present (resume); clean is deterministic: seed 0 only.  The world list is the one the e2e runs use: probe._seed("e2e", task, i) -> the task's sampled world, + the TaskDef world_kw, + the
 geom_prior draw of the task (an empty draw for the tray / pot / box tasks: they have no GEOM_PRIOR entry; only the hidden-contents prior varies).
-Targets: box_bookcase tasks = backends.geom_probe_run.SCENE_ENTITIES (as 11-20); the other tasks = crate (the carried body `obj`), counter, and for `box` the wall `shelf`.
+Targets: box_bookcase tasks = backends.geom_probe_run.SCENE_ENTITIES (as 11-20); every other task = the entities of its own scene (perception GP.entity_names: crate = the carried
+body `obj`, pan_table, counter, and the wall `shelf` / `counter2` / `table2_top` where the scene has them); mug bodies excluded.
 The carried body is measured with support_top_z = the MEASURED counter top_z (C8, as in measure_scene).  Mug bodies (cup*) are task data, never measured (USER 12-06).
 
 Truth: a free slab / board = its geom box; the carried body ('crate') = the union of the body's geoms except the grasp tabs, in the body frame.  A body with cylinder geoms (the pot): the
@@ -131,9 +132,12 @@ def _scene(task, i):
 
 
 def default_targets(task, m):
+    """the entities the study measures: the bookcase scenes = SCENE_ENTITIES (as 11-20); every other task = the entities of its own scene (GP.entity_names: the carried body, the
+    tables, and the wall shelf / counter 2 / its table where the scene has them), mug bodies excluded (task data)."""
     if GR.scene_kind(task) is None:
         return GR.SCENE_ENTITIES
-    return ("crate", "counter") + (("shelf",) if any(m.geom(g).name == "shelf" for g in range(m.ngeom)) else ())
+    from world_model.v2.perception.carry import geom_probe as GP
+    return tuple(e for e in GP.entity_names(task) if not GR._task_data(e))
 
 
 def truths(m, d, targets):
