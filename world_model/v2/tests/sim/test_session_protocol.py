@@ -127,3 +127,74 @@ def test_cancel_during_recovery_keeps_the_status_and_the_retreat(monkeypatch):
     for _ in range(3):
         s.step(None)
     assert s._status == "failed" and s._skill is None
+
+
+def _scan_session(monkeypatch, gate, entered):
+    """propose() with the render / geometry stubbed: scan k blocks (scan 1 only) then returns one proposal with id k."""
+    monkeypatch.setattr(SE.mujoco, "MjData", lambda m: None)
+    monkeypatch.setattr(SE.mujoco, "mj_copyData", lambda *a: None)
+    monkeypatch.setattr(SE.PR, "instance_masks", lambda cam, frame: None)
+    monkeypatch.setattr(SE.PR, "proposals_from_frame", lambda frame: [])
+    s = _session(monkeypatch)
+    s.n_fuse = 1
+    s._ensure_cam = lambda snap: types.SimpleNamespace(d=None, m=None, render=lambda sn, seed=0: {})
+    s._snapshot_pose = lambda snap: None
+    scans = []
+
+    def finish(raw, frame, snap):
+        scans.append(len(scans) + 1)
+        k = scans[-1]
+        if k == 1:
+            entered.set()
+            assert gate.wait(5.0)
+        return [dict(id=k, centroid=np.zeros(3), box2d=(0, 0, 1, 1))]
+
+    s._finish = finish
+    sim = types.SimpleNamespace(m=None, d=None, pose=lambda: np.zeros(3), lift_actual=lambda: 0.0, t=0.0, robot_geom=[True], ctl=None)
+    return s, sim, scans
+
+
+def test_reset_during_a_scan_drops_that_scans_proposals(monkeypatch):
+    gate, entered = threading.Event(), threading.Event()
+    s, sim, scans = _scan_session(monkeypatch, gate, entered)
+    s.propose(sim, blocking=False)
+    assert entered.wait(5.0)                  # scan 1 is in flight
+    old = s._fut_prop
+    s.reset()
+    assert s.proposals() == [] and s.proposals_pose() is None
+    gate.set()
+    old.result(timeout=5.0)
+    assert s.proposals() == [] and s.proposals_pose() is None, s.proposals()     # the pre-reset scan never publishes
+
+
+def test_propose_after_reset_starts_a_new_scan_and_never_returns_pre_reset_proposals(monkeypatch):
+    gate, entered = threading.Event(), threading.Event()
+    s, sim, scans = _scan_session(monkeypatch, gate, entered)
+    s.propose(sim, blocking=False)
+    assert entered.wait(5.0)
+    old = s._fut_prop
+    s.reset()
+    assert not s.propose_busy()               # the discarded scan is not "busy"
+    assert s.propose(sim, blocking=False) == []     # a new scan is queued; nothing published yet
+    assert s._fut_prop is not old
+    gate.set()
+    s._fut_prop.result(timeout=5.0)
+    old.result(timeout=5.0)
+    assert [p["id"] for p in s.proposals()] == [2], s.proposals()
+    assert scans == [1, 2]
+
+
+def test_a_scan_queued_before_reset_does_no_work(monkeypatch):
+    gate, entered = threading.Event(), threading.Event()
+    s, sim, scans = _scan_session(monkeypatch, gate, entered)
+    s.propose(sim, blocking=False)
+    assert entered.wait(5.0)
+    s.reset()
+    s.propose(sim, blocking=False)            # scan 2 (current generation) queued behind scan 1
+    s.reset()
+    s.propose(sim, blocking=False)            # scan 3 queued; scan 2 is now stale
+    last = s._fut_prop
+    gate.set()
+    last.result(timeout=5.0)
+    assert scans == [1, 2], scans             # scan 1 ran (already running), scan 2 skipped, scan 3 ran as the 2nd _finish call
+    assert [p["id"] for p in s.proposals()] == [2]

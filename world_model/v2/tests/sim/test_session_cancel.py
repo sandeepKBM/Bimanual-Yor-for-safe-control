@@ -60,3 +60,63 @@ def test_new_request_after_cancel_plans_normally(monkeypatch):
     assert s.request(1)
     s._plan_fut.result(timeout=5.0)
     assert s._status == "ready" and s._wp is not None, (s._status, s._error)
+
+
+def _counting_session(monkeypatch, gate, entered):
+    """plan_single blocks on `gate` in its FIRST call only and tags the plan with its call number."""
+    s = _session(monkeypatch, gate, entered)
+    calls = []
+
+    def plan_single(scr, obj, arm_order, **kw):
+        calls.append(len(calls) + 1)
+        n = calls[-1]
+        if n == 1:
+            entered.set()
+            assert gate.wait(5.0)
+        return types.SimpleNamespace(arms=[f"call{n}"], note="", ik={})
+
+    monkeypatch.setattr(SK, "plan_single", plan_single)
+    return s, calls
+
+
+def test_request_right_after_cancel_is_accepted_and_only_the_new_plan_commits(monkeypatch):
+    gate, entered = threading.Event(), threading.Event()
+    s, calls = _counting_session(monkeypatch, gate, entered)
+    assert s.request(1)
+    assert entered.wait(5.0)                 # plan job 1 is running (blocked)
+    old_fut = s._plan_fut
+    s.cancel()
+    assert s.request(1) is True              # not refused although job 1 has not ended
+    assert s._status == "planning" and s._plan_fut is not old_fut
+    gate.set()
+    s._plan_fut.result(timeout=5.0)
+    old_fut.result(timeout=5.0)
+    assert s._status == "ready" and s._wp.arms == ["call2"], (s._status, s._wp)
+    assert calls == [1, 2]
+    assert s._events.count("plan discarded (cancelled)") == 1
+
+
+def test_repeated_cancel_request_queues_no_extra_planning_work(monkeypatch):
+    gate, entered = threading.Event(), threading.Event()
+    s, calls = _counting_session(monkeypatch, gate, entered)
+    assert s.request(1)
+    assert entered.wait(5.0)
+    for _ in range(3):                       # cancel / re-select while job 1 still runs: queued jobs go stale
+        s.cancel()
+        assert s.request(1)
+    live = s._plan_fut
+    gate.set()
+    live.result(timeout=5.0)
+    assert calls == [1, 2], calls            # job 1 (discarded) + the last request; the stale queued jobs did no planning
+    assert s._status == "ready" and s._wp.arms == ["call2"]
+
+
+def test_a_live_plan_still_blocks_a_second_request(monkeypatch):
+    gate, entered = threading.Event(), threading.Event()
+    s, calls = _counting_session(monkeypatch, gate, entered)
+    assert s.request(1)
+    assert entered.wait(5.0)
+    assert s.request(1) is False             # not cancelled: the current plan job is live
+    gate.set()
+    s._plan_fut.result(timeout=5.0)
+    assert calls == [1]
