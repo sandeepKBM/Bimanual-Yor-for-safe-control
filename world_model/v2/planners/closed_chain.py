@@ -390,6 +390,15 @@ def planning_world_route(world, route, backend=None):
     return dataclasses.replace(w0, base_dpose=(round(float(pe[0] - p0[0]), 9), round(float(pe[1] - p0[1]), 9), round(float(dyaw), 9)))
 
 
+def _compose_fixed(world):
+    """the scene of a fixed-base task's world: a sim world composes as the contents builder does; a measured set world (it has .point(), see _plan_point) composes through the active backend
+    as the grown set scene (geom_world.compose, base "fixed"), as proposer/compile._inputs does (the truth backend refuses a set world)."""
+    from world_model.v2.backends.scenes import contents as SC
+    if callable(getattr(world, "point", None)):
+        return BR.default_backend().compose(world)
+    return SC.compose(world)
+
+
 def inputs_for_world(task, world, wp=None):
     """PlanInputs of `task` in the RUN world (its geometry), hold pose of contents/capture_nyu.json.  Table-behind: the compiled swerve scene of the world (geometry backend);
     other tasks: SC.compose(world).  Cached per (task, world, wp)."""
@@ -399,7 +408,7 @@ def inputs_for_world(task, world, wp=None):
     k = (str(task), repr(world), wp, getattr(be, "__name__", repr(be)), BR._base_clr(be))      # the effective clearance: base_route.check reads it (CLEARANCE_MIN / the REVIEW override)
     if k not in _WORLD_INPUTS:
         wpl = planning_world(world, wp)                                                # a pre-grasp base_move: the planning world has the base at its end pose
-        m = be.compose(wpl) if is_base_task(task) else SC.compose(wpl)
+        m = be.compose(wpl) if is_base_task(task) else _compose_fixed(wpl)
         hq = _hold_or_refuse(wpl) if (wp is None or not wp.grasp) else _hold_or_refuse(wpl, wp.grasp[0])
         _WORLD_INPUTS[k] = PlanInputs(m, wpl, hq, task, wp=wp)
     return _WORLD_INPUTS[k]
@@ -429,7 +438,7 @@ def _tops(inp):
     from world_model.v2.backends.scenes import contents as SC
     if is_base_task(inp.task_name):
         return BR.default_backend().supports(inp.world)
-    return SC.support_tops(inp.world)
+    return SC.support_tops(_plan_point(inp.world))                                  # a fixed-base set world: the tops of its point (midpoint) world; a sim world: itself
 
 
 def object_path(inp: PlanInputs, dy):

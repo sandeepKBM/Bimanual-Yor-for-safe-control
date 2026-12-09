@@ -149,8 +149,9 @@ def d_min_table():
 
 def load_margin_of(inp):
     """M3: [m] by which the carried crate of the measured set can sit from the POINT pose the scene (the grown scene of a set backend) holds it at: the geometry backend's load_margin(world).
-    0.0 for the truth backend, for a test double without the call and for a non-base task (a set backend exists for the crate tasks only)."""
-    if not TK.is_base_task(getattr(inp, "task_name", inp.task)):
+    0.0 for the truth backend, for a test double without the call and for a non-base task whose world is a sim world (a fixed-base task's measured set world, a GeomWorld, takes the margin too)."""
+    from world_model.v2.backends import contents_specs as CSP
+    if not TK.is_base_task(getattr(inp, "task_name", inp.task)) and not CSP.is_set_world(getattr(inp, "world", None)):
         return 0.0
     from world_model.v2.backends import base_route as BR
     be = BR.default_backend()

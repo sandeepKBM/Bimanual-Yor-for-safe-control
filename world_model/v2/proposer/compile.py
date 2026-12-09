@@ -405,9 +405,8 @@ def _inputs(task, world):
     hq = CCP._hold_or_refuse(world)                    # 11-19: claws on the run world's tabs
     if CCP.is_base_task(task):
         return (BR.default_backend()).compose(world), world, hq, task
-    from world_model.v2.backends import geom_world as GW
-    if isinstance(world, GW.GeomWorld):                # a measured set of a fixed-base task: the grown set scene (base "fixed"), as the base branch gets it from the set backend
-        return GW.compose(world), world, hq, task
+    if callable(getattr(world, "point", None)):        # a measured set of a fixed-base task (a GeomWorld; the active backend is the set backend, checked at 163 / 240): the grown set scene (base "fixed"), as the base branch gets it
+        return (BR.default_backend()).compose(world), world, hq, task
     return SC.compose(world), world, hq, task
 
 
