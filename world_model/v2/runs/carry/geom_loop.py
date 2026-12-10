@@ -337,7 +337,8 @@ class _Run:
             key = (it["entity"], it["field"])
             if key not in self.err_missing:
                 self.err_missing[key] = dict(it, table=tabs[0] if tabs else None, tables=tabs)
-        g["err_table_missing"] = [dict(v) for v in self.err_missing.values()]
+        if self.err_missing:                                          # the key exists only when a field had no entry (records without a gap are byte-identical to the old ones)
+            g["err_table_missing"] = [dict(v) for v in self.err_missing.values()]
 
     def _exact_scene(self, mapping, ent):
         """TEST-ONLY (GeoCfg.exact_readings): run_scene on a scratch copy of the set (which fields / entities a probe would give), then write the TRUE value of each (entity, field) with half-width 0 into the real set."""
