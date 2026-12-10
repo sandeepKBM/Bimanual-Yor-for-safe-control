@@ -385,7 +385,7 @@ def test_default_route_compiles_with_cold_cache(tmp_path):
     from world_model.v2.stack.tests.synthetic_card import synthetic_card      # SYNTHETIC TEST FIXTURE: the loaded key of box_behind is not valid in the production card (missing_card)
     card = tmp_path / "SYNTHETIC_CARD.json"
     card.write_text(json.dumps(synthetic_card()))
-    code = ("from world_model.v2.planners import closed_chain as CCP, base_route as BR\n"
+    code = ("from world_model.v2.planners import closed_chain as CCP\nfrom world_model.v2.backends import base_route as BR\n"
             f"BR.END_CARD = {str(card)!r}\n"
             "import dataclasses\n"                                      # step 5: the default plan carries no base command; stand-in 0.25 (test data, see stack/tests/synthetic_card.py)
             "_o = CCP.default_waypoint_form\n"
