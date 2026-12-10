@@ -70,6 +70,7 @@ class PickSession:
         self._prop_gen = 0                # bumped by reset(): a scan that started before it does not commit
         self.scan_serial = 0              # +1 for every committed scan (PickLink tells a rescan from the same pose from 'no new scan')
         self.box_growth = None            # dict(xy, z) per-side growth [m] of the planned box (PickLink sets it before request_with_snapshot; USER 2026-12-09, box_error.py)
+        self.on_scan = None               # optional callable(pack) -- the scan's RGB-D frames + proposals, called in the worker after a scan commits (object tracker onboarding, perception/house/foundation/obj_tracker.py)
         self._props_pose = None           # (x, y, yaw, lift) of the snapshot that produced `_props` (the boxes on screen)
         self._ids = {}                    # id -> last centroid (stable ids across refreshes)
         self._next_id = 1
@@ -148,12 +149,14 @@ class PickSession:
             frame["inst"] = PR.instance_masks(cam, frame)                     # PRIVILEGED instance partition
             t2 = time.time()
             raw = PR.proposals_from_frame(frame)
+            scan_frames = [frame]
             if self.n_fuse > 1:                                              # depth noise is ~5 mm at 0.6 m: median-fuse the per-frame estimates of n_fuse noisy frames
                 allr = [raw]
                 for k in range(1, self.n_fuse):
                     fk_ = cam.render(sn, seed=self.seed + 1000 * k)
                     fk_["inst"] = PR.instance_masks(cam, fk_)
                     allr.append(PR.proposals_from_frame(fk_))
+                    scan_frames.append(fk_)
                 raw = PR.fuse_estimates(allr)
             t3 = time.time()
             props = self._finish(raw, frame, snap)
@@ -167,6 +170,9 @@ class PickSession:
                 if self._sel is not None and self._status in ("idle", "failed") and not any(p["id"] == self._sel for p in props):
                     self._sel = None              # the selected object is gone from the new scan
                 self._last_frame = frame
+                serial, hook = self.scan_serial, self.on_scan
+            if hook is not None:
+                self._call_scan_hook(hook, serial, snap, scan_frames, props)
             self._t.update(render_ms=round((t2 - t1) * 1000, 1), geometry_ms=round((t3 - t2) * 1000, 1), propose_ms=round((time.time() - t0) * 1000, 1))
         except Exception as e:      # noqa: BLE001
             import traceback
@@ -174,6 +180,35 @@ class PickSession:
                 self._error = f"propose: {type(e).__name__}: {str(e)[:200]}"
             self.log(traceback.format_exc())
             raise
+
+    def _call_scan_hook(self, hook, serial, snap, frames, props):
+        """hand the scan to the tracker: the frames the scan itself rendered (rgb, noisy robot-filtered depth, K, camera pose) and the committed proposals.  `eval_inst` (the PRIVILEGED
+        instance partition, EVALUATION only: scores the tracker's own masks) rides along; a failing hook never breaks the scan."""
+        try:
+            fr = [dict(rgb=f["rgb"], depth=f["depth"], K=f["K"], cam_pos=f["cam_pos"], cam_R=f["cam_R"]) for f in frames]
+            pr = [dict(id=p["id"], centroid=np.array(p["centroid"], float), extent=tuple(p["extent"]), yaw=float(p["yaw"]), base_z=float(p["base_z"]), top_z=float(p["top_z"]), box2d=list(p["box2d"]),
+                       _gt=p.get("_gt")) for p in props]
+            hook(dict(serial=int(serial), base=np.asarray(snap["base"], float)[:3].copy(), lift=float(snap["lift"]), t=float(snap["t"]), frames=fr, props=pr, eval_inst=[f["inst"] for f in frames]))
+        except Exception as e:      # noqa: BLE001
+            self.log(f"scan hook failed: {type(e).__name__}: {e}")
+
+    def set_box_pose(self, obj_id, centroid_world, dyaw):
+        """move the box of proposal `obj_id` to a tracked pose: new centroid in the WORLD frame, `dyaw` = rotation about +z since the scan.  The box stays stored in the robot frame of the
+        SCAN's base pose (`_props_pose`).  The scan's own values are kept under `_scan_*` (first call), so a later call replaces rather than adds.  top_z / base_z follow the centroid's z.
+        -> False for an unknown id or before a scan.  Any thread."""
+        with self._lock:
+            p = next((q for q in self._props if q["id"] == obj_id), None)
+            if p is None or self._props_pose is None:
+                return False
+            p.setdefault("_scan_centroid", np.array(p["centroid"], float).copy())
+            p.setdefault("_scan_yaw", float(p["yaw"]))
+            p.setdefault("_scan_z", (float(p["top_z"]), float(p["base_z"])))
+            c = PR.to_robot_frame(np.asarray(centroid_world, float)[None], np.asarray(self._props_pose[:3], float))[0]
+            dz = float(c[2]) - float(p["_scan_centroid"][2])
+            p["centroid"] = c
+            p["yaw"] = float((p["_scan_yaw"] + float(dyaw) + math.pi / 2) % math.pi - math.pi / 2)
+            p["top_z"], p["base_z"] = p["_scan_z"][0] + dz, p["_scan_z"][1] + dz
+            return True
 
     def _snapshot_pose(self, snap):
         from world_model.v2.backends.house.ocs import fp_render as FR

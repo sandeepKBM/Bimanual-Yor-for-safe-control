@@ -167,9 +167,15 @@ class SimWorker(threading.Thread):
             from world_model.v2.backends.house.teleop.web import reach_query as RQ
             from world_model.v2.planners.house.pick import reach_planner as RP
             from world_model.v2.backends.house.teleop.web import path_query as PQ
-            self.pick = PLK.PickLink(PSE.PickSession(planner=a.pick_planner, backend=a.pick_backend, mock_labels=PSM.LABELS, seed=a.seed,
-                                                     log=lambda m: print(f"[pick] {m}", flush=True)), reach=RQ.ReachQuery(RP.reach_planner), path=PQ.PathQuery(),
-                                      scan_lift=self._scan_lift())
+            ps = PSE.PickSession(planner=a.pick_planner, backend=a.pick_backend, mock_labels=PSM.LABELS, seed=a.seed, log=lambda m: print(f"[pick] {m}", flush=True))
+            feed = None
+            if getattr(a, "pick_track_gpu", None) is not None:       # --pick-track-gpu N: FoundationPose tracks every proposed object after a scan, on GPU N (the caller holds N's lock)
+                from world_model.v2.executor.house.pick import track_feed as TF
+                from world_model.v2.perception.house.foundation.pose_fp import FPConfig
+                feed = TF.TrackFeed(FPConfig(gpu=int(a.pick_track_gpu)), log=lambda m: print(f"[track] {m}", flush=True)).attach(sim)
+                feed.wait_ready()
+                ps.on_scan = feed.on_scan
+            self.pick = PLK.PickLink(ps, reach=RQ.ReachQuery(RP.reach_planner), path=PQ.PathQuery(), scan_lift=self._scan_lift(), tracker=feed)
         if a.render_mode == "process":
             if getattr(self, "link", None) is None:
                 self.link = self._make_link()
@@ -656,6 +662,8 @@ def parse_args(argv=None):
                     help="--task pick: on = the added pick table holds the props (default via core.config pick_table); off = props + tray stand on the scene's furniture (core/worlds/pick_placement.py)")
     ap.add_argument("--standoff", default=None, help="--task pick --pick-table off: teleport to this stand-off pose after the build (h5: worktop | worktop_w | dining | chest; office: worktop | desk)")
     ap.add_argument("--pick-scan-lift", dest="pick_scan_lift", default="auto", help="--task pick: lift [m] the scan runs at (lowered, scan, lift returned; the scan stays fresh by box_error.py).  auto (default) = PickLink.SCAN_LIFT_M (ASSUMED 0.0) with --arms nero, none with Piper; off = scan at the operator's lift; or a number [m]")
+    ap.add_argument("--pick-track-gpu", dest="pick_track_gpu", type=int, default=None,
+                    help="--task pick: track every proposed object with FoundationPose after a scan, on this GPU (the caller must hold its lock; no default GPU).  Default off")
     ap.add_argument("--pick-planner", dest="pick_planner", choices=["rule", "vlm", "vlm+veto"], default="rule")
     ap.add_argument("--arms", choices=["piper", "nero"], default=None,
                     help="robot arms (core.config `arms`, rows in backends/house/arms.py): piper = the 6-DoF Piper of the SafeTeleop robot (default); nero = NERO 7-DoF + NYU gripper")
