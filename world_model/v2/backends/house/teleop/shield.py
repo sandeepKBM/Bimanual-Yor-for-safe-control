@@ -155,9 +155,10 @@ ShieldCfg.theta_tray_ir = 0.10     # IR upright bound = FL-MPC tilt cone
 
 
 class Shield:
-    def __init__(self, cfg: ShieldCfg | None = None, occ=None, a_hw=BS.A_HW, lang=None):
+    def __init__(self, cfg: ShieldCfg | None = None, occ=None, a_hw=BS.A_HW, lang=None, reach=None):
         self.cfg = cfg or ShieldCfg()
         self.occ = occ
+        self.reach = reach                 # OPT-IN (task=pick, with cfg.fp_wall): teleop.reach_over.ReachOver; adds full-footprint wall rows against the grid minus the cells the arms reach over
         self.a_hw = np.asarray(a_hw)
         self._mu0 = (self.cfg.mu_lo, self.cfg.mu_hi)          # hard-coded mu set (restored by set_lang(None))
         self.ir_mon = IRMonitor(self.cfg)
@@ -277,11 +278,16 @@ class Shield:
         R = GM.rot(pose[2])
         a_b = cfg.a_brk_frac * cfg.a_lim_flat
         pts = self._pts if cfg.footprint != "live" else GM.boundary_pts(self.fp_now, step=0.05)
+        wall_sets = [(pts, self.occ)]
         if self._pts_wall is not None:
-            pts = self._pts_wall
-        if self.occ is not None:
+            wall_sets = [(self._pts_wall, self.occ)]                       # chassis box vs the whole grid
+            if self.reach is not None:                                      # + the arm footprint (xy hulls of the arms, live) vs the grid without the cells the arms pass over (teleop/reach_over.py).
+                wall_sets.append((self.reach.footprint_pts(sim), self.reach.grid(sim.lift_actual())))   # Not the live box: in pick mode it spans the stowed tray, which is not on the robot
+        for pts, occ in wall_sets:
+            if occ is None:
+                continue
             w = pts @ R.T + pose[:2]
-            d, gx, gy = GM.grid_lookup_grad(self.occ, w[:, 0], w[:, 1])
+            d, gx, gy = GM.grid_lookup_grad(occ, w[:, 0], w[:, 1])
             h = d - d_wall
             idx = np.argsort(h)[:cfg.n_keep]
             idx = idx[h[idx] < 1.3]

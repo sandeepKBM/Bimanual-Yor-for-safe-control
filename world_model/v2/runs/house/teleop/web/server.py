@@ -121,14 +121,18 @@ class SimWorker(threading.Thread):
             cfg.d_wall_door = a.d_wall_door
             cfg.doorways = tuple(DOORWAYS.get(a.scene, ()))
         docks = None
-        if pick:                                             # B21: chassis-only wall footprint (the arms reach over the table / furniture top) + docks at the stand-off poses
+        reach = None
+        if pick:                                             # B21: chassis box vs every wall cell + the full footprint vs every cell the arms do not reach over (teleop/reach_over.py) + docks at the stand-off poses
             from world_model.v2.core.worlds import pick_placement as PD
             cfg.fp_wall = dict(x=list(PD.CHASSIS["x"]), y=list(PD.CHASSIS["y"]))
+            if sim.occ_source == "true":                     # sim.occ_ctrl holds the pick additions only for the true grid (sim.py); a perceived grid keeps the chassis-only rows
+                from world_model.v2.backends.house.teleop import reach_over as RO
+                reach = RO.ReachOver(sim)
             cfg.d_wall_dock = PD.PICK_D_WALL_DOCK
             docks = [tuple(sim.rig.info["spawn"])] if sim.pick_layout is None else [(so.x, so.y) for so in sim.pick_layout.standoffs.values()]
             if getattr(a, "standoff", None):
                 sim.teleport_standoff(a.standoff)
-        self.shield = SH.Shield(cfg, occ=sim.occ_ctrl, a_hw=sim.a_hw)   # == sim.occ (the static house grid) except task=pick, where it also holds the pick table / props / furniture tops
+        self.shield = SH.Shield(cfg, occ=sim.occ_ctrl, a_hw=sim.a_hw, reach=reach)   # == sim.occ (the static house grid) except task=pick, where it also holds the pick table / props / furniture tops
         self.hub.tuck_goal = None
         self.shield.docks = docks if pick else ([wp["cafe_counter_pick"][:2]] if carry else [wp["cafe_counter_pick"][:2], wp["lab_desk_place"][:2]])
         goal = None if pick else wp["cafe_counter_pick"][:2] if carry else wp["lab_desk_place"][:2]
