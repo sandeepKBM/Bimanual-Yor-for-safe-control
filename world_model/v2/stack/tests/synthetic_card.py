@@ -10,6 +10,8 @@ from world_model.v2.core import base_box as BX
 TASKS = ("box_bookcase", "box_behind", "tray6_behind")
 DEV_M = 0.0
 END_BOX_M = 0.0           # SYNTHETIC: half-width of the loaded entries' end-pose error box (dx_m, dy_m); 0 = no base end-error in the goal check
+PRE_BOX_M = 0.001         # SYNTHETIC: half-width of the PRE-GRASP entries' end-pose error box (dx_m, dy_m): the +-1 mm of the grasp-rows tests' TEST_BOX
+PRE_BOX_DEG = 0.1         # SYNTHETIC: ... and of dyaw_deg
 FULL = dict(n_segments_max=BR.CARD_ROUTE_SEGMENTS, line_m_max=BR.MAX_LINE_M, turn_deg_max=BR.MAX_TURN_DEG)
 
 
@@ -18,9 +20,14 @@ def synthetic_card(tasks=TASKS, dev_m=DEV_M) -> dict:
     for t in tasks:
         for x in BX.CARD_GRID:
             card["per"].setdefault(f"loaded:{t}/{x:g}", dict(valid=True, covered=dict(FULL), U_kinds=[], n=0, box=dict(dx_m=[-END_BOX_M, END_BOX_M], dy_m=[-END_BOX_M, END_BOX_M], dyaw_deg=[0.0, 0.0]), path_dev=dict(dev_max_m=dev_m, n=0, tag="SYNTHETIC TEST FIXTURE", statistic="none: not measured")))
-    for arms in ("tucked", "pregrasp"):                       # pre-grasp keys: a path_dev only (no box, no validity)
+    for arms in ("tucked", "pregrasp"):                       # pre-grasp keys: the fields the planner reads (grasp_rows.load_card: valid, covered, box; base_route.pre_tracking_margin: covered, path_dev), like the production card's keys
         for x in BX.CARD_GRID:
             e = card["per"].setdefault(f"{arms}/{x:g}", {})
+            e.setdefault("valid", True)
+            e.setdefault("covered", dict(FULL))
+            e.setdefault("U_kinds", [])
+            e.setdefault("n", 0)
+            e.setdefault("box", dict(dx_m=[-PRE_BOX_M, PRE_BOX_M], dy_m=[-PRE_BOX_M, PRE_BOX_M], dyaw_deg=[-PRE_BOX_DEG, PRE_BOX_DEG]))
             e.setdefault("path_dev", dict(dev_max_m=dev_m, n=0, tag="SYNTHETIC TEST FIXTURE", statistic="none: not measured"))
     card["synthetic"] = "SYNTHETIC TEST FIXTURE: loaded keys added for tests"
     return card

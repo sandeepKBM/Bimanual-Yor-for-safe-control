@@ -51,6 +51,18 @@ def _unloaded_fixture(tmp_path, arms="pregrasp"):
     return str(p)
 
 
+# the box of key pregrasp/0.25 of the MEASURED end-pose error card (n=676 drives, bimanual_data/results/base_end_error_2026-12-03/CARD_end_error.json), COPIED here so a re-measure does not move this test.
+# test_B reads it as the rows' card (grasp_card) and, for the planner-level refusal, as GR.CARD: with the +-1 mm TEST_BOX world 2 is fully admitted (a plumbing fact, not a refusal), with the measured box it refuses.
+MEASURED_PRE_BOX = dict(dx_m=[-0.016562442345301465, 0.016562442345301465], dy_m=[-0.014407357207419036, 0.014407357207419036], dyaw_deg=[-1.6092259082824683, 1.6092259082824683])
+
+
+def _measured_pre_box_card(tmp_path):
+    from world_model.v2.stack.tests.synthetic_card import FULL
+    p = tmp_path / "MEASURED_PRE_BOX_CARD.json"
+    p.write_text(json.dumps(dict(per={"pregrasp/0.25": dict(valid=True, covered=dict(FULL), U_kinds=[], n=676, box=MEASURED_PRE_BOX)}, box=MEASURED_PRE_BOX, n=676, stat="COPY of the MEASURED pregrasp/0.25 box", frame="world", src="test_grasp_rows_gate")))
+    return str(p)
+
+
 def _ctx(world, wp, grasp_card=None):
     ep = CR.CarryEpisode(world, base="swerve", goal_support=GOAL, start="free", m_hat=0.0, fric_comp=True)
     return SimpleNamespace(task=TASK, world=world, plan=dict(wp=wp), ep=ep, i=0, seed=0, pre_rows=None, grasp_card=grasp_card)
@@ -156,12 +168,13 @@ def test_unloaded_mass_model():
     assert TIP.zmp_margin(unl.m, unl.p, BT.polygons("box_bookcase")["line"], "line", BT.accels(0.25, "measured")["line"])[0] > 0.0      # the unloaded base stands well inside its polygon at command 0.25
 
 
-def test_B_world_rows_refuse_with_evidence(tmp_path):
+def test_B_world_rows_refuse_with_evidence(tmp_path, monkeypatch):
     """world 2 with the REAL checks and a pre-grasp base_move (nets to zero, arms = pregrasp): the mock fixture variant `pregrasp` is rejected for this world by the compile (its fixed carry route
     misses the goal), so the same plan shape is built with the world's own route (T._plan_dict).  The REAL pre-grasp rows (synthetic +-1 mm card) are then evaluated; see the REMAINING REFUSAL below."""
     from world_model.v2.proposer import schema as S
     from world_model.v2.proposer import mock as MK
     from world_model.v2.proposer import compile as PC
+    mcard = _measured_pre_box_card(tmp_path)
     w2 = SMW.behind_world(TASK, 2)[1]
     d = MK.fixture_plan_v3(TASK, "pregrasp")
     assert [s["skill"] for s in d["steps"]][:2] == ["base_move", "grasp"]
@@ -169,17 +182,26 @@ def test_B_world_rows_refuse_with_evidence(tmp_path):
         PC.compile_plan(S.validate(d, TASK, ("counter", "bookcase_l1")), TASK, world=w2, cmd=0.25, cmd_pre=0.25, build=False)
     cp = T._compile(w2, T.NET_ZERO, "pregrasp")                                              # build=True: approach + check_pre with the planner's claw opening
     assert cp.wp.grasp and cp.wp.pre_base and [s["name"] for s in cp.steps][:2] == ["s0_pre_base_move", "s1_grasp"]
+    with monkeypatch.context() as mp:                                                        # the planner reading the measured box too (GR.CARD): its own approach check (8 corners) refuses world 2
+        mp.setattr(GR, "CARD", mcard)
+        mp.setattr(CCP, "_GEO", {})                                                           # closed_chain._GEO is keyed without the card box: a fresh memo, else the +-1 mm compile above is returned
+        with pytest.raises(S.PlanRejected) as ei:
+            T._compile(w2, T.NET_ZERO, "pregrasp")
+    assert ei.value.stage == "planner" and "reason=approach_clearance" in ei.value.reasons and "pan_table_top" in ei.value.reasons[0], ei.value.reasons
     ep = CR.CarryEpisode(w2, wp=cp.wp, base="swerve", goal_support=GOAL, m_hat=0.0, fric_comp=True)
     assert ep.start == "free" and not ep.grasped
-    c = SimpleNamespace(task=TASK, world=w2, plan=dict(wp=cp.wp), ep=ep, i=2, seed=0, pre_rows=None, grasp_card=_card(tmp_path), unloaded_card=_unloaded_fixture(tmp_path))
+    c = SimpleNamespace(task=TASK, world=w2, plan=dict(wp=cp.wp), ep=ep, i=2, seed=0, pre_rows=None, grasp_card=mcard, unloaded_card=_unloaded_fixture(tmp_path))
     assert PS.has_pregrasp(c)
     pre = PS._phase_pregrasp(c)
-    # REMAINING REFUSAL (reported, not bypassed): the pre-grasp base_move row passes; with the crate a static obstacle (the crate floor on its own counter is no pair) the grasp_approach row now reports
-    # the ROBOT pair minimum: a left finger vs the counter at the final leg, 3.9 mm < the 5 mm rule (the planner's own final-leg check is at the hold certificate's threshold)
+    # REMAINING REFUSAL (reported, not bypassed): the pre-grasp base_move row passes; with the crate a static obstacle (the crate floor on its own counter is no pair) the grasp_approach row reports
+    # the ROBOT pair minimum: a left finger vs the counter at the final leg, < the 5 mm rule.  12-09: with the MEASURED pregrasp/0.25 box (copied above) as the rows' box it is left_arm_finger2_col4 vs counter
+    # at -5.2 mm (row margin -10.2 mm, worst corner dx -16.6 mm, dy -14.4 mm, dyaw -1.6 deg; the old +-1 mm run read 3.9 mm).  With the +-1 mm TEST_BOX world 2 is fully admitted.
     assert [r["seg"] for r in pre["records"]] == ["pre_base_move", "grasp"] and not pre["rows_ok"] and not pre["ran"]
     assert pre["records"][0]["admitted"] and not pre["records"][1]["admitted"]
     ref = pre["records"][1]["refusal"]
     assert "grasp_approach" in ref and "box_floor" not in ref and "finger" in ref and "vs counter" in ref, ref
+    row = pre["records"][1]["rows"][0]
+    assert row["name"] == "grasp_approach" and not row["ok"] and row["margin"] < 0.0 and row["worst"]["pair"][1] == "counter" and row["worst"]["dist_m"] < row["worst"]["threshold_m"], row
     assert pre["refused"] and not ep.grasped
     # the executor itself on world 2 (drive, approach, grasp) is test_grasp_episode (unit fixture and the real-check refusal)
 
@@ -252,3 +274,13 @@ from world_model.v2.stack.tests.synthetic_card import synthetic_arm_track_card_m
 @pytest.fixture(scope="module", autouse=True)
 def _synthetic_arm_track_card(synthetic_arm_track_card_module):
     return synthetic_arm_track_card_module
+
+
+# 12-09: approach.base_end_error_corners reads GR.CARD (grasp_rows.load_card(None, ...)) for any plan with a pre-grasp base_move, so without this the planner would read the PRODUCTION end-error card
+# (pregrasp/0.25 box about +-17 mm / +-14 mm / +-1.6 deg) while TEST_BOX (+-1 mm) reached only grasp_rows(base_box=...).  The planner's card is the SYNTHETIC TEST FIXTURE card (its pre-grasp keys carry the
+# same +-1 mm / +-0.1 deg box as TEST_BOX); a test that needs another box passes its own card path (test_B: _measured_pre_box_card).
+@pytest.fixture(scope="module", autouse=True)
+def _grasp_rows_planner_card(synthetic_loaded_card_module):
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(GR, "CARD", synthetic_loaded_card_module)
+        yield synthetic_loaded_card_module
