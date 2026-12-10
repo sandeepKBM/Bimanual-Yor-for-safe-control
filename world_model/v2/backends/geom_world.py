@@ -847,7 +847,7 @@ def support_geo_bounds(world, goal_support):
     gb = geo_bounds(world)
     turn = 0.0 if is_fixed(world) else _turn(world)               # a fixed-base task has no base turn: the crate lands where it started + the plan's displacement
     fp = None
-    if is_fixed(world) and not hasattr(point_world(world), "box_outer"):       # MODEL (USER 2026-12-06): a tray is the task's fixed object model, not drawn: its contact footprint is the model's (TaskDef.shape), not the measured size
+    if is_fixed(world) and not hasattr(point_world(world), "box_outer"):       # MODEL, USER 2026-12-09 ("tray footprint approved"); USER 2026-12-06: a tray is the task's fixed object model, not drawn: its contact footprint is the model's (TaskDef.shape), not the measured size
         from world_model.v2.core.task_types import Rect
         sh = _td(world).shape
         if isinstance(sh, Rect):
