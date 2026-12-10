@@ -77,9 +77,10 @@ def _wrap(a):
 
 
 class PickLink:
-    def __init__(self, session, reach=None):
+    def __init__(self, session, reach=None, path=None):
         self.ps = session
         self.reach = reach               # reach_query.ReachQuery or None (read-only "can I pick it from here?" planner on a copy of the sim)
+        self.path = path                 # path_query.PathQuery or None (read-only "is the path to <surface> clear?" route check on a copy of the shield grid)
         self.q: queue.Queue = queue.Queue()
         self.last_reject = ""
         self.snap_pose = None            # (x, y, yaw, lift) of the snapshot behind the proposals on screen (the session reports it)
@@ -98,6 +99,10 @@ class PickLink:
     def enqueue_reach(self, job):
         """read-only reach query (pick_reach): the sim thread snapshots the sim, a worker plans on the copy.  Never selects or moves anything."""
         self.q.put(("reach", job))
+
+    def enqueue_path(self, job):
+        """read-only path query (path_query): the sim thread snapshots the shield grid, a worker checks the route on the copy.  Never moves or selects anything."""
+        self.q.put(("path", job))
 
     # ------------------------------------------------------------------ sim thread
     def _status(self):
@@ -176,6 +181,8 @@ class PickLink:
                 self.ps.cancel()
             elif kind == "reach" and self.reach is not None:
                 self.reach.submit(sim, arg)
+            elif kind == "path" and self.path is not None:
+                self.path.submit(sim, arg)
         self.snap_pose = self.ps.proposals_pose()
         self.status = self._status()
         if self.running() and self.status not in ("cancelling", "recovering") and (not enabled or latched or watchdog):
@@ -218,6 +225,8 @@ class PickLink:
     def close(self):
         if self.reach is not None:
             self.reach.close()
+        if self.path is not None:
+            self.path.close()
         try:
             self.ps.close()
         except Exception:      # noqa: BLE001

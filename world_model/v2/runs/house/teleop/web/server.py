@@ -38,6 +38,7 @@ from world_model.v2.backends.house.teleop.web import episode as EP
 from world_model.v2.backends.house.teleop.web import pick_link as PLK
 from world_model.v2.runs.house.teleop.web import pick_query as PQY
 from world_model.v2.runs.house.teleop.web import pick_reach as PRC
+from world_model.v2.runs.house.teleop.web import path_query as PTH
 
 HERE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))), "house", "teleop", "web")  # static/ stays in house/teleop/web
 DOORWAYS = {"h5": ((3.875, 4.94),)}                 # map-frame doorway centres for --d-wall-door (h5: door|4|7 frame-to-frame span 3.45..4.31 m at y = 4.94)
@@ -161,8 +162,9 @@ class SimWorker(threading.Thread):
                 self.pick.close()
             from world_model.v2.backends.house.teleop.web import reach_query as RQ
             from world_model.v2.planners.house.pick import reach_planner as RP
+            from world_model.v2.backends.house.teleop.web import path_query as PQ
             self.pick = PLK.PickLink(PSE.PickSession(planner=a.pick_planner, backend=a.pick_backend, mock_labels=PSM.LABELS, seed=a.seed,
-                                                     log=lambda m: print(f"[pick] {m}", flush=True)), reach=RQ.ReachQuery(RP.reach_planner))
+                                                     log=lambda m: print(f"[pick] {m}", flush=True)), reach=RQ.ReachQuery(RP.reach_planner), path=PQ.PathQuery())
         if a.render_mode == "process":
             if getattr(self, "link", None) is None:
                 self.link = self._make_link()
@@ -528,6 +530,8 @@ def make_app(args, hub, worker, token):
                 if worker.pick is not None and worker.ready:                              # finished pick_reach answers (planner ran on a copy, off the sim thread)
                     for rr in PRC.final_replies(worker):
                         await ws.send_str(json.dumps(rr, allow_nan=False, default=lambda x: None))
+                    for rr in PTH.final_replies(worker):                                  # finished path_query answers (route check ran on a copy of the shield grid, off the sim thread)
+                        await ws.send_str(json.dumps(rr, allow_nan=False, default=lambda x: None))
                 if worker.frame is not None and worker.frame_id != last_frame:
                     last_frame = worker.frame_id
                     await ws.send_bytes(b"\x01" + worker.frame)
@@ -566,6 +570,8 @@ def make_app(args, hub, worker, token):
                             await ws.send_str(json.dumps(PQY.handle(worker, msg), allow_nan=False, default=lambda x: None))
                         elif msg.get("type") == "pick_reach" and worker.pick is not None and worker.ready:      # read-only "can I pick <object> from here?" (runs/house/teleop/web/pick_reach.py)
                             await ws.send_str(json.dumps(PRC.handle(worker, msg), allow_nan=False, default=lambda x: None))
+                        elif msg.get("type") == "path_query" and worker.pick is not None and worker.ready:      # read-only "is the path to <surface> clear?" (runs/house/teleop/web/path_query.py)
+                            await ws.send_str(json.dumps(PTH.handle(worker, msg), allow_nan=False, default=lambda x: None))
                         elif msg.get("type") == "lang" and worker.lang is not None and worker.ready:
                             worker.lang.submit(msg.get("instruction", ""), sim=worker.sim)       # background thread; the sim keeps running
                         elif msg.get("type") == "lang_clear" and worker.lang is not None:

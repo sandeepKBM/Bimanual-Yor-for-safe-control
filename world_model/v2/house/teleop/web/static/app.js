@@ -22,6 +22,7 @@ function connect() {
       else if (m.type === "tel") { tel = m; onTel(); }
       else if (m.type === "pick_query_result") { onPickQuery(m); }
       else if (m.type === "pick_reach_result") { onPickReach(m); }
+      else if (m.type === "path_query_result") { onPathQuery(m); }
       else if (m.type === "lang") { langState = m; onLang(); }
       else if (m.type === "pong") { const t = pingSent[m.id]; if (t) { rtt = performance.now() - t; delete pingSent[m.id]; } }
       else if (m.type === "bye") { banner.textContent = m.why; }
@@ -421,6 +422,9 @@ function initPick() {
   const rb = document.getElementById("pick_q_reach");      // "Can I pick it?": read-only reach question for the typed object (never selects or moves anything)
   rb.addEventListener("mousedown", e => e.preventDefault());
   rb.onclick = () => { if (qi.value.trim()) sendJ({ type: "pick_reach", text: qi.value.trim() }); rb.blur(); };
+  const pb = document.getElementById("pick_q_path");       // "Path clear?": read-only route check to the typed surface (worktop, dining, desk ...); moves nothing
+  pb.addEventListener("mousedown", e => e.preventDefault());
+  pb.onclick = () => { if (qi.value.trim()) sendJ({ type: "path_query", text: qi.value.trim() }); pb.blur(); };
   qi.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); qgo(); } else if (e.key === "Escape") qi.blur(); });
   ovCv = document.getElementById("ov"); ovCtx = ovCv.getContext("2d");
   ovCv.style.display = "block";
@@ -453,6 +457,26 @@ function onPickReach(m) {   // pick_reach_result: PLANNING (interim), then the f
     txt = `NO, ${who}: ${r.code} - ${r.why}` + (b ? ` (${b.name} = ${typeof b.value === "number" ? +b.value.toPrecision(3) : b.value})` : "");
   } else txt = `UNKNOWN, ${who}: ${m.why || ""}`;
   if (m.stale) txt += " [scan is stale: rescan]";
+  d.className = cls; d.textContent = txt; out.appendChild(d);
+}
+function onPathQuery(m) {   // path_query_result: PLANNING (interim), then YES / NO / UNKNOWN for the base route to the typed surface (static grid at query time; nothing moved)
+  const out = document.getElementById("path_out");
+  if (!out) return;
+  out.textContent = "";
+  const d = document.createElement("div");
+  let cls = "dim", txt = "";
+  const who = m.surface ? m.surface : `"${m.text}"`;
+  if (m.status === "PLANNING") txt = `${who}: checking the path...`;
+  else if (m.answer === "YES") {
+    cls = "ok";
+    txt = `YES, path to ${who} is clear: ${m.length_m.toFixed(1)} m, closest approach ${(m.min_clear_m * 100).toFixed(0)} cm`;
+  } else if (m.answer === "NO") {
+    cls = "warn";
+    const b = m.blocked_at;
+    txt = `NO, path to ${who}: ` + (b ? `blocked at (${b.x.toFixed(2)}, ${b.y.toFixed(2)}) by ${b.what}` : m.why);
+  } else txt = `UNKNOWN, ${who}: ${m.why || ""}`;
+  if (m.status !== "PLANNING") txt += " [static map at query time; people not included]";
+  if (m.stale) txt += " [robot moved: ask again]";
   d.className = cls; d.textContent = txt; out.appendChild(d);
 }
 function onPickQuery(m) {   // reply of pick_query: CHOSEN (select was queued; a refusal shows as "rejected:" in the status below), NO_SCAN, NO_MATCH, AMBIGUOUS (candidates are buttons = normal click-select)

@@ -107,6 +107,15 @@ def test_pick_reach_hud():
     assert re.search(r'function onPickReach.*?"YES".*?"NO".*?UNKNOWN', JS, re.S)
 
 
+def test_path_query_hud():
+    # "Path clear?" button next to the reach button, the message both ways, an answer line below the reach answer line
+    for i in ("pick_q_path", "path_out"):
+        assert f'id="{i}"' in HTML and f'"{i}"' in JS
+    assert HTML.index('id="pick_q_reach"') < HTML.index('id="pick_q_path"') < HTML.index('id="pick_q_out"') < HTML.index('id="pick_reach_out"') < HTML.index('id="path_out"') < HTML.index('id="lang"')
+    assert 'type: "path_query", text:' in JS and 'm.type === "path_query_result"' in JS
+    assert re.search(r'function onPathQuery.*?"YES".*?"NO".*?UNKNOWN.*?static map at query time', JS, re.S)
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not on PATH")
 def test_node_check():
     r = subprocess.run(["node", "--check", os.path.join(STATIC, "app.js")], capture_output=True, text=True)
