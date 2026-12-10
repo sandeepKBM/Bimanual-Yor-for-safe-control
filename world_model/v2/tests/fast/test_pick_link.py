@@ -398,3 +398,29 @@ def test_scan_committed_between_ticks_is_not_stale_in_telemetry():
     assert t["stale"] is False and t["snap_pose"] == [1.0, 2.0, 0.5, 0.30]
     sim.p[0] += 0.05                                                       # base moves after the scan: now it is stale (rule unchanged)
     assert link.telemetry(sim.pose(), sim.lift, "ACTIVE", True)["stale"] is True
+
+
+def test_scan_lift_sequence_records_scan_lift_and_leaves_the_stale_rule_alone():
+    """opt-in scan lift: lower the lift, scan there, return it.  snap_pose[3] is the lift the scan used; after the return the 1 cm lift rule marks the boxes stale (reported, not loosened)."""
+    ps, sim = FakePS(), FakeSim()
+    link = PL.PickLink(ps, scan_lift=0.0)
+    link.enqueue_propose(); tick(link, sim)
+    assert ps.calls == [] and link._scan["phase"] == "down"                    # no scan yet: the lift has to arrive first
+    assert link.interlock(Cmd()).lift_v < 0 and link.telemetry(sim.pose(), sim.lift, "ACTIVE", True)["scanning"] is True
+    sim.lift = 0.10; tick(link, sim); assert ps.calls == []
+    assert link.interlock(Cmd()).lift_v < 0
+    sim.lift = 0.0; ps.scan_busy = True; tick(link, sim)                       # arrived: the scan starts (the fake commits at once; busy keeps the sequence in "scan")
+    assert ps.calls == [("propose", False)] and link._scan["phase"] == "scan" and ps.pose[3] == 0.0
+    assert link.interlock(Cmd()).lift_v == 0.0
+    ps.scan_busy = False; tick(link, sim)
+    assert link._scan["phase"] == "up" and link.interlock(Cmd()).lift_v > 0
+    sim.lift = 0.30; tick(link, sim)
+    assert link._scan is None
+    t = link.telemetry(sim.pose(), sim.lift, "ACTIVE", True)
+    assert t["snap_pose"][3] == 0.0 and t["stale"] is True and t["ready_to_pick"] is False   # the user-set lift rule fires after the return
+    link.enqueue_select(1); tick(link, sim)
+    assert link.last_reject.startswith("stale proposals")
+    # at the scan lift already (or scan_lift=None): one plain scan, no sequence
+    ps2, sim2 = FakePS(), FakeSim(); sim2.lift = 0.0
+    link2 = PL.PickLink(ps2, scan_lift=0.0); link2.enqueue_propose(); tick(link2, sim2)
+    assert ps2.calls == [("propose", False)] and link2._scan is None
