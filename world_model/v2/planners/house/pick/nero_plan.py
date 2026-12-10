@@ -22,12 +22,12 @@ from world_model.v2.backends.pick_clearance import PickClearance
 from world_model.v2.planners.pick_grasp import GraspPlan, PickCfg, PickRefusal, PickTarget, plan_pick, tool_rotation   # noqa: F401
 from world_model.v2.robots.nero_arm.srs_ik import IKSolution, SRSArm, solve_pose
 
-TRANSIT_STEP_RAD = 0.05          # ASSUMED: max joint change between two clearance samples of the transit leg (= PickCfg.leg_step_rad, the planner's own step)
-RRT_ITERS = 4000                 # ASSUMED: RRT-Connect iteration cap of the transit search (joint space, the planner's clearance backend as the collision test)
-RRT_TIME_S = 25.0                # ASSUMED: wall-time cap of that search [s]
-RRT_STEP_RAD = 0.25              # ASSUMED: RRT extension step (inf-norm) and edge-check resolution is TRANSIT_STEP_RAD
+TRANSIT_STEP_RAD = 0.05          # USER 2026-12-09 ("T3 numbers approved"): max joint change between two clearance samples of the transit leg (= PickCfg.leg_step_rad, the planner's own step)
+RRT_ITERS = 4000                 # USER 2026-12-09 ("T3 numbers approved"): RRT-Connect iteration cap of the transit search (joint space, the planner's clearance backend as the collision test)
+RRT_TIME_S = 25.0                # USER 2026-12-09 ("T3 numbers approved"): wall-time cap of that search [s]
+RRT_STEP_RAD = 0.25              # USER 2026-12-09 ("T3 numbers approved"): RRT extension step (inf-norm) and edge-check resolution is TRANSIT_STEP_RAD
 RRT_SEED = 0                     # fixed: the same snapshot gives the same path
-VIA_RAISE_M = (0.10, 0.18)       # ASSUMED: heights above the pre-grasp tried for a via pose when the straight transit collides
+VIA_RAISE_M = (0.10, 0.18)       # USER 2026-12-09 ("T3 numbers approved"): heights above the pre-grasp tried for a via pose when the straight transit collides
 
 
 @dataclass
