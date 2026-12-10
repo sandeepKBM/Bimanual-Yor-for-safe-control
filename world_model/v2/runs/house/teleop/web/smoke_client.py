@@ -87,21 +87,38 @@ async def main(a):
                 pk = tel["pick"]
                 mark("proposals: " + "; ".join(f"#{p['id']} {p['label']} {p['mode']}/{p['arm']} feasible={p['feasible']} {p['why']}" for p in pk["proposals"]))
                 await hold([], 0.5)
-                pk = tel["pick"]
-                cand = [p for p in pk["proposals"] if p["feasible"] is not False and (a.pick_label is None or p["label"] == a.pick_label)]      # arms=nero: feasible is None ("unchecked") until the planner ran
-                mark(f"stale={pk['stale']} ready_to_pick={pk['ready_to_pick']} snap_pose={pk['snap_pose']}")
-                if not cand or pk["stale"]: print("no feasible non-stale proposal; last_reject:", pk["last_reject"], flush=True); r.cancel(); return
-                await ws.send_str(json.dumps(dict(type="pick_select", id=cand[0]["id"])))
-                mark(f"pick_select {cand[0]['id']} ({cand[0]['label']})")
-                seen = []; p0 = tel["pose"][:]
+                if not await wait_for(lambda: not tel["pick"]["scanning"] and tel["pick"]["snap_pose"] is not None, 10.0, "scan committed (snap_pose)"): r.cancel(); return
+                await send([]); await asyncio.sleep(0.3)
+                pk = tel["pick"]                               # re-read AFTER the scan committed (a telemetry taken earlier is not the state behind the boxes)
+                # arms=nero: feasible is None ("unchecked") until select runs the planner (on-demand feasibility): select the named / first proposal unless it is already refused
+                cand = [p for p in pk["proposals"] if p["feasible"] is not False and (a.pick_label is None or p["label"] == a.pick_label)]
+                mark(f"stale={pk['stale']} ready_to_pick={pk['ready_to_pick']} snap_pose={pk['snap_pose']} lift_h={tel['lift_h']}")
+                if not cand or pk["stale"]:
+                    why = "stale proposals (the staleness rule is not loosened)" if pk["stale"] else "no proposal with feasible != False" + (f" and label {a.pick_label!r}" if a.pick_label else "")
+                    print(f"OUTCOME: NOT_SELECTED  {why}; proposals:", [(p["id"], p["label"], p["feasible"], p.get("refusal"), p["why"]) for p in pk["proposals"]], "last_reject:", pk["last_reject"], flush=True); r.cancel(); return
+                tgt = cand[0]
+                await ws.send_str(json.dumps(dict(type="pick_select", id=tgt["id"])))
+                mark(f"pick_select {tgt['id']} ({tgt['label']}) feasible={tgt['feasible']}")
+                seen = []; p0 = tel["pose"][:]; t_hold = [None, None]; iv = dict(n=0, max=0.0); tsel = tel["t"]; tmp = [0.0]
                 def prog():
                     st = tel["pick"]["status"]
-                    if not seen or seen[-1] != st: seen.append(st); mark(f"status -> {st} skill={(tel['pick'].get('skill') or {}).get('state')} last_reject={tel['pick']['last_reject']!r}")
+                    if st != "idle" or len(seen) > 0:
+                        iv["n"] += tel.get("interv_now", 0.0) > 0.0; iv["max"] = max(iv["max"], tel.get("interv_now", 0.0))
+                    if not seen or seen[-1] != st: seen.append(st); mark(f"status -> {st} sim_t={tel['t']} skill={(tel['pick'].get('skill') or {}).get('state')} lift_h={tel['lift_h']} last_reject={tel['pick']['last_reject']!r}")
+                    if st == "holding" and t_hold[0] is None: t_hold[0] = tel["t"]
+                    if st == "holding": t_hold[1] = tel["t"]
                     return st in ("holding", "done", "failed") or (st == "idle" and len(seen) > 1)
-                await wait_for(prog, a.pick_timeout, "holding/done/failed")
+                ok = await wait_for(prog, a.pick_timeout, "holding/done/failed")
+                if ok and tel["pick"]["status"] == "holding":
+                    await hold([], 3.0); prog()                  # keep watching the hold for a few seconds of wall time
                 await send(["KeyW"]); await send([])
-                print("final pick:", {k: tel["pick"].get(k) for k in ("status", "selected", "error", "last_reject")}, "episode:", tel.get("episode"), flush=True)
+                pk = tel["pick"]
+                code = (pk.get("error") or pk.get("last_reject") or "")
+                outcome = "TIMEOUT" if not ok else "HELD" if pk["status"] == "holding" else ("REFUSED/FAILED " + str(code)) if pk["status"] == "failed" else f"ENDED {pk['status']}"
+                print("final pick:", {k: pk.get(k) for k in ("status", "selected", "error", "error_help", "last_reject")}, "episode:", tel.get("episode"), flush=True)
+                print("skill:", pk.get("skill"), "proposal after select:", [(p["id"], p["feasible"], p.get("check"), p.get("refusal")) for p in pk["proposals"]], flush=True)
                 print("timeline:", seen, "base moved during pick:", [round(x - y, 3) for x, y in zip(tel["pose"], p0)], flush=True)
+                print(f"OUTCOME: {outcome}  target={tgt['label']}  lift_h={tel['lift_h']} m  hold_sim_s={None if t_hold[0] is None else round(t_hold[1] - t_hold[0], 2)}  sim_s_since_select={round(tel['t'] - tsel, 1)}  grasped={tel.get('grasped')}  shield_interv_ticks={iv['n']} max_interv_now={round(iv['max'], 3)} interv_frac={tel.get('interv_frac')}", flush=True)
                 print("shield:", {k: tel.get(k) for k in ("interv_frac", "wall_clr", "enabled")}, "pose", [round(x, 3) for x in tel["pose"]], flush=True)
                 r.cancel()
                 return
