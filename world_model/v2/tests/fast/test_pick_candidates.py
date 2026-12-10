@@ -61,7 +61,7 @@ def test_no_fit_and_squeeze():
     assert len(sq) == 4
     for cand in sq:
         (a1, _, p1), (a2, _, p2) = cand.poses["left"], cand.poses["right"]
-        assert np.allclose(a1, -a2) and abs(np.linalg.norm(p1 - p2) - (cand.width + 2 * HAND.tip_rel)) < 1e-9     # opposite faces, finger tips on them
+        assert np.allclose(a1, -a2) and abs(np.linalg.norm(p1 - p2) - (cand.width + 2 * (HAND.tip_rel + CFG.grasp_clearance_m))) < 1e-9     # opposite faces, finger tips one clearance short of them
     assert PG.generate_squeeze(big, HAND, CFG, arms=("left",)) == []
 
 
