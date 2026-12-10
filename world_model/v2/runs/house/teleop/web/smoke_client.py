@@ -87,7 +87,7 @@ async def main(a):
                 pk = tel["pick"]
                 mark("proposals: " + "; ".join(f"#{p['id']} {p['label']} {p['mode']}/{p['arm']} feasible={p['feasible']} {p['why']}" for p in pk["proposals"]))
                 await hold([], 0.5)
-                if not await wait_for(lambda: not tel["pick"]["scanning"] and tel["pick"]["snap_pose"] is not None, 10.0, "scan committed (snap_pose)"): r.cancel(); return
+                if not await wait_for(lambda: not tel["pick"]["scanning"] and tel["pick"]["snap_pose"] is not None, a.pick_timeout, "scan committed and finished (a scan-lift scan also returns the lift)"): r.cancel(); return
                 await send([]); await asyncio.sleep(0.3)
                 pk = tel["pick"]                               # re-read AFTER the scan committed (a telemetry taken earlier is not the state behind the boxes)
                 # arms=nero: feasible is None ("unchecked") until select runs the planner (on-demand feasibility): select the named / first proposal unless it is already refused
