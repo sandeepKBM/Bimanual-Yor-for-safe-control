@@ -53,13 +53,19 @@ def _arm_clearance(sim, ro):
 
 
 def _drive_forward(sim, sh, n=700):
+    """-> (final pose, ticks with an arm geom touching a house geom, max arm joint error vs the hold reference [rad])."""
+    from world_model.v2.runs.house.pick import smoke as SM
     hub = IN.InputHub()
     it = IN.Intent()
     it.ch["vx"] = 1.0
+    c = sim.ctl
+    touch, err = 0, 0.0
     for _ in range(n):
         safe, _info = sh.filter(sim, hub.to_cmd(it, 1.0))
         sim.tick(safe)
-    return sim.pose().copy()
+        touch += int(SM.furniture_contacts(sim) > 0)
+        err = max(err, float(np.abs(sim.d.qpos[c.lq] - c.qe_ref).max()), float(np.abs(sim.d.qpos[c.rq] - c.qi_ref).max()))
+    return sim.pose().copy(), touch, err
 
 
 def test_arms_first_into_a_wall_chassis_only_lets_the_arms_in_and_arm_rows_stop_them(sim):
@@ -68,14 +74,17 @@ def test_arms_first_into_a_wall_chassis_only_lets_the_arms_in_and_arm_rows_stop_
     for name, reach in (("chassis_only", False), ("arm_rows", True)):
         sim.teleport_base(*WALL_START, lift=0.0)
         _settle(sim, 20)
-        pose = _drive_forward(sim, _shield(sim, reach))
-        out[name] = (pose, _arm_clearance(sim, ro), GM.wall_clearance(sim.occ_ctrl, pose, GM.boundary_pts(dict(x=list(PD.CHASSIS["x"]), y=list(PD.CHASSIS["y"])), step=0.02)))
+        pose, touch, err = _drive_forward(sim, _shield(sim, reach))
+        out[name] = (pose, _arm_clearance(sim, ro), GM.wall_clearance(sim.occ_ctrl, pose, GM.boundary_pts(dict(x=list(PD.CHASSIS["x"]), y=list(PD.CHASSIS["y"])), step=0.02)), touch, err)
     print("wall drive:", out)
-    # before: the chassis stops at the 0.10 m buffer and the arms (0.15 m ahead of the chassis front at the spawn pose) are in the wall
-    assert out["chassis_only"][1] <= 0.005, out["chassis_only"]
+    # before: the chassis stops at the 0.10 m buffer and the arms (about 0.2 m ahead of the chassis front at the spawn pose) are driven into the wall.  The test reads that from the physics, not from
+    # the grid: once an arm is pressed on the wall it is bent back (hull front 0.515 -> 0.411 m ahead of the base) and its padded hull rests on the wall face, which the 1 cm grid reads as 0.0 or 0.01 m.
+    assert out["chassis_only"][3] > 0, ("no arm/house contact", out["chassis_only"])
+    assert out["chassis_only"][4] > 0.3, ("arm not bent off its reference [rad]", out["chassis_only"])
     assert out["chassis_only"][2] == pytest.approx(0.10, abs=0.03)
-    # after: the arm hull stops at the wall buffer (0.10 m, less the ~1 cm the stopping distance may eat); the chassis is then further back
+    # after: the arm hull stops at the wall buffer (0.10 m, less the ~1 cm the stopping distance may eat); the chassis is then further back; no arm contact
     assert out["arm_rows"][1] >= 0.09, out["arm_rows"]
+    assert out["arm_rows"][3] == 0, out["arm_rows"]
     assert out["arm_rows"][2] > out["chassis_only"][2] + 0.05
     assert out["arm_rows"][0][0] < out["chassis_only"][0][0] - 0.10
 
@@ -178,7 +187,7 @@ def test_arms_lowered_below_the_hold_pose_stop_before_a_furniture_top_between_th
         sim.teleport_base(*WALL_START, lift=None)
         _settle(sim, 20)
         sh = _shield_with(sim, rule, g)
-        pose = _drive_forward(sim, sh, n=500)
+        pose = _drive_forward(sim, sh, n=500)[0]
         out[name] = (pose, _hull_clearance_to(sim, g))
     print("lowered-arm drive:", out, flush=True)
     # the old rule treats the block (top below the hold height) as something to reach over: only the chassis stops (0.10 m before the block), the lowered arms are in it

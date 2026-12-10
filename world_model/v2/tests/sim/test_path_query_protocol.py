@@ -100,7 +100,9 @@ def test_adjacent_standoff_is_a_short_direct_route_and_a_blocked_cell_in_the_cop
     try:
         before = _digest(sim)
         _, r = _ask(world, "worktop")
-        assert r["answer"] == "YES" and 0.9 <= r["length_m"] <= 1.1, r        # 0.95 m east along the counter, straight line
+        so_w, so_t = sim.pick_layout.standoffs["worktop_w"], sim.pick_layout.standoffs["worktop"]
+        d_so = float(np.hypot(so_t.x - so_w.x, so_t.y - so_w.y))               # the stand-offs are on the same counter: a straight line east along it (0.87 m with worktop_w at u 7.40; the window is the old one, -0.05 / +0.15 m)
+        assert r["answer"] == "YES" and d_so - 0.05 <= r["length_m"] <= d_so + 0.15, (d_so, r)
         # a temporary obstacle in the COPY: an 11 x 11 cell block inside the chassis at the worktop stand-off (robot-frame (0.0, -0.2))
         PRC.handle(world, dict(type="path_query", text="worktop", req=8))
         _, job = world.pick.q.get_nowait()
