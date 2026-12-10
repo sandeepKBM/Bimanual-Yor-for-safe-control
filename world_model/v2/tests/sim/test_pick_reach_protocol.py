@@ -1,6 +1,8 @@
 """pick_reach protocol: the handler matches, the sim thread snapshots a copy, a worker plans (STUB planner), the final answer comes back; nothing is selected.
 No server, no VLM, no pick planner module: stubs behind the real PickLink + ReachQuery."""
 import math
+
+from world_model.v2.backends.house.teleop.web import box_error as BE
 import time
 import types
 from dataclasses import dataclass, field
@@ -81,8 +83,9 @@ def test_yes_flow_interim_then_final_and_nothing_selected():
     assert f["arms"] == ["left"] and f["grasp"] == dict(kind="pinch") and f["clearance_min_m"] == 0.03 and f["joint_margin_min_rad"] == 0.2
     _nothing_selected(w)
     t, (c, s) = seen["t"], (math.cos(0.3), math.sin(0.3))                  # robot-frame centroid -> world via the SCAN base pose
-    assert all(abs(a - b) < 1e-9 for a, b in zip(t["center"], (1.0 + c * 0.5 - s * 0.1, 2.0 + s * 0.5 + c * 0.1, 0.8)))
-    assert t["half_extents"] == (0.04, 0.03, 0.05) and abs(t["yaw"] - 0.5) < 1e-9 and t["mass_kg"] == (0.4, 0.4) and t["name"] == "mug"
+    assert all(abs(a - b) < 1e-9 for a, b in zip(t["center"], (1.0 + c * 0.5 - s * 0.1, 2.0 + s * 0.5 + c * 0.1, 0.8 + 0.5 * BE.LIFT_ENC_RES_M)))
+    gx, gz = BE.POSE_RES_M, BE.LIFT_ENC_RES_M                              # USER 2026-12-09: the box is grown by the pose error since the scan (at rest: the floors)
+    assert all(abs(a - b) < 1e-12 for a, b in zip(t["half_extents"], (0.04 + gx, 0.03 + gx, 0.05 + 0.5 * gz))) and abs(t["yaw"] - 0.5) < 1e-9 and t["mass_kg"] == (0.4, 0.4) and t["name"] == "mug"
 
 
 def test_no_flow_carries_refusal_and_binding():
