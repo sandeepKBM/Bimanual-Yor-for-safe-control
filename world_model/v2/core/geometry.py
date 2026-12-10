@@ -79,8 +79,8 @@ class Reading:
     def to_json(self) -> dict:
         out = {"probe": self.probe, "value": self.value, "err": self.err, "guarantee": self.guarantee,
                "noise_model": self.noise_model, "n": self.n, "source": self.source, "note": self.note}
-        if self.fold is not None:
-            out["fold"] = self.fold                                  # absent = unfolded (every record written before the fold existed reads back unchanged)
+        if self.fold is not None and self.interval != Interval(self.value - self.err, self.value + self.err):
+            out["fold"] = self.fold                                  # written only when the fold changes the interval; absent = the linear [v - e, v + e] (the same interval a folded reading gives when it stays inside), so every record without a crossing is byte-identical to the old ones
         return out
 
     @staticmethod

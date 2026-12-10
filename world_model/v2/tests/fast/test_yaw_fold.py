@@ -48,6 +48,8 @@ def test_error_of_half_a_period_or_more_covers_everything_and_the_value_is_read_
 def test_json_roundtrip_and_old_records():
     r = G.Reading("t", -0.7, 0.2, "sampled", "TEST", fold=P)
     assert G.Reading.from_json(r.to_json()).fold == P and G.Reading.from_json(r.to_json()).interval.hi == r.interval.hi
+    inside = G.Reading("t", 0.1, 0.2, "sampled", "TEST", fold=P)
+    assert "fold" not in inside.to_json() and G.Reading.from_json(inside.to_json()).interval == inside.interval          # no crossing: the record is the old one and means the same interval
     old = G.Reading("t", 0.1, 0.2, "sampled", "TEST").to_json()
     assert "fold" not in old and G.Reading.from_json(old).fold is None
     with pytest.raises(ValueError):
