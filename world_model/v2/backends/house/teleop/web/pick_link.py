@@ -16,6 +16,7 @@ import queue
 import numpy as np
 
 from world_model.v2.backends.house.teleop.web import box_error as BE
+from world_model.v2.perception.house.foundation import obj_tracker as OT
 
 FRAME = (640, 360)                 # head camera pixels (boxes are in these)
 # The fixed STALE_POS_M 0.02 / STALE_YAW_DEG 1.0 / STALE_LIFT_M 0.01 (ASSUMED, user-approved 2026-11-12; see git history) are gone from the decision:
@@ -25,6 +26,9 @@ SCAN_LIFT_M = 0.0                  # ASSUMED (new 2026-12-09, needs the user's O
                                    # at 0.257 -> 1.1 / 2.5 cm (the held hands cover the props), 0.4 -> 3.6 / 4.3 cm.  See the 12-09 report for the other stand-offs.
 SCAN_LIFT_TOL_M = 0.005            # ASSUMED: the lift counts as arrived within this of its target
 SCAN_LIFT_VMAX = 0.06              # [m/s] the shield's own lift clamp (teleop/sim.py LIFT_V_MAX 0.12, shield clamps to 0.06)
+REST_S = 0.5                       # ASSUMED (new 2026-12-10, needs the user's OK): the head counts as at rest this long [sim s] after the base / lift last moved (moved / lost decisions are taken at rest only)
+REST_EPS = (1e-4, 1e-3, 1e-4)      # ASSUMED: per-tick base xy [m], base yaw [rad] and lift [m] change above which the head counts as moving
+TRACK_FRESH_S = 1.0                # ASSUMED (new 2026-12-10, needs the user's OK): a tracked pose older than this [sim s] is a lost track (the box falls back to the odometry growth)
 RUNNING = ("planning", "ready", "executing", "cancelling", "recovering")        # `ready` = plan done, skill not yet instantiated
 INTERLOCK = ("planning", "ready", "executing", "cancelling", "recovering")      # statuses that zero the operator's motion (PROTOCOL 2; `ready` too: the skill starts in this tick's ps.step and expects a still base)
 SELECTABLE = ("idle", "failed")                                   # select is refused while an object is held (holding / done: release first) or a pick runs
@@ -86,8 +90,12 @@ def _wrap(a):
 
 
 class PickLink:
-    def __init__(self, session, reach=None, path=None, scan_lift=None):
+    def __init__(self, session, reach=None, path=None, scan_lift=None, tracker=None):
         self.ps = session
+        self.tracker = tracker           # executor/house/pick/track_feed.TrackFeed or None (default: nothing below the `tracker` lines runs).  USER 2026-12-09 "everything should": track every proposed object after the scan
+        self._trk = {}                   # id -> newest accepted track dict(c_world, dyaw, score, t, disp, seq) of the CURRENT scan
+        self._trk_seq = {}               # id -> last result seq looked at
+        self._moved = {}                 # id -> displacement [m] once the tracked centroid left its scan pose by more than OT.MOVED_M (sticky until the next scan)
         self.scan_lift = None if scan_lift is None else float(scan_lift)   # None = scan at the lift the operator has (default).  Else: lower the lift to this value, scan, return it (see _scan_step)
         self._scan = None                # None | dict(phase=down|scan|up, back=<lift to return to>)
         self._lift = 0.0                 # sim.lift_actual() as of this tick
@@ -105,6 +113,13 @@ class PickLink:
         self._seen_serial = None
         self._seen_pose = None           # proposals_pose() last seen (a change = a new scan committed)
         self._touched = False            # the robot touched a prop (or a pick skill ran) since the scan: the boxes may be wrong
+        self._now = 0.0                  # sim time of the last pre_tick (track freshness)
+        self._prev_state = None          # (x, y, yaw, lift) of the previous tick
+        self._last_move_t = -1e9         # sim time the base / lift last moved
+        self._moved_n = {}               # id -> consecutive at-rest results with the tracked centroid more than OT.MOVED_M from its scan pose
+        self._lost = {}                  # id -> True while an object that had a live track has lost it at rest (it may have moved)
+        self._had_live = set()
+        self._touched_skill = False      # ... a pick skill ran (the contact-only case is superseded by a live track of the object)
         self._loc_cfg = None             # LocCfg of sim.loc when the sim runs the PoseEstimator, else None (box_error then uses LocCfg() defaults)
         self._pose_source = "truth: LocCfg() defaults model"
         self._prop_geoms = None
@@ -152,9 +167,63 @@ class PickLink:
             self._loc_cfg, self._pose_source = loc.cfg, "estimator: sim.loc (its LocCfg)"
         self._sync_scan()
         if self.status in ("executing", "holding", "done", "recovering", "cancelling"):
-            self._touched = True                             # a pick skill ran since the scan: the object was handled (a planner refusal, status failed without a skill, is not a touch)
+            self._touched = self._touched_skill = True       # a pick skill ran since the scan: the object was handled (a planner refusal, status failed without a skill, is not a touch)
         elif self.status not in RUNNING and getattr(sim, "d", None) is not None and getattr(sim, "robot_geom", None) is not None and self._contacts_prop(sim):
             self._touched = True
+
+    def _note_motion(self, sim):
+        """sim thread: remember when the base / lift last moved (the tracker's error depends on it)."""
+        if self.tracker is None:
+            return
+        pf, lf = getattr(sim, "pose", None), getattr(sim, "lift_actual", None)
+        if pf is None or lf is None:
+            return
+        p = np.asarray(pf(), float)
+        st = (float(p[0]), float(p[1]), float(p[2]), float(lf()))
+        if self._prev_state is not None:
+            q = self._prev_state
+            if math.hypot(st[0] - q[0], st[1] - q[1]) > REST_EPS[0] or abs(_wrap(st[2] - q[2])) > REST_EPS[1] or abs(st[3] - q[3]) > REST_EPS[2]:
+                self._last_move_t = self._now
+        self._prev_state = st
+
+    def _at_rest(self, t=None):
+        """the head has not moved for REST_S sim seconds before `t` (default now)."""
+        t = self._now if t is None else t
+        return (t - self._last_move_t) > REST_S
+
+    def _tracks(self, sim):
+        """sim thread: hand the tracker the newest sim state, apply its newest poses (box follows the tracked pose; growth = the tracker error; displacement > MOVED_M = moved).
+        Nothing is applied while a pick runs or an object is held (the planner has read the boxes; a box must not change under a plan)."""
+        tr = self.tracker
+        if tr is None or self.snap_pose is None or self.status not in SELECTABLE:
+            return
+        if self._scan is None:
+            tr.submit(sim)
+        pl = tr.poll()
+        if pl["serial"] != getattr(self.ps, "scan_serial", None):
+            return
+        for oid, r in pl["tracks"].items():
+            if r["seq"] <= self._trk_seq.get(oid, -1):
+                continue
+            self._trk_seq[oid] = r["seq"]
+            rest = self._at_rest(float(r["t"]))
+            if not (r["ok"] and r["score"] >= OT.SCORE_MIN):
+                self._trk.pop(oid, None)                              # a lost frame ends the live track: the odometry growth applies again
+                b = r.get("behind")
+                if oid in self._had_live and rest and int(r.get("lost_n") or 0) >= OT.LOST_N and b is not None and b == b and b >= OT.BEHIND_MIN:
+                    self._lost[oid] = True                            # seen before, the camera now sees what is behind where it was, head still: it moved (an occluded object -- observed depth in front -- is not this)
+                continue
+            if self.ps.set_box_pose(oid, r["c_world"], r["dyaw"]):
+                self._trk[oid] = dict(c_world=r["c_world"], dyaw=r["dyaw"], score=r["score"], t=float(r["t"]), disp=np.asarray(r["disp"], float), seq=r["seq"], rest=rest, cam_dpos=r.get("cam_dpos"), cam_drot=r.get("cam_drot"))
+                self._had_live.add(oid)
+                self._lost.pop(oid, None)
+                dd = float(np.linalg.norm(r["disp"]))
+                if rest and dd > OT.MOVED_M:                          # moved only when seen so at rest, OT.MOVED_N results in a row (the head's own motion makes the tracked pose wander)
+                    self._moved_n[oid] = self._moved_n.get(oid, 0) + 1
+                    if self._moved_n[oid] >= OT.MOVED_N and oid not in self._moved:
+                        self._moved[oid] = dd
+                elif rest:
+                    self._moved_n[oid] = 0
 
     def _sync_scan(self):
         pose = self.ps.proposals_pose()
@@ -163,7 +232,9 @@ class PickLink:
             self._seen_pose, self._seen_serial = pose, ser
             if pose is not None:
                 self._scan_odo = self._req_odo               # a new scan committed: its snapshot was taken at the request
-                self._touched = False
+                self._touched = self._touched_skill = False
+                self._trk, self._trk_seq, self._moved = {}, {}, {}
+                self._moved_n, self._lost, self._had_live = {}, {}, set()
 
     def _contacts_prop(self, sim):
         """MODEL of a contact detector: any sim contact between a robot geom and a prop (freejoint body pp_*) geom."""
@@ -179,8 +250,9 @@ class PickLink:
                 return True
         return False
 
-    def growth(self, pose, rng=None):
-        """per-side box growth now (box_error.growth) -- None before the first scan.  d / th = path since the scan, never less than the straight-line displacement from the scan pose."""
+    def growth(self, pose, rng=None, obj_id=None):
+        """per-side box growth now (box_error.growth) -- None before the first scan.  d / th = path since the scan, never less than the straight-line displacement from the scan pose.
+        With a live track of `obj_id` the growth is the smaller of the odometry growth and the tracker's own error for that camera distance (OT.TRACK_ERR_XY_BINS, MEASURED): the box is where the tracker sees the object."""
         if self.snap_pose is None:
             return None
         x, y, yaw, _ = self.snap_pose
@@ -189,13 +261,46 @@ class PickLink:
         if rng is None:
             rs = [math.hypot(float(p["centroid"][0]), float(p["centroid"][1])) for p in self.ps.proposals_raw() if p.get("centroid") is not None] if hasattr(self.ps, "proposals_raw") else []
             rng = max(rs) if rs else 1.0
-        return BE.growth(self._loc_cfg, d, th, rng)
+        g = BE.growth(self._loc_cfg, d, th, rng)
+        if obj_id is not None and self._track_live(obj_id):
+            t = self._trk[obj_id]
+            g = dict(g, xy=min(g["xy"], OT.track_err_xy(t.get("cam_dpos"), t.get("cam_drot"))), z=min(g["z"], OT.TRACK_ERR_Z_M), source="tracker")      # the better of the two estimates (never staler than without a tracker)
+        return g
+
+    def _track_live(self, obj_id, now=None):
+        """a good (score >= OT.SCORE_MIN) tracked pose of `obj_id` for the current scan that is not older than TRACK_FRESH_S sim seconds."""
+        t = self._trk.get(obj_id)
+        if t is None:
+            return False
+        return now is None or (now - t["t"]) <= TRACK_FRESH_S
+
+    def _cands(self):
+        """ids of the proposals a pick may still be asked for (everything not refused)."""
+        return [p["id"] for p in self.ps.proposals() if p.get("feasible") is not False]
 
     def stale_reason(self, pose, lift_h=None):
-        """None = the boxes are usable; else why not.  `lift_h` is accepted for the old signature and ignored (a lift change is not a reason)."""
+        """None = the boxes are usable; else why not.  `lift_h` is accepted for the old signature and ignored (a lift change is not a reason).
+        With a tracker: an object whose tracked centroid left its scan pose by more than OT.MOVED_M makes the scan stale (it moved); an object with a live track is judged by the tracker's
+        error, and a mere contact with it no longer counts (the track observes where it is); every other object by the odometry growth and the touched flag, as without a tracker."""
         if self.snap_pose is None:
             return "no scan pose" if self.ps.proposals() else None
-        return BE.stale_reason(self.growth(pose), self._touched)
+        if self.tracker is None:
+            return BE.stale_reason(self.growth(pose), self._touched)
+        if self._moved:
+            oid, dd = next(iter(self._moved.items()))
+            return f"object moved ({dd * 1e3:.0f} mm from the scan pose, tracked) -- object {oid}"
+        if self._lost:
+            return f"object {next(iter(self._lost))} no longer tracked (seen before, lost with the head at rest: it may have moved)"
+        ids = self._cands()
+        if not ids:
+            return BE.stale_reason(self.growth(pose), self._touched)
+        now = self._now
+        for oid in ids:
+            live = self._track_live(oid, now)
+            r = BE.stale_reason(self.growth(pose, obj_id=oid), self._touched_skill if live else self._touched)
+            if r is not None:
+                return r
+        return None
 
     def is_stale(self, pose, lift_h=None):
         return self.stale_reason(pose, lift_h) is not None
@@ -266,7 +371,7 @@ class PickLink:
         why = self.stale_reason(sim.pose())
         if why is not None:
             return self._reject(f"stale proposals: scan again ({why})")
-        g = self.growth(sim.pose())
+        g = self.growth(sim.pose(), obj_id=obj_id)
         self.ps.box_growth = None if g is None else dict(xy=g["xy"], z=g["z"])   # the planner plans against the grown box at the scan's world pose (session._plan_nero)
         if not self.ps.request_with_snapshot(sim, obj_id):
             return self._reject("session refused (previous plan still finishing, try again)")
@@ -275,7 +380,10 @@ class PickLink:
     def pre_tick(self, sim, enabled, latched=False, watchdog=False, ep_state=None, ready=True):
         self.status = self._status()                          # fresh before the select rules look at it
         self.snap_pose = self.ps.proposals_pose()
+        self._now = float(getattr(sim, "t", 0.0))
+        self._note_motion(sim)
         self._track(sim)
+        self._tracks(sim)
         self._scan_step(sim, bool(enabled))
         while True:
             try:
@@ -309,6 +417,9 @@ class PickLink:
         self.snap_pose, self.last_reject, self.status = None, "", "idle"
         self._scan = None
         self._touched, self._seen_pose, self._seen_serial, self._scan_odo, self._req_odo = False, None, None, (0.0, 0.0), tuple(self._odo)
+        self._touched_skill = False
+        self._trk, self._trk_seq, self._moved = {}, {}, {}
+        self._moved_n, self._lost, self._had_live = {}, {}, set()
 
     def on_disconnect(self):
         if self.running() and self.status not in ("cancelling", "recovering"):
@@ -336,6 +447,7 @@ class PickLink:
         why = self.stale_reason(pose, lift_h)
         stale = why is not None
         g = self.growth(pose)
+        track = None if self.tracker is None else self._track_telemetry()
         ready = bool((ep_state is None or ep_state == "ACTIVE") and enabled and st.get("status") in SELECTABLE and self._scan is None
                      and any(p["feasible"] is not False for p in props) and not stale)
         return clean(dict(status=st.get("status"), selected=st.get("selected"), error=st.get("error"), error_help=fail_help(st.get("error")) if st.get("status") == "failed" else None,
@@ -343,9 +455,27 @@ class PickLink:
                           frame=list(FRAME), snap_pose=None if self.snap_pose is None else list(self.snap_pose), stale=stale, stale_reason=why, ready_to_pick=ready,
                           growth=None if g is None else dict(xy_mm=round(g["xy"] * 1e3, 2), z_mm=round(g["z"] * 1e3, 2), path_m=round(g["d"], 3), rot_rad=round(g["th"], 4), absorb_mm=BE.ABSORB_M * 1e3,
                                                                pose_source=self._pose_source),
-                          last_reject=self.last_reject, backend=st.get("backend"), planner=st.get("planner")))
+                          last_reject=self.last_reject, backend=st.get("backend"), planner=st.get("planner"), **({} if track is None else dict(track=track))))
+
+    def _track_telemetry(self):
+        """JSON-safe tracker summary for the HUD / evaluators: state, rates, per-object live flag, score, displacement from the scan pose, moved flag."""
+        pl = self.tracker.poll()
+        fps = self.tracker.fps() if hasattr(self.tracker, "fps") else None
+        objs = {}
+        for oid, r in pl["tracks"].items():
+            t = self._trk.get(oid)
+            objs[str(oid)] = dict(live=bool(t is not None and self._track_live(oid, self._now)), ok=bool(r["ok"]), score=r.get("score"), mode=r.get("mode"), lost_n=r.get("lost_n"),
+                                  disp_mm=None if r.get("disp") is None else [round(float(v) * 1e3, 1) for v in r["disp"]], moved=oid in self._moved,
+                                  err_mm=dict(xy=None if t is None else round(OT.track_err_xy(t.get("cam_dpos"), t.get("cam_drot")) * 1e3, 2), z=round(OT.TRACK_ERR_Z_M * 1e3, 2)),
+                                  lost=oid in self._lost, fit=r.get("fit"))
+        return dict(state=pl["state"], serial=pl["serial"], fps=fps, objects=objs, at_rest=self._at_rest(), score_min=OT.SCORE_MIN, fit_min=OT.FIT_MIN, moved_mm=OT.MOVED_M * 1e3)
 
     def close(self):
+        if self.tracker is not None:
+            try:
+                self.tracker.close()
+            except Exception:      # noqa: BLE001
+                pass
         if self.reach is not None:
             self.reach.close()
         if self.path is not None:

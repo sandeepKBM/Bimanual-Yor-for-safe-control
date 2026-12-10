@@ -9,7 +9,9 @@
 Onboarding inputs  rgbs (N,H,W,3) u8, depths (N,H,W) f32 m (0 = invalid), masks (N,H,W) u8/bool -- WHICH masks: see masks.floor_gate_mask (depth + known floor plane +
 placement seed; non-privileged).  A rendered segmentation is privileged and must only be used to SCORE masks.  cam_in_obj (N,4,4): OpenCV camera pose in the object /
 onboarding frame (here: odometry+FK camera poses in the world frame at scan time, which becomes the object frame).
-Same IPC + READY pattern as stereo_fs.py (Unix socket on a file path + shared memory; no TCP).  GPU restricted to 5 or 6.
+Same IPC + READY pattern as stereo_fs.py (Unix socket on a file path + shared memory; no TCP).
+GPU: `Client(gpu=6)` keeps the old rule (GPU 5 or 6 only).  `Client(cfg=FPConfig(gpu=<n>))` runs on the GPU the CALLER holds a lock on (westeros flock under
+/data/local/ss5772/gpu_locks); the client does not check the lock, the caller does (teleop tracker: perception/house/foundation/tracker.py).
 """
 from __future__ import annotations
 
@@ -21,15 +23,28 @@ import struct
 import subprocess
 import time
 import uuid
+from dataclasses import dataclass
 from multiprocessing import shared_memory
 from pathlib import Path
 
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+LEGACY_GPUS = (5, 6)           # the original restriction of Client(gpu=...)
 FOUNDATION_PY = "/data/local/ss5772/conda_envs/foundation/bin/python"
 RUN_DIR = Path(os.environ.get("CLAUDE_JOB_DIR", "/common/home/ss5772/.claude/jobs/b9577455")) / "tmp" / "foundation"
 SCRATCH = Path("/data/local/ss5772/tmp_foundation")
+
+
+@dataclass(frozen=True)
+class FPConfig:
+    """which GPU the FoundationPose server runs on.  `gpu` has no default: the caller passes the GPU it holds a lock on.
+    allowed = None -> any GPU (the caller's lock is the authority); a tuple -> only those (the old rule is allowed=LEGACY_GPUS)."""
+    gpu: int
+    allowed: tuple | None = None
+
+    def __post_init__(self):
+        assert self.allowed is None or int(self.gpu) in self.allowed, f"FoundationPose GPU {self.gpu} not in the allowed set {self.allowed}"
 
 
 def _layout(W, H):
@@ -62,8 +77,10 @@ def _recv(c):
 class Client:
     name = "foundationpose"
 
-    def __init__(self, sizes=("1280x720",), gpu=6, maxwh=(1280, 720), warmup_iters=6, python=FOUNDATION_PY, log=None):
-        assert int(gpu) in (5, 6), "FoundationPose is restricted to GPUs 5 and 6"
+    def __init__(self, sizes=("1280x720",), gpu=6, maxwh=(1280, 720), warmup_iters=6, python=FOUNDATION_PY, log=None, cfg: FPConfig | None = None):
+        if cfg is None:
+            cfg = FPConfig(gpu=int(gpu), allowed=LEGACY_GPUS)          # old behaviour: GPUs 5 and 6 only
+        gpu = cfg.gpu
         self.maxW, self.maxH = maxwh
         self.lay = _layout(self.maxW, self.maxH)
         self.shm = shared_memory.SharedMemory(create=True, size=self.lay["total"], name="fp_" + uuid.uuid4().hex[:10])
