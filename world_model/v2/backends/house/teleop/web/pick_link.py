@@ -21,16 +21,16 @@ from world_model.v2.perception.house.foundation import obj_tracker as OT
 FRAME = (640, 360)                 # head camera pixels (boxes are in these)
 # The fixed STALE_POS_M 0.02 / STALE_YAW_DEG 1.0 / STALE_LIFT_M 0.01 (ASSUMED, user-approved 2026-11-12; see git history) are gone from the decision:
 # USER 2026-12-09 ("everything should"): staleness = accumulated pose-estimate error > what the pick absorbs, or the object may have moved -- backends/house/teleop/web/box_error.py.
-SCAN_LIFT_M = 0.0                  # ASSUMED (new 2026-12-09, needs the user's OK).  Default for the NERO pick (server --pick-scan-lift auto), PickLink(scan_lift=...).  Lowest lift of the sweep at the h5 worktop
+SCAN_LIFT_M = 0.0                  # USER 2026-12-10 ("Approved those stuff").  Default for the NERO pick (server --pick-scan-lift auto), PickLink(scan_lift=...).  Lowest lift of the sweep at the h5 worktop
                                    # stand-off (stand-off lift 0.257 m, NERO hands held) that saw the cube and the bottle in full: lift 0.0 -> narrow sides 5.4 / 4.5 cm, 0.1 -> 5.1 / 4.4 cm (true 5.0 / 4.8);
                                    # at 0.257 -> 1.1 / 2.5 cm (the held hands cover the props), 0.4 -> 3.6 / 4.3 cm.  See the 12-09 report for the other stand-offs.
-SCAN_LIFT_TOL_M = 0.005            # ASSUMED: the lift counts as arrived within this of its target
-SCAN_STALL_DLIFT_M = 0.0002        # ASSUMED (new): the lift moved less than this in a tick while commanded ...
-SCAN_STALL_TICKS = 150             # ASSUMED (new): ... for this many ticks (3 s of sim time) = stalled
+SCAN_LIFT_TOL_M = 0.005            # USER 2026-12-10 ("Approved those stuff"): the lift counts as arrived within this of its target
+SCAN_STALL_DLIFT_M = 0.0002        # USER 2026-12-10 ("Approved those stuff"): the lift moved less than this in a tick while commanded ...
+SCAN_STALL_TICKS = 150             # USER 2026-12-10 ("Approved those stuff"): ... for this many ticks (3 s of sim time) = stalled
 SCAN_LIFT_VMAX = 0.06              # [m/s] the shield's own lift clamp (teleop/sim.py LIFT_V_MAX 0.12, shield clamps to 0.06)
-REST_S = 0.5                       # ASSUMED (new 2026-12-10, needs the user's OK): the head counts as at rest this long [sim s] after the base / lift last moved (moved / lost decisions are taken at rest only)
-REST_EPS = (1e-4, 1e-3, 1e-4)      # ASSUMED: per-tick base xy [m], base yaw [rad] and lift [m] change above which the head counts as moving
-TRACK_FRESH_S = 1.0                # ASSUMED (new 2026-12-10, needs the user's OK): a tracked pose older than this [sim s] is a lost track (the box falls back to the odometry growth)
+REST_S = 0.5                       # USER 2026-12-10 ("Approved those stuff"): the head counts as at rest this long [sim s] after the base / lift last moved (moved / lost decisions are taken at rest only)
+REST_EPS = (1e-4, 1e-3, 1e-4)      # USER 2026-12-10 ("Approved those stuff"): per-tick base xy [m], base yaw [rad] and lift [m] change above which the head counts as moving
+TRACK_FRESH_S = 1.0                # USER 2026-12-10 ("Approved those stuff"): a tracked pose older than this [sim s] is a lost track (the box falls back to the odometry growth)
 RUNNING = ("planning", "ready", "executing", "cancelling", "recovering")        # `ready` = plan done, skill not yet instantiated
 INTERLOCK = ("planning", "ready", "executing", "cancelling", "recovering")      # statuses that zero the operator's motion (PROTOCOL 2; `ready` too: the skill starts in this tick's ps.step and expects a still base)
 SELECTABLE = ("idle", "failed")                                   # select is refused while an object is held (holding / done: release first) or a pick runs

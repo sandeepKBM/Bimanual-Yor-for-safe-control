@@ -18,7 +18,7 @@ previous pose, both with the learned score.  score < SCORE_MIN counts as a lost 
 a mask-driven register() around the last accepted xy is tried.  An object with no accepted pose is reported ok=False (the caller falls back to its odometry growth).
 
 Numbers (all tagged):
-  SCORE_MIN, FIT_MIN, FIT_TOL_M, MOVED_M, MOVED_N, LOST_N, REREG_AFTER   ASSUMED (new 2026-12-10), each tagged where it is set.
+  SCORE_MIN, FIT_MIN, FIT_TOL_M, MOVED_M, MOVED_N, LOST_N, REREG_AFTER   USER 2026-12-10 ("Approved those stuff"), each tagged where it is set.
   TRACK_ERR_XY_BINS  MEASURED <TRACKER_CARD>  tracker error vs sim truth over n frames per camera displacement from the scan view (the p95 is the box growth; ASSUMED choice of the statistic).
 """
 from __future__ import annotations
@@ -38,25 +38,25 @@ from world_model.v2.perception.house.foundation import masks as M
 
 FLIP = np.diag([1.0, -1.0, -1.0])                      # MuJoCo camera <-> OpenCV camera: R_cv = R_mj @ FLIP
 
-SCORE_MIN = 0.0                                        # ASSUMED (new 2026-12-10): FoundationPose scorer value (a logit, ~95-150 here) below which a frame is not accepted.  0 = off: the scorer
+SCORE_MIN = 0.0                                        # USER 2026-12-10 ("Approved those stuff"): FoundationPose scorer value (a logit, ~95-150 here) below which a frame is not accepted.  0 = off: the scorer
                                                        # gave 117-125 on good frames and 127-149 on a lost track (card run3), it does not separate them; FIT_MIN does
 TRACK_ERR_XY_BINS = ((0.02, 2.0, 0.0048), (0.05, 5.0, 0.0070), (float("inf"), float("inf"), 0.0105))   # MEASURED <TRACKER_CARD> run7_obb, n = 1014 / 398 / 263 accepted frames (2 props, bottle + cube, h5 worktop):
                                                        # (camera displacement from the reference view [m], rotation [deg], p95 xy error vs sim truth [m]), first bin that holds.  p50 2.35 / 4.01 / 2.96 mm,
                                                        # max 7.9 / 13.0 / 16.8 mm.  The model (a box of the scan's own box) fits best from the reference view and drifts as the head moves away.  Camera pose = sim truth
                                                        # (no base-pose estimate error in these numbers); depth = ZED noise model; masks non-privileged.  The p95 as the growth is an ASSUMED choice of statistic
 TRACK_ERR_Z_M = 0.001                                  # MODEL: a prop at rest on the scan's support plane keeps its height (TrackCfg.on_support), so z carries only the lift-encoder floor (box_error.LIFT_ENC_RES_M)
-MOVED_M = 0.015                                        # ASSUMED (new 2026-12-10): tracked centroid displacement from the scan pose, xy [m] (3 x CLEARANCE_MIN, ~4 x the at-rest p95), above which the object moved
-MOVED_N = 3                                            # ASSUMED (new): consecutive at-rest results above MOVED_M before the object counts as moved
-BEHIND_MIN = 0.5                                       # ASSUMED (new): fraction of the visible box surface at the LAST accepted pose that must show something behind it (observed depth > model depth + FIT_TOL_M) for a lost track to
+MOVED_M = 0.015                                        # USER 2026-12-10 ("Approved those stuff"): tracked centroid displacement from the scan pose, xy [m] (3 x CLEARANCE_MIN, ~4 x the at-rest p95), above which the object moved
+MOVED_N = 3                                            # USER 2026-12-10 ("Approved those stuff"): consecutive at-rest results above MOVED_M before the object counts as moved
+BEHIND_MIN = 0.5                                       # USER 2026-12-10 ("Approved those stuff"): fraction of the visible box surface at the LAST accepted pose that must show something behind it (observed depth > model depth + FIT_TOL_M) for a lost track to
                                                        # count as "the object is gone from there"; observed depth in front (a hand, an arm) is an occlusion and does not
-JUMP_MAX_M = 0.06                                      # ASSUMED (new): a pose more than this [m, xy] from the last accepted one is not accepted (a register() / re-seed that lands elsewhere; card run5: a register
+JUMP_MAX_M = 0.06                                      # USER 2026-12-10 ("Approved those stuff"): a pose more than this [m, xy] from the last accepted one is not accepted (a register() / re-seed that lands elsewhere; card run5: a register
                                                        # jumped 73 mm with fit 0.54).  Above the 30 mm nudge the card moves the bottle by, below the 73 mm of that jump
-LOST_N = 3                                             # ASSUMED (new): consecutive lost frames at rest, after a live track, before the scan is stale ("it may have moved")
-FIT_TOL_M = 0.015                                      # ASSUMED (new 2026-12-10): a box-surface sample counts as an inlier when the observed depth is within this of the model depth
-FIT_MIN = 0.4                                          # ASSUMED (new 2026-12-10): minimum inlier fraction of the visible box surface for an accepted frame (obb model).  Card run3: accepted-pose frames 0.70-1.0 (nudge phase 0.70-0.83), a lost track 0.0-0.03
-REREG_AFTER = 3                                        # ASSUMED lost frames in a row before a mask-driven register()
-H_MIN_M = 0.012                                        # ASSUMED: onboarding mask ignores pixels below this height above the support plane (depth noise 5 mm at 0.6 m)
-MASK_PAD_M = 0.03                                      # ASSUMED: mask seed radius = half footprint diagonal + this
+LOST_N = 3                                             # USER 2026-12-10 ("Approved those stuff"): consecutive lost frames at rest, after a live track, before the scan is stale ("it may have moved")
+FIT_TOL_M = 0.015                                      # USER 2026-12-10 ("Approved those stuff"): a box-surface sample counts as an inlier when the observed depth is within this of the model depth
+FIT_MIN = 0.4                                          # USER 2026-12-10 ("Approved those stuff"): minimum inlier fraction of the visible box surface for an accepted frame (obb model).  Card run3: accepted-pose frames 0.70-1.0 (nudge phase 0.70-0.83), a lost track 0.0-0.03
+REREG_AFTER = 3                                        # USER 2026-12-10 ("Approved those stuff"): lost frames in a row before a mask-driven register()
+H_MIN_M = 0.012                                        # USER 2026-12-10 ("Approved those stuff"): onboarding mask ignores pixels below this height above the support plane (depth noise 5 mm at 0.6 m)
+MASK_PAD_M = 0.03                                      # USER 2026-12-10 ("Approved those stuff"): mask seed radius = half footprint diagonal + this
 
 
 @dataclass(frozen=True)

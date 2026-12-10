@@ -31,9 +31,9 @@ import math
 from world_model.v2.backends.pick_clearance import CLEARANCE_MIN
 from world_model.v2.perception.house.loc.estimator import LocCfg
 
-K_SIGMA = 2.0                # ASSUMED (user 2026-12-09, new): 2-sigma bound; the same value as detect_v2.loc_k (ASSUMED there)
-POSE_RES_M = 0.001           # ASSUMED (new): floor of the base-pose difference between two estimates (wheel-odometry / VIO quantisation), so the growth is never 0
-LIFT_ENC_RES_M = 0.001       # ASSUMED (new): lift encoder resolution [m]; no datasheet value in the repo
+K_SIGMA = 2.0                # USER 2026-12-10 ("Approved those stuff"): 2-sigma bound; the same value as detect_v2.loc_k (ASSUMED there)
+POSE_RES_M = 0.001           # USER 2026-12-10 ("Approved those stuff"): floor of the base-pose difference between two estimates (wheel-odometry / VIO quantisation), so the growth is never 0
+LIFT_ENC_RES_M = 0.001       # USER 2026-12-10 ("Approved those stuff"): lift encoder resolution [m]; no datasheet value in the repo
 ABSORB_M = CLEARANCE_MIN     # the pick absorbs an estimate error up to the planner's clearance margin (5 mm)
 
 
