@@ -25,6 +25,14 @@ async def main(a):
                 nonlocal seq
                 seq += 1; sent[seq] = time.time()
                 await ws.send_str(json.dumps(dict(type="input", src="kbd", seq=seq, keys=keys, focus=focus)))
+            async def enter_and_wait(timeout=3.0):
+                """press Enter, then wait until telemetry `enabled` changes (the tick can be ~200 ms at RTF 0.1) or `timeout` s pass.  -> waited seconds (printed by the caller)"""
+                prev = tel.get("enabled")
+                await send(["Enter"]); await send([])
+                t1 = time.time()
+                while time.time() - t1 < timeout and tel.get("enabled") == prev:
+                    await send([]); await asyncio.sleep(0.05)
+                return time.time() - t1
             async def hold(keys, dur):
                 end = time.time() + dur
                 while time.time() < end:
@@ -37,8 +45,8 @@ async def main(a):
             if a.assist:                                   # assisted friction grasp via the page's button path (a 120 ms KeyG tap), then place via KeyH
                 async def tap(code):
                     await send([code]); await asyncio.sleep(0.12); await send([])
-                await send(["Enter"]); await send([]); await asyncio.sleep(0.2)
-                print("armed:", tel["enabled"], "assist panel telemetry:", tel.get("assist"), "can_grasp", tel.get("can_grasp"), flush=True)
+                w = await enter_and_wait()
+                print("armed:", tel["enabled"], f"(waited {w:.2f} s)", "assist panel telemetry:", tel.get("assist"), "can_grasp", tel.get("can_grasp"), flush=True)
                 await tap("KeyG")
                 t1 = time.time(); seen = []
                 while time.time() - t1 < a.assist_timeout:
@@ -72,8 +80,8 @@ async def main(a):
                 tl = []
                 def mark(msg): tl.append((round(time.time() - t0, 1), msg)); print(f"  [{tl[-1][0]:6.1f}s] {msg}", flush=True)
                 print("episode before arming:", tel.get("episode"), "pick:", {k: (tel.get("pick") or {}).get(k) for k in ("status", "backend", "planner")}, flush=True)
-                await send(["Enter"]); await send([]); await asyncio.sleep(0.2)
-                mark(f"armed={tel['enabled']} episode={(tel.get('episode') or {}).get('state')}")
+                w = await enter_and_wait()
+                mark(f"armed={tel['enabled']} (waited {w:.2f} s) episode={(tel.get('episode') or {}).get('state')}")
                 await ws.send_str(json.dumps(dict(type="pick_propose")))
                 if not await wait_for(lambda: (tel.get("pick") or {}).get("proposals"), a.pick_timeout, "proposals"): r.cancel(); return
                 pk = tel["pick"]
@@ -94,6 +102,7 @@ async def main(a):
                 await send(["KeyW"]); await send([])
                 print("final pick:", {k: tel["pick"].get(k) for k in ("status", "selected", "error", "last_reject")}, "episode:", tel.get("episode"), flush=True)
                 print("timeline:", seen, "base moved during pick:", [round(x - y, 3) for x, y in zip(tel["pose"], p0)], flush=True)
+                print("shield:", {k: tel.get(k) for k in ("interv_frac", "wall_clr", "enabled")}, "pose", [round(x, 3) for x in tel["pose"]], flush=True)
                 r.cancel()
                 return
             if a.tuck:                                     # tuck / camera / footprint scenario (live footprint server): arm, drive, N (tuck), C (cycle cameras), M (carry)
@@ -139,8 +148,8 @@ async def main(a):
             p0 = tel["pose"][:]; log.append(("disarmed hold W", None))
             await hold(["KeyW"], 1.0)
             print("disarmed + W: pose moved", [round(x - y, 3) for x, y in zip(tel["pose"], p0)], "enabled", tel["enabled"], flush=True)
-            await send(["Enter"]); await send([]); await asyncio.sleep(0.1)
-            print("armed:", tel["enabled"], flush=True)
+            w = await enter_and_wait()
+            print("armed:", tel["enabled"], f"(waited {w:.2f} s)", flush=True)
             if a.episode:
                 print("episode after arming:", tel.get("episode"), flush=True)
             p0 = tel["pose"][:]; ta = tel["t"]; tw = time.time()
@@ -159,8 +168,8 @@ async def main(a):
             print("later: speed", tel["speed"], "pose delta since silence", [round(x - y, 3) for x, y in zip(tel["pose"], ps)], flush=True)
             await hold(["Escape"], 0.1); await hold([], 0.3)
             print("Esc latched:", tel["latched"], "enabled", tel["enabled"], flush=True)
-            await send(["Enter"]); await send([]); await asyncio.sleep(0.1)
-            print("Enter re-armed:", tel["enabled"], flush=True)
+            w = await enter_and_wait()
+            print("Enter re-armed:", tel["enabled"], f"(waited {w:.2f} s)", flush=True)
             r.cancel()
     ft = [f[0] for f in frames]
     print("frames", len(frames), "fps", round((len(ft) - 1) / (ft[-1] - ft[0]), 1) if len(ft) > 2 else None)
