@@ -254,9 +254,18 @@ class PickLink:
             self.ps.propose(sim, blocking=False)
             sc["phase"] = "scan"
         elif sc["phase"] == "scan" and not self.ps.propose_busy():
+            if not self.ps.proposals() and not sc.get("fb"):
+                sc["fb"] = True                                   # the low scan saw nothing (h5 dining: the mug is hidden below the table edge): go back and scan at the operator's lift
+                self.scan_note = f"scan at lift {self._lift:.3f} m found no object: rescanned at {sc['back']:.3f} m"
             sc["phase"] = "up"
         elif sc["phase"] == "up" and (abs(self._lift - sc["back"]) <= SCAN_LIFT_TOL_M or stalled):
-            self._scan = None
+            if sc.get("fb") and not sc.get("fb_done"):
+                sc["fb_done"] = True
+                self._req_odo = tuple(self._odo)
+                self.ps.propose(sim, blocking=False)
+                sc["phase"] = "scan"
+            else:
+                self._scan = None
 
     def _select(self, sim, obj_id, enabled, ep_state, ready):
         """accept/reject rules of PROTOCOL 2; the reason of a rejection goes to last_reject."""

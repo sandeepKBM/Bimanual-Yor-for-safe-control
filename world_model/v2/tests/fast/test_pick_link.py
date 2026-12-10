@@ -469,3 +469,22 @@ def test_scan_lift_stall_scans_where_the_lift_stopped_and_gives_up_returning():
     for _ in range(PL.SCAN_STALL_TICKS + 2):
         tick(link, sim)                                                    # the return does not move either
     assert link._scan is None
+
+
+def test_scan_lift_empty_scan_falls_back_to_the_operator_lift():
+    ps, sim = FakePS(), FakeSim()
+    link = PL.PickLink(ps, scan_lift=0.0)
+    link.enqueue_propose(); tick(link, sim)
+    sim.lift = 0.0
+    orig = ps.propose
+    def empty(sim_, blocking=True, timeout=120.0):
+        orig(sim_, blocking); ps.props = []; return ps.props
+    ps.propose = empty
+    tick(link, sim)                                                        # arrived: scan at 0.0, finds nothing
+    tick(link, sim)
+    assert link._scan["phase"] == "up" and "found no object" in link.scan_note
+    sim.lift = 0.30; ps.propose = orig
+    tick(link, sim)                                                        # back at the operator's lift: second scan there
+    assert link._scan["phase"] == "scan" and [c for c in ps.calls if c[0] == "propose"].__len__() == 2 and ps.pose[3] == 0.30
+    tick(link, sim); tick(link, sim)
+    assert link._scan is None and link.telemetry(sim.pose(), sim.lift, "ACTIVE", True)["stale"] is False
