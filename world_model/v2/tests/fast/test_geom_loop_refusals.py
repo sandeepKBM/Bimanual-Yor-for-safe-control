@@ -98,6 +98,19 @@ def test_d2_the_refusal_names_the_field_without_a_table_entry(monkeypatch):
     assert ei.value.extra["err_table_missing"] == rec
 
 
+def test_d2_a_missing_pair_whose_target_has_no_table_entry_is_named(monkeypatch):
+    """pot: the probe derives no cx / cy / sx / sy for the crate cylinder and its table has none: the refusal says which fields have no table entry."""
+    r, state = _run(monkeypatch, [_fill({("crate", "cx"), ("crate", "cy")})])
+    r.errs = dict(crate=dict(cz=0.01, sz=0.01, yaw=0.1, cy=0.01))
+    from world_model.v2.backends import geom_bind as GB
+    monkeypatch.setattr(GB, "bind_from_views", lambda reply, views, geom_ent: types.SimpleNamespace(refusal=None, targets=dict(crate="crate"), entity_geom={}, report={}))
+    with pytest.raises(GL._Refuse) as ei:
+        r.geometry_phase()
+    got = {(x["entity"], x["field"]) for x in ei.value.extra["err_table_missing"]}
+    assert got == {("crate", "cx")}                                      # cy has a table entry (it is missing for another reason), cx has none
+    assert "crate.cx (err_table_missing: target 'crate'" in ei.value.why and "crate.cy (" not in ei.value.why
+
+
 def test_d2_run_scene_records_the_field_it_drops(monkeypatch):
     """pot:crate under zed2i_lab has a table entry for cz, sz, yaw only: cx, cy, sx, sy are measured but get NO reading (no half-width is invented) and are listed in `missing`."""
     from world_model.v2.backends import geom_probe_run as GPR

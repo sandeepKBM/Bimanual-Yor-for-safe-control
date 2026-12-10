@@ -236,6 +236,7 @@ class _Run:
                     raise _Refuse("geometry_missing", f"compose(strict): {e}", "set_world", model_visible=False)
                 sig = (frozenset(miss), frozenset(self.measured_pairs()))
                 if sig == prev_sig:                 # the re-ask added no reading and the missing set is unchanged: the probes re-run on the same stored clouds cannot give these fields, so another re-ask only burns the budget
+                    self.note_table_gaps(miss)
                     named = self.missing_named(miss)
                     raise _Refuse("geometry_missing", f"{len(miss)} (entity, field) pairs have no reading and the previous round (a re-ask) added none: {named}"[:560], "set_world",
                                   model_visible=True, missing=[list(m) for m in miss], err_table_missing=[dict(v) for v in self.err_missing.values()], rounds=self.plan_bud.used)
@@ -251,6 +252,16 @@ class _Run:
     def measured_pairs(self):
         from world_model.v2.core.geometry import FIELDS
         return [(n, f) for n, e in self.gs.entities.items() for f in FIELDS if e.fields[f].status == "ok"]
+
+    def note_table_gaps(self, miss):
+        """a missing pair of a BOUND entity whose target has no error-table entry for that field can never get a reading (no half-width is invented), whether or not the probe derives a value for it
+        (the pot's crate cylinder: no cx / cy / sx / sy derived, none in its table): recorded as err_table_missing like a probe-time drop (note_err_missing)."""
+        items = []
+        for n, f in miss:
+            t = self.binding.targets.get(n)
+            if t is not None and f not in (self.errs.get(t) or {}):
+                items.append(dict(entity=n, field=f, target=t, reason="err_table_missing"))
+        self.note_err_missing(items)
 
     def missing_named(self, miss):
         """'entity.field' of each missing pair; a field the error table has no entry for says so (reason err_table_missing, the table)."""
