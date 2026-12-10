@@ -57,6 +57,16 @@ Client -> server messages:
   reason goes to `pick.last_reject`. A select right after a cancel during planning can be refused ("previous plan still
   finishing, try again") until the cancelled plan job ends.
 - `{"type":"pick_cancel"}`: `ps.cancel()` (release + retreat if a skill runs; the way to release a held object).
+- `{"type":"pick_query","text":"the mug"}`: pick by name. The server matches the text against the proposals of the latest
+  telemetry (`proposer/house/lang/pick_query.py`, pure phrase matcher, no VLM) and answers at once with
+  `{"type":"pick_query_result","text":..,"status":"CHOSEN|NO_SCAN|NO_MATCH|AMBIGUOUS","chosen_id":N|null,
+  "candidates":[{"id","label"}],"labels":[..],"rule":"exact|synonym|attribute"|null,"why":".."}`.
+  Order: exact label word (plural and case folded), then the synonym table (mug ~ cup ...), then `left` / `right` (box centre
+  against the image centre) and colour words (need a `color` on the proposal; the telemetry carries none today). A tie is
+  `AMBIGUOUS` (`candidates` = the tied proposals; the HUD shows them as buttons that send `pick_select`); an unknown word is
+  `NO_MATCH` (`labels` = what the scan holds); no proposals is `NO_SCAN`. On `CHOSEN` the server enqueues
+  `pick_select` with `chosen_id` on the same queue as a click, so every select gate above still applies; a refusal
+  (not armed, infeasible, stale, busy) appears in `pick.last_reject`, not in the reply. Text is cut at 200 characters.
 
 Failed picks recover first: if a pick fails after the arm left READY (approach, squeeze/close, lift or hold: a slip, a stall, a
 timeout), the skill opens the fingers and retreats the arm reference to READY, the same release and retreat as a cancel, and
@@ -101,6 +111,9 @@ last_reject, error_help, scanning, backend, planner}`.
   reason, metrics) and "Backspace = new episode".
 - Pick panel (when `hello.pick`): Scan button (pick_propose), proposal list (label, mode, arm, feasible / why), Cancel button,
   status / skill phase / error, a READY TO PICK indicator, last_reject.
+- Pick-by-name box (below the Scan row): a text field and a "Pick by name" button send `pick_query`; the reply line shows the
+  chosen object, or NO_SCAN / NO_MATCH with the reason, or the tied candidates as buttons (normal `pick_select`). Typing in the
+  field never drives the robot (same rule as the language box); Enter = send, Esc = leave the box.
 - Box overlay: a canvas over the video, drawn only when `tel.cam == "ego"`. Boxes scale from 640x360 to the displayed image
   size. Feasible boxes are drawn green, infeasible red with the reason, stale ones grey; the selected box is thicker. Clicking
   inside a non-stale feasible box sends `pick_select`.

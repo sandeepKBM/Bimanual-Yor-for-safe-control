@@ -36,6 +36,7 @@ from aiohttp import web, WSMsgType
 from world_model.v2.backends.house.teleop.web import inputs as IN
 from world_model.v2.backends.house.teleop.web import episode as EP
 from world_model.v2.backends.house.teleop.web import pick_link as PLK
+from world_model.v2.runs.house.teleop.web import pick_query as PQY
 
 HERE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))), "house", "teleop", "web")  # static/ stays in house/teleop/web
 DOORWAYS = {"h5": ((3.875, 4.94),)}                 # map-frame doorway centres for --d-wall-door (h5: door|4|7 frame-to-frame span 3.45..4.31 m at y = 4.94)
@@ -546,6 +547,8 @@ def make_app(args, hub, worker, token):
                                 worker.pick.enqueue_cancel()
                             elif isinstance(msg.get("id"), int) and not isinstance(msg.get("id"), bool):
                                 worker.pick.enqueue_select(msg["id"])
+                        elif msg.get("type") == "pick_query" and worker.pick is not None and worker.ready:      # typed phrase -> proposal id -> the same select queue (runs/house/teleop/web/pick_query.py)
+                            await ws.send_str(json.dumps(PQY.handle(worker, msg), allow_nan=False, default=lambda x: None))
                         elif msg.get("type") == "lang" and worker.lang is not None and worker.ready:
                             worker.lang.submit(msg.get("instruction", ""), sim=worker.sim)       # background thread; the sim keeps running
                         elif msg.get("type") == "lang_clear" and worker.lang is not None:
