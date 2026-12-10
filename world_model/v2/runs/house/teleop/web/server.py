@@ -37,6 +37,7 @@ from world_model.v2.backends.house.teleop.web import inputs as IN
 from world_model.v2.backends.house.teleop.web import episode as EP
 from world_model.v2.backends.house.teleop.web import pick_link as PLK
 from world_model.v2.runs.house.teleop.web import pick_query as PQY
+from world_model.v2.runs.house.teleop.web import pick_reach as PRC
 
 HERE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))), "house", "teleop", "web")  # static/ stays in house/teleop/web
 DOORWAYS = {"h5": ((3.875, 4.94),)}                 # map-frame doorway centres for --d-wall-door (h5: door|4|7 frame-to-frame span 3.45..4.31 m at y = 4.94)
@@ -149,8 +150,10 @@ class SimWorker(threading.Thread):
             from world_model.v2.runs.house.pick import smoke as PSM
             if self.pick is not None:
                 self.pick.close()
+            from world_model.v2.backends.house.teleop.web import reach_query as RQ
+            from world_model.v2.planners.house.pick import reach_planner as RP
             self.pick = PLK.PickLink(PSE.PickSession(planner=a.pick_planner, backend=a.pick_backend, mock_labels=PSM.LABELS, seed=a.seed,
-                                                     log=lambda m: print(f"[pick] {m}", flush=True)))
+                                                     log=lambda m: print(f"[pick] {m}", flush=True)), reach=RQ.ReachQuery(RP.reach_planner))
         if a.render_mode == "process":
             if getattr(self, "link", None) is None:
                 self.link = self._make_link()
@@ -513,6 +516,9 @@ def make_app(args, hub, worker, token):
                         await ws.send_str(json.dumps(dict(type="lang", **worker.lang.state()), allow_nan=False, default=lambda x: None))
                     except ValueError:
                         pass
+                if worker.pick is not None and worker.ready:                              # finished pick_reach answers (planner ran on a copy, off the sim thread)
+                    for rr in PRC.final_replies(worker):
+                        await ws.send_str(json.dumps(rr, allow_nan=False, default=lambda x: None))
                 if worker.frame is not None and worker.frame_id != last_frame:
                     last_frame = worker.frame_id
                     await ws.send_bytes(b"\x01" + worker.frame)
@@ -549,6 +555,8 @@ def make_app(args, hub, worker, token):
                                 worker.pick.enqueue_select(msg["id"])
                         elif msg.get("type") == "pick_query" and worker.pick is not None and worker.ready:      # typed phrase -> proposal id -> the same select queue (runs/house/teleop/web/pick_query.py)
                             await ws.send_str(json.dumps(PQY.handle(worker, msg), allow_nan=False, default=lambda x: None))
+                        elif msg.get("type") == "pick_reach" and worker.pick is not None and worker.ready:      # read-only "can I pick <object> from here?" (runs/house/teleop/web/pick_reach.py)
+                            await ws.send_str(json.dumps(PRC.handle(worker, msg), allow_nan=False, default=lambda x: None))
                         elif msg.get("type") == "lang" and worker.lang is not None and worker.ready:
                             worker.lang.submit(msg.get("instruction", ""), sim=worker.sim)       # background thread; the sim keeps running
                         elif msg.get("type") == "lang_clear" and worker.lang is not None:
