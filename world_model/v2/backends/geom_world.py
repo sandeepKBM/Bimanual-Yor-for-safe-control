@@ -846,7 +846,13 @@ def support_geo_bounds(world, goal_support):
     position half-widths carried through the base turn (|R(turn)| hw: the route is exact, only where the crate starts is uncertain)."""
     gb = geo_bounds(world)
     turn = 0.0 if is_fixed(world) else _turn(world)               # a fixed-base task has no base turn: the crate lands where it started + the plan's displacement
-    return _bounds_dict(gb["supports"][goal_support], gb["crate"], _abs_rot_hw(gb["crate"]["pos_hw"], turn))
+    fp = None
+    if is_fixed(world) and not hasattr(point_world(world), "box_outer"):       # MODEL (USER 2026-12-06): a tray is the task's fixed object model, not drawn: its contact footprint is the model's (TaskDef.shape), not the measured size
+        from world_model.v2.core.task_types import Rect
+        sh = _td(world).shape
+        if isinstance(sh, Rect):
+            fp = (float(sh.lx), float(sh.ly))
+    return _bounds_dict(gb["supports"][goal_support], gb["crate"], _abs_rot_hw(gb["crate"]["pos_hw"], turn), footprint_lo=fp)
 
 
 @_guard

@@ -95,6 +95,8 @@ def test_rule1_ctx_reads_the_set_backend_on_a_fixed_base_set_world():
         ctx = R1.Ctx("tray4", world=gw)
         assert "bounds" in ctx.support_geo() and ctx.support_geo()["bounds"]["sup_yaw_hw"] < 1e-3
         assert ctx.start_geo()["bounds"] is not None
+        sh = TK.task("tray4").shape
+        assert ctx.support_geo()["bounds"]["footprint_lo"] == (sh.lx, sh.ly)           # a tray is the task's fixed object model: the model's footprint, not the measured size
         assert ctx.start_support() == GW.supports(gw)["counter"]
         sup, dest = ctx.goal(type("M", (), {"disp": np.zeros(3)})())
         assert sup == GW.supports(gw)[TK.task("tray4").goal_support]
