@@ -55,13 +55,13 @@ TRANSIT_TOL = 0.25            # [rad] joint error accepted at the end of the joi
 SITE_TO_PAD = IK.SITE_TO_PAD
 
 # ---- arms=nero (the joint-space leg follower; every value below is used ONLY when the plan is a NeroWaypoints)
-V_LEG = 0.15                   # [rad/s] ASSUMED: joint speed (inf-norm) along the planner's approach / lift legs; about the Piper path's 0.05 m/s Cartesian (V_APPROACH / V_LIFT) at the NERO arm length
-FRAC_RATE = 0.8                # [1/s] ASSUMED: opening-fraction slew of the NYU gripper = the Piper close rate 0.04 m/s over its 0.05 m finger travel (full travel 1.25 s)
-SETTLE_TOL = 0.02              # [rad] ASSUMED: joint error of every active arm accepted as "arrived" at the end of a leg (the planner's clearance is 5 mm; 0.02 rad at the wrist is ~1 cm)
-LIFT_ERR_TOL = 0.05            # [rad] ASSUMED: looser end-of-lift error (a loaded arm sags)
-KI_REF = 1.2                   # [1/s] ASSUMED: integral gain of the reference trim (the Piper HandServo's ki): joint stiction leaves 0.03-0.06 rad of steady error at rest (measured, bottle / mug picks), which is 1.5-3 cm at the hand
-KI_CLIP = 0.12                 # [rad] ASSUMED: bound of the reference trim per joint
-KI_SPEED = 0.05                # [rad/s] ASSUMED: the trim integrates only while the active arms move slower than this
+V_LEG = 0.15                   # [rad/s] USER 2026-12-09 ("T3 numbers approved"): joint speed (inf-norm) along the planner's approach / lift legs; about the Piper path's 0.05 m/s Cartesian (V_APPROACH / V_LIFT) at the NERO arm length
+FRAC_RATE = 0.8                # [1/s] USER 2026-12-09 ("T3 numbers approved"): opening-fraction slew of the NYU gripper = the Piper close rate 0.04 m/s over its 0.05 m finger travel (full travel 1.25 s)
+SETTLE_TOL = 0.02              # [rad] USER 2026-12-09 ("T3 numbers approved"): joint error of every active arm accepted as "arrived" at the end of a leg (the planner's clearance is 5 mm; 0.02 rad at the wrist is ~1 cm)
+LIFT_ERR_TOL = 0.05            # [rad] USER 2026-12-09 ("T3 numbers approved"): looser end-of-lift error (a loaded arm sags)
+KI_REF = 1.2                   # [1/s] USER 2026-12-09 ("T3 numbers approved"): integral gain of the reference trim (the Piper HandServo's ki): joint stiction leaves 0.03-0.06 rad of steady error at rest (measured, bottle / mug picks), which is 1.5-3 cm at the hand
+KI_CLIP = 0.12                 # [rad] USER 2026-12-09 ("T3 numbers approved"): bound of the reference trim per joint
+KI_SPEED = 0.05                # [rad/s] USER 2026-12-09 ("T3 numbers approved"): the trim integrates only while the active arms move slower than this
 SQUEEZE_STANDOFF = 0.10        # [m] = PickCfg.standoff_m: the pre-grasp -> grasp distance the squeeze extrapolation (q_grasp + k (q_grasp - q_pre)) is scaled by
 # Jaw-gap thresholds of the NYU gripper (pad-to-pad gap at the TCP = gripper.jaw_gap_m of the jaw hinge angle).  Chosen between the two measured distributions, at the midpoint of
 # (max settled gap closed on nothing, min settled gap on the mug), rounded to the mm:

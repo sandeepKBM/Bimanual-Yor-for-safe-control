@@ -125,10 +125,10 @@ def set_ready(rig):
     mujoco.mj_forward(m, d)
 
 
-READY_SITE = dict(x=0.40, y_centre=-0.21, y_half=0.30, z=0.85)     # ASSUMED NERO READY site (robot frame), jaw axis x.  The Piper READY (x 0.36, y +-0.30, z 0.95) has NO in-limit NERO SRS solution (grid scan 11-09: x 0.30-0.40, y +-0.10..0.20 at z 0.85 solve); site 0.17 m above the pick table top
-READY_APPROACH = (0.5, 0.0, -0.866)        # ASSUMED NERO READY tool axis (robot frame, unit): 30 deg forward of straight down.  Straight down (0, 0, -1) at this site leaves at most 0.05 rad to a joint limit (joint 4; scan 12-09, 6 deg arm-angle grid, best branch);
+READY_SITE = dict(x=0.40, y_centre=-0.21, y_half=0.30, z=0.85)     # USER 2026-12-09 ("T3 numbers approved"): NERO READY site (robot frame), jaw axis x.  The Piper READY (x 0.36, y +-0.30, z 0.95) has NO in-limit NERO SRS solution (grid scan 11-09: x 0.30-0.40, y +-0.10..0.20 at z 0.85 solve); site 0.17 m above the pick table top
+READY_APPROACH = (0.5, 0.0, -0.866)        # USER 2026-12-09 ("T3 numbers approved"): NERO READY tool axis (robot frame, unit): 30 deg forward of straight down.  Straight down (0, 0, -1) at this site leaves at most 0.05 rad to a joint limit (joint 4; scan 12-09, 6 deg arm-angle grid, best branch);
                                            # the 30 deg tilt gives 0.46 rad (joint 4) at y_half 0.20 and 0.53 rad at y_half 0.30; 0.30 keeps both hands >= 0.15 m from the crate (y -0.36..-0.06; at 0.20 the left finger passed 4.5 mm from it on the transit).  The READY jaw yaw is irrelevant to a pick: the legs of the plan re-orient the hand.
-READY_JOINT_MARGIN_MIN_RAD = 0.2           # ASSUMED: a READY solution is accepted only with at least this distance to every joint limit (PickCfg.joint_margin_min_rad of the planner is 0.05); the margin of the chosen one is in rig.info["ready_margin"]
+READY_JOINT_MARGIN_MIN_RAD = 0.2           # USER 2026-12-09 ("T3 numbers approved"): a READY solution is accepted only with at least this distance to every joint limit (PickCfg.joint_margin_min_rad of the planner is 0.05); the margin of the chosen one is in rig.info["ready_margin"]
 
 
 def _nero_ready_q(rig):
