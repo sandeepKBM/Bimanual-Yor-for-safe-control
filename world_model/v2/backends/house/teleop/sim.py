@@ -27,7 +27,7 @@ from world_model.v2.backends.house.teleop import geom as GM
 from world_model.v2.backends.house.teleop import scene as SC
 from world_model.v2.controllers.house.teleop.arm import ArmCtl, ObjectFrame, ENC_Q, ENC_V
 from world_model.v2.controllers.house.teleop_cmd import DT, N_SUB, TICK, Cmd  # noqa: F401  (re-export)
-from world_model.v2.core.config import setting
+from world_model.v2.core.config import config, setting
 
 LIFT_V_MAX, LIFT_A_HW = 0.12, 1.5
 GRASP_TOL_POS, GRASP_TOL_ANG = 0.035, math.radians(6.0)
@@ -52,7 +52,8 @@ class PersonPolicy:
 class TeleopSim:
     def __init__(self, scene_name="h5", grasped=True, seed=0, with_people=True, counter=False, desk=False, tilt=True,
                  spawn=None, a_hw=None, grasp_mode="weld", people_clock="legacy", people_policy=None, people_source="truth",
-                 pose_source="truth", loc_cfg=None, loc_seed=None, occ_source="true", occ_map=None, task=None, pick_props=None):
+                 pose_source="truth", loc_cfg=None, loc_seed=None, occ_source="true", occ_map=None, task=None, pick_props=None,
+                 pick_table=None):
         """pose_source="truth" (default, bit-identical): control-path consumers (shield wall keep-out) read the mocap base pose.  "est": they read
         `ctrl_pose()` = house/loc PoseEstimator (wheel odometry + ZED VIO, `loc_cfg` = LocCfg, `loc_seed` default = seed); truth stays for
         metrics/eval/operator.  occ_source="true" (default): shield wall grid = the true house grid; "perceived": `occ_map` (loc.mapper
@@ -65,9 +66,21 @@ class TeleopSim:
         # task="pick" (OPT-IN, default None = unchanged): FREE ARMS (no tray grasped; the tray + cup are stowed on the pick table) and the pick table + props of
         # house/pick/props.py (`pick_props`: True | set name | names; default True).  Mocap base, weld-mode ArmCtl (no assist); the fingers use the friction-rig gain.
         self.task = task
+        self.pick_layout = None
         if task == "pick":
             grasped = False
             pick_props = pick_props or True
+            # pick_table (None = config().pick_table, default "on"): "off" = the pp_* props + the stowed tray stand on the scene's own furniture
+            # (core/worlds/pick_placement.py, resolved against the MJCF by pick/placement.py); the spawn pose stays the scene's start.
+            pick_table = pick_table or config().pick_table
+            assert pick_table in ("on", "off"), pick_table
+            if pick_table == "off":
+                from world_model.v2.backends.house.pick import placement as PLC
+                from world_model.v2.backends.house.pick import props as PP0
+                self.pick_layout = PLC.resolve(scene_name)
+                pick_props = PP0.PickSpec(names=pick_props, table=False, layout=self.pick_layout)
+        self.pick_table = pick_table if task == "pick" else None
+        self.occ_extra_cells = 0          # cells the pick task added to the shield grid (task="pick", occ_source="true")
         assert people_clock in ("legacy", "time"), people_clock
         assert people_source in ("truth", "tracker"), people_source
         self.people_source = people_source        # what the SHIELD sees (make_shield); self.people_state is always the ground truth (metrics)
@@ -93,8 +106,11 @@ class TeleopSim:
             AR.apply_pick_limits(AR.arm_desc())          # jaw opening / payload of the arm row into the pick assignment rule (Piper: no-op)
         if task == "pick":                   # stow the tray (+cup) on the pick table, left end (robot frame fwd 0.80, lat +0.22), table-top height
             from world_model.v2.backends.house.pick import props as PP
-            tw = PP.robot_to_world(spawn[:2], spawn[2], 0.80, 0.22)
-            tray_at = (float(tw[0]), float(tw[1]), spawn[2] + math.pi / 2, PP.TABLE_TOP_Z + 0.006)
+            if self.pick_layout is None:
+                tw = PP.robot_to_world(spawn[:2], spawn[2], 0.80, 0.22)
+                tray_at = (float(tw[0]), float(tw[1]), spawn[2] + math.pi / 2, PP.TABLE_TOP_Z + 0.006)
+            else:                            # --pick-table off: the tray slot of the placement table
+                tray_at = tuple(float(v) for v in self.pick_layout.tray)
         if AR.arm_desc().kind != "piper" and (grasp_mode == "friction" or setting("teleop_fast") or setting("teleop_split")):
             raise NotImplementedError("arms=nero: grasp_mode='friction' (Piper finger servo / wrist-camera assist) and the fast / split paths (Piper barrier kernels) are not ported")
         self.rig = SC.new_rig(scene_name, spawn=spawn, grasped=grasped, dt=DT, with_people=with_people,
@@ -105,7 +121,7 @@ class TeleopSim:
         self.m, self.d = m, d
         if task == "pick":
             from world_model.v2.backends.house.pick import props as PP
-            PP.place_props(m, d, self.rig.info["spawn"], self.rig.info["yaw"])
+            PP.place_props(m, d, self.rig.info["spawn"], self.rig.info["yaw"], layout=self.pick_layout)
             PP.set_ready(self.rig)
         self.grasped = grasped
         self.with_people = with_people
@@ -143,7 +159,13 @@ class TeleopSim:
         else:
             from world_model.v2.backends.house.loc.mapper import resolve_occgrid
             self.occ_ctrl = resolve_occgrid(self.scene, occ_map)        # PERCEIVED grid (head-ZED mapping pass, estimated-pose frame)
+        if task == "pick" and occ_source == "true":
+            # B21: the shield's grid also holds what the pick task adds at build time (pick table when on, slabs, pp_* props) and the furniture tops the props stand on.
+            # self.occ stays the static-house TRUTH grid (metrics / eval); the control path reads occ_ctrl.  Static at build (see teleop/occ_extra.py).
+            from world_model.v2.backends.house.teleop import occ_extra as OX
+            self.occ_ctrl, self.occ_extra_cells = OX.augment(self.occ, m, d, OX.pick_bodies(m, self._pick_surface_bodies(scene_name)))
         self.loc = None
+        self._loc_args = (loc_cfg, seed if loc_seed is None else loc_seed)
         if pose_source == "est":
             from world_model.v2.perception.house.loc.estimator import PoseEstimator
             self.loc = PoseEstimator(loc_cfg, seed=seed if loc_seed is None else loc_seed, true_pose0=(spawn[0], spawn[1], spawn[2]))
@@ -169,6 +191,34 @@ class TeleopSim:
             self.assist = GraspAssist(self)
 
     # ------------------------------------------------------------------ helpers
+    @staticmethod
+    def _pick_surface_bodies(scene_name):
+        """exact MJCF body names of the furniture surfaces of the placement table (their tops are re-rasterized into the shield grid)."""
+        from world_model.v2.core.worlds import pick_placement as PD
+        return tuple(sf.body for sf in PD.PLACEMENT.get(scene_name, {}).get("surfaces", ()))
+
+    def teleport_base(self, x, y, yaw, lift=None):
+        """put the (mocap) base at (x, y, yaw) with zero velocity, optionally set the lift reference to `lift` [m].  The arms keep their joint references (they ride on the base);
+        tick() afterwards lets the lift weld and the props settle.  Used by --standoff and the scripted smokes; not a teleop command."""
+        self.base.x, self.base.y, self.base.yaw = float(x), float(y), float(yaw)
+        self.base.v[:] = 0.0
+        self.d.mocap_pos[0] = (float(x), float(y), 0.0)
+        self.d.mocap_quat[0] = B.yaw_quat(float(yaw))
+        if lift is not None:
+            self.lift_h = float(np.clip(lift, 0.0, SC.H_MAX))
+            self.lift_v = 0.0
+            self.set_lift_target(self.lift_h)
+        if self.loc is not None:
+            from world_model.v2.perception.house.loc.estimator import PoseEstimator
+            self.loc = PoseEstimator(self._loc_args[0], seed=self._loc_args[1], true_pose0=(float(x), float(y), float(yaw)))
+        mujoco.mj_forward(self.m, self.d)
+
+    def teleport_standoff(self, name):
+        """task="pick", --pick-table off: teleport to the named stand-off pose (placement table) and set its lift."""
+        so = self.pick_layout.standoffs[name]
+        self.teleport_base(so.x, so.y, so.yaw, so.lift)
+        return so
+
     def _dyn(self):
         return [p for p in self.scene.people if p.dynamic]
 

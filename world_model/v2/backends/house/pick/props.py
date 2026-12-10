@@ -21,6 +21,7 @@ Masses/sizes are assumptions of this scene (no source), chosen so that they sit 
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import mujoco
@@ -54,8 +55,19 @@ SETS = {
 }
 
 
+@dataclass
+class PickSpec:
+    """pick_props option for `--pick-table off`: `names` (a prop set as for prop_names) stand on the scene's furniture at `layout` (placement.Resolved);
+    table=True keeps the added pick table (the legacy layout, `layout` unused)."""
+    names: object = "default"
+    table: bool = True
+    layout: object = None
+
+
 def prop_names(spec):
-    """pick_props option -> tuple of prop names.  spec: True | 'default' | set name | iterable of names | dict name -> dict(overrides)."""
+    """pick_props option -> tuple of prop names.  spec: True | 'default' | set name | iterable of names | dict name -> dict(overrides) | PickSpec."""
+    if isinstance(spec, PickSpec):
+        spec = spec.names
     if spec is True:
         spec = "default"
     if isinstance(spec, str):
@@ -79,22 +91,29 @@ def add_pick_props(house, spawn_xy, yaw, spec="default"):
     """add the pick table + props to the (uncompiled) house MjSpec.  Returns the list of prop names.  The caller (scene.build_rig) must NOT put the table into its `own` list."""
     names = prop_names(spec)
     overrides = spec if isinstance(spec, dict) else None
+    layout = spec.layout if isinstance(spec, PickSpec) and not spec.table else None      # --pick-table off: the props stand on the furniture of `layout`
     q = [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
-    tc = robot_to_world(spawn_xy, yaw, TABLE_FWD, TABLE_CY)
-    tb = house.worldbody.add_body(name=TABLE_NAME, pos=[tc[0], tc[1], 0.0], quat=q)
-    th = 0.03
-    tb.add_geom(name=f"{TABLE_NAME}_top", type=mujoco.mjtGeom.mjGEOM_BOX, size=[TABLE_SIZE[0] / 2, TABLE_SIZE[1] / 2, th / 2], pos=[0, 0, TABLE_TOP_Z - th / 2],
-                rgba=[0.55, 0.42, 0.30, 1], contype=1, conaffinity=1, friction=[0.6, 0.005, 0.0001])
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            tb.add_geom(name=f"{TABLE_NAME}_leg{sx}{sy}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.02, 0.02, (TABLE_TOP_Z - th) / 2],
-                        pos=[sx * (TABLE_SIZE[0] / 2 - 0.03), sy * (TABLE_SIZE[1] / 2 - 0.03), (TABLE_TOP_Z - th) / 2], rgba=[0.55, 0.42, 0.30, 1], contype=1, conaffinity=1)
+    if layout is None:
+        tc = robot_to_world(spawn_xy, yaw, TABLE_FWD, TABLE_CY)
+        tb = house.worldbody.add_body(name=TABLE_NAME, pos=[tc[0], tc[1], 0.0], quat=q)
+        th = 0.03
+        tb.add_geom(name=f"{TABLE_NAME}_top", type=mujoco.mjtGeom.mjGEOM_BOX, size=[TABLE_SIZE[0] / 2, TABLE_SIZE[1] / 2, th / 2], pos=[0, 0, TABLE_TOP_Z - th / 2],
+                    rgba=[0.55, 0.42, 0.30, 1], contype=1, conaffinity=1, friction=[0.6, 0.005, 0.0001])
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                tb.add_geom(name=f"{TABLE_NAME}_leg{sx}{sy}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.02, 0.02, (TABLE_TOP_Z - th) / 2],
+                            pos=[sx * (TABLE_SIZE[0] / 2 - 0.03), sy * (TABLE_SIZE[1] / 2 - 0.03), (TABLE_TOP_Z - th) / 2], rgba=[0.55, 0.42, 0.30, 1], contype=1, conaffinity=1)
     for nm in names:
         c = prop_cfg(nm, overrides)
         sx, sy, sz = c["size"]
-        wp = robot_to_world(spawn_xy, yaw, c["pos"][0], c["pos"][1])
+        if layout is None:
+            wp = robot_to_world(spawn_xy, yaw, c["pos"][0], c["pos"][1])
+            pz, pq = TABLE_TOP_Z + sz / 2 + 0.0005, q
+        else:
+            px, py, pz, pyaw = layout.props[nm]
+            wp, pq = (px, py), [math.cos(pyaw / 2), 0.0, 0.0, math.sin(pyaw / 2)]
         # compiled 10 m up (out of the way of the hold-pose IK contact check in scene.set_hold); place_props() puts them on the table
-        b = house.worldbody.add_body(name=nm, pos=[wp[0], wp[1], TABLE_TOP_Z + sz / 2 + 0.0005 + STOW_UP], quat=q)
+        b = house.worldbody.add_body(name=nm, pos=[wp[0], wp[1], pz + STOW_UP], quat=pq)
         b.add_freejoint(name=f"{nm}_free")
         kw = dict(rgba=list(c["rgba"]), contype=1, conaffinity=1 | ARM_BITS, friction=list(PROP_FRICTION), condim=4)
         if c["kind"] == "cylinder":
@@ -148,8 +167,9 @@ def _nero_ready_q(rig):
     return out
 
 
-def place_props(m, d, spawn_xy, yaw, overrides=None):
-    """move every compiled prop from its +STOW_UP parking spot onto the table (zero velocity).  Call once after scene.new_rig, before the first mj_forward of the sim."""
+def place_props(m, d, spawn_xy, yaw, overrides=None, layout=None):
+    """move every compiled prop from its +STOW_UP parking spot onto the table (zero velocity).  Call once after scene.new_rig, before the first mj_forward of the sim.
+    layout (placement.Resolved, `--pick-table off`): onto the furniture surface of the layout instead of the pick table."""
     for nm in PROPS:
         try:
             b = m.body(nm).id
@@ -157,9 +177,13 @@ def place_props(m, d, spawn_xy, yaw, overrides=None):
             continue
         c = prop_cfg(nm, overrides)
         q = int(m.jnt_qposadr[m.body_jntadr[b]])
-        wp = robot_to_world(spawn_xy, yaw, c["pos"][0], c["pos"][1])
-        d.qpos[q:q + 3] = (wp[0], wp[1], TABLE_TOP_Z + c["size"][2] / 2 + 0.0005)
-        d.qpos[q + 3:q + 7] = (math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2))
+        if layout is None:
+            wp = robot_to_world(spawn_xy, yaw, c["pos"][0], c["pos"][1])
+            pz, pyaw = TABLE_TOP_Z + c["size"][2] / 2 + 0.0005, yaw
+        else:
+            wp, pz, pyaw = layout.props[nm][:2], layout.props[nm][2], layout.props[nm][3]
+        d.qpos[q:q + 3] = (wp[0], wp[1], pz)
+        d.qpos[q + 3:q + 7] = (math.cos(pyaw / 2), 0.0, 0.0, math.sin(pyaw / 2))
         d.qvel[int(m.jnt_dofadr[m.body_jntadr[b]]):int(m.jnt_dofadr[m.body_jntadr[b]]) + 6] = 0.0
     mujoco.mj_forward(m, d)
 
