@@ -39,6 +39,14 @@ DENSITY_PRIOR = 100.0               # ASSUMPTION kg / m^3
 CENTRE_Y = -0.21                    # robot centre line (robot frame)
 
 
+PIPER_LIMITS = (GRIPPER_OPEN_M, SINGLE_MAX_KG, FINGER_FORCE_N)       # the Piper literals above (captured before any set_limits)
+
+
+def reset_limits():
+    """back to the Piper values (a Piper scene built after a nero one in the same process)."""
+    set_limits(*PIPER_LIMITS)
+
+
 def set_limits(jaw_open_m, single_max_kg, finger_force_n=None):
     """process-global: replace the Piper jaw opening and per-arm payload by another arm's (backends/house/arms.apply_pick_limits; the values are the arm
     description's).  Not called for Piper, so the module values above stay the Piper literals.  Modules that copied the constants at import

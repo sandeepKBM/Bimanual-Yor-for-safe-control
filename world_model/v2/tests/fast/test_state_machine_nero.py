@@ -242,8 +242,10 @@ def test_arm_row_limits_reach_assign_and_grasp3_at_call_time():
         A.GRIPPER_OPEN_M, A.SINGLE_MAX_WIDTH_M, A.SINGLE_MAX_KG, A.FINGER_FORCE_N = old
 
 
-def test_piper_limits_are_unchanged_without_apply():
+def test_piper_limits_are_unchanged_and_restored_after_nero():
     from world_model.v2.checks.house.pick import assign as A
+    AR.apply_pick_limits(AR.arm_desc("nero"))
+    AR.apply_pick_limits(AR.arm_desc("piper"))          # a Piper scene built after a nero one in the same process
     assert (A.GRIPPER_OPEN_M, A.FINGER_FORCE_N, A.SINGLE_MAX_KG) == (0.070, 20.0, 0.75)
 
 

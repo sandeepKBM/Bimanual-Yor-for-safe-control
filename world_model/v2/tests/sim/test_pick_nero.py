@@ -2,8 +2,8 @@
 
     PYTHONPATH=. MUJOCO_GL=osmesa python -m pytest -q -p no:cacheprovider world_model/v2/tests/sim/test_pick_nero.py
 
-The mug proposal is the session's own scan with its box replaced by the TRUE mug box (centre, 0.055 x 0.055 x 0.095 m): the single-view estimate of this cylinder is
-0.05 x 0.03 m wide and moves with the arm pose, and plan_pick refuses on some estimates; these tests check the skill and the session, not perception.
+test_mug_pick uses the session's own scan estimate of the mug (single view: about 0.04-0.06 x 0.02-0.04 x 0.08-0.10 m, it moves with the READY pose).  The NO_GRASP and
+refusal tests replace the box by the TRUE mug box (0.055 x 0.055 x 0.095 m) so that they do not depend on that estimate.
 """
 import time
 
@@ -78,7 +78,10 @@ def test_ready_pose_margin_and_no_contacts(rig):
 
 def test_mug_pick_lifts_5cm_for_2s_without_furniture_contacts(rig):
     sim, ps, S, SM = rig
-    raw = _truth_mug(sim, ps)
+    from world_model.v2.backends.house.pick import props as PP
+    from world_model.v2.planners.house.pick import propose as PR
+    c = PR.to_robot_frame(PP.truth(sim, "pp_mug")["pos"][None], sim.pose())[0]
+    raw = min(ps.proposals_raw(), key=lambda p: np.linalg.norm(np.array(p["centroid"][:2]) - c[:2]))      # the scan's own estimate, unmodified
     assert ps.request_with_snapshot(sim, raw["id"])
     r = _drive(sim, ps, S, SM, until=lambda p: p._status in ("done", "failed"), max_s=80.0)
     assert ps._status == "done", (ps._status, ps._error)

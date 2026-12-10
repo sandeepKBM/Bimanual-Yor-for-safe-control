@@ -205,25 +205,8 @@ def _transit_leg(model, data, plan, target, cfg):
                   f"and a {RRT_ITERS}-iteration / {RRT_TIME_S:.0f} s RRT-Connect in joint space found no clear path)")
 
 
-def _planner_state(model, data):
-    """a copy of `data` for plan_pick with the lift sliders at their model start value.  WORKAROUND until the pick-grasp-1209 fix lands: SRSArm.fk (the IK verification of
-    plan_pick) runs on its own MjData whose lift is the START value (0), while the sim's lift sags ~0.2 mm under gravity; with a tolerance of 1e-6 m every solution is then
-    rejected and plan_pick refuses UNREACHABLE ("shortfall inf").  The 0.2 mm is 25 times below the 5 mm clearance.  A base that moved since the model start is NOT handled here."""
-    import mujoco
-    d = mujoco.MjData(model)
-    mujoco.mj_copyData(d, model, data)
-    for i in (1, 2):
-        try:
-            d.qpos[model.jnt_qposadr[model.joint(f"Slider_{i}").id]] = 0.0
-        except KeyError:
-            pass
-    mujoco.mj_forward(model, d)
-    return d
-
-
 def plan_proposal(model, data, base_pose, prop, mass_kg, arms=("left", "right"), cfg: PickCfg = PickCfg()):
     """see the module docstring.  `data` is read only."""
-    data = _planner_state(model, data)
     target = target_from_proposal(prop, base_pose, mass_kg)
     plan = plan_pick(model, data, target, arms, cfg)
     if isinstance(plan, PickRefusal):
