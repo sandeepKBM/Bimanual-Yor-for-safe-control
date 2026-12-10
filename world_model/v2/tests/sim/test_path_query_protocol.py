@@ -130,3 +130,24 @@ def test_house_cell_is_named_by_its_body(world):
     ys, xs = np.nonzero(sim.occ.occ)
     what = {PQ.what_occupies(snap, int(x), int(y))[0] for x, y in list(zip(xs, ys))[::max(1, len(xs) // 400)]}
     assert what <= {"wall", "door", "furniture", "house grid cell (source not identified)"} and ("wall" in what or "furniture" in what), what
+
+
+def test_with_the_shield_reach_over_the_route_is_swept_with_the_arms_too(world):
+    """job["reach"] (the pick server's ReachOver): the reply's footprint lists the chassis and both arm hulls at the current arm pose, with their live lowest z."""
+    from world_model.v2.backends.house.teleop import reach_over as RO
+    sim, sh = world.sim, world.shield
+    p0 = sim.pose().copy()
+    sh.reach = RO.ReachOver(sim)
+    try:
+        for text in ("is the path to the worktop clear?", "dining table"):
+            _interim, r = _ask(world, text)
+            assert r["answer"] in ("YES", "NO"), r
+            fa = r["footprint"]["arms"]
+            assert {p["name"] for p in fa["parts"]} == {"chassis", "left_arm_link0", "right_arm_link0"}, fa
+            assert all(0.6 < z < 1.2 for z in fa["z_low_m"].values()), fa["z_low_m"]
+            print(text, r["answer"], r.get("length_m"), r.get("margin_min_m"), r.get("why"), flush=True)
+            if r["answer"] == "YES":
+                assert r["margin_min_m"] >= -1e-9
+    finally:
+        sh.reach = None
+        sim.teleport_base(*p0)

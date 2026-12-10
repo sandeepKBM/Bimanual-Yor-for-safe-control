@@ -8,7 +8,9 @@ READ-ONLY: it never moves, arms or selects anything.  The typed phrase is matche
     * MATCHED -> interim reply status=PLANNING (answer None); the sim thread snapshots a COPY of the shield grid, a worker thread runs the route check
       (backends/house/teleop/web/path_query.py), and the final `path_query_result` {status DONE, answer YES|NO|UNKNOWN, ...} is sent by the server writer
       (PickLink.path.take()).
-The footprint, the wall buffers and the docks are read from the running shield (worker.shield): cfg.fp_wall (chassis only in task=pick) else sim.fp; cfg.d_wall,
+The footprint, the wall buffers and the docks are read from the running shield (worker.shield): cfg.fp_wall (chassis only in task=pick) else sim.fp, and in task=pick also the
+shield's ReachOver (shield.reach): the route is swept with the shield's two passes (the chassis box vs the whole grid; each arm's hull at the CURRENT arm pose vs the grid minus
+the cells that arm is above); cfg.d_wall,
 cfg.d_wall_dock, cfg.dock_radius, cfg.loc_margin; shield.docks.  The stand-off poses come from sim.pick_layout (only `--pick-table off` has them).
 """
 from __future__ import annotations
@@ -58,7 +60,8 @@ def handle(worker, msg):
     fp, fp_src = _fp_of(worker, shield, sim)
     cfgd = dict(d_wall=float(cfg.d_wall), d_wall_dock=float(cfg.d_wall_dock), dock_radius=float(cfg.dock_radius), loc_margin=float(cfg.loc_margin))
     docks = [[float(x), float(y)] for x, y in (getattr(shield, "docks", None) or [])]
-    pick.enqueue_path(dict(req=req, text=text, surface=name, standoff=standoff, rule=r["rule"], fp=fp, fp_source=fp_src, cfg=cfgd, docks=docks))
+    pick.enqueue_path(dict(req=req, text=text, surface=name, standoff=standoff, rule=r["rule"], fp=fp, fp_source=fp_src, cfg=cfgd, docks=docks,
+                           reach=getattr(shield, "reach", None)))        # the shield's ReachOver (task=pick): the arm pass of the route check; the sim thread reads it at snapshot time
     return _reply(text, req, "PLANNING", f"{r['why']}; checking the route on the shield grid", answer=None, surface=name, standoff=standoff)
 
 

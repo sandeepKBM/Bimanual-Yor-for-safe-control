@@ -134,6 +134,48 @@ def test_start_pose_inside_the_wall_buffer_is_no_with_the_start_as_the_first_blo
     assert b["at_pose"][:2] == pytest.approx([0.38, 2.0], abs=0.02) and b["clearance_m"] < b["required_m"] == pytest.approx(0.10)
 
 
+# ------------------------------------------------------------------------------------------------ the arm pass (the shield's second pass)
+ARM_HULL = np.array([[-0.20, -0.77], [0.57, -0.77], [0.57, 0.27], [-0.20, 0.27]])       # robot-frame xy hull of both arms, counter-clockwise (extends 0.18 m to the left of the chassis, 0.28 m ahead)
+
+
+def _arm_snap(occ, x_cells, z_low, top=0.90, **kw):
+    """_room snapshot + a wall segment along the route's left side (y = 2.25 m up, x in `x_cells`, top `top`): the chassis box (y <= 2.086 at y = 2.0) clears it by 0.16 m, the arm hull does not."""
+    occ = occ.copy()
+    occ[225:240, x_cells[0]:x_cells[1]] = True
+    hz = np.where(occ, 2.5, -np.inf)                                # the room walls: tall
+    hz[225:240, x_cells[0]:x_cells[1]] = top
+    snap = _snap(occ, **kw)
+    snap["arms"] = dict(parts=[dict(name="left_arm_link0", poly=ARM_HULL, z_low=z_low), dict(name="right_arm_link0", poly=ARM_HULL, z_low=z_low)], hz=hz)
+    return snap
+
+
+def test_chassis_clears_a_wall_the_extended_arms_do_not_is_no_and_the_arm_is_named():
+    base = _room(wall_x=None)
+    r0 = PQ.check_route(_arm_snap(base, (200, 600), 0.70) | dict(arms=None))                 # same grid, chassis only (the old check): YES
+    assert r0["answer"] == "YES" and r0["footprint"]["arms"] is None
+    r = PQ.check_route(_arm_snap(base, (200, 600), 0.70))                                     # arms below the wall top, the wall runs to the stand-off
+    assert r["answer"] == "NO", r
+    b = r["blocked_at"]
+    assert b["at_pose"][1] == pytest.approx(2.0, abs=0.3) and 2.0 <= b["y"] <= 2.5 and b["clearance_m"] < b["required_m"], b
+    assert b["part"] in ("left_arm_link0", "right_arm_link0") and "arm hull" in r["why"], r["why"]      # the chassis box is 0.16 m clear of the wall: the arm is what blocks
+    assert r["footprint"]["arms"]["z_low_m"] == {"left_arm_link0": 0.7, "right_arm_link0": 0.7} and r["footprint"]["x"] == FP["x"]
+    assert {p["name"] for p in r["footprint"]["arms"]["parts"]} == {"chassis", "left_arm_link0", "right_arm_link0"}
+
+
+def test_arms_above_the_wall_top_reach_over_it_and_the_route_is_yes():
+    r = PQ.check_route(_arm_snap(_room(wall_x=None), (200, 600), 0.95))
+    assert r["answer"] == "YES" and abs(r["length_m"] - 4.0) < 0.01, r
+
+
+def test_a_short_wall_beside_the_route_makes_the_arms_detour_the_chassis_would_not():
+    base = _room(wall_x=None)
+    straight = PQ.check_route(_arm_snap(base, (250, 350), 0.70) | dict(arms=None))
+    assert straight["answer"] == "YES" and abs(straight["length_m"] - 4.0) < 0.01
+    r = PQ.check_route(_arm_snap(base, (250, 350), 0.70))
+    assert r["answer"] == "YES" and r["length_m"] > 4.05, r                                   # bends south around the wall segment, back on the line at the stand-off
+    assert r["margin_min_m"] >= -1e-9
+
+
 def test_planner_import_failure_is_unavailable(monkeypatch):
     import builtins
     real = builtins.__import__

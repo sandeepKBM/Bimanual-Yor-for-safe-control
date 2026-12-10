@@ -110,6 +110,43 @@ class ShieldCfg:
 PEOPLE_V2 = dict(pred_taus=(0.5, 1.0, 1.5, 2.0), relax_tier=True, deadlock_s=3.0, squeeze_s=0.4)        # ShieldCfg overrides: the people-safety v2 shield
 
 
+
+def _cone_vertices(R):
+    """rows r_i for the constraints r_i . u >= 0 (b = 0): the same feasible set from fewer rows.  The set depends on cone(r_i) only, and a row inside the cone spanned by others adds
+    nothing.  When the rows lie in an open half-space (a vector a with r_i . a > 0 for all i: the usual case, every overlapped cell wants the arm out of the same side) the cone has
+    finitely many extreme rays; they are the vertices of the 2-D convex hull of the rows projected on the plane r . a = 1.  Otherwise (rows pointing both ways: the only feasible u is a
+    line or 0) every distinct row is kept."""
+    R = np.asarray(R, float)
+    R = R[np.linalg.norm(R, axis=1) > 1e-12]
+    if len(R) <= 4:
+        return R
+    N = R / np.linalg.norm(R, axis=1)[:, None]
+    N = np.unique(np.round(N, 9), axis=0)
+    if len(N) <= 4:
+        return N
+    a = N.mean(axis=0)
+    for _ in range(100):                                                      # perceptron search for a separating a (all N . a > 0)
+        if np.linalg.norm(a) < 1e-9:
+            return N
+        a = a / np.linalg.norm(a)
+        z = N @ a
+        if z.min() > 1e-6:
+            break
+        a = a + N[int(np.argmin(z))]
+    else:
+        return N
+    P = N / (N @ a)[:, None]                                                  # on the plane r . a = 1
+    u = np.cross(a, [1.0, 0.0, 0.0] if abs(a[0]) < 0.9 else [0.0, 1.0, 0.0]); u /= np.linalg.norm(u)
+    w = np.cross(a, u)
+    xy = np.stack([P @ u, P @ w], 1)
+    try:
+        from scipy.spatial import ConvexHull
+        return N[ConvexHull(xy).vertices]
+    except Exception:                                                        # collinear projection (all in one plane through a): its two extreme points
+        k = np.argsort(xy[:, 0] if np.ptp(xy[:, 0]) >= np.ptp(xy[:, 1]) else xy[:, 1])
+        return N[[k[0], k[-1]]]
+
+
 def _poly_normals(n, offset=0.5):
     ang = (np.arange(n) + offset) * 2 * math.pi / n
     return np.stack([np.cos(ang), np.sin(ang)], 1)
@@ -278,17 +315,24 @@ class Shield:
         R = GM.rot(pose[2])
         a_b = cfg.a_brk_frac * cfg.a_lim_flat
         pts = self._pts if cfg.footprint != "live" else GM.boundary_pts(self.fp_now, step=0.05)
-        wall_sets = [(pts, self.occ)]
+        wall_sets = [(pts, self.occ, None)]
+        arm_sets = []
         if self._pts_wall is not None:
-            wall_sets = [(self._pts_wall, self.occ)]                       # chassis box vs the whole grid
-            if self.reach is not None:                                      # + the arm footprint (xy hulls of the arms, live) vs the grid without the cells the arms pass over (teleop/reach_over.py).
-                wall_sets.append((self.reach.footprint_pts(sim), self.reach.grid(sim.lift_actual())))   # Not the live box: in pick mode it spans the stowed tray, which is not on the robot
-        for pts, occ in wall_sets:
+            wall_sets = [(self._pts_wall, self.occ, None)]                 # chassis box vs the whole grid
+            if self.reach is not None:                                      # + each arm's xy hull, live, vs the grid without the cells THAT ARM is above (its live lowest point, teleop/reach_over.py)
+                for arm in self.reach.arms(sim):                            # Not the live box: in pick mode it spans the stowed tray, which is not on the robot
+                    g = self.reach.grid_z(arm.z_low)
+                    wall_sets.append((arm.pts, g, arm))
+                    arm_sets.append((arm, g))
+        for pts, occ, arm in wall_sets:
             if occ is None:
                 continue
             w = pts @ R.T + pose[:2]
             d, gx, gy = GM.grid_lookup_grad(occ, w[:, 0], w[:, 1])
             h = d - d_wall
+            if arm is not None:                                             # points already inside an obstacle cell of this arm (in the grid): no-deeper rows below, never a push
+                ing = (w[:, 0] >= occ.x0) & (w[:, 0] < occ.x0 + occ.occ.shape[1] * occ.res) & (w[:, 1] >= occ.y0) & (w[:, 1] < occ.y0 + occ.occ.shape[0] * occ.res)
+                h = np.where((d <= 0.0) & ing, np.inf, h)
             idx = np.argsort(h)[:cfg.n_keep]
             idx = idx[h[idx] < 1.3]
             for i in idx:
@@ -301,6 +345,13 @@ class Shield:
                 hi = float(h[i])
                 beta = min(cfg.gamma * hi, math.sqrt(2 * a_b * hi)) if hi >= 0 else max(cfg.gamma * hi, -0.3)
                 rows.append(-row); b.append(beta); tags.append("wall")
+        for arm, g in arm_sets:                                              # no-deeper rows: e . v_q >= 0 for every obstacle cell the arm hull already covers (b = 0: stop or back out, no push)
+            q, e = self.reach.overlap(arm, g, pose)
+            if not len(q):
+                continue
+            ov = np.stack([e[:, 0], e[:, 1], q[:, 0] * e[:, 1] - q[:, 1] * e[:, 0]], 1)
+            for r in _cone_vertices(ov):
+                rows.append(-r); b.append(0.0); tags.append("arm_overlap")
         pr, pb, pt = self._person_rows(sim, relax)
         rows += pr; b += pb; tags += pt
         return (np.array(rows).reshape(-1, 3), np.array(b), tags)

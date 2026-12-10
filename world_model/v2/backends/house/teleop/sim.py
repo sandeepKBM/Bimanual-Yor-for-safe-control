@@ -145,6 +145,7 @@ class TeleopSim:
         self.eq = {s: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_EQUALITY, f"hold_{s}") for s in ("left", "right")}
         self.lift_eq = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_EQUALITY, f"lift_lock_{i}") for i in (1, 2)]
         self.slider_q = [int(m.jnt_qposadr[m.joint(f"Slider_{i}").id]) for i in (1, 2)]
+        self.slider_dof = [int(m.jnt_dofadr[m.joint(f"Slider_{i}").id]) for i in (1, 2)]
         from world_model.v2.data import contents as C
         self.C = C
         self.orc = C.Oracle(m, self.rig.n_beads)
@@ -209,6 +210,11 @@ class TeleopSim:
             self.lift_h = float(np.clip(lift, 0.0, SC.H_MAX))
             self.lift_v = 0.0
             self.set_lift_target(self.lift_h)
+            # The base teleports, so the lift does too.  Left at its old height the weld drives it up over the next ticks while the (held) arms are inside the furniture the stand-off
+            # is next to: measured at the h5 stand-offs, arm joints 0.5 rad off their reference after 200 ticks, hands in the countertop and a wine bottle.  The arm joints are untouched.
+            for q, dof in zip(self.slider_q, self.slider_dof):
+                self.d.qpos[q] = self.lift_h / 2
+                self.d.qvel[dof] = 0.0
         if self.loc is not None:
             from world_model.v2.perception.house.loc.estimator import PoseEstimator
             self.loc = PoseEstimator(self._loc_args[0], seed=self._loc_args[1], true_pose0=(float(x), float(y), float(yaw)))
@@ -217,8 +223,26 @@ class TeleopSim:
     def teleport_standoff(self, name):
         """task="pick", --pick-table off: teleport to the named stand-off pose (placement table) and set its lift."""
         so = self.pick_layout.standoffs[name]
+        self.hold_arms()
         self.teleport_base(so.x, so.y, so.yaw, so.lift)
         return so
+
+    def hold_arms(self):
+        """arms back on the hold / READY reference with zero velocity: the controller reference, the object-frame jog offset and the joint state (the stand-off table assumes the arms there)."""
+        ctl, of = self.ctl, self.of
+        qL, qR = ctl.q_hold[0].copy(), ctl.q_hold[1].copy()
+        of.qL, of.qR = qL.copy(), qR.copy()
+        of.dp[:] = 0.0
+        of.dR = np.eye(3)
+        ctl.set_ref(qL, qR)
+        self._jog_pending = False
+        if getattr(ctl, "jint", None) is not None:
+            for j in ctl.jint:
+                j[:] = 0.0
+        self.d.qpos[ctl.lq], self.d.qpos[ctl.rq] = qL, qR
+        self.d.qvel[ctl.ld] = 0.0
+        self.d.qvel[ctl.rd] = 0.0
+        mujoco.mj_forward(self.m, self.d)
 
     def _dyn(self):
         return [p for p in self.scene.people if p.dynamic]
