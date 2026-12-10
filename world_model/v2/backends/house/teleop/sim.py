@@ -147,7 +147,8 @@ class TeleopSim:
         if pose_source == "est":
             from world_model.v2.perception.house.loc.estimator import PoseEstimator
             self.loc = PoseEstimator(loc_cfg, seed=seed if loc_seed is None else loc_seed, true_pose0=(spawn[0], spawn[1], spawn[2]))
-        self._fp_pts = GM.boundary_pts(step=0.02)
+        self.fp = GM.fixed_fp(AR.desc_of(m).kind)           # fixed footprint of the robot actually built (Piper FP | NERO_FP): wall clearance, people distance, shield rows
+        self._fp_pts = GM.boundary_pts(self.fp, step=0.02)
         # house (static world) geoms for physical bump counting
         own = B._robot_tray_bodies(m)
         import re
@@ -184,7 +185,7 @@ class TeleopSim:
             tau = self.ptime.get(p.name, 0.0)
             xy, v = p.at(tau)
             if advance and p.dynamic and np.linalg.norm(v) > 0:
-                dd, _, _ = GM.rect_dist_point(xy, self.pose())
+                dd, _, _ = GM.rect_dist_point(xy, self.pose(), self.fp)
                 if dd - PERSON_TORSO_R >= PERSON_YIELD_M:
                     tau += TICK
                     self.ptime[p.name] = tau
@@ -222,7 +223,7 @@ class TeleopSim:
             dv = np.zeros(2)
             if advance and p.dynamic and tau < p.pts[-1, 0]:
                 pol = self.policy_of(p.name)
-                dd, _, nw = GM.rect_dist_point(xy + off, self.pose())
+                dd, _, nw = GM.rect_dist_point(xy + off, self.pose(), self.fp)
                 close = pol.yield_m is not None and dd - PERSON_TORSO_R < pol.yield_m
                 gave = self._gave_up.get(p.name, False)
                 if close and not gave:
@@ -346,7 +347,7 @@ class TeleopSim:
         wall = GM.wall_clearance(self.occ, pose, self._fp_pts)
         pdist = np.inf
         for xy, v in self.people_state:
-            dd, _, _ = GM.rect_dist_point(xy, pose)
+            dd, _, _ = GM.rect_dist_point(xy, pose, self.fp)
             pdist = min(pdist, dd - PERSON_TORSO_R)
         return wall, float(pdist)
 

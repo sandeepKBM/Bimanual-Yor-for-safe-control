@@ -212,7 +212,7 @@ def load_zonos(path):
 # ====================================================================================== comparison with the true grid
 def grid_clearance(grid, poses, fp=None, step=0.01):
     """TRUE planner grid: min over a `step` sampling of the footprint boundary of the EDT [m] at each pose (x, y, yaw) -> (n,)."""
-    fp = GM.FP if fp is None else fp
+    fp = GM.fixed_fp() if fp is None else fp
     B = GM.boundary_pts(fp, step=step)
     P = np.asarray(poses, float)
     c, s = np.cos(P[:, 2])[:, None], np.sin(P[:, 2])[:, None]
@@ -223,7 +223,7 @@ def grid_clearance(grid, poses, fp=None, step=0.01):
 
 def zono_clearance(zonos, poses, fp=None, far=1.0):
     """signed distance of the footprint prism FP x [Z_LO, Z_HI] at each pose to the nearest zonotope (exact, ir.sd_exact; > `far` is a lower bound) -> (n,)."""
-    fp = GM.FP if fp is None else fp
+    fp = GM.fixed_fp() if fp is None else fp
     half = np.array([0.5 * (fp["x"][1] - fp["x"][0]), 0.5 * (fp["y"][1] - fp["y"][0]), SC.HZ])
     cen = np.array([0.5 * (fp["x"][1] + fp["x"][0]), 0.5 * (fp["y"][1] + fp["y"][0]), SC.PZ])
     P = np.asarray(poses, float)

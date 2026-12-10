@@ -34,7 +34,7 @@ ROBOT_POSE = (0.0, 0.0, 0.0)
 
 def belief_with_person(world, d, holding=False, pose=ROBOT_POSE):
     """truth belief with one static person at footprint distance d straight ahead (+x of the robot at `pose`, yaw 0), no walls."""
-    fx = GM.FP["x"][1]
+    fx = GM.fixed_fp()["x"][1]
     c = np.array([pose[0] + fx + d, pose[1]])
     b = world.bel0.with_(people=(c,), people_vel=(np.zeros(2),), people_e_p=(), people_e_v=(), people_stale=(), grid=None)
     w2 = dataclasses.replace(world, bel_people=b)

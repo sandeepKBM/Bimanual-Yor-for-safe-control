@@ -210,23 +210,23 @@ def build_head_model(sim):
     """recompile the TeleopSim rig (same arguments, as stereo/twin.build_twin_model) through MjSpec with a fixed world camera `zed_left` added (pose is overwritten every frame
     from the base pose + lift); asserts the state layout equals the sim's."""
     import mujoco
-    import sim_common
+    from world_model.v2.backends.house import arms as AR              # hook arms.patch_collision (both arm kinds), not sim_common's function (the NERO build never calls it)
     from world_model.v2.backends.house.teleop import scene as SC
-    orig = sim_common._patch_real_collision_geoms
+    orig = AR.patch_collision
 
-    def hooked(spec):
-        orig(spec)
+    def hooked(arm, spec):
+        orig(arm, spec)
         spec.worldbody.add_camera(name="zed_left", pos=[0, 0, 0], fovy=HEAD_FOVY)
 
     m0, info = sim.m, sim.rig.info
     wp = sim.scene.waypoints
     has = lambda n: mujoco.mj_name2id(m0, mujoco.mjtObj.mjOBJ_BODY, n) >= 0
-    sim_common._patch_real_collision_geoms = hooked
+    AR.patch_collision = hooked
     try:
         rig = SC.build_rig(sim.scene, info["spawn"][:2], info["yaw"], dt=info["dt"], with_people=sim.with_people, counter_at=wp["cafe_counter_pick"] if has("tp_counter") else None,
                            desk_at=wp["lab_desk_place"] if has("tp_desk") else None, cup=info["has_cup"], dynamic_base=info["dynamic_base"], finger_contact=info["finger_contact"])
     finally:
-        sim_common._patch_real_collision_geoms = orig
+        AR.patch_collision = orig
     m = rig.m
     for k in ("nq", "nv", "nmocap", "neq", "nbody", "ngeom"):
         assert getattr(m, k) == getattr(m0, k), (k, getattr(m, k), getattr(m0, k))

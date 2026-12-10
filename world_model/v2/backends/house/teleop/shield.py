@@ -91,7 +91,7 @@ class ShieldCfg:
     squeeze_s: float | None = None     # social yield also fires when the predictive rows (pred_taus) demand intrusion (b<0) but cannot be met for this long
     blk_near: float = 0.25             # m, a person within this keep-out margin h counts as 'blocking'
     # ---- live footprint / doorway buffer (default "fixed" / off -> bit-identical to before) -------------------------------------------------
-    footprint: str = "fixed"           # "fixed" = geom.FP (phase-1 hold-pose AABB, conservative) | "live" = base-frame xy box of the robot's CURRENT geoms (arms, tray, cup) + live_pad
+    footprint: str = "fixed"           # "fixed" = geom.fixed_fp() (FP = the Piper phase-1 hold-pose AABB, conservative; NERO_FP for NERO) | "live" = base-frame xy box of the robot's CURRENT geoms (arms, tray, cup) + live_pad
     live_pad: float = 0.02             # m, pad added on every side of the live box (hull is of the collision geoms; pad covers the <= 5 ms kinematics lag + tracking error)
     doorways: tuple = ()               # [(x, y)] map-frame doorway centres: within door_radius the wall buffer is d_wall_door (opt-in; needs d_wall_door)
     d_wall_door: float | None = None   # m, wall buffer inside a doorway (None = off: d_wall everywhere)
@@ -136,7 +136,7 @@ class IRMonitor:
         if not sim.people_state:
             return np.inf
         pose = sim.pose()
-        fp = GM.FP if fp is None else fp
+        fp = GM.fixed_fp() if fp is None else fp
         half = np.array([(fp["x"][1] - fp["x"][0]) / 2, (fp["y"][1] - fp["y"][0]) / 2, 0.5])
         cen_local = np.array([(fp["x"][1] + fp["x"][0]) / 2, (fp["y"][1] + fp["y"][0]) / 2, 0.5])
         R3 = np.eye(3); R3[:2, :2] = GM.rot(pose[2])
@@ -179,7 +179,7 @@ class Shield:
         self.n_squeeze = 0
         self._live = None                  # geom.LiveFootprint (built lazily for cfg.footprint == "live")
         self._live_m = None
-        self.fp_now = GM.FP                # footprint used by the current tick's rows (dict x/y)
+        self.fp_now = GM.fixed_fp()                # footprint used by the current tick's rows (dict x/y)
         self.fp_ms = [0.0, 0]              # [sum ms, n] cost of the live footprint
         self.docks = []                    # [(x, y)] stand-off poses: the manipulation phase needs to get within `standoff_clear` (0.07 m) of the counter
         if lang is not None:
@@ -250,9 +250,9 @@ class Shield:
         return cfg.loc_margin + (cfg.loc_margin_k * loc.sigma_xy if (loc is not None and cfg.loc_margin_k) else 0.0)
 
     def footprint_of(self, sim):
-        """footprint rectangle (robot frame) the rows of THIS tick use: geom.FP ("fixed", default) or the live box of the current configuration ("live")."""
+        """footprint rectangle (robot frame) the rows of THIS tick use: geom.fixed_fp() (FP for Piper, NERO_FP for NERO; "fixed", default) or the live box of the current configuration ("live")."""
         if self.cfg.footprint != "live":
-            return GM.FP
+            return getattr(sim, "fp", None) or GM.fixed_fp()      # sim.fp = the fixed box of the robot the model actually holds
         import time as _t
         if self._live is None or self._live_m is not sim.m:          # one-time precompute of the hull point sets (not counted in fp_ms)
             self._live, self._live_m = GM.LiveFootprint(sim.m, pad=self.cfg.live_pad), sim.m
@@ -421,7 +421,7 @@ class Shield:
 
     def filter_base(self, sim, u_op):
         cfg = self.cfg
-        self.fp_now = self.footprint_of(sim)               # one footprint for all rows of this tick (GM.FP unless cfg.footprint == "live")
+        self.fp_now = self.footprint_of(sim)               # one footprint for all rows of this tick (geom.fixed_fp() unless cfg.footprint == "live")
         d = sim.d
         v = sim.base.v.copy()
         c = d.xmat[sim.tray].reshape(3, 3)[:, 2].copy()
