@@ -124,7 +124,7 @@ def test_multi_part_entity_gets_readings_and_intervals_for_all_parts(monkeypatch
     parts = {b.targets[n] for n in ("lower_board", "lower_board#2", "lower_board#3")}
     assert parts == {"bookcase_l1_floor", "bookcase_l1_base", "bookcase_plinth"} and gs.entities["lower_board#2"].roles == set() and "goal_support" in gs.entities["lower_board"].roles
     assert not any(x in k for k in gs.entities for x in ("bookcase", "l1_", "plinth"))                 # opaque labels: no sim name in the set
-    val = {"bookcase_l1_floor": 1.0, "bookcase_l1_base": 2.0, "bookcase_plinth": 3.0}
+    val = {"bookcase_l1_floor": 0.1, "bookcase_l1_base": 0.2, "bookcase_plinth": 0.3}          # in [-pi/4, pi/4): a yaw reading is folded (an out-of-range value would be read modulo pi/2)
 
     def fake_measure(clouds, m, entities=GPR.SCENE_ENTITIES, rng=None):
         return {e: {f: dict(value=val.get(e, 0.5), how="stub") for f in G.FIELDS} for e in entities}, {}
@@ -132,7 +132,7 @@ def test_multi_part_entity_gets_readings_and_intervals_for_all_parts(monkeypatch
     mapping = {e: b.targets.get(e, f"_unbound_{e}") for e in gs.entities}
     errs = {t: {f: 0.01 for f in G.FIELDS} for t in set(mapping.values())}
     out = GPR.run_scene(None, None, None, gs, errs, mapping=mapping, clouds=object(), probe_entity="lower_board")
-    for lb, v in (("lower_board", 1.0), ("lower_board#2", 2.0), ("lower_board#3", 3.0)):
+    for lb, v in (("lower_board", 0.1), ("lower_board#2", 0.2), ("lower_board#3", 0.3)):
         assert {f for e, f, _ in out if e == lb} == set(G.FIELDS)
         for f in G.FIELDS:
             iv = gs.entities[lb].fields[f].set
