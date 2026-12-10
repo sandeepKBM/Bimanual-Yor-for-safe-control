@@ -128,7 +128,7 @@ class PlanMonitor:
 def conflict_time(samples, people, vels, r0s, evs, t_f: float, d_person: float, fp=None):
     """earliest sample time t > t_f at which, for some person i, the tracked tube disc(c_i + v_i (t - t_f), r0_i + e_v_i (t - t_f)) comes within d_person of the robot footprint
     at the predicted pose of that sample.  samples: [(t, pose (x, y, yaw), v, phase), ...] ascending in t (the robot's predicted OLD-route motion).  -> time or inf."""
-    fp = GM.FP if fp is None else fp
+    fp = GM.fixed_fp() if fp is None else fp
     for (t, pose, _v, _ph) in samples:
         tau = t - t_f
         if tau <= 0.0:

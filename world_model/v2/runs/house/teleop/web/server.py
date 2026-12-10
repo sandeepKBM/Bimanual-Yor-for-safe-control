@@ -112,8 +112,9 @@ class SimWorker(threading.Thread):
             sim.set_people()
         wp = sim.scene.waypoints
         fpm = getattr(a, "footprint", "fixed")
-        if getattr(a, "arms", None) == "nero" and fpm == "fixed":
-            fpm = "live"                                   # geom.FP is the Piper hold-pose box (NERO sticks out ~6 cm further in -y: its AABB is not that box)
+        from world_model.v2.backends.house import arms as _AR
+        if _AR.arm_desc().kind == "nero" and fpm == "fixed":   # the arms of the run (core.config `arms`: CLI --arms, BIMANUAL_ARMS or config), not the CLI flag
+            fpm = "live"                                   # geom.FP is the Piper hold-pose box (NERO's hold box is 11.9 cm wider on +y, 2.4 cm on -y): follow the live arm / tray pose
         cfg = SH.ShieldCfg(footprint=fpm, fallback=getattr(a, "fallback", "brake"))
         if getattr(a, "d_wall_door", None) is not None:        # opt-in doorway buffer (default off)
             cfg.d_wall_door = a.d_wall_door

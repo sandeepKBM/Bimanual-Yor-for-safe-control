@@ -135,7 +135,7 @@ def trajectory_state(traj: Traj, pose0, t0: float, people, cfg: SpecCfg) -> Traj
 
 def make_entities(n_people: int, zonos=(), fp=None, tray_half=(0.20, 0.15)):
     """the entity catalogue the spec names refer to (state-independent: the providers read a TrajState)."""
-    fp = dict(GM.FP) if fp is None else fp
+    fp = dict(GM.fixed_fp()) if fp is None else fp
     half = np.array([0.5 * (fp["x"][1] - fp["x"][0]), 0.5 * (fp["y"][1] - fp["y"][0]), HZ])
     cen = np.array([0.5 * (fp["x"][1] + fp["x"][0]), 0.5 * (fp["y"][1] + fp["y"][0]), PZ])
     ents = {}
