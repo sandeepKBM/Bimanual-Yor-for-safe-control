@@ -38,6 +38,7 @@ class FakePS:
         self.scan_busy = False
         self.pose = None
         self.resets = 0
+        self.scan_serial = 0
 
     def propose_busy(self):
         return self.scan_busy
@@ -55,6 +56,7 @@ class FakePS:
 
     def propose(self, sim, blocking=True, timeout=120.0):
         self._c("propose", blocking)
+        self.scan_serial += 1
         self.pose = (*[float(v) for v in sim.pose()[:3]], float(sim.lift_actual()))
         self.props = [dict(id=1, box2d=(10, 20, 30, 40), label="mug", mode="single", arm="left", feasible=True, why="", extra=1),
                       dict(id=2, box2d=(50, 20, 80, 40), label="crate", mode="infeasible", arm=None, feasible=False, why="too wide")]
@@ -140,12 +142,17 @@ def test_select_accept_and_reject_rules():
     ps.status = "executing"
     link.enqueue_select(1); tick(link, sim)
     assert link.last_reject == "pick busy (executing)"
-    ps.status = "idle"
-    sim.p[0] += 0.05
+    ps.status = "idle"; tick(link, sim)
+    assert link._touched                                                  # a pick ran since the scan: stale until the next scan
     link.enqueue_select(1); tick(link, sim)
     assert link.last_reject.startswith("stale")
+    scan(link, sim)                                                       # rescan from the same pose: the serial makes it a new scan
+    sim.p[0] += 0.05
+    link.enqueue_select(1); tick(link, sim)
+    assert link.last_reject.startswith("stale") and "mm" in link.last_reject
     assert not [c for c in ps.calls if c[0] == "request"]
     sim.p[0] -= 0.05
+    scan(link, sim)                                                       # the path walked is kept (0.1 m): only a new scan is fresh again
     ps.accept = False
     link.enqueue_select(1); tick(link, sim)
     assert link.last_reject.startswith("session refused")
@@ -315,18 +322,39 @@ def test_cancel_request_and_cancel_on_stop_conditions():
     assert ps.calls.count(("cancel",)) == 1
 
 
-def test_stale_thresholds():
+def test_stale_is_accumulated_estimate_error_not_fixed_thresholds():
+    """USER 2026-12-09 ("everything should"): box_error.py -- growth = max(1 mm, 2 sigma of the relative pose error since the scan), stale when it exceeds CLEARANCE_MIN (5 mm)."""
+    from world_model.v2.backends.house.teleop.web import box_error as BE
     link, ps, sim = make()
     scan(link, sim)
     assert not link.is_stale(sim.pose(), sim.lift)
-    assert not link.is_stale([1.0 + 0.0199, 2.0, 0.5], 0.30)
-    assert link.is_stale([1.0 + 0.0201, 2.0, 0.5], 0.30)
-    assert link.is_stale([1.0, 2.0, 0.5 + np.radians(1.1)], 0.30)
-    assert not link.is_stale([1.0, 2.0, 0.5 + np.radians(0.9)], 0.30)
-    assert link.is_stale([1.0, 2.0, 0.5], 0.30 + 0.011)
-    assert not link.is_stale([1.0, 2.0, 0.5], 0.30 + 0.009)
-    assert link.is_stale([1.0, 2.0, 0.5 + 2 * np.pi - 0.5 * np.pi], 0.30)       # yaw wraps
+    g0 = link.growth(sim.pose())
+    assert g0["xy"] == BE.POSE_RES_M and g0["z"] == BE.LIFT_ENC_RES_M            # at rest: the stated floors, never 0
+    assert not link.is_stale([1.0, 2.0, 0.5], 0.30 + 0.25)                      # a lift change (scan lift lowered / returned) is not a reason
+    assert not link.is_stale([1.0 + 0.010, 2.0, 0.5], 0.30)                     # 1 cm (the old rule's limit was 2 cm; the new one is 2 sigma of the drift model)
+    assert link.is_stale([1.0 + 0.015, 2.0, 0.5], 0.30)
+    assert not link.is_stale([1.0, 2.0, 0.5 + np.radians(1.1)], 0.30)           # 1.1 deg rotates the boxes by ~2 mm at 1 m: absorbed (old rule: stale)
+    assert link.is_stale([1.0, 2.0, 0.5 + np.radians(20)], 0.30)
+    assert link.is_stale([1.0, 2.0, 0.5 + 2 * np.pi - 0.5 * np.pi], 0.30)       # yaw wraps: 90 deg
     assert not link.is_stale([1.0, 2.0, 0.5 + 2 * np.pi], 0.30)
+    assert "mm" in link.stale_reason([1.0 + 0.05, 2.0, 0.5])
+    g = link.growth([1.0 + 0.010, 2.0, 0.5])
+    assert BE.POSE_RES_M < g["xy"] <= BE.ABSORB_M
+    # (b) the object may have moved: a pick skill ran since the scan -> stale until the next scan
+    ps.status = "executing"; tick(link, sim); ps.status = "idle"; tick(link, sim)
+    assert link.is_stale(sim.pose(), sim.lift) and "moved" in link.stale_reason(sim.pose())
+    scan(link, sim); ps.pose = (1.0, 2.0, 0.5, 0.31); tick(link, sim)           # a new scan commits (new pose tuple) -> fresh again
+    assert not link.is_stale(sim.pose(), sim.lift)
+
+
+def test_growth_uses_the_path_walked_not_only_the_displacement():
+    link, ps, sim = make()
+    scan(link, sim)
+    for k in range(1, 5):                                                  # out 0.2 m and back: displacement 0, path 0.8 m
+        sim.p[0] += 0.05; tick(link, sim)
+    for k in range(4):
+        sim.p[0] -= 0.05; tick(link, sim)
+    assert link.growth(sim.pose())["d"] > 0.39 and link.is_stale(sim.pose(), sim.lift)
 
 
 def test_telemetry_keys_ready_flag_and_json():
@@ -335,7 +363,7 @@ def test_telemetry_keys_ready_flag_and_json():
     assert t["proposals"] == [] and t["ready_to_pick"] is False and t["snap_pose"] is None and t["frame"] == [640, 360]
     scan(link, sim)
     t = link.telemetry(sim.pose(), sim.lift, "ACTIVE", True)
-    assert set(t) == {"status", "selected", "error", "skill", "proposals", "frame", "snap_pose", "stale", "ready_to_pick", "last_reject", "backend", "planner", "error_help", "scanning"}
+    assert set(t) == {"status", "selected", "error", "skill", "proposals", "frame", "snap_pose", "stale", "stale_reason", "growth", "ready_to_pick", "last_reject", "backend", "planner", "error_help", "scanning"}
     assert set(t["proposals"][0]) == {"id", "label", "box2d", "mode", "arm", "feasible", "why"} and t["proposals"][0]["box2d"] == [10, 20, 30, 40]
     assert t["ready_to_pick"] is True and t["stale"] is False and t["snap_pose"] == [1.0, 2.0, 0.5, 0.30]
     assert link.telemetry(sim.pose(), sim.lift, "IDLE", True)["ready_to_pick"] is False
@@ -381,6 +409,8 @@ def test_recovering_is_interlocked_not_selectable_and_not_ready_and_stop_paths_d
     tick(link, sim)
     c = Cmd()
     assert link.interlock(c) is c                                                        # released at failed
+    assert link.telemetry(sim.pose(), sim.lift, "ACTIVE", True)["ready_to_pick"] is False   # the skill touched the object: rescan first (box_error.py rule b; FAIL_HELP says the same)
+    scan(link, sim)
     assert link.telemetry(sim.pose(), sim.lift, "ACTIVE", True)["ready_to_pick"] is True
     link.enqueue_select(1)
     tick(link, sim)
@@ -417,9 +447,8 @@ def test_scan_lift_sequence_records_scan_lift_and_leaves_the_stale_rule_alone():
     sim.lift = 0.30; tick(link, sim)
     assert link._scan is None
     t = link.telemetry(sim.pose(), sim.lift, "ACTIVE", True)
-    assert t["snap_pose"][3] == 0.0 and t["stale"] is True and t["ready_to_pick"] is False   # the user-set lift rule fires after the return
-    link.enqueue_select(1); tick(link, sim)
-    assert link.last_reject.startswith("stale proposals")
+    assert t["snap_pose"][3] == 0.0 and t["stale"] is False and t["ready_to_pick"] is True   # the lift is not a staleness reason any more (box_error.py)
+    assert t["growth"]["xy_mm"] == 1.0 and t["growth"]["z_mm"] == 1.0
     # at the scan lift already (or scan_lift=None): one plain scan, no sequence
     ps2, sim2 = FakePS(), FakeSim(); sim2.lift = 0.0
     link2 = PL.PickLink(ps2, scan_lift=0.0); link2.enqueue_propose(); tick(link2, sim2)

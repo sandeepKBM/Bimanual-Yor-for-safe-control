@@ -68,6 +68,8 @@ class PickSession:
         self._cam = None
         self._props = []                  # latest proposals (dicts, with private '_' keys)
         self._prop_gen = 0                # bumped by reset(): a scan that started before it does not commit
+        self.scan_serial = 0              # +1 for every committed scan (PickLink tells a rescan from the same pose from 'no new scan')
+        self.box_growth = None            # dict(xy, z) per-side growth [m] of the planned box (PickLink sets it before request_with_snapshot; USER 2026-12-09, box_error.py)
         self._props_pose = None           # (x, y, yaw, lift) of the snapshot that produced `_props` (the boxes on screen)
         self._ids = {}                    # id -> last centroid (stable ids across refreshes)
         self._next_id = 1
@@ -161,6 +163,7 @@ class PickSession:
                 self._props = props
                 self._chk = {}
                 self._props_pose = (*[float(v) for v in np.asarray(snap["base"], float)[:3]], float(snap["lift"]))
+                self.scan_serial += 1
                 if self._sel is not None and self._status in ("idle", "failed") and not any(p["id"] == self._sel for p in props):
                     self._sel = None              # the selected object is gone from the new scan
                 self._last_frame = frame
@@ -358,7 +361,15 @@ class PickSession:
         m = snap["sim_m"]
         d = mujoco.MjData(m)
         mujoco.mj_copyData(d, m, snap["d"])
-        res = NP.plan_proposal(m, d, np.asarray(snap["base"], float), cur, cur.get("mass_est") or plan.mass_est)
+        # USER 2026-12-09 ("everything should"): the box is kept in the WORLD frame -- its robot-frame centroid is placed with the pose of the SCAN, not the pose now -- and is planned
+        # grown by the pose error accumulated since the scan (box_error.growth, set by PickLink).  Nothing moved + growth 0 reproduces the old call.
+        pp = self._props_pose
+        base = np.asarray(snap["base"], float) if pp is None else np.asarray(pp[:3], float)
+        g = self.box_growth
+        if g:
+            a, b, h = (float(v) for v in cur["extent"])
+            cur = dict(cur, extent=(a + 2 * g["xy"], b + 2 * g["xy"], h + g["z"]), top_z=float(cur["top_z"]) + g["z"])
+        res = NP.plan_proposal(m, d, base, cur, cur.get("mass_est") or plan.mass_est)
         ok = not isinstance(res, NP.PickRefusal)
         with self._lock:
             self._chk[cur["id"]] = dict(ok=ok, code=None if ok else res.code, why=None if ok else res.why)

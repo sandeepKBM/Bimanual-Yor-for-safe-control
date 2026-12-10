@@ -27,7 +27,7 @@ def _reply(text, req, status, why, **kw):
     return dict(type="pick_reach_result", req=req, text=text, status=status, chosen_id=kw.pop("chosen_id", None), answer=kw.pop("answer", "UNKNOWN"), why=why, **kw)
 
 
-def target_from_proposal(raw, snap_pose):
+def target_from_proposal(raw, snap_pose, growth=None):
     """raw proposal (robot frame at the scan) + scan base pose (x, y, yaw, lift) -> world-frame target dict, or None if a field is missing."""
     try:
         cx, cy, cz = (float(v) for v in raw["centroid"])
@@ -35,7 +35,8 @@ def target_from_proposal(raw, snap_pose):
         x, y, th = float(snap_pose[0]), float(snap_pose[1]), float(snap_pose[2])
         c, s = math.cos(th), math.sin(th)
         m = float(raw.get("mass_est") or 0.0) or A.est_mass((a, b, h))
-        return dict(center=(x + c * cx - s * cy, y + s * cx + c * cy, cz), half_extents=(a / 2, b / 2, h / 2), yaw=th + float(raw.get("yaw", 0.0)),
+        gx, gz = (0.0, 0.0) if not growth else (float(growth["xy"]), float(growth["z"]))     # USER 2026-12-09: the box grows by the pose error since the scan (box_error.py)
+        return dict(center=(x + c * cx - s * cy, y + s * cx + c * cy, cz + 0.5 * gz), half_extents=(a / 2 + gx, b / 2 + gx, h / 2 + 0.5 * gz), yaw=th + float(raw.get("yaw", 0.0)),
                     mass_kg=(m, m), name=str(raw.get("label", "")))
     except (KeyError, TypeError, ValueError):
         return None
@@ -62,7 +63,8 @@ def handle(worker, msg):
         return _reply(text, req, PQ.CHOSEN, "the previous reach query is still running", chosen_id=oid, rule=r["rule"])
     raw = next((p for p in pick.ps.proposals_raw() if p.get("id") == oid), None)
     pose = pick.ps.proposals_pose()
-    tgt = None if raw is None or pose is None else target_from_proposal(raw, pose)
+    g = pick.growth(worker.sim.pose()) if getattr(worker, "sim", None) is not None and hasattr(pick, "growth") else None
+    tgt = None if raw is None or pose is None else target_from_proposal(raw, pose, None if g is None else dict(xy=g["xy"], z=g["z"]))
     if tgt is None:
         return _reply(text, req, PQ.CHOSEN, "the proposal has no 3D box any more; scan again", chosen_id=oid, rule=r["rule"])
     stale = bool(tel.get("stale"))

@@ -169,7 +169,7 @@ class SimWorker(threading.Thread):
             from world_model.v2.backends.house.teleop.web import path_query as PQ
             self.pick = PLK.PickLink(PSE.PickSession(planner=a.pick_planner, backend=a.pick_backend, mock_labels=PSM.LABELS, seed=a.seed,
                                                      log=lambda m: print(f"[pick] {m}", flush=True)), reach=RQ.ReachQuery(RP.reach_planner), path=PQ.PathQuery(),
-                                      scan_lift=getattr(a, "pick_scan_lift", None))
+                                      scan_lift=self._scan_lift())
         if a.render_mode == "process":
             if getattr(self, "link", None) is None:
                 self.link = self._make_link()
@@ -177,6 +177,16 @@ class SimWorker(threading.Thread):
                 self.link.reload(sim.m)
         self.build_s = time.time() - t0
         print(f"[sim] built {a.scene}/{a.task} FL-MPC impl={getattr(sim.ctl.fl, 'impl', '?')} in {self.build_s:.1f}s", flush=True)
+
+    def _scan_lift(self):
+        """--pick-scan-lift: auto -> PickLink.SCAN_LIFT_M for the NERO pick (the held NERO hands hide the props at the stand-off lift), none for Piper; off -> none; a number -> that."""
+        v = str(getattr(self.a, "pick_scan_lift", "auto")).strip().lower()
+        if v == "off":
+            return None
+        if v == "auto":
+            from world_model.v2.backends.house import arms as _AR
+            return PLK.SCAN_LIFT_M if _AR.arm_desc().kind == "nero" else None
+        return float(v)
 
     def _make_thread_renderers(self):
         a, sim = self.a, self.sim
@@ -645,7 +655,7 @@ def parse_args(argv=None):
     ap.add_argument("--pick-table", dest="pick_table", choices=["on", "off"], default=None,
                     help="--task pick: on = the added pick table holds the props (default via core.config pick_table); off = props + tray stand on the scene's furniture (core/worlds/pick_placement.py)")
     ap.add_argument("--standoff", default=None, help="--task pick --pick-table off: teleport to this stand-off pose after the build (h5: worktop | worktop_w | dining | chest; office: worktop | desk)")
-    ap.add_argument("--pick-scan-lift", dest="pick_scan_lift", type=float, default=None, help="--task pick: lift [m] the scan runs at (lowered, scan, returned); default none = scan at the operator's lift.  PickLink.SCAN_LIFT_M (0.0) is the ASSUMED sweep value; the 1 cm staleness rule then marks the boxes stale after the return")
+    ap.add_argument("--pick-scan-lift", dest="pick_scan_lift", default="auto", help="--task pick: lift [m] the scan runs at (lowered, scan, lift returned; the scan stays fresh by box_error.py).  auto (default) = PickLink.SCAN_LIFT_M (ASSUMED 0.0) with --arms nero, none with Piper; off = scan at the operator's lift; or a number [m]")
     ap.add_argument("--pick-planner", dest="pick_planner", choices=["rule", "vlm", "vlm+veto"], default="rule")
     ap.add_argument("--arms", choices=["piper", "nero"], default=None,
                     help="robot arms (core.config `arms`, rows in backends/house/arms.py): piper = the 6-DoF Piper of the SafeTeleop robot (default); nero = NERO 7-DoF + NYU gripper")

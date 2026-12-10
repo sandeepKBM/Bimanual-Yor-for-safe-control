@@ -15,11 +15,12 @@ import queue
 
 import numpy as np
 
+from world_model.v2.backends.house.teleop.web import box_error as BE
+
 FRAME = (640, 360)                 # head camera pixels (boxes are in these)
-STALE_POS_M = 0.02                 # ASSUMED, user-approved 2026-11-12: base moved more than this since the snapshot -> boxes stale
-STALE_YAW_DEG = 1.0                # ASSUMED, user-approved 2026-11-12
-STALE_LIFT_M = 0.01                # ASSUMED, user-approved 2026-11-12
-SCAN_LIFT_M = 0.0                  # ASSUMED (new 2026-12-09, needs the user's OK), opt-in via PickLink(scan_lift=...) / server --pick-scan-lift.  Lowest lift of the sweep at the h5 worktop
+# The fixed STALE_POS_M 0.02 / STALE_YAW_DEG 1.0 / STALE_LIFT_M 0.01 (ASSUMED, user-approved 2026-11-12; see git history) are gone from the decision:
+# USER 2026-12-09 ("everything should"): staleness = accumulated pose-estimate error > what the pick absorbs, or the object may have moved -- backends/house/teleop/web/box_error.py.
+SCAN_LIFT_M = 0.0                  # ASSUMED (new 2026-12-09, needs the user's OK).  Default for the NERO pick (server --pick-scan-lift auto), PickLink(scan_lift=...).  Lowest lift of the sweep at the h5 worktop
                                    # stand-off (stand-off lift 0.257 m, NERO hands held) that saw the cube and the bottle in full: lift 0.0 -> narrow sides 5.4 / 4.5 cm, 0.1 -> 5.1 / 4.4 cm (true 5.0 / 4.8);
                                    # at 0.257 -> 1.1 / 2.5 cm (the held hands cover the props), 0.4 -> 3.6 / 4.3 cm.  See the 12-09 report for the other stand-offs.
 SCAN_LIFT_TOL_M = 0.005            # ASSUMED: the lift counts as arrived within this of its target
@@ -96,6 +97,17 @@ class PickLink:
         self.last_reject = ""
         self.snap_pose = None            # (x, y, yaw, lift) of the snapshot behind the proposals on screen (the session reports it)
         self.status = "idle"             # cached on the sim thread
+        # state-estimate bookkeeping (box_error.py): base path integrated every tick, its value at the scan request, whether the scan may be out of date because something was touched
+        self._prev_xy = None             # last base pose (x, y, yaw) seen by _track
+        self._odo = [0.0, 0.0]           # path length [m], rotation [rad] since the link was built
+        self._req_odo = (0.0, 0.0)       # _odo when the running / last scan was requested
+        self._scan_odo = (0.0, 0.0)      # _odo at the scan behind the boxes on screen
+        self._seen_serial = None
+        self._seen_pose = None           # proposals_pose() last seen (a change = a new scan committed)
+        self._touched = False            # the robot touched a prop (or a pick skill ran) since the scan: the boxes may be wrong
+        self._loc_cfg = None             # LocCfg of sim.loc when the sim runs the PoseEstimator, else None (box_error then uses LocCfg() defaults)
+        self._pose_source = "truth: LocCfg() defaults model"
+        self._prop_geoms = None
 
     # ------------------------------------------------------------------ any thread
     def enqueue_propose(self):
@@ -125,12 +137,68 @@ class PickLink:
     def running(self):
         return self.status in RUNNING
 
-    def is_stale(self, pose, lift_h):
+    # ------------------------------------------------------------------ state estimate (USER 2026-12-09, "everything should"): see box_error.py
+    def _track(self, sim):
+        """integrate the base path (every tick), notice a new scan, notice contact with a prop (sim thread)."""
+        pf = getattr(sim, "pose", None)
+        if pf is not None:
+            p = np.asarray(pf(), float)
+            if self._prev_xy is not None:
+                self._odo[0] += float(math.hypot(p[0] - self._prev_xy[0], p[1] - self._prev_xy[1]))
+                self._odo[1] += abs(_wrap(float(p[2]) - self._prev_xy[2]))
+            self._prev_xy = (float(p[0]), float(p[1]), float(p[2]))
+        loc = getattr(sim, "loc", None)
+        if loc is not None:
+            self._loc_cfg, self._pose_source = loc.cfg, "estimator: sim.loc (its LocCfg)"
+        self._sync_scan()
+        if self.status in ("executing", "holding", "done", "recovering", "cancelling"):
+            self._touched = True                             # a pick skill ran since the scan: the object was handled (a planner refusal, status failed without a skill, is not a touch)
+        elif self.status not in RUNNING and getattr(sim, "d", None) is not None and getattr(sim, "robot_geom", None) is not None and self._contacts_prop(sim):
+            self._touched = True
+
+    def _sync_scan(self):
+        pose = self.ps.proposals_pose()
+        ser = getattr(self.ps, "scan_serial", None)            # a rescan from the very same pose gives the same pose tuple: the serial tells it apart
+        if pose != self._seen_pose or ser != self._seen_serial:
+            self._seen_pose, self._seen_serial = pose, ser
+            if pose is not None:
+                self._scan_odo = self._req_odo               # a new scan committed: its snapshot was taken at the request
+                self._touched = False
+
+    def _contacts_prop(self, sim):
+        """MODEL of a contact detector: any sim contact between a robot geom and a prop (freejoint body pp_*) geom."""
+        import mujoco
+        m, d = sim.m, sim.d
+        if self._prop_geoms is None:
+            pb = {b for b in range(m.nbody) if (mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b) or "").startswith("pp_")}
+            self._prop_geoms = np.array([int(m.geom_bodyid[g]) in pb for g in range(m.ngeom)])
+        rg = np.asarray(sim.robot_geom, bool)
+        for i in range(int(d.ncon)):
+            g1, g2 = int(d.contact[i].geom1), int(d.contact[i].geom2)
+            if (rg[g1] and self._prop_geoms[g2]) or (rg[g2] and self._prop_geoms[g1]):
+                return True
+        return False
+
+    def growth(self, pose, rng=None):
+        """per-side box growth now (box_error.growth) -- None before the first scan.  d / th = path since the scan, never less than the straight-line displacement from the scan pose."""
         if self.snap_pose is None:
-            return bool(self.ps.proposals())
-        x, y, yaw, lift = self.snap_pose
-        return bool(math.hypot(pose[0] - x, pose[1] - y) > STALE_POS_M or abs(math.degrees(_wrap(pose[2] - yaw))) > STALE_YAW_DEG
-                    or abs(lift_h - lift) > STALE_LIFT_M)
+            return None
+        x, y, yaw, _ = self.snap_pose
+        d = max(self._odo[0] - self._scan_odo[0], math.hypot(pose[0] - x, pose[1] - y))
+        th = max(self._odo[1] - self._scan_odo[1], abs(_wrap(float(pose[2]) - yaw)))
+        if rng is None:
+            rs = [math.hypot(float(p["centroid"][0]), float(p["centroid"][1])) for p in self.ps.proposals_raw() if p.get("centroid") is not None] if hasattr(self.ps, "proposals_raw") else []
+            rng = max(rs) if rs else 1.0
+        return BE.growth(self._loc_cfg, d, th, rng)
+
+    def stale_reason(self, pose, lift_h=None):
+        """None = the boxes are usable; else why not.  `lift_h` is accepted for the old signature and ignored (a lift change is not a reason)."""
+        if self.snap_pose is None:
+            return "no scan pose" if self.ps.proposals() else None
+        return BE.stale_reason(self.growth(pose), self._touched)
+
+    def is_stale(self, pose, lift_h=None):
+        return self.stale_reason(pose, lift_h) is not None
 
     def _reject(self, why):
         self.last_reject = why
@@ -157,6 +225,7 @@ class PickLink:
             self._lift = float(sim.lift_actual())
             self._scan = dict(phase="down", back=self._lift)        # lift first; the scan itself starts in _scan_step once it arrived
         else:
+            self._req_odo = tuple(self._odo)
             self.ps.propose(sim, blocking=False)
         self.last_reject = ""
 
@@ -170,6 +239,7 @@ class PickLink:
         if not enabled and sc["phase"] in ("down", "scan"):
             sc["phase"] = "up"                                    # disarmed: go back, no scan
         if sc["phase"] == "down" and abs(self._lift - self.scan_lift) <= SCAN_LIFT_TOL_M:
+            self._req_odo = tuple(self._odo)
             self.ps.propose(sim, blocking=False)
             sc["phase"] = "scan"
         elif sc["phase"] == "scan" and not self.ps.propose_busy():
@@ -193,8 +263,11 @@ class PickLink:
             return self._reject(f"no proposal {obj_id}")
         if prop.get("feasible") is False or "feasible" not in prop:
             return self._reject(f"infeasible: {prop.get('why', '')}")
-        if self.is_stale(sim.pose(), sim.lift_actual()):
-            return self._reject("stale proposals: scan again")
+        why = self.stale_reason(sim.pose())
+        if why is not None:
+            return self._reject(f"stale proposals: scan again ({why})")
+        g = self.growth(sim.pose())
+        self.ps.box_growth = None if g is None else dict(xy=g["xy"], z=g["z"])   # the planner plans against the grown box at the scan's world pose (session._plan_nero)
         if not self.ps.request_with_snapshot(sim, obj_id):
             return self._reject("session refused (previous plan still finishing, try again)")
         self.last_reject = ""
@@ -202,6 +275,7 @@ class PickLink:
     def pre_tick(self, sim, enabled, latched=False, watchdog=False, ep_state=None, ready=True):
         self.status = self._status()                          # fresh before the select rules look at it
         self.snap_pose = self.ps.proposals_pose()
+        self._track(sim)
         self._scan_step(sim, bool(enabled))
         while True:
             try:
@@ -234,6 +308,7 @@ class PickLink:
         self.ps.reset()
         self.snap_pose, self.last_reject, self.status = None, "", "idle"
         self._scan = None
+        self._touched, self._seen_pose, self._seen_serial, self._scan_odo, self._req_odo = False, None, None, (0.0, 0.0), tuple(self._odo)
 
     def on_disconnect(self):
         if self.running() and self.status not in ("cancelling", "recovering"):
@@ -255,14 +330,19 @@ class PickLink:
 
     def telemetry(self, pose, lift_h, ep_state=None, enabled=True):
         st = self.ps.state()
-        self.snap_pose = self.ps.proposals_pose()     # read AFTER the proposals, in the same call: pre_tick caches it once per tick, so a scan that committed later in that tick showed boxes with snap_pose None (stale=True for one tick)
+        self.snap_pose = self.ps.proposals_pose()
+        self._sync_scan()                             # read AFTER the proposals, in the same call: pre_tick caches it once per tick, so a scan that committed later in that tick showed boxes with snap_pose None (stale=True for one tick)
         props = [{k: p.get(k) for k in PROP_KEYS + tuple(k for k in NERO_PROP_KEYS if k in p)} for p in st.get("proposals", [])]
-        stale = self.is_stale(pose, lift_h)
+        why = self.stale_reason(pose, lift_h)
+        stale = why is not None
+        g = self.growth(pose)
         ready = bool((ep_state is None or ep_state == "ACTIVE") and enabled and st.get("status") in SELECTABLE and self._scan is None
                      and any(p["feasible"] is not False for p in props) and not stale)
         return clean(dict(status=st.get("status"), selected=st.get("selected"), error=st.get("error"), error_help=fail_help(st.get("error")) if st.get("status") == "failed" else None,
                           scanning=bool(self.ps.propose_busy()) or self._scan is not None, skill=st.get("skill"), proposals=props,
-                          frame=list(FRAME), snap_pose=None if self.snap_pose is None else list(self.snap_pose), stale=stale, ready_to_pick=ready,
+                          frame=list(FRAME), snap_pose=None if self.snap_pose is None else list(self.snap_pose), stale=stale, stale_reason=why, ready_to_pick=ready,
+                          growth=None if g is None else dict(xy_mm=round(g["xy"] * 1e3, 2), z_mm=round(g["z"] * 1e3, 2), path_m=round(g["d"], 3), rot_rad=round(g["th"], 4), absorb_mm=BE.ABSORB_M * 1e3,
+                                                               pose_source=self._pose_source),
                           last_reject=self.last_reject, backend=st.get("backend"), planner=st.get("planner")))
 
     def close(self):
