@@ -29,6 +29,7 @@ from world_model.v2.backends.house import arms as AR
 from world_model.v2.backends.house.teleop import sim as S
 from world_model.v2.backends.house.grasp.hands import HandServo
 from world_model.v2.planners.house.pick import ik as IK
+from world_model.v2.planners.house.pick.nero_plan import NeroWaypoints
 from world_model.v2.backends.house.pick import props as PP
 
 from world_model.v2.planners.house.pick.propose import ISO_RATIO as PR_ISO
@@ -52,6 +53,24 @@ CONTACT_LAG = 0.006            # guarded move: hand lags target by this much -> 
 T_MAX = dict(TRANSIT=16.0, APPROACH=16.0, CLOSE=4.0, LIFT=6.0)
 TRANSIT_TOL = 0.25            # [rad] joint error accepted at the end of the joint-space transit
 SITE_TO_PAD = IK.SITE_TO_PAD
+
+# ---- arms=nero (the joint-space leg follower; every value below is used ONLY when the plan is a NeroWaypoints)
+V_LEG = 0.15                   # [rad/s] ASSUMED: joint speed (inf-norm) along the planner's approach / lift legs; about the Piper path's 0.05 m/s Cartesian (V_APPROACH / V_LIFT) at the NERO arm length
+FRAC_RATE = 0.8                # [1/s] ASSUMED: opening-fraction slew of the NYU gripper = the Piper close rate 0.04 m/s over its 0.05 m finger travel (full travel 1.25 s)
+SETTLE_TOL = 0.02              # [rad] ASSUMED: joint error of every active arm accepted as "arrived" at the end of a leg (the planner's clearance is 5 mm; 0.02 rad at the wrist is ~1 cm)
+LIFT_ERR_TOL = 0.05            # [rad] ASSUMED: looser end-of-lift error (a loaded arm sags)
+KI_REF = 1.2                   # [1/s] ASSUMED: integral gain of the reference trim (the Piper HandServo's ki): joint stiction leaves 0.03-0.06 rad of steady error at rest (measured, bottle / mug picks), which is 1.5-3 cm at the hand
+KI_CLIP = 0.12                 # [rad] ASSUMED: bound of the reference trim per joint
+KI_SPEED = 0.05                # [rad/s] ASSUMED: the trim integrates only while the active arms move slower than this
+SQUEEZE_STANDOFF = 0.10        # [m] = PickCfg.standoff_m: the pre-grasp -> grasp distance the squeeze extrapolation (q_grasp + k (q_grasp - q_pre)) is scaled by
+# Jaw-gap thresholds of the NYU gripper (pad-to-pad gap at the TCP = gripper.jaw_gap_m of the jaw hinge angle).  Chosen between the two measured distributions, at the midpoint of
+# (max settled gap closed on nothing, min settled gap on the mug), rounded to the mm:
+#   settled gap closed on nothing  n = 10: p50 22.913 mm, max 22.913 mm  (the closed stop; the spread is 1e-6 m)
+#   settled gap on the mug         n = 10: p50 51.9 mm, min 47.7 mm, max 56.7 mm (diameters 50..60 mm, evenly spaced)
+#   gap 2 s after the mug was dropped in the HOLD  n = 10: 22.913 mm (it crosses 35 mm 0.04-0.08 s after the drop)
+# Sim only: the skill reads the true hinge angles (no encoder noise), the jaws are rigid.  An object narrower than ~35 mm at the TCP cannot be told from an empty close.
+NERO_NO_GRASP_GAP_M = 0.035   # MEASURED /common/users/ss5772/bimanual_data/results/nero_gap_card_2026-12-09/CARD.json (n = 10 + 10, runs/house/pick/nero_gap_card.py)
+NERO_SLIP_GAP_M = 0.035       # MEASURED same card (n = 10 holds, n = 10 drops)
 
 
 def _R_cols(x, y, z):
@@ -91,6 +110,10 @@ def _arm_geom_mask(sim):
         return anc[m.geom_bodyid]
     except Exception:      # noqa: BLE001
         return np.zeros(1, bool)
+
+
+def _is_nero(wp):
+    return isinstance(wp, NeroWaypoints)
 
 
 class PlanError(Exception):
@@ -339,9 +362,11 @@ class PickSkill:
         self.ai = {s: SIDES.index(s) for s in self.arms}
         of = sim.of
         self.qref = {"left": of.qL.copy(), "right": of.qR.copy()}
-        self.hs = HandServo(sim)
+        self.nero = _is_nero(wp)
+        self.hs = None if self.nero else HandServo(sim)             # nero: joint-space legs of the planner (no Cartesian servo)
         self.arm_geom = _arm_geom_mask(sim)
-        self.hs.ki = 0.0 if wp.mode == "bimanual" else self.hs.ki
+        if self.hs is not None:
+            self.hs.ki = 0.0 if wp.mode == "bimanual" else self.hs.ki
         self.state = "TRANSIT"
         self._via_done = False
         self._hist = {}
@@ -351,7 +376,9 @@ class PickSkill:
         self.t0 = sim.t
         self.t_state = sim.t
         self.fail = None            # (code, message)
-        self.fq = {s: PP.FINGER_OPEN for s in SIDES}       # finger position target magnitude per side
+        self.fq = {s: self._open_amt() for s in SIDES}       # finger position target per side: Piper = slide magnitude [m], nero = opening fraction (arm row `finger_open`)
+        self._leg = None
+        self._trim = {s: np.zeros(AR.arm_desc("nero").nv) for s in SIDES} if self.nero else None      # nero: integral reference trim (see KI_REF)
         self.close_target = 0.0 if wp.mode == "single" else 0.0
         self.contact_goal = {}
         self.timeline = [("TRANSIT", sim.t)]
@@ -399,8 +426,15 @@ class PickSkill:
             out[s] = (q7, q8)
         return out
 
+    def _open_amt(self):
+        """finger target of an OPEN gripper in the arm row's units: Piper = PP.FINGER_OPEN [m] (= row.finger_open), nero = opening fraction 1.0 (gripper.OPEN_FRAC)."""
+        return AR.arm_desc("nero").finger_open if self.nero else PP.FINGER_OPEN
+
     def gap(self, s):
         q7, q8 = self._fingers()[s]
+        if self.nero:                        # NYU gripper: the two hinge angles are equal (q7 - q8 = 0 always); the pad-to-pad gap at the TCP is a MODEL function of the angle
+            from world_model.v2.robots.nero_arm import gripper as G
+            return float(G.jaw_gap_m(0.5 * (q7 + q8)))
         return q7 - q8                       # inner-face separation of the pads [m]
 
     def _write_fingers(self):
@@ -409,7 +443,7 @@ class PickSkill:
             AR.arm_desc().set_finger_ctrl(m, d, s, self.fq[s])             # Piper: joint7 = +fq, joint8 = -fq
 
     def _slew_fingers(self, target, sides=None):
-        dq = V_CLOSE * TICK
+        dq = (FRAC_RATE if self.nero else V_CLOSE) * TICK
         for s in (sides or self.arms):
             self.fq[s] = max(target, self.fq[s] - dq) if target < self.fq[s] else min(target, self.fq[s] + dq)
 
@@ -422,8 +456,11 @@ class PickSkill:
             lim = V_JOINT * TICK
             self.qref[s] = goal[s].copy() if n <= lim else self.qref[s] + e * (lim / n)
             rem = max(rem, n)
-        self.sim.ctl.set_ref(self.qref["left"], self.qref["right"])
-        self.sim.of.qL, self.sim.of.qR = self.qref["left"].copy(), self.qref["right"].copy()
+        if self.nero:
+            self._write_ref()
+        else:
+            self.sim.ctl.set_ref(self.qref["left"], self.qref["right"])
+            self.sim.of.qL, self.sim.of.qR = self.qref["left"].copy(), self.qref["right"].copy()
         return rem
 
     def _arm_speed(self):
@@ -467,7 +504,9 @@ class PickSkill:
             self._enter("RELEASE")
             st = "RELEASE"
             el = 0.0
-        if st == "TRANSIT":
+        if self.nero and st in ("TRANSIT", "APPROACH", "CLOSE", "SQUEEZE", "LIFT", "HOLD"):
+            self._step_nero(st, el)
+        elif st == "TRANSIT":
             self._slew_fingers(PP.FINGER_OPEN if wp.mode == "single" else 0.0)
             via = bool(wp.q_via) and not self._via_done
             rem = self._slew_ref(wp.q_via if via else wp.q_pre)
@@ -544,13 +583,19 @@ class PickSkill:
                 self._slew_fingers(0.0)
             self._slip_check()
         elif st == "RELEASE":
-            self.hs.step(TICK) if self.hs.active else None
-            self._slew_fingers(PP.FINGER_OPEN)
+            if self.hs is not None and self.hs.active:
+                self.hs.step(TICK)
+            self._slew_fingers(self._open_amt())
+            if self.nero:
+                self._decay_trim()
             if el > 1.0:
                 self._enter("RETREAT")
         elif st == "RETREAT":
-            self.hs.active = False
-            self._slew_fingers(PP.FINGER_OPEN)
+            if self.hs is not None:
+                self.hs.active = False
+            if self.nero:
+                self._decay_trim()
+            self._slew_fingers(self._open_amt())
             rem = self._slew_ref({s: np.asarray(PP.READY_Q[s] if AR.arm_desc().kind == "piper" else self.sim.rig.info["ready_q"][s], float) for s in self.arms})
             if rem < 1e-6 and el > 0.5:
                 self._enter("FAILED" if self.fail is not None else "DONE_RELEASED")      # a recovered failure keeps its code and ends FAILED (also when a cancel came meanwhile)
@@ -571,11 +616,145 @@ class PickSkill:
             p, R = self.wp.goal_pre[s]
             hs.set_goal(self.ai[s], p, R)
 
+    # ---------------------------------------------------------------- arms=nero: follow the planner's joint-space legs (FL-MPC tracks the references)
+    def _begin_leg(self, paths):
+        """start a polyline per active arm; the current reference is its first point (the arm may have drifted from the planned first sample)."""
+        P = {s: [self.qref[s].copy()] + [np.asarray(q, float) for q in paths[s][1:]] for s in self.arms}
+        self._leg = dict(paths=P, u=0.0, n=len(next(iter(P.values()))) - 1)
+
+    def _advance_leg(self, v):
+        """advance the polyline progress by v [rad/s] (inf-norm of the current segment, all arms lock-step), write the interpolated references; -> arrived at the end?"""
+        L = self._leg
+        n = L["n"]
+        if n > 0 and L["u"] < n:
+            i = min(int(L["u"]), n - 1)
+            seg = max(float(np.abs(L["paths"][s][i + 1] - L["paths"][s][i]).max()) for s in self.arms)
+            L["u"] = min(float(n), L["u"] + v * TICK / max(seg, 1e-6))
+        i = min(int(L["u"]), max(n - 1, 0))
+        f = L["u"] - i if n > 0 else 0.0
+        for s in self.arms:
+            p = L["paths"][s]
+            self.qref[s] = p[0].copy() if n == 0 else p[i] * (1.0 - f) + p[i + 1] * f
+        self._write_ref()
+        return L["u"] >= n
+
+    def _write_ref(self):
+        """nero: the controller reference = the nominal reference + the integral trim of each active arm (the nominal one is what the legs, `_arm_err` and the plan use)."""
+        ref = {s: self.qref[s] + (self._trim[s] if s in self.arms else 0.0) for s in SIDES}
+        self.sim.ctl.set_ref(ref["left"], ref["right"])
+        self.sim.of.qL, self.sim.of.qR = self.qref["left"].copy(), self.qref["right"].copy()
+
+    def _decay_trim(self):
+        for s in SIDES:
+            self._trim[s] *= 0.97                         # the trim is let go over ~1 s while the arm opens / retreats
+
+    def _integrate_trim(self):
+        """stiction trim: while the active arms are (nearly) still, integrate the joint error of the nominal reference into the commanded one."""
+        if self._arm_speed() > KI_SPEED:
+            return
+        d, ctl = self.sim.d, self.sim.ctl
+        for s in self.arms:
+            q = d.qpos[ctl.lq if s == "left" else ctl.rq]
+            self._trim[s] = np.clip(self._trim[s] + KI_REF * TICK * (self.qref[s] - q), -KI_CLIP, KI_CLIP)
+
+    def _arrived(self, tol, n_ticks=8):
+        """every active arm within `tol` of its reference and nearly still for n_ticks consecutive ticks."""
+        ok = max(self._arm_err(s) for s in self.arms) < tol and self._arm_speed() < 0.03
+        self._settle = self._settle + 1 if ok else 0
+        if self._settle >= n_ticks:
+            self._settle = 0
+            return True
+        return False
+
+    def _squeeze_q(self):
+        """squeeze target: the grasp pose pushed on along the approach direction by `self.squeeze` metres (q_grasp + k (q_grasp - q_pre), k = squeeze / standoff), inside the joint limits."""
+        out = {}
+        for s in self.arms:
+            qg = self.wp.q_grasp[s]
+            qp = np.asarray(self.wp.plan.q[s]["pregrasp"], float)
+            q = qg + (self.squeeze / SQUEEZE_STANDOFF) * (qg - qp)
+            rng = AR.arm_desc("nero").joint_range(self.sim.m, s)
+            out[s] = np.clip(q, rng[:, 0] + 0.01, rng[:, 1] - 0.01)
+        return out
+
+    def _step_nero(self, st, el):
+        wp, sim = self.wp, self.sim
+        single = wp.mode == "single"
+        open_amt, shut = self._open_amt(), 0.0
+        self._integrate_trim()
+        if st == "TRANSIT":
+            self._slew_fingers(open_amt if single else shut)
+            if self._leg is None:
+                self._begin_leg(wp.transit)
+            end = self._advance_leg(V_JOINT)
+            if end and self._arrived(SETTLE_TOL):
+                self._begin_leg(wp.approach)
+                self._enter("APPROACH")
+            elif el > T_MAX["TRANSIT"]:
+                self._fail("TIMEOUT", "transit did not converge")
+        elif st == "APPROACH":
+            self._slew_fingers(open_amt if single else shut)
+            end = self._advance_leg(V_LEG)
+            if end and self._arrived(SETTLE_TOL):
+                self._leg = None
+                if single:
+                    self._enter("CLOSE")
+                else:
+                    self.sep0 = None
+                    self._leg = dict(target=self._squeeze_q())
+                    self._enter("SQUEEZE")
+            elif el > T_MAX["APPROACH"]:
+                self._fail("TIMEOUT", "approach did not reach its goal")
+        elif st == "CLOSE":                                   # single: the same settled-gap rule as the Piper path (65ca8a1)
+            s = self.arms[0]
+            self._slew_fingers(shut)
+            g = self.gap(s)
+            self.gap_hist.append(g)
+            if len(self.gap_hist) > 12:
+                self.gap_hist.pop(0)
+            stalled = len(self.gap_hist) >= 12 and (max(self.gap_hist) - min(self.gap_hist)) < 0.0006
+            if stalled:
+                if g < NERO_NO_GRASP_GAP_M:
+                    self._fail("NO_GRASP", f"fingers closed on nothing (gap {g*1000:.1f} mm)")
+                elif el > 0.6:
+                    self.info["gap_at_grip_mm"] = round(g * 1000, 1)
+                    self.gap_closed = g
+                    self.min_gap = g
+                    self._begin_leg(wp.lift)
+                    self._enter("LIFT")
+            if self.state == "CLOSE" and el > T_MAX["CLOSE"]:
+                self._fail("NO_GRASP", "close timed out")
+        elif st == "SQUEEZE":                                 # bimanual: push both hands on by `squeeze`, let the force build 0.6 s, then lift
+            tgt = self._leg["target"]
+            self._slew_ref(tgt)
+            if el > 0.6:
+                self.sep0 = self._hand_sep()
+                self._begin_leg(wp.lift)
+                self._enter("LIFT")
+        elif st == "LIFT":
+            if single:
+                self._slew_fingers(shut)
+            end = self._advance_leg(V_LEG)
+            self._slip_check()
+            if self.state == "LIFT" and end and self._arrived(LIFT_ERR_TOL):
+                self.hold_t0 = sim.t
+                self._enter("HOLD")
+            elif self.state == "LIFT" and el > T_MAX["LIFT"]:
+                self._fail("TIMEOUT", "lift did not reach the goal")
+        elif st == "HOLD":
+            if single:
+                self._slew_fingers(shut)
+            self._slip_check()
+
     def _lift_done(self):
         """z of every active hand within LIFT_TOL of the lift goal (x / y are NOT checked: a squeezed object keeps the hands short of the commanded squeeze depth)."""
         return all(abs(self.hs.hand_pose(self.ai[s])[0][2] - self.wp.goal_lift[s][0][2]) < LIFT_TOL for s in self.arms)
 
     def _hand_sep(self):
+        if self.nero:                      # TCP (ee_grasp site) separation of the two hands
+            m, d = self.sim.m, self.sim.d
+            a = np.array([d.site_xpos[m.site(AR.arm_desc("nero").ee_site(s)).id] for s in SIDES])
+            return float(np.linalg.norm(a[0] - a[1]))
         a = np.array([self.hs.hand_pose(0)[0], self.hs.hand_pose(1)[0]])
         return float(np.linalg.norm(a[0] - a[1]))
 
@@ -608,7 +787,7 @@ class PickSkill:
             s = self.arms[0]
             g = self.gap(s)
             self.min_gap = g if self.min_gap is None else min(self.min_gap, g)
-            if g < 0.004:
+            if g < (NERO_SLIP_GAP_M if self.nero else 0.004):
                 self._fail("SLIP", f"grip lost (gap {g*1000:.1f} mm)")
         else:
             sep = self._hand_sep()

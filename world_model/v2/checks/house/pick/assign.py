@@ -39,11 +39,13 @@ DENSITY_PRIOR = 100.0               # ASSUMPTION kg / m^3
 CENTRE_Y = -0.21                    # robot centre line (robot frame)
 
 
-def set_limits(jaw_open_m, single_max_kg):
+def set_limits(jaw_open_m, single_max_kg, finger_force_n=None):
     """process-global: replace the Piper jaw opening and per-arm payload by another arm's (backends/house/arms.apply_pick_limits; the values are the arm
     description's).  Not called for Piper, so the module values above stay the Piper literals.  Modules that copied the constants at import
-    (checks/house/checkers/grasp3.py) keep the values they copied."""
-    global GRIPPER_OPEN_M, SINGLE_MAX_WIDTH_M, SINGLE_MAX_KG
+    (checks/house/checkers/grasp3.py) read these module values at call time (`A.<name>`), so a limit set here reaches them whatever the import order."""
+    global GRIPPER_OPEN_M, SINGLE_MAX_WIDTH_M, SINGLE_MAX_KG, FINGER_FORCE_N
+    if finger_force_n is not None:
+        FINGER_FORCE_N = float(finger_force_n)
     GRIPPER_OPEN_M = float(jaw_open_m)
     SINGLE_MAX_WIDTH_M = GRIPPER_OPEN_M - 2 * JAW_MARGIN_M
     SINGLE_MAX_KG = float(single_max_kg)

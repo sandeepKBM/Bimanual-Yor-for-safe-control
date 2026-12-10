@@ -80,7 +80,7 @@ async def main(a):
                 mark("proposals: " + "; ".join(f"#{p['id']} {p['label']} {p['mode']}/{p['arm']} feasible={p['feasible']} {p['why']}" for p in pk["proposals"]))
                 await hold([], 0.5)
                 pk = tel["pick"]
-                cand = [p for p in pk["proposals"] if p["feasible"]]
+                cand = [p for p in pk["proposals"] if p["feasible"] is not False and (a.pick_label is None or p["label"] == a.pick_label)]      # arms=nero: feasible is None ("unchecked") until the planner ran
                 mark(f"stale={pk['stale']} ready_to_pick={pk['ready_to_pick']} snap_pose={pk['snap_pose']}")
                 if not cand or pk["stale"]: print("no feasible non-stale proposal; last_reject:", pk["last_reject"], flush=True); r.cancel(); return
                 await ws.send_str(json.dumps(dict(type="pick_select", id=cand[0]["id"])))
@@ -173,7 +173,7 @@ async def main(a):
 ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=8765); ap.add_argument("--token", default="smoke123"); ap.add_argument("--out", required=True)
 ap.add_argument("--assist", action="store_true", help="assisted friction-grasp scenario (server: --task coffee --grasp-mode friction --spawn-at cafe_counter_pick; --task carry has no counter)")
 ap.add_argument("--tuck", action="store_true", help="tuck / camera-cycle / live-footprint scenario"); ap.add_argument("--tuck-timeout", type=float, default=60.0)
-ap.add_argument("--pick", action="store_true", help="pick guidance scenario (server: --task pick --pick-backend mock)"); ap.add_argument("--pick-timeout", type=float, default=120.0)
+ap.add_argument("--pick", action="store_true", help="pick guidance scenario (server: --task pick --pick-backend mock)"); ap.add_argument("--pick-timeout", type=float, default=120.0); ap.add_argument("--pick-label", default=None, help="select the proposal with this label (default: the first feasible one)")
 ap.add_argument("--episode", action="store_true", help="default scenario: also print tel.episode before / after arming")
 ap.add_argument("--place", action="store_true"); ap.add_argument("--assist-timeout", type=float, default=240.0)
 asyncio.run(main(ap.parse_args()))
