@@ -4,7 +4,7 @@ Scope: Assignment 5 essentials. Simulation only. All additions are opt-in or add
 than `pick`, the server's physics and commands are the same as the Alpha branch head. The `--episode on` default adds
 telemetry, plus one behaviour: a disarm when an episode ends.
 
-## 1. Episode lifecycle (`teleop/web/episode.py`, pure logic, no MuJoCo)
+## 1. Episode lifecycle (`world_model/v2/backends/house/teleop/web/episode.py`, pure logic, no MuJoCo)
 
 States: `IDLE -> ACTIVE -> OUTCOME -> (reset) -> IDLE`.
 
@@ -35,12 +35,12 @@ brake_fallback / escape_fallback), `max_cup_tilt`, `dist_to_goal` (carry / coffe
 
 Telemetry key `episode`: `{state, t_active, goal, outcome: null | {result, reason, metrics}}`.
 
-## 2. Pick guidance (`--task pick`; `teleop/web/pick_link.py`)
+## 2. Pick guidance (`--task pick`; `world_model/v2/backends/house/teleop/web/pick_link.py`)
 
-Server flags: `--task pick` (new choice), `--pick-props default` (house/pick/props.py set name), `--pick-planner rule|vlm|vlm+veto`
+Server flags: `--task pick` (new choice), `--pick-props default` (`world_model/v2/backends/house/pick/props.py` set name), `--pick-planner rule|vlm|vlm+veto`
 (default `rule`), `--pick-backend mock|auto|live` (default `mock`; `live` needs the VLM service and is never used in tests).
 With `--task pick` the server builds `TeleopSim(task="pick", pick_props=..)` and one `PickSession`. The mock backend gets
-the same `mock_labels` dict as `house/pick/smoke.py` (a documented privileged shortcut for offline use).
+the same `mock_labels` dict as `world_model/v2/runs/house/pick/smoke.py` (a documented privileged shortcut for offline use).
 
 Threading rule: WebSocket handlers only enqueue requests. The sim thread drains the queue between ticks and calls
 `PickSession.propose(sim, blocking=False)`, `request_with_snapshot(sim, id)` and `cancel()`. It calls `ps.step(sim)` once
@@ -77,7 +77,7 @@ during `recovering` do not change the status or move the arm differently: the re
 selectable and `ready_to_pick` is false.
 
 Interlock (sim thread, every tick): while pick status is `planning|ready|executing|cancelling|recovering`, the operator's base twist, lift
-velocity and tray jog are set to zero before the shield filter. The skill expects a still base (`pick/skill.py`). Esc
+velocity and tray jog are set to zero before the shield filter. The skill expects a still base (`world_model/v2/executor/house/pick/skill.py`). Esc
 (latched stop), disarm, the watchdog stop and a client disconnect call `ps.cancel()` if a skill is running; the interlock stays
 on while it retreats (`cancelling`, `recovering`) and is released when the status leaves `planning|ready|executing|cancelling|recovering` (holding, done,
 failed, idle). A held object is not dropped by a disarm; cancel releases it. A new episode (Backspace) rebuilds the sim and the

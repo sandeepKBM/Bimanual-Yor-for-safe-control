@@ -59,10 +59,10 @@ change them.
 
 ### Validation tools
 
-- `validate/run_validation.py`: 21 scripted scenarios through the WebSocket, with pass rules read from telemetry only
+- `world_model/v2/runs/house/teleop/validate/run_validation.py`: 21 scripted scenarios through the WebSocket, with pass rules read from telemetry only
   (`6e1badf`, `fbf0825`, `2ef019b`, `f7f04ef`).
-- `validate/soak.py`: a scripted session of N minutes with per-window performance and memory figures (`6e1badf`).
-- `validate/browser_capture.py`: screenshots and screen recordings through headless Chrome on the local page (`6e1badf`).
+- `world_model/v2/runs/house/teleop/validate/soak.py`: a scripted session of N minutes with per-window performance and memory figures (`6e1badf`).
+- `world_model/v2/runs/house/teleop/validate/browser_capture.py`: screenshots and screen recordings through headless Chrome on the local page (`6e1badf`).
 
 ## Known issues
 

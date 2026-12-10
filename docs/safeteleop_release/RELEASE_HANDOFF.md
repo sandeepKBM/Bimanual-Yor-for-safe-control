@@ -46,7 +46,7 @@ Carry task (tray with a cup of beads):
 cd <source folder>
 export PYTHONPATH=$PWD OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1
 MUJOCO_GL=egl CUDA_VISIBLE_DEVICES=<gpu> \
-  /common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python -m world_model.v2.house.teleop.web.server \
+  /common/users/ss5772/miniforge3/envs/mujoco_ur5e/bin/python -m world_model.v2.runs.house.teleop.web.server \
   --scene h5 --task carry --shield --people off --fps 30 --port 8765
 ```
 
@@ -64,15 +64,17 @@ to start" and the start card. An episode reset rebuilds the scene; that takes ab
 Unit tests (CPU, about 2.5 minutes):
 
 ```bash
-MUJOCO_GL=osmesa python -m pytest -q world_model/v2/house/pick/tests world_model/v2/house/teleop/web/tests world_model/v2/house/teleop/tests
+MUJOCO_GL=osmesa python -m pytest -q world_model/v2/house/pick/tests world_model/v2/house/teleop/tests \
+  world_model/v2/tests/fast/test_{inputs,tuck,episode,pick_link,render_link,static_ui,browser_capture,validate_harness,viz_magnitude,state_machine,teleop_unit,assign,propose_geometry,veto_probe}.py \
+  world_model/v2/tests/sim/test_{close_settle,session_cancel,session_protocol}.py
 ```
 
-Expected: all pass (169 at commit `eee67d5`, 138 s on westeros).
+Expected: all pass (169 at commit `eee67d5` of branch `feature/safeteleop-release`, 138 s on westeros).
 
 Scripted validation (starts its own servers on ports 8850 and up; GPU recommended, about 15 to 25 minutes):
 
 ```bash
-MUJOCO_GL=egl CUDA_VISIBLE_DEVICES=<gpu> python -m world_model.v2.house.teleop.web.validate.run_validation \
+MUJOCO_GL=egl CUDA_VISIBLE_DEVICES=<gpu> python -m world_model.v2.runs.house.teleop.validate.run_validation \
   --port-base 8850 --out <dir> --fps 30 --wall-factor 20
 ```
 
@@ -82,14 +84,14 @@ Expected: 21 of 21 pass. Results: `<dir>/summary.md` and `<dir>/results.jsonl`. 
 10-minute soak (start a server first, as in section 4, on port 8890):
 
 ```bash
-python -m world_model.v2.house.teleop.web.validate.soak --port 8890 --token <token> --out <dir> --minutes 10 --server-pid <pid>
+python -m world_model.v2.runs.house.teleop.validate.soak --port 8890 --token <token> --out <dir> --minutes 10 --server-pid <pid>
 ```
 
 Screenshots and recordings (a server must be running; Chrome needs `--no-sandbox` in some environments):
 
 ```bash
-python -m world_model.v2.house.teleop.web.validate.browser_capture --port 8765 --token <token> --out <dir> --shots --no-sandbox
-python -m world_model.v2.house.teleop.web.validate.browser_capture --port 8765 --token <token> --out <dir> --record carry --no-sandbox
+python -m world_model.v2.runs.house.teleop.validate.browser_capture --port 8765 --token <token> --out <dir> --shots --no-sandbox
+python -m world_model.v2.runs.house.teleop.validate.browser_capture --port 8765 --token <token> --out <dir> --record carry --no-sandbox
 ```
 
 On a Slurm node, copy the source and the house data to the node's local disk first. The scripts used for this release are in
