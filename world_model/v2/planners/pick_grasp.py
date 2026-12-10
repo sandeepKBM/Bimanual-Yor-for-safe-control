@@ -8,17 +8,23 @@ frame.  The object may also be a body / geom of the model (give `target.name`) o
 (a perception estimate, not the model's own geometry, is what the plan is checked against).
 
 Pipeline
-  1. payload gate (datasheet payload per arm, config.MANUAL; two arms split the hi mass by cfg.payload_split);
+  1. payload gate (per-arm limit = datasheet payload, config.MANUAL, minus the gripper subtree mass; two arms split the hi mass by cfg.payload_split; a one-arm-fit object too
+     heavy for one arm tries the squeeze before PAYLOAD);
   2. candidates (pure numpy, `generate_single` / `generate_squeeze`): top-down (approach -z) closing across the narrower horizontal extent with yaw offsets about the
      vertical, and side grasps on the four vertical faces (approach horizontal) closing across the horizontal tangent or across the height.  The TCP depth s along the
      approach axis is the largest that keeps (a) the OPEN jaw gap at the object's near face >= width + 2 grasp clearance (gripper.jaw_gap_m, MODEL) and (b) the palm
      front cfg.palm_standoff_m off the near face.  No depth leaves a pad overlap >= cfg.pad_overlap_min_m -> NO_GRASP_FIT for one arm;
-  3. per candidate and arm, every analytic SRS IK solution (srs_ik.enumerate_solutions over the arm angle psi, 8 branches, jaw-symmetric) inside the joint limits with
-     margin >= cfg.joint_margin_min_rad, best margin first (at most cfg.ik_keep tried);
-  4. a solution passes when the grasp pose (jaws exempt vs the target), the pre-grasp pose (everything incl. the target), the lift pose and every joint-space sample of
-     the approach / lift legs have min signed distance >= clearance.CLEARANCE_MIN to every other geom (backends/pick_clearance.py); the lift legs carry the target box;
-  5. wide objects (no single-arm fit): two side grasps on opposite vertical faces, one arm each, jaws closed, finger tips on the faces (squeeze), both arms checked jointly.
-Best plan = largest min clearance, then largest min joint-limit margin, then the generation order (deterministic).
+  3. per candidate and arm, every analytic SRS IK solution (srs_ik.enumerate_solutions over the arm angle psi, 8 branches, both jaw-symmetric forms, the TCP moved so the object
+     is centred between the actual pads) inside the joint limits with margin >= cfg.joint_margin_min_rad, best margin first (at most cfg.ik_keep tried);
+  4. a solution passes when the grasp pose (jaws vs the target: signed distance >= 0), the pre-grasp pose, the jaw closing (first-contact angle, sound sweep of the jaw hulls
+     against everything but the object), the lift pose (jaws closed on the object) and the approach / lift legs have min signed distance >= clearance.CLEARANCE_MIN to every other
+     geom, same-arm link pairs included (backends/pick_clearance.py).  A leg is sampled in joint space and certified between samples: a segment passes when
+     min(slack at its ends) - D/2 >= 0, D = PickClearance.motion_bound (MODEL), else it is bisected up to cfg.leg_refine_max and refused;
+  5. wide objects (no single-arm fit): two side grasps on opposite vertical faces, one arm each, jaws closed, finger tips one clearance short of the faces (squeeze), both arms
+     checked jointly.
+Best plan = largest certified min clearance, then largest min joint-limit margin, then the generation order (deterministic).
+Open items (not fixed here): no leg from the arm's current pose to the pre-grasp; during the lift the box follows the TCP translation only (its rotation, 0.5 deg measured,
+is ignored); cylinder hulls are inscribed (a cylinder's hull is inside the cylinder by up to 0.86 % of its radius).
 
 Not reused: planners/approach.py (its input is the closed-chain tab-weld problem `inp`; there is no one-arm object to plan against).
 """
@@ -58,7 +64,7 @@ class PickCfg:
     payload_split: float = 0.5                      # USER 2026-12-09 ("approved for all of those"): a two-arm squeeze shares the hi mass equally (the split of a squeezed object is statically indeterminate)
     standoff_m: float = 0.10                        # USER 2026-12-09 ("approved for all of those"): pre-grasp distance back along the approach axis (finger tips reach +0.053 m past the TCP, nyu_gripper)
     lift_m: float = 0.10                            # USER 2026-12-09 ("approved for all of those"): straight-up lift after the grasp
-    leg_step_rad: float = 0.05                      # USER 2026-12-09 ("approved for all of those"): max joint change between two clearance samples of a joint-space leg (infinity norm)
+    leg_step_rad: float = 0.05                      # USER 2026-12-09 ("approved for all of those"): max joint change between two clearance samples of a joint-space leg (infinity norm): the INITIAL step, refined where the sound test needs it (leg_refine_max)
     psi_step_deg: float = 5.0                       # USER 2026-12-09 ("approved for all of those"): arm-angle grid of the IK enumeration (srs_ik default is 2 deg; 5 deg is the search-time trade-off)
     joint_margin_min_rad: float = 0.05              # USER 2026-12-09 ("approved for all of those"): a solution must stay this far (about 3 deg) inside every joint limit at the pre-grasp, grasp and lift poses
     ik_keep: int = 6                                # USER 2026-12-09 ("approved for all of those"): per candidate and arm, the full check (pre-grasp, lift, legs) runs on the first this many IK solutions (best joint margin first) whose grasp pose clears (search budget)
