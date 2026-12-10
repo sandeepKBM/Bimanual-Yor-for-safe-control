@@ -31,6 +31,8 @@ FAIL_HELP = {                                                     # skill / plan
     "TIMEOUT": ("The arm did not reach its goal in time.", "Rescan and select again; move the base closer if it repeats."),
     "CANCELLED": ("The pick was cancelled.", "Rescan and select again."),
     "PLAN_ERROR": ("The planner failed.", "Rescan and select again."),
+    "NO_GRASP_FIT": ("No grasp fits this object.", "Select another object."),
+    "PAYLOAD": ("The object is too heavy for the arm.", "Select another object."),
     "INFEASIBLE": ("This object cannot be picked.", "Select another object."),
     "UNAVAILABLE": ("The object is no longer in the scan.", "Rescan and select again."),
 }
@@ -44,6 +46,7 @@ def fail_help(error):
     msg, act = FAIL_HELP.get(code, ("The pick failed.", "Rescan and select again."))
     return dict(code=code, message=msg, action=act)
 PROP_KEYS = ("id", "label", "box2d", "mode", "arm", "feasible", "why")
+NERO_PROP_KEYS = ("check", "refusal")             # arms=nero: feasible is None until the planner ran ("unchecked"), then True / False with the refusal code and reason
 
 
 def zero_cmd(cmd, motion_only=True):
@@ -157,7 +160,7 @@ class PickLink:
         prop = next((p for p in self.ps.proposals() if p.get("id") == obj_id), None)
         if prop is None:
             return self._reject(f"no proposal {obj_id}")
-        if not prop.get("feasible"):
+        if prop.get("feasible") is False or "feasible" not in prop:
             return self._reject(f"infeasible: {prop.get('why', '')}")
         if self.is_stale(sim.pose(), sim.lift_actual()):
             return self._reject("stale proposals: scan again")
@@ -213,10 +216,10 @@ class PickLink:
 
     def telemetry(self, pose, lift_h, ep_state=None, enabled=True):
         st = self.ps.state()
-        props = [{k: p.get(k) for k in PROP_KEYS} for p in st.get("proposals", [])]
+        props = [{k: p.get(k) for k in PROP_KEYS + tuple(k for k in NERO_PROP_KEYS if k in p)} for p in st.get("proposals", [])]
         stale = self.is_stale(pose, lift_h)
         ready = bool((ep_state is None or ep_state == "ACTIVE") and enabled and st.get("status") in SELECTABLE
-                     and any(p["feasible"] for p in props) and not stale)
+                     and any(p["feasible"] is not False for p in props) and not stale)
         return clean(dict(status=st.get("status"), selected=st.get("selected"), error=st.get("error"), error_help=fail_help(st.get("error")) if st.get("status") == "failed" else None,
                           scanning=bool(self.ps.propose_busy()), skill=st.get("skill"), proposals=props,
                           frame=list(FRAME), snap_pose=None if self.snap_pose is None else list(self.snap_pose), stale=stale, ready_to_pick=ready,

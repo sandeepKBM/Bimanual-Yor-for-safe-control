@@ -19,6 +19,7 @@ TRAY_LOCAL = (0.45, -0.21, 0.85)          # tray centre: ~0.45 m ahead, 0.85 m h
 TRAY_HX, TRAY_HY = 0.15, 0.10
 INSET = 0.012
 FINGER_OPEN = 0.35                        # opening fraction at hold (earlier form: 17.5 mm of 50 mm per-finger travel)
+HOLD_MIN_H = 0.05                         # MODEL/ASSUMED hold pair: min arm-arm proxy clearance h of set_hold_state (the one number; backends/house/teleop/scene.py reads it from here)
 HOLD_MODES = {"side": ((0.0, -1.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))}   # left approach, right approach, jaw axis
 
 
@@ -185,7 +186,7 @@ def capture_weld(m, d, eq_name, body1, body2):
     d.eq_active[eq] = 1
 
 
-def set_hold_state(m, d, tray_local=TRAY_LOCAL, finger=FINGER_OPEN, q_post=None, min_h=0.05, n_sol=24, seeds=100, verbose=False):
+def set_hold_state(m, d, tray_local=TRAY_LOCAL, finger=FINGER_OPEN, q_post=None, min_h=HOLD_MIN_H, n_sol=24, seeds=100, verbose=False):
     """IK both arms to pinch the tray's two short rims, place tray level between the hands and the ball on it, capture
     both weld relposes (zero initial violation) and activate them.  Picks, among converged IK pairs with zero contacts and
     arm-arm proxy h >= min_h, the pair with the largest joint-limit margin.  Returns info dict."""

@@ -25,9 +25,11 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import mujoco
 
+from world_model.v2.backends.house import arms as AR
 from world_model.v2.checks.house.pick import assign as A
 from world_model.v2.planners.house.pick import planner as PL
 from world_model.v2.planners.house.pick import propose as PR
+from world_model.v2.planners.house.pick import nero_plan as NP
 from world_model.v2.executor.house.pick import skill as SK
 
 OUT_DIR = os.environ.get("PICK_OUT", "/data/local/ss5772/molmospaces/pick")
@@ -52,6 +54,8 @@ def _jsonable(o):
 class PickSession:
     def __init__(self, planner="rule", backend="mock", mock_labels=None, W=PR.W_DEF, H=PR.H_DEF, log=None, out_dir=None, vlm_timeout_s=10.0, seed=0, n_fuse=5, mock_policy="default"):
         self.log = log or (lambda *a: None)
+        self._nero = AR.arm_desc().kind == "nero"       # arms=nero: plan_pick plans (worker, on demand at select), the skill follows its legs; Piper: the old planner / skill
+        self._chk = {}                    # nero: id -> verdict of the planner for the CURRENT scan (dict(ok, code, why)); cleared when a new scan commits
         self.W, self.H, self.seed, self.n_fuse = W, H, seed, n_fuse
         self.out_dir = out_dir or OUT_DIR
         self.mock_labels = dict(mock_labels or {})           # MOCK only: {gt body name: label}; used by the mock labelling rule (documented privileged shortcut for offline tests)
@@ -155,6 +159,7 @@ class PickSession:
                 if snap.get("gen", self._prop_gen) != self._prop_gen:
                     return
                 self._props = props
+                self._chk = {}
                 self._props_pose = (*[float(v) for v in np.asarray(snap["base"], float)[:3]], float(snap["lift"]))
                 if self._sel is not None and self._status in ("idle", "failed") and not any(p["id"] == self._sel for p in props):
                     self._sel = None              # the selected object is gone from the new scan
@@ -212,12 +217,12 @@ class PickSession:
                 r["label"], r["label_conf"] = "object", 0.0
             self._events.append(f"labelling failed ({type(e).__name__}): labels = 'object'")
         # reach probes + VLM requests
-        scr = SK.Scratch(types_sim(snap))
+        scr = None if self._nero else SK.Scratch(types_sim(snap))
         for r in props:
             est = dict(extent=r["extent"], centroid=r["centroid"], yaw=r["yaw"])
             rule = A.assign(r["extent"], r["centroid"], r["yaw"])
             reach = {}
-            if rule.mode == "single":
+            if rule.mode == "single" and not self._nero:
                 for arm in SK.SIDES:
                     reach[arm] = SK.check_reach(scr, dict(extent=r["extent"], centroid=r["centroid"], yaw=r["yaw"], top_z=r["top_z"], base_z=r["base_z"]), "single", arm)
             r["_reach"] = reach
@@ -249,6 +254,13 @@ class PickSession:
                  planner=dict(source=d["source"], status=d["status"], rule=d["rule"].to_json(), vlm=d["vlm"], vetoed=d["vetoed"], reasons=d["reasons"],
                               fallback=d["fallback"], latency_s=d["latency_s"]))
         r["feasible"] = plan.mode != "infeasible"
+        if self._nero:                    # the planner (plan_pick) decides, on demand at select: None = unchecked; the old rule's mode / arm stay as advice
+            chk = self._chk.get(r["id"])
+            r["feasible"] = None if chk is None else bool(chk["ok"])
+            r["check"] = "unchecked" if chk is None else ("ok" if chk["ok"] else "refused")
+            r["refusal"] = None if chk is None or chk["ok"] else dict(code=chk["code"], why=chk["why"])
+            if chk is not None and not chk["ok"]:
+                r["why"] = f"{chk['code']}: {chk['why']}"
         r["_plan"] = plan
         return r
 
@@ -263,7 +275,8 @@ class PickSession:
         """start the pick of proposal `obj_id`.  False if unknown / busy."""
         with self._lock:
             tgt = next((p for p in self._props if p["id"] == obj_id), None)
-        if tgt is None or not tgt.get("feasible", True) or self._skill is not None and self._skill.state not in ("FAILED", "DONE_RELEASED") or (self._plan_fut is not None and not self._plan_fut.done() and self._plan_fut_gen == self._plan_gen):
+        infeasible = (tgt is not None and tgt.get("feasible") is False) if self._nero else (tgt is not None and not tgt.get("feasible", True))
+        if tgt is None or infeasible or self._skill is not None and self._skill.state not in ("FAILED", "DONE_RELEASED") or (self._plan_fut is not None and not self._plan_fut.done() and self._plan_fut_gen == self._plan_gen):
             return False                  # a plan job whose generation was discarded (cancel / reset) does not block: its result is ignored by _commit_plan
         with self._lock:
             self._plan_gen += 1
@@ -305,12 +318,18 @@ class PickSession:
                 self._events.append("plan discarded (cancelled)")
                 return                    # cancelled / superseded while queued: skip the work (the worker has one thread, so at most one discarded job is ever running)
         try:
-            scr = SK.Scratch(types_sim(snap))
+            scr = None if self._nero else SK.Scratch(types_sim(snap))
             self.refresh_decisions()
             cur = next((p for p in self.proposals_raw() if p["id"] == tgt["id"]), None)
             if cur is None:
                 raise SK.PlanError("UNAVAILABLE", "the object is no longer in the proposals")
             plan = cur["_plan"]
+            if self._nero:
+                wp = self._plan_nero(cur, plan, snap)
+                info = dict(arms=list(wp.arms), plan_ms=round((time.time() - t0) * 1000, 1), ik=_jsonable(wp.ik), grasp=wp.ik.get("label"))
+                if self._commit_plan(gen, _wp=wp, _plan_info=info, _status="ready"):
+                    self._t["plan_ms"] = info["plan_ms"]
+                return
             obj = dict(extent=tgt["extent"], centroid=tgt["centroid"], yaw=tgt["yaw"], top_z=tgt["top_z"], base_z=tgt["base_z"])
             if plan.mode == "infeasible":
                 raise SK.PlanError("INFEASIBLE", plan.why)
@@ -332,6 +351,21 @@ class PickSession:
             import traceback
             self._commit_plan(gen, _status="failed", _error=f"PLAN_ERROR: {type(e).__name__}: {str(e)[:160]}")
             self.log(traceback.format_exc())
+
+    def _plan_nero(self, cur, plan, snap):
+        """worker thread: plan_pick (+ the transit leg) on a COPY of the snapshot -> NeroWaypoints; a PickRefusal -> the verdict is cached (the scan's `feasible` flag becomes False)
+        and the session fails with the planner's code and reason (UNREACHABLE | COLLISION | NO_GRASP_FIT | PAYLOAD)."""
+        m = snap["sim_m"]
+        d = mujoco.MjData(m)
+        mujoco.mj_copyData(d, m, snap["d"])
+        res = NP.plan_proposal(m, d, np.asarray(snap["base"], float), cur, cur.get("mass_est") or plan.mass_est)
+        ok = not isinstance(res, NP.PickRefusal)
+        with self._lock:
+            self._chk[cur["id"]] = dict(ok=ok, code=None if ok else res.code, why=None if ok else res.why)
+        self.refresh_decisions()
+        if not ok:
+            raise SK.PlanError(res.code, res.why)
+        return res
 
     def proposals_raw(self):
         with self._lock:
@@ -393,7 +427,8 @@ class PickSession:
                  timing=dict(self._t), events=self._events[-5:],
                  skill=None if sk is None else dict(sk.phase_info(), mode=sk.wp.mode, arms=list(sk.arms), furniture_contacts=sk.furniture_contacts))
         with self._lock:
-            d["proposals"] = [_jsonable({k: p[k] for k in ("id", "box2d", "label", "extent", "centroid", "mode", "arm", "grasp", "why", "feasible", "planner")}) for p in self._props]
+            keys = ("id", "box2d", "label", "extent", "centroid", "mode", "arm", "grasp", "why", "feasible", "planner") + (("check", "refusal") if self._nero else ())
+            d["proposals"] = [_jsonable({k: p[k] for k in keys}) for p in self._props]
         d["vlm_log_n"] = len(self.planner.records)
         return d
 

@@ -48,3 +48,25 @@ def test_lagging_fingers_on_an_object_still_hold(monkeypatch):
     states = run(sim, sk)
     assert states == ["TRANSIT", "APPROACH", "CLOSE", "LIFT", "HOLD"], (states, sk.fail)
     assert 0.045 < sk.gap_closed < 0.056
+
+
+# ---------------------------------------------------------------------------------------------- arms=nero (NYU gripper: nut lag, gap from the hinge angle)
+def test_nero_lagging_jaws_closing_on_nothing_is_no_grasp_not_slip():
+    from world_model.v2.core.config import override
+    from world_model.v2.tests.fast import test_state_machine_nero as TN
+    with override(arms="nero"):
+        sim = TN.NSim(obj_width=0.0)
+        sk = SK.PickSkill(sim, TN.make_nwp("single", ("right",)))
+        states = TN.run(sim, sk, until=("FAILED", "DONE_RELEASED"))
+    assert "LIFT" not in states and states[-1] == "FAILED" and sk.fail[0] == "NO_GRASP", (states, sk.fail)
+
+
+def test_nero_lagging_jaws_on_an_object_still_hold():
+    from world_model.v2.core.config import override
+    from world_model.v2.tests.fast import test_state_machine_nero as TN
+    with override(arms="nero"):
+        sim = TN.NSim(obj_width=0.055)
+        sk = SK.PickSkill(sim, TN.make_nwp("single", ("left",)))
+        states = TN.run(sim, sk)
+    assert states == ["TRANSIT", "APPROACH", "CLOSE", "LIFT", "HOLD"], (states, sk.fail)
+    assert abs(sk.gap_closed - 0.055) < 0.004

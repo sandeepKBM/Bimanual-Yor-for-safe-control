@@ -49,7 +49,7 @@ BASE_FOLLOW_TC = 0.01     # solref time constant of the root-follows-target weld
 # tray-frame x in [-0.07,-0.02], |y|<=0.07 is >=5 mm from both arms (the tray centre is 9 mm from the left arm).  The cup is placed at the
 # middle of that region, and cup-vs-arm clearance is checked explicitly in set_hold (info['cup_arm_clear_m']).
 CUP_TRAY_XY = (-0.045, 0.0)
-HOLD_MIN_H = 0.05          # NERO hold pair: min arm-arm proxy clearance h (nero/ik.set_hold_state min_h default)
+from world_model.v2.nero.ik import HOLD_MIN_H      # NERO hold pair: min arm-arm proxy clearance h (nero/ik.set_hold_state min_h default; one number, read from there)
 
 
 # ---------------------------------------------------------------------------------------------- scene registry

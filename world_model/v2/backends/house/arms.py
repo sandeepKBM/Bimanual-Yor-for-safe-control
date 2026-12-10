@@ -224,11 +224,12 @@ def ik_model(arm: ArmDesc):
 
 
 def apply_pick_limits(arm: ArmDesc) -> None:
-    """the pick assignment rule's jaw opening and per-arm payload from the arm row (no-op for Piper: the rule's module values ARE the Piper row)."""
-    if arm.kind == "piper":
-        return
+    """the pick assignment rule's jaw opening, per-arm payload and gripper force from the arm row (no-op for Piper: the rule's module values ARE the Piper row)."""
     from world_model.v2.checks.house.pick import assign as A
-    A.set_limits(arm.jaw_open_m, arm.payload_kg)
+    if arm.kind == "piper":
+        A.reset_limits()                       # the Piper literals (a no-op unless a nero scene set other limits earlier in this process)
+        return
+    A.set_limits(arm.jaw_open_m, arm.payload_kg, arm.gripper_force_n)
 
 
 def wrist_cam(arm: ArmDesc, side: str) -> str:

@@ -8,7 +8,9 @@ Distance = exact distance between the convex hulls of two geoms (robots.nero_arm
 (it returned 0.0 for separated mesh / box pairs in this repo, clearance.py).  A plane geom is a floor: distance = lowest hull point - plane z.
 Pairs checked (arm = the geoms of the bodies left_arm_* / right_arm_*, moving = the arms named in `arms`):
   moving geom vs every static collidable geom (table, obstacles, the base / lift bodies, the idle arm), except
-    * same-arm pairs, body pairs in the model's <contact><exclude> list, parent-child body pairs (the model's own filters);
+    * body pairs in the model's <contact><exclude> list and parent-child body pairs (the model's own filters);
+  moving geom vs a geom of the SAME arm: every pair of bodies that are not the same body and not parent-child (MuJoCo excludes these pairs from contact, the planner does not;
+    STRUCTURAL_SAME_ARM lists the pairs the model keeps closer than the clearance at every sampled configuration; the two jaws of one hand are exempt from each other);
     * the geoms of the TARGET object (named body / geom in the model, or the geoms inside the analytic target box), which are replaced by the analytic target box;
   moving geom vs the other moving arm;
   moving geom vs the analytic target box: every geom (target="all") or every geom except the gripper jaws (target="no_fingers": the jaws may touch the object at the grasp);
@@ -27,8 +29,24 @@ from world_model.v2.robots.nero_arm import nyu_gripper as NG
 
 CLEARANCE_MIN = CL.CLEARANCE_MIN     # ASSUMED 5 mm (robots/nero_arm/clearance.py); re-exported so planners/ reads it through backends/
 
+PEN_TOL_M = 1e-6         # numerical: a jaw-vs-object distance above -PEN_TOL_M is "touching, not penetrating" (hull distances of exactly touching boxes carry ~1e-15 noise; GJK threshold 2e-5)
 DMAX_M = 0.10            # MODEL: distances above this are reported as DMAX_M (clearance._DMAX)
 _POLY_R_FACTOR = 1.0 / np.cos(0.15)   # MODEL: icosphere (3 subdivisions, max vertex-to-facet angle < 0.15 rad) circumscribed
+
+
+# MEASURED (600 uniform in-limit configurations of the right arm, seed 1, hull distance): link5-link7 separation max 1.07 mm, flange-link5 and flange-link6 always touching or
+# overlapping (max 0.0 mm).  These wrist hulls overlap by construction, so no configuration can show CLEARANCE_MIN between them; every other non-adjacent pair is checked.
+STRUCTURAL_SAME_ARM = frozenset({("link5", "link7"), ("flange", "link5"), ("flange", "link6")})   # body names without the "<side>_arm_" prefix
+
+_NUT_CACHE = {}
+
+
+def _theta_to_nut(th):
+    """nut position [m] that goes with jaw hinge angle th (nyu_gripper.THETA_POLY inverse), cached."""
+    k = round(float(th), 9)
+    if k not in _NUT_CACHE:
+        _NUT_CACHE[k] = float(G.theta_to_nut(min(float(th), float(np.polyval(np.asarray(NG.THETA_POLY)[::-1], NG.NUT_TRAVEL_M)))))     # the polynomial's own value at full nut travel caps the angle
+    return _NUT_CACHE[k]
 
 
 def jaw_gap_open(z=None):
@@ -137,6 +155,11 @@ class PickClearance:
         excl = {(int(s) >> 16, int(s) & 0xFFFF) for s in m.exclude_signature}
         self._skip = lambda b1, b2: (min(b1, b2), max(b1, b2)) in excl or m.body_parentid[b1] == b2 or m.body_parentid[b2] == b1 or b1 == b2
         self.hp = {g: hull_pts(m, g) for g in self.moving + self.static}
+        self.fingers = [g for g in self.moving if self.is_finger[g]]
+        self.jaw_theta = 0.0                            # jaw hinge angle [rad] applied by set_q to every planned arm (0 = open)
+        self.jaw_adr = {s_: ([int(m.joint(f"{s_}_arm_gripper_joint{k}").qposadr[0]) for k in (1, 2)], int(m.joint(f"{s_}_arm_gripper_nut").qposadr[0])) for s_ in ("left", "right")}
+        self.same_pairs = self._same_arm_pairs()
+        self._init_motion_bounds()
         self.Ws = {g: self._world(g) for g in self.static}
         self.cs = np.array([self.d.geom_xpos[g] for g in self.static]).reshape(-1, 3)
         self.rs = np.array([self.hp[g][1] for g in self.static])
@@ -145,6 +168,104 @@ class PickClearance:
             for g in self.static:
                 if self.side[g] is None and pts_dist(self.Pt, self.Ws[g], dmax=1.0) < support_tol_m:
                     self.supports.add(g)
+
+    # ------------------------------------------------------------------ same-arm pairs
+    def _same_arm_pairs(self):
+        """geom pairs of one arm to check against each other: different bodies, not parent-child, not the two jaws of the hand (they meet when the hand is closed by design),
+        not a STRUCTURAL_SAME_ARM body pair.  MuJoCo's own contact filter drops all of these, so nothing else checks them."""
+        m = self.m
+        out = []
+        for s_ in self.arms:
+            G = [g for g in self.moving if self.side[g] == s_]
+            for i, g in enumerate(G):
+                for h in G[i + 1:]:
+                    b1, b2 = int(m.geom_bodyid[g]), int(m.geom_bodyid[h])
+                    if b1 == b2 or m.body_parentid[b1] == b2 or m.body_parentid[b2] == b1:
+                        continue
+                    if self.is_finger[g] and self.is_finger[h]:
+                        continue
+                    n1, n2 = m.body(b1).name.split("arm_", 1)[1], m.body(b2).name.split("arm_", 1)[1]
+                    if (n1, n2) in STRUCTURAL_SAME_ARM or (n2, n1) in STRUCTURAL_SAME_ARM:
+                        continue
+                    out.append((g, h))
+        return out
+
+    # ------------------------------------------------------------------ motion bounds (MODEL, config independent)
+    def _init_motion_bounds(self):
+        """rho[side] = (geoms, matrix (n_geom x 7)): rho[g, j] bounds the distance of every hull vertex of geom g from the axis of arm joint j for ANY configuration
+        (0 when joint j does not move g).  MODEL: triangle inequality along the kinematic chain of the compiled model: |jnt_pos of joint j| + sum of the body offsets |body_pos|
+        from joint j's body down to g's body + the largest vertex distance from g's body origin.  A configuration change dq moves every vertex of g by <= sum_j |dq_j| rho[g, j]
+        (a rotation by dq about an axis moves a point by <= |dq| x its distance from the axis)."""
+        m = self.m
+        self.rho, self.rho_tcp = {}, {}
+
+        def chain_len(b, jb):
+            """|jnt_pos| excluded; sum of |body_pos| from body b up to (not including) body jb; None when jb is not an ancestor-or-self of b."""
+            tot, c = 0.0, b
+            while c != jb:
+                if c == 0:
+                    return None
+                tot += float(np.linalg.norm(m.body_pos[c]))
+                c = int(m.body_parentid[c])
+            return tot
+        for s_ in self.arms:
+            jn = [m.joint(f"{s_}_arm_joint{i}") for i in range(1, 8)]
+            jb = [int(j.bodyid[0]) for j in jn]
+            jp = [float(np.linalg.norm(m.jnt_pos[j.id])) for j in jn]
+            G = [g for g in self.moving if self.side[g] == s_]
+            R = np.zeros((len(G), 7))
+            for gi, g in enumerate(G):
+                P, _ = self.hp[g]
+                Rg = np.zeros(9)
+                mujoco.mju_quat2Mat(Rg, m.geom_quat[g])
+                vd = float(np.linalg.norm(P @ Rg.reshape(3, 3).T + m.geom_pos[g], axis=1).max())
+                for j in range(7):
+                    L = chain_len(int(m.geom_bodyid[g]), jb[j])
+                    if L is not None:
+                        R[gi, j] = jp[j] + L + vd
+            self.rho[s_] = (G, R)
+            site = m.site(f"{s_}_arm_ee_grasp")
+            tb = int(site.bodyid[0])
+            self.rho_tcp[s_] = np.array([(jp[j] + chain_len(tb, jb[j]) + float(np.linalg.norm(site.pos))) if chain_len(tb, jb[j]) is not None else 0.0 for j in range(7)])
+
+    def motion_bound(self, qa, qb, tcp_arm=None):
+        """upper bound [m] on how far any checked hull vertex can move between the joint vectors qa and qb (dicts side -> (7,)) along the joint-space straight line, summed over the
+        planned arms (two arms: the bound on their RELATIVE motion is the sum of both); tcp_arm: a TCP that carries the target box adds that arm's TCP bound once more."""
+        tot = 0.0
+        for s_ in self.arms:
+            if s_ not in qa:
+                continue
+            dq = np.abs(np.asarray(qb[s_], float) - np.asarray(qa[s_], float))
+            tot += float((self.rho[s_][1] @ dq).max())
+        if tcp_arm is not None and tcp_arm in qa:
+            tot += float(self.rho_tcp[tcp_arm] @ np.abs(np.asarray(qb[tcp_arm], float) - np.asarray(qa[tcp_arm], float)))
+        return tot
+
+    def finger_sweep_radius(self):
+        """largest distance [m] of any finger hull vertex from its hinge axis (exact: the hinge is fixed in the finger body); a jaw rotation dtheta moves a vertex <= radius x dtheta."""
+        m, r = self.m, 0.0
+        for g in self.fingers:
+            b = int(m.geom_bodyid[g])
+            j = [jj for jj in range(m.njnt) if m.jnt_bodyid[jj] == b][0]
+            ax, jp = m.jnt_axis[j], m.jnt_pos[j]
+            P, _ = self.hp[g]
+            Rg = np.zeros(9)
+            mujoco.mju_quat2Mat(Rg, m.geom_quat[g])
+            Q = P @ Rg.reshape(3, 3).T + m.geom_pos[g] - jp
+            r = max(r, float(np.linalg.norm(Q - np.outer(Q @ ax, ax), axis=1).max()))
+        return r
+
+    def set_jaw(self, theta):
+        """hinge angle [rad] of both jaws of every planned arm from now on (0 = open, nyu_gripper.THETA_MAX_RAD = closed); the nut follows (nyu_gripper.THETA_POLY)."""
+        self.jaw_theta = float(theta)
+
+    def _apply_jaw(self, qpos):
+        th = self.jaw_theta
+        u = 0.0 if th <= 0.0 else _theta_to_nut(th)
+        for s_ in self.arms:
+            (a1, a2), an = self.jaw_adr[s_]
+            qpos[a1] = qpos[a2] = th
+            qpos[an] = u
 
     # ------------------------------------------------------------------
     def name(self, g):
@@ -183,10 +304,14 @@ class PickClearance:
                     out.add(g)
         return out
 
-    def hand_extents(self, side):
+    def hand_extents(self, side, theta=0.0):
         """(palm_front_rel, tip_rel) [m] along the ee_grasp site's z axis, relative to the site: the front of the palm (largest z of the gripper_base geoms) and the
-        fingertips (largest z of the finger geoms, jaws open).  MODEL: read from the compiled collision hulls, not hand-typed."""
+        fingertips (largest z of the finger geoms) at jaw angle theta (0 = open).  MODEL: read from the compiled collision hulls, not hand-typed."""
         m = self.m
+        keep = self.jaw_theta
+        self.set_jaw(theta)
+        self.set_q({})
+        self.jaw_theta = keep
         site = m.site(f"{side}_arm_ee_grasp").id
         p, zt = self.d.site_xpos[site].copy(), self.d.site_xmat[site].reshape(3, 3)[:, 2].copy()
         palm, tip = -np.inf, -np.inf
@@ -199,57 +324,108 @@ class PickClearance:
                 palm = max(palm, float(zs.max()))
             elif "finger" in bn:
                 tip = max(tip, float(zs.max()))
+        self.set_q({})
         return palm, tip
+
+    def jaw_center_y(self, side, z_rel=0.0):
+        """lateral offset [m] of the midpoint between the two jaw pads from the ee_grasp site, along the site's y axis (the closing axis), at depth z_rel along the approach axis,
+        jaws open.  MODEL: the inner (pad) surface of each jaw is the extreme y of the convex hull of its collision pieces at that depth (LP over the hull vertices); read from the
+        compiled hulls.  A site on the mid-plane gives 0; the compiled NYU jaws sit +1.1 mm off."""
+        from scipy.optimize import linprog
+        m = self.m
+        keep = self.jaw_theta
+        self.jaw_theta = 0.0
+        self.set_q({})
+        self.jaw_theta = keep
+        site = m.site(f"{side}_arm_ee_grasp").id
+        p, R = self.d.site_xpos[site].copy(), self.d.site_xmat[site].reshape(3, 3).copy()
+        ys = {1: [], 2: []}
+        for g in self.fingers:
+            if self.side[g] != side:
+                continue
+            k = 1 if m.body(m.geom_bodyid[g]).name.endswith("finger1") else 2
+            ys[k].append((self._world(g) - p) @ R)
+
+        def slice_y(L, sign):
+            n = len(L)
+            r = linprog(sign * L[:, 1], A_eq=np.vstack([np.ones(n), L[:, 2]]), b_eq=[1.0, z_rel], bounds=[(0, None)] * n)
+            return r.fun * sign if r.success else None
+        a = [v for v in (slice_y(L, +1) for L in ys[1]) if v is not None]     # finger1 sits at +y: its inner surface = the smallest y
+        b = [v for v in (slice_y(L, -1) for L in ys[2]) if v is not None]     # finger2 sits at -y: its inner surface = the largest y
+        self.set_q({})
+        return float(0.5 * (min(a) + max(b)))
 
     def tcp(self, qs, side):
         """world position (3,) of the ee_grasp site of `side` at joint vectors qs."""
         self.set_q(qs)
         return self.d.site_xpos[self.m.site(f"{side}_arm_ee_grasp").id].copy()
 
-    def finger_target_min(self, qs, target_shift=None, depth=True):
-        """min distance [m] of the gripper jaws vs the analytic target box (negative = penetration); DMAX when there is no target."""
+    def finger_target_min(self, qs, target_shift=None, depth=True, per_finger=False, side=None):
+        """min SIGNED distance [m] of the gripper jaws vs the analytic target box (negative = penetration depth; depth=True computes it, depth=False returns 0.0 for a touching or
+        penetrating pair); DMAX when there is no target.  per_finger=True -> {finger1: d, finger2: d} (min over the planned arms and the finger's collision pieces).
+        side: only the jaws of that arm."""
         if self.Pt is None:
-            return self.dmax
+            return {"finger1": self.dmax, "finger2": self.dmax} if per_finger else self.dmax
         self.set_q(qs)
         Pt = self.Pt + (0.0 if target_shift is None else np.asarray(target_shift, float))
-        return float(min([pts_dist(self._world(g), Pt, self.dmax, depth) for g in self.moving if self.is_finger[g]] or [self.dmax]))
+        if per_finger:
+            out = {"finger1": self.dmax, "finger2": self.dmax}
+            for g in [g for g in self.fingers if side is None or self.side[g] == side]:
+                k = "finger1" if self.m.body(self.m.geom_bodyid[g]).name.endswith("finger1") else "finger2"
+                out[k] = min(out[k], float(pts_dist(self._world(g), Pt, self.dmax, depth)))
+            return out
+        return float(min([pts_dist(self._world(g), Pt, self.dmax, depth) for g in self.fingers if side is None or self.side[g] == side] or [self.dmax]))
 
     def set_q(self, qs):
         for s in self.arms:
             self.d.qpos[self.qadr[s]] = qs[s] if s in qs else self.q0[s]
+        self._apply_jaw(self.d.qpos)
         mujoco.mj_kinematics(self.m, self.d)
 
     # ------------------------------------------------------------------
-    def measure(self, qs, target="all", target_shift=None, target_vs_static=False, depth=True):
+    def measure(self, qs, target="all", target_shift=None, target_vs_static=False, depth=True, fingers_only=False):
         """min signed distance [m] and its geom-name pair at joint vectors qs = {side: q (7,)} (arms not listed stay at their snapshot pose).  depth=False: a touching or
-        penetrating pair counts as 0.0 (no penetration depth computed): exact for every positive distance, fast for the pass / fail searches."""
+        penetrating pair counts as 0.0 (no penetration depth computed): exact for every positive distance, fast for the pass / fail searches.
+        target="none": no moving-vs-target row.  fingers_only=True: only the gripper jaws are the moving geoms (the jaw-closing sweep: the rest of the arm stands still)."""
         self.set_q(qs)
         dmax = self.dmax
         best, pair = dmax, None
         shift = np.zeros(3) if target_shift is None else np.asarray(target_shift, float)
-        Pt = None if self.Pt is None else self.Pt + shift
-        Wm = {g: self._world(g) for g in self.moving}
-        for g in self.moving:                                                  # floor planes
+        Pt = None if (self.Pt is None or target == "none") else self.Pt + shift
+        mov = self.fingers if fingers_only else self.moving
+        Wm = {g: self._world(g) for g in mov}
+        for g in mov:                                                          # floor planes
             for gf, zf in self.floors:
                 v = float(Wm[g][:, 2].min()) - zf
                 if v < best:
                     best, pair = v, (self.name(g), self.name(gf))
-        cm = np.array([self.d.geom_xpos[g] for g in self.moving])
-        rm = np.array([self.hp[g][1] for g in self.moving])
+        cm = np.array([self.d.geom_xpos[g] for g in mov])
+        rm = np.array([self.hp[g][1] for g in mov])
         # moving vs static
         if len(self.static):
             D = np.linalg.norm(cm[:, None, :] - self.cs[None, :, :], axis=2) - rm[:, None] - self.rs[None, :]
             for i, j in zip(*np.nonzero(D < best)):
-                g, h = self.moving[i], self.static[j]
+                g, h = mov[i], self.static[j]
                 if self._skip(int(self.m.geom_bodyid[g]), int(self.m.geom_bodyid[h])):
                     continue
                 v = pts_dist(Wm[g], self.Ws[h], dmax, depth)
                 if v < best:
                     best, pair = v, (self.name(g), self.name(h))
+        # a moving geom vs another geom of its own arm (non-adjacent bodies)
+        for g, h in self.same_pairs:
+            if self.side[g] not in qs:                                         # an arm that is not being moved stands at its snapshot pose: its own pairs are not part of this plan
+                continue
+            if fingers_only and not (self.is_finger[g] or self.is_finger[h]):
+                continue
+            if np.linalg.norm(self.d.geom_xpos[g] - self.d.geom_xpos[h]) - self.hp[g][1] - self.hp[h][1] >= best:
+                continue
+            v = pts_dist(self._world(g), self._world(h), dmax, depth)
+            if v < best:
+                best, pair = v, (self.name(g), self.name(h))
         # moving arm vs the other moving arm
         if len(self.arms) == 2:
-            L = [g for g in self.moving if self.side[g] == "left"]
-            R = [g for g in self.moving if self.side[g] == "right"]
+            L = [g for g in mov if self.side[g] == "left"]
+            R = [g for g in mov if self.side[g] == "right"]
             for g in L:
                 for h in R:
                     if np.linalg.norm(self.d.geom_xpos[g] - self.d.geom_xpos[h]) - self.hp[g][1] - self.hp[h][1] >= best:
@@ -263,7 +439,7 @@ class PickClearance:
         if Pt is not None:
             tc = Pt.mean(axis=0)
             tr = float(np.linalg.norm(Pt - tc, axis=1).max())
-            for i, g in enumerate(self.moving):
+            for i, g in enumerate(mov):
                 if target == "no_fingers" and self.is_finger[g]:
                     continue
                 if np.linalg.norm(cm[i] - tc) - rm[i] - tr >= best:
