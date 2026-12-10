@@ -24,6 +24,8 @@ SCAN_LIFT_M = 0.0                  # ASSUMED (new 2026-12-09, needs the user's O
                                    # stand-off (stand-off lift 0.257 m, NERO hands held) that saw the cube and the bottle in full: lift 0.0 -> narrow sides 5.4 / 4.5 cm, 0.1 -> 5.1 / 4.4 cm (true 5.0 / 4.8);
                                    # at 0.257 -> 1.1 / 2.5 cm (the held hands cover the props), 0.4 -> 3.6 / 4.3 cm.  See the 12-09 report for the other stand-offs.
 SCAN_LIFT_TOL_M = 0.005            # ASSUMED: the lift counts as arrived within this of its target
+SCAN_STALL_DLIFT_M = 0.0002        # ASSUMED (new): the lift moved less than this in a tick while commanded ...
+SCAN_STALL_TICKS = 150             # ASSUMED (new): ... for this many ticks (3 s of sim time) = stalled
 SCAN_LIFT_VMAX = 0.06              # [m/s] the shield's own lift clamp (teleop/sim.py LIFT_V_MAX 0.12, shield clamps to 0.06)
 RUNNING = ("planning", "ready", "executing", "cancelling", "recovering")        # `ready` = plan done, skill not yet instantiated
 INTERLOCK = ("planning", "ready", "executing", "cancelling", "recovering")      # statuses that zero the operator's motion (PROTOCOL 2; `ready` too: the skill starts in this tick's ps.step and expects a still base)
@@ -90,6 +92,7 @@ class PickLink:
         self.ps = session
         self.scan_lift = None if scan_lift is None else float(scan_lift)   # None = scan at the lift the operator has (default).  Else: lower the lift to this value, scan, return it (see _scan_step)
         self._scan = None                # None | dict(phase=down|scan|up, back=<lift to return to>)
+        self.scan_note = ""               # why the scan lift sequence deviated (stall), shown in the telemetry
         self._lift = 0.0                 # sim.lift_actual() as of this tick
         self.reach = reach               # reach_query.ReachQuery or None (read-only "can I pick it from here?" planner on a copy of the sim)
         self.path = path                 # path_query.PathQuery or None (read-only "is the path to <surface> clear?" route check on a copy of the shield grid)
@@ -223,6 +226,7 @@ class PickLink:
             return self._reject(why)
         if self.scan_lift is not None and abs(sim.lift_actual() - self.scan_lift) > SCAN_LIFT_TOL_M:
             self._lift = float(sim.lift_actual())
+            self.scan_note = ""
             self._scan = dict(phase="down", back=self._lift)        # lift first; the scan itself starts in _scan_step once it arrived
         else:
             self._req_odo = tuple(self._odo)
@@ -235,16 +239,23 @@ class PickLink:
         sc = self._scan
         if sc is None:
             return
+        prev = self._lift
         self._lift = float(sim.lift_actual())
+        moving = sc["phase"] in ("down", "up")
+        sc["still"] = sc.get("still", 0) + 1 if moving and abs(self._lift - prev) < SCAN_STALL_DLIFT_M else 0
+        stalled = sc["still"] >= SCAN_STALL_TICKS             # the lift cannot go on (a hand on the furniture, the shield): scan where it is / stay where it is
+        if stalled:
+            sc["still"] = 0
+            self.scan_note = f"lift stalled at {self._lift:.3f} m going {sc['phase']} (target {self.scan_lift if sc['phase'] == 'down' else sc['back']:.3f})"
         if not enabled and sc["phase"] in ("down", "scan"):
             sc["phase"] = "up"                                    # disarmed: go back, no scan
-        if sc["phase"] == "down" and abs(self._lift - self.scan_lift) <= SCAN_LIFT_TOL_M:
+        if sc["phase"] == "down" and (abs(self._lift - self.scan_lift) <= SCAN_LIFT_TOL_M or stalled):
             self._req_odo = tuple(self._odo)
             self.ps.propose(sim, blocking=False)
             sc["phase"] = "scan"
         elif sc["phase"] == "scan" and not self.ps.propose_busy():
             sc["phase"] = "up"
-        elif sc["phase"] == "up" and abs(self._lift - sc["back"]) <= SCAN_LIFT_TOL_M:
+        elif sc["phase"] == "up" and (abs(self._lift - sc["back"]) <= SCAN_LIFT_TOL_M or stalled):
             self._scan = None
 
     def _select(self, sim, obj_id, enabled, ep_state, ready):
@@ -308,6 +319,7 @@ class PickLink:
         self.ps.reset()
         self.snap_pose, self.last_reject, self.status = None, "", "idle"
         self._scan = None
+        self.scan_note = ""
         self._touched, self._seen_pose, self._seen_serial, self._scan_odo, self._req_odo = False, None, None, (0.0, 0.0), tuple(self._odo)
 
     def on_disconnect(self):
@@ -343,7 +355,7 @@ class PickLink:
                           frame=list(FRAME), snap_pose=None if self.snap_pose is None else list(self.snap_pose), stale=stale, stale_reason=why, ready_to_pick=ready,
                           growth=None if g is None else dict(xy_mm=round(g["xy"] * 1e3, 2), z_mm=round(g["z"] * 1e3, 2), path_m=round(g["d"], 3), rot_rad=round(g["th"], 4), absorb_mm=BE.ABSORB_M * 1e3,
                                                                pose_source=self._pose_source),
-                          last_reject=self.last_reject, backend=st.get("backend"), planner=st.get("planner")))
+                          last_reject=self.last_reject, scan_note=self.scan_note, backend=st.get("backend"), planner=st.get("planner")))
 
     def close(self):
         if self.reach is not None:

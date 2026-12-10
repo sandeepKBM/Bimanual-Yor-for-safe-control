@@ -363,7 +363,7 @@ def test_telemetry_keys_ready_flag_and_json():
     assert t["proposals"] == [] and t["ready_to_pick"] is False and t["snap_pose"] is None and t["frame"] == [640, 360]
     scan(link, sim)
     t = link.telemetry(sim.pose(), sim.lift, "ACTIVE", True)
-    assert set(t) == {"status", "selected", "error", "skill", "proposals", "frame", "snap_pose", "stale", "stale_reason", "growth", "ready_to_pick", "last_reject", "backend", "planner", "error_help", "scanning"}
+    assert set(t) == {"status", "selected", "error", "skill", "proposals", "frame", "snap_pose", "stale", "stale_reason", "growth", "scan_note", "ready_to_pick", "last_reject", "backend", "planner", "error_help", "scanning"}
     assert set(t["proposals"][0]) == {"id", "label", "box2d", "mode", "arm", "feasible", "why"} and t["proposals"][0]["box2d"] == [10, 20, 30, 40]
     assert t["ready_to_pick"] is True and t["stale"] is False and t["snap_pose"] == [1.0, 2.0, 0.5, 0.30]
     assert link.telemetry(sim.pose(), sim.lift, "IDLE", True)["ready_to_pick"] is False
@@ -453,3 +453,19 @@ def test_scan_lift_sequence_records_scan_lift_and_leaves_the_stale_rule_alone():
     ps2, sim2 = FakePS(), FakeSim(); sim2.lift = 0.0
     link2 = PL.PickLink(ps2, scan_lift=0.0); link2.enqueue_propose(); tick(link2, sim2)
     assert ps2.calls == [("propose", False)] and link2._scan is None
+
+
+def test_scan_lift_stall_scans_where_the_lift_stopped_and_gives_up_returning():
+    """a hand on the furniture can stop the lowering (h5 dining: the lift never reached 0.0): after 3 s of no motion the scan runs at the reached lift; a stalled return ends the sequence."""
+    ps, sim = FakePS(), FakeSim()
+    link = PL.PickLink(ps, scan_lift=0.0)
+    link.enqueue_propose(); tick(link, sim)
+    sim.lift = 0.036
+    for _ in range(PL.SCAN_STALL_TICKS + 2):
+        tick(link, sim)
+    assert ps.calls and ps.calls[0] == ("propose", False) and ps.pose[3] == 0.036 and "stalled" in link.scan_note
+    tick(link, sim)
+    assert link._scan["phase"] == "up"
+    for _ in range(PL.SCAN_STALL_TICKS + 2):
+        tick(link, sim)                                                    # the return does not move either
+    assert link._scan is None
