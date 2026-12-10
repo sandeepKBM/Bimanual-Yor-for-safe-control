@@ -47,7 +47,7 @@ class Slot:
 
 
 H5_SURFACES = (
-    Surface("worktop", "countertop_6f83bf98a0d31e0a17ac0680f34b5822_1_1_6", "S", 8.27),     # ASSUMED; was 8.20: at 8.20 the right finger sat 2.2 cm INSIDE a house wine bottle (xy 8.52, 4.37) at the hold pose.  8.27 is the first 1 cm step with the right hull >= PICK_D_WALL_DOCK (1.4 cm) from it (left hull 10 cm)
+    Surface("worktop", "countertop_6f83bf98a0d31e0a17ac0680f34b5822_1_1_6", "S", 8.27),     # MODEL-tested: least lateral shift that clears every house object by PICK_D_WALL_DOCK at the hold pose (test_pick_wall_shield / placement tests).  ASSUMED; was 8.20: at 8.20 the right finger sat 2.2 cm INSIDE a house wine bottle (xy 8.52, 4.37) at the hold pose.  8.27 is the first 1 cm step with the right hull >= PICK_D_WALL_DOCK (1.4 cm) from it (left hull 10 cm)
     Surface("worktop_w", "countertop_6f83bf98a0d31e0a17ac0680f34b5822_1_1_6", "S", 7.25),     # same counter, 0.95 m west: the one clear patch the basket fits
     Surface("dining", "diningtable_15d4d7c88896632c7f36ae642a41eb46_1_1_7", "E", 0.65),
     Surface("chest", "chestofdrawers_225f54a370e2dcb9eac1e8f4d57329b1_1_1_7", "E", 2.25),
@@ -64,7 +64,7 @@ PLACEMENT = {
         surfaces=H5_SURFACES,
         props={
             "pp_bottle": Slot("worktop", 0.52, -0.57),       # ASSUMED; was -0.64 with the stand-off at u = 8.20: +0.07 keeps its WORLD position (at -0.64 it would stand 7 cm further east, x 8.91, off the flat top)
-            "pp_cube": Slot("worktop", 0.55, 0.21),       # ASSUMED; was 0.28 (world x 7.92).  With the stand-off 7 cm east the mock perception no longer proposes the cube at lat 0.24-0.28 (world 7.99-8.03, 14 cm from a pepper shaker and a vase); at 0.21 (world 8.06) it does
+            "pp_cube": Slot("worktop", 0.55, 0.21),       # USER 2026-12-09 ("move and see"): kept at lat 0.21 to test perception and pick.  ASSUMED; was 0.28 (world x 7.92).  With the stand-off 7 cm east the mock perception no longer proposes the cube at lat 0.24-0.28 (world 7.99-8.03, 14 cm from a pepper shaker and a vase); at 0.21 (world 8.06) it does
             "pp_basket": Slot("worktop_w", 0.63, -0.21),     # the basket set replaces the crate; no other counter/dining/chest patch holds 22 x 34 cm clear of the house clutter (63 cm ahead: 8 cm beyond the table layout)
             "pp_mug": Slot("dining", 0.40, 0.31),            # the dining top is an octagon with a bowl and a remote on it: only a small prop fits
             "pp_crate": Slot("chest", 0.54, -0.22),

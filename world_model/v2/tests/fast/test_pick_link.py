@@ -385,3 +385,16 @@ def test_recovering_is_interlocked_not_selectable_and_not_ready_and_stop_paths_d
     link.enqueue_select(1)
     tick(link, sim)
     assert [c for c in ps.calls if c[0] == "request"]                                    # retry accepted
+
+
+def test_scan_committed_between_ticks_is_not_stale_in_telemetry():
+    """the scan worker commits boxes + their pose after pre_tick cached snap_pose; the telemetry of that same tick must carry both (it used to show boxes with
+    snap_pose None and stale=True for one tick, so the smoke client saw 'stale' right after a scan at a stand-off)."""
+    link, ps, sim = make()
+    tick(link, sim)                                                        # cached snap_pose = None (nothing scanned yet)
+    ps.props = [dict(id=1, label="bottle", feasible=None)]                 # the worker finishes now, after pre_tick
+    ps.pose = (1.0, 2.0, 0.5, 0.30)
+    t = link.telemetry(sim.pose(), sim.lift, "ACTIVE", True)
+    assert t["stale"] is False and t["snap_pose"] == [1.0, 2.0, 0.5, 0.30]
+    sim.p[0] += 0.05                                                       # base moves after the scan: now it is stale (rule unchanged)
+    assert link.telemetry(sim.pose(), sim.lift, "ACTIVE", True)["stale"] is True

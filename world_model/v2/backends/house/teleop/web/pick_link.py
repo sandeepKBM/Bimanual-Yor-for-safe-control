@@ -216,6 +216,7 @@ class PickLink:
 
     def telemetry(self, pose, lift_h, ep_state=None, enabled=True):
         st = self.ps.state()
+        self.snap_pose = self.ps.proposals_pose()     # read AFTER the proposals, in the same call: pre_tick caches it once per tick, so a scan that committed later in that tick showed boxes with snap_pose None (stale=True for one tick)
         props = [{k: p.get(k) for k in PROP_KEYS + tuple(k for k in NERO_PROP_KEYS if k in p)} for p in st.get("proposals", [])]
         stale = self.is_stale(pose, lift_h)
         ready = bool((ep_state is None or ep_state == "ACTIVE") and enabled and st.get("status") in SELECTABLE
