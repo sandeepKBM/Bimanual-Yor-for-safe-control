@@ -1,7 +1,7 @@
 """adapters/rule1_contents.py -- the physics callables of Rule 1 (checks/rule1.admit_step) for the contents carry tasks.  SIMULATION ONLY.
 
-Tasks: box, tray2/4/6, box_behind, tray6_behind (not pot).  Planner: carry.resolve_planner() (env BIMANUAL_PLANNER, default "closed_chain"); the table-behind tasks
-always use the closed_chain default WaypointPlan (they have no scripted plan).
+Tasks: box, tray2/4/6, box_behind, tray6_behind (not pot).  Planner: the paths of the retired closed_chain planner (base tasks and any WaypointPlan);
+these rows are not run on HPP plans, the only plans a carry executes (USER 2026-12-09).
 
 What is checked (all STATIC rows are proof under MODEL = the rows of checks/admit: torque / payload u <= U_ADMIT of the lever split on the arm
 configurations of the PLANNED path, open-content limit, support at the landing; guarantee text in checks/payload.GUARANTEE):
@@ -507,12 +507,19 @@ class Ctx:
 
     # ------------------------------------------------------------------ geometry of the landings
     def _be(self):
+        if CS.is_set_world(self.world):                      # a set world (fixed-base tasks too) reads the set backend, whichever backend is active
+            from world_model.v2.backends import geom_world as GW
+            return GW
         from world_model.v2.backends import base_route as BR
         return BR.default_backend()
 
+    def _geo_backend(self):
+        """the landings are read from the geometry backend (oriented support, bounds on a set backend): table-behind tasks and every set world."""
+        return self.td.base or CS.is_set_world(self.world)
+
     def start_support(self):
-        """the start support (counter 1).  Table-behind tasks: the geometry backend (M2, 11-20: the one reader of the counter; the truth backend answers contents.scenes.support_tops, a set backend the measured counter)."""
-        if self.td.base:
+        """the start support (counter 1).  Table-behind tasks and set worlds: the geometry backend (M2, 11-20: the one reader of the counter; the truth backend answers contents.scenes.support_tops, a set backend the measured counter)."""
+        if self._geo_backend():
             return self._be().start_support(self.world)
         return SC.support_tops(self.world)["counter"]
 
@@ -523,14 +530,15 @@ class Ctx:
             from world_model.v2.backends import base_route as BR
             be = BR.default_backend()
             return be.supports(self.world)[self.td.goal_support], np.asarray(be.goal(self.world)["goal_xy"], float)
+        if CS.is_set_world(self.world):                      # never SC.support_tops on a GeomWorld (it has no scene fields): the set backend's tops, the plan's end from the point crate
+            return self._be().supports(self.world)[self.td.goal_support], o[:2] + np.asarray(model.disp, float)[:2]
         return SC.support_tops(self.world)[self.td.goal_support], o[:2] + np.asarray(model.disp, float)[:2]
 
     def support_geo(self):
-        """the oriented goal support / object yaw / drawn footprint for the support row (table-behind: geometry backend); None otherwise."""
-        if not self.td.base:
+        """the oriented goal support / object yaw / drawn footprint for the support row (table-behind and set worlds: geometry backend); None otherwise."""
+        if not self._geo_backend():
             return None
-        from world_model.v2.backends import base_route as BR
-        be = BR.default_backend()
+        be = self._be()
         g = be.support_geo(self.world, self.td.goal_support)
         f = getattr(be, "support_geo_bounds", None)
         return g if f is None else dict(g, bounds=f(self.world, self.td.goal_support))      # a set backend: the row is then the minimum over every member (checks/support.py); the truth backend adds nothing
@@ -543,7 +551,7 @@ class Ctx:
 
     def start_geo(self):
         """the oriented start landing geo + bounds of a set backend; None (the truth backend, other tasks) = the axis-aligned point row."""
-        if not self.td.base:
+        if not self._geo_backend():
             return None
         f = getattr(self._be(), "start_geo", None)
         return None if f is None else f(self.world)

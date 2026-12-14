@@ -3,7 +3,7 @@ SAME junctions J1, J2, different planner seeds, all run to their end (no early k
 
     PYTHONPATH=<worktree root> python -m world_model.v2.runs.hpp_p2_rate --out <dir> --workers 16 --budget 300 [--world 0] [--nominal 1] [--seed 0]
 
-Steps: build the nominal box_bookcase problem (P2 budget = --budget); draw J1, J2 once (server --junctions-only, seed --seed); start --workers
+Steps: build the nominal box_stand problem (P2 budget = --budget); draw J1, J2 once (server --junctions-only, seed --seed); start --workers
 processes (seeds seed .. seed + N - 1, OMP_NUM_THREADS=1) on `--parts P2 --junctions <that file>`; wait for all; print and write
 <out>/p2_rate.json: per worker seed, solved, solve_s (the time to the path, or to the budget), nodes, HPP path length (after the random shortcut), the
 sampled min real clearance of the grown pairs.  The planner's own RNG is not seedable in pyhpp (server.py), so a seed index labels a process, it does
@@ -37,8 +37,8 @@ def main(argv=None):
     from world_model.v2.envs.table_behind.worlds import behind_world
     from world_model.v2.planners import hpp_planner as HPL
     out = pathlib.Path(a.out).resolve()
-    _, w = behind_world("box_bookcase", a.world, nominal=bool(a.nominal))
-    pj = HPR.build_problem(out, w, BSW, a.cmd, seed=a.seed, budget=dict(P2=a.budget))
+    _, w = behind_world("box_stand", a.world, nominal=bool(a.nominal))
+    pj = HPR.build_problem(out, w, BSW, a.cmd, seed=a.seed, budget=dict(P2=a.budget), task="box_stand")
     jf = out / "junctions.json"
     t0 = time.time()
     r = subprocess.run([HPL.HPP_PYTHON, str(HPL.SERVER), pj, str(jf), "--parts", "P2", "--junctions-only", "--seed", str(a.seed)],

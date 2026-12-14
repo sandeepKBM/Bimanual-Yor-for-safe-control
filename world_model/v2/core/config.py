@@ -3,7 +3,7 @@
 Code reads a setting as `config().<field>` (per-step code: `setting("<field>")`, same value); it never reads a `BIMANUAL_*` environment variable itself
 (`tests/fast/test_env_reads.py` fails on one outside this file).  The environment stays the way a parent passes settings to
 a child process (sweeps, gates and run scripts start workers), so `config()` reads it on every call: a value set before a call
-is seen by that call, as before.  Tests and scripts set values with `override(planner="closed_chain")` (a context manager
+is seen by that call, as before.  Tests and scripts set values with `override(plan_cache=...)` (a context manager
 that sets the variables and restores them).  No new `BIMANUAL_*` name: a new setting is a new field here.
 
 Each field keeps its variable name, its default and its parse rule exactly as the readers had them; the tag says where the
@@ -43,8 +43,8 @@ def _f(env, default, parse=str, tag="ASSUMED", note=""):
 @dataclass(frozen=True)
 class Config:
     # --- run selection
-    planner: str = _f("BIMANUAL_PLANNER", "closed_chain", lambda s: s or "closed_chain", "USER",
-                      "closed_chain (default, USER 11-23) or scripted (legacy carry.PLANS, reproduces old runs); a task closed_chain cannot plan is refused (PlanRefused)")
+    planner: str = _f("BIMANUAL_PLANNER", "hpp", lambda s: s or "hpp", "USER",
+                      "hpp (the only carry planner, USER 2026-12-09); the deleted closed_chain / scripted are refused with the commit that last ran them (carry.resolve_planner); a task HPP cannot plan is refused (PlanRefused)")
     probe: str = _f("BIMANUAL_PROBE", "claw_guard", str, "USER", "probe method; claw_guard = USER 11-13; poslift = 11-09..11-13 runs")
     flmpc_impl: str | None = _f("BIMANUAL_FLMPC_IMPL", None, str, "ASSUMED", "FL-MPC implementation 'py' | 'rt'; None = unset (controllers.qp_safety.impl reads it as 'py')")
     coffee_variant: str = _f("BIMANUAL_COFFEE_VARIANT", "known", str, "ASSUMED", "coffee-tray variant")
@@ -56,6 +56,8 @@ class Config:
     mu_eff_file: str = _f("BIMANUAL_MU_EFF_FILE", "", str, "ASSUMED", "tray_rep reach: effective-friction table file ('' = built-in)")
     gate_out: str | None = _f("BIMANUAL_GATE_OUT", None, _opt_str, "ASSUMED", "where slow gates write their records (None = nowhere)")
     # --- house teleop, grasp and filter tuning
+    arms: str = _f("BIMANUAL_ARMS", "piper", lambda s: s or "piper", "ASSUMED",
+                   "house teleop / pick robot arms: piper (default, the 6-DoF Piper of the SafeTeleop robot) | nero (NERO 7-DoF + NYU gripper); rows in backends/house/arms.py")
     teleop_fast: bool = _f("BIMANUAL_TELEOP_FAST", "0", _truthy, "ASSUMED", "house teleop fast path")
     teleop_split: bool = _f("BIMANUAL_TELEOP_SPLIT", "0", _truthy, "ASSUMED", "mj_step1 / controller / mj_step2 split")
     grasp_look: bool = _f("BIMANUAL_GRASP_LOOK", "1", _on1, "ASSUMED", "house grasp assist: look step")
@@ -73,6 +75,9 @@ class Config:
     f5_eps_a: float = _f("BIMANUAL_F5_EPS_A", "0.08", float, "MEASURED", "tray_rep filter eps_a; 0.08 = VAL calibration (tray_rep/sets README)")
     fl_residual: bool = _f("BIMANUAL_FL_RESIDUAL", "1", _not0, "ASSUMED", "nero/fl_log.py residual logging")
     geom_probe: bool = _f("BIMANUAL_GEOM_PROBE", "", _on1, "ASSUMED", "proposer prompt: geometry probe section")
+    pick_table: str = _f("BIMANUAL_PICK_TABLE", "on", lambda s: s if s in ("on", "off") else "on", "ASSUMED",
+                         "task=pick: 'on' = the added pick table (top z 0.68) holds the pp_* props (default for now); 'off' = the props stand on the scene's own furniture (core/worlds/pick_placement.py)")
+    proposer_schema: str = _f("BIMANUAL_PROPOSER_SCHEMA", "v3", str, "ASSUMED", "proposer reply schema: v3 (motion skills, default; old runs replay) | v4 (target states, proposer/schema_v4.py)")
 
 
 FIELDS = {f.name: f for f in fields(Config)}
@@ -111,7 +116,7 @@ def setting(name: str):
 
 @contextmanager
 def override(**values):
-    """Set settings for the block (and for child processes started in it): override(planner="closed_chain").
+    """Set settings for the block (and for child processes started in it): override(plan_cache=...).
     A value of None unsets the variable.  bool -> "1"/"0"; Path and numbers -> str."""
     saved = {}
     try:

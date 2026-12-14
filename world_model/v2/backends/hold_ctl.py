@@ -10,7 +10,7 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
 from world_model.v2.core import contracts as CT
 
-FL_KW = dict(NC=4, L=8, W_POS_EGO=3000.0, W_VEL_EGO=15.0)       # == house/phase1.FL_KW (== latent_hj.scenario.FL_KW)
+FL_KW = dict(NC=4, L=8, W_POS_EGO=3000.0, W_VEL_EGO=15.0, W_POS_INT=3000.0, W_VEL_INT=15.0)       # == house/phase1.FL_KW (== latent_hj.scenario.FL_KW) for the ego arm; USER 2026-12-10 ("everywhere okay"): the interaction arm has the ego arm's weights (was FLMPC's 600 / 8)
 
 
 class _MeasureOnlyPairs:

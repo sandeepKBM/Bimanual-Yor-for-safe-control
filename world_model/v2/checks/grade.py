@@ -1,6 +1,6 @@
 """checks/grade.py -- grade the proposer's `failure_modes` list against the checker rows of one admission (schema v3, USER 11-22; build decisions owner 11-23).  PURE: no physics, no sim imports.
 
-Input rows are NORMALIZED rows (one adapter builds them: runs/carry/probe_select.normalized_rows):
+Input rows are NORMALIZED rows (the caller builds them):
     {name, kind, ok, margin, unit, step}
   kind    kinds.kind_of(name) (None = the name maps to no kind: counted in `no_kind`, never dropped silently)
   ok      True / False / None (None = not evaluated: ignored)

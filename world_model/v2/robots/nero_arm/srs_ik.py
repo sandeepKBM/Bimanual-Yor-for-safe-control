@@ -108,11 +108,18 @@ class SRSArm:
         return abs((p2 - p1) @ n) / np.linalg.norm(n)
 
     # ------------------------------------------------------------------ frames / FK
-    def refresh_base(self, d):
+    def refresh_base(self, d, sync_fk=False):
+        """re-read the arm-base pose from `d` (IK frame).  sync_fk=True also copies every non-arm joint (base, lift, ...) of `d` into this arm's own FK MjData, so `fk`
+        (the residual check of every IK answer) runs in the same frame as the IK; default False = the FK data keeps its construction values (existing callers)."""
         T = np.eye(4)
         T[:3, :3] = d.xmat[self.base].reshape(3, 3)
         T[:3, 3] = d.xpos[self.base]
         self.Tb = T
+        if sync_fk:
+            self.d.qpos[:] = d.qpos
+            if self.m.nmocap:
+                self.d.mocap_pos[:] = d.mocap_pos
+                self.d.mocap_quat[:] = d.mocap_quat
 
     def fk(self, q):
         """MuJoCo FK of the ee_grasp site: 4x4 world pose."""
@@ -307,7 +314,7 @@ class IKSolution:
 @dataclass(frozen=True)
 class IKFailure:
     """no in-limit solution: excess_rad = the smallest joint-limit excess over all (psi, branch) solutions (inf = pose out of reach; same quantity as
-    planners.closed_chain._limit_violation), q = that closest out-of-limit configuration (None when out of reach)."""
+    chain_kin), q = that closest out-of-limit configuration (None when out of reach)."""
     excess_rad: float
     q: object = None
     reason: str = "no in-limit solution"

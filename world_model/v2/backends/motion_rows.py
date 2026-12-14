@@ -1,4 +1,4 @@
-"""adapters/motion_rows.py -- motion rows (checks/motion.py) built from a planned ClosedChainPlan (physics: MuJoCo FK through SRSArm).
+"""backends/motion_rows.py -- motion rows (checks/motion.py) built from a planned two-arm path (physics: MuJoCo FK through SRSArm).
 
 Per plan piece (a rest-to-rest segment, arrays at the control period): joint position (URDF limits, margin = carry.PATH_MARGIN_MIN, ASSUMED), joint speed
 (datasheet config.MANUAL, MODEL), reach (FK at the planner geometry knots vs the planned tool pose, pos and rot tolerance separately; tolerance carry.PATH_IK_TOL, ASSUMED), closed chain (object pose implied by
@@ -69,7 +69,7 @@ def _knot_miss(plan, sg):
 
 
 def motion_rows(plan, model=None, pieces=None):
-    """plan: closed_chain.ClosedChainPlan (model is unused: the plan's own SRSArm/MuJoCo model does the FK; kept for the registry signature).
+    """plan: an object with the planned pieces and its SRSArm (model is unused: the plan's own SRSArm/MuJoCo model does the FK; kept for the registry signature).
     pieces: optional subset of segment names.  -> [joint_pos, joint_speed, reach, closed_chain] rows over all pieces."""
     lo, hi, qd_max, margin, ik_tol = _limits()
     names = list(pieces) if pieces else list(plan.pieces)

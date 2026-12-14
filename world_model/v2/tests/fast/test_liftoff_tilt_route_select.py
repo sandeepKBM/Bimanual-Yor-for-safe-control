@@ -2,7 +2,6 @@
 import numpy as np
 import pytest
 
-from world_model.v2.core.types import PlanRefused
 from world_model.v2.robots.yor_base import monitors as MON
 
 
@@ -50,41 +49,3 @@ def test_hover_counters_round_trip_through_state():
     c = _mon()
     c.set_state(b.state())
     assert (c.n_hover_steps, c.hover_tilt_max_deg) == (b.n_hover_steps, b.hover_tilt_max_deg)
-
-
-def _card(mp, tmp_path, commands):
-    import json
-    from world_model.v2.core import results as RES
-    p = tmp_path / "CARD.json"
-    p.write_text(json.dumps({"commands": commands}))
-    mp.setattr(RES, "BASE_ACCEL_CARD", str(p))
-
-
-def test_route_select_cmd_is_the_route_cmd(monkeypatch, tmp_path):
-    """USER 2026-12-04 "Always 0.1": the route is selected at core/base_box.ROUTE_CMD, not at the highest usable command."""
-    from world_model.v2.core import base_box as BX
-    from world_model.v2.planners import closed_chain as CCP
-    _card(monkeypatch, tmp_path, {"0.1": {"usable": True}, "0.25": {"usable": True}, "0.5": {"usable": True}, "0.7": {"usable": False}, "1": {"usable": False}})
-    assert BX.ROUTE_CMD == 0.1 and CCP.route_select_cmd() == 0.1
-
-
-def test_route_select_cmd_refuses_when_the_route_cmd_is_not_usable(monkeypatch, tmp_path):
-    from world_model.v2.planners import closed_chain as CCP
-    _card(monkeypatch, tmp_path, {"0.1": {"usable": False}, "0.25": {"usable": True}, "0.5": {"usable": True}})
-    with pytest.raises(PlanRefused) as e:
-        CCP.route_select_cmd()
-    assert e.value.info.get("reason") == "missing_card"
-
-
-def test_route_select_cmd_without_a_usable_command_refuses(monkeypatch, tmp_path):
-    from world_model.v2.core import results as RES
-    from world_model.v2.planners import closed_chain as CCP
-    _card(monkeypatch, tmp_path, {"0.7": {"usable": False}})
-    with pytest.raises(PlanRefused):
-        CCP.route_select_cmd()
-    _card(monkeypatch, tmp_path, {})
-    with pytest.raises(PlanRefused):
-        CCP.route_select_cmd()
-    monkeypatch.setattr(RES, "BASE_ACCEL_CARD", None)
-    with pytest.raises(PlanRefused):
-        CCP.route_select_cmd()

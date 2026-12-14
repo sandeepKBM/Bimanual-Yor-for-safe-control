@@ -11,7 +11,6 @@ from world_model.v2.backends.carry import carry as CR
 from world_model.v2.executor import executor as EX
 from world_model.v2.backends import base_route as BR
 from world_model.v2.core import base_box as BX
-from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.core.types import BimanualPlan, Segment
 
 
@@ -25,12 +24,6 @@ def test_continuation_route_pure():
     assert all(abs(v) <= 1.0 + 1e-9 for k, v in r if k == "line")
     end = BR.route_end((1.0, 1.0, 0.3), r)
     assert np.allclose(end[:2], (0.2, 0.4), atol=1e-9) and abs(math.remainder(end[2] + 2.0, 2 * math.pi)) < 1e-9
-
-
-def test_base_segment_has_a_stored_backup():
-    inp = CCP._nominal_inputs("box_behind")
-    pl = CCP.ClosedChainPlanner().plan(None, CCP.SkillCall("plan", {"task": "box_behind", "a_plan": 0.5}), inputs=inp)
-    assert pl.segments[1].meta["backup_phases"] == [("base_stop", CCP.BASE_STOP_MAX_S), ("hold", 0.5)]
 
 
 def _ep():
@@ -108,12 +101,3 @@ from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_modu
 @pytest.fixture(scope="module", autouse=True)
 def _synthetic_loaded_card(synthetic_loaded_card_module):
     return synthetic_loaded_card_module
-
-
-from world_model.v2.stack.tests.synthetic_card import default_plan_cmd_module  # noqa: E402,F401
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _default_plan_cmd(default_plan_cmd_module):
-    """step 5: the default plan carries no base command; stand-in command 0.25 (test data, see stack/tests/synthetic_card.py)."""
-    return default_plan_cmd_module

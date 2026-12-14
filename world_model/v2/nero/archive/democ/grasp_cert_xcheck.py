@@ -20,10 +20,10 @@ from pathlib import Path
 import numpy as np
 import mujoco
 
-from world_model.v2.nero import config as C
+from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.nero import adapters as A
-from world_model.v2.nero.democ import scene as S
-from world_model.v2.nero.democ import kin as K
+from world_model.v2.backends.democ import scene as S
+from world_model.v2.backends.democ import kin as K
 from world_model.v2.nero.archive.democ import grasp_cert as GC
 
 DT = 0.005

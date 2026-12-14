@@ -11,6 +11,7 @@ from __future__ import annotations
 import numpy as np
 import mujoco
 
+from world_model.v2.backends.house import arms as AR
 from world_model.v2.backends.house import build as B
 
 QMARGIN = 0.03
@@ -18,10 +19,16 @@ SITE_TO_PAD = 0.1 - 0.0908      # ee_grasp site is 0.100 m along the approach ax
 
 
 def _arm(side):
-    m = B._ik_model()
-    pre = f"{side}_arm_"
-    qadr, dadr, jids = B._jaddr(m, [f"{pre}joint{i}" for i in range(1, 7)])
-    return m, qadr, dadr, jids, m.site(f"{pre}ee_grasp").id, m.body(f"{pre}gripper_base").id, m.joint(f"{pre}joint7").id
+    """(model, qpos adr, dof adr, joint ids, ee site, hand body, jaw joint) of one arm on the robot-only IK model of the arm kind (config().arms)."""
+    arm = AR.arm_desc()
+    m = AR.ik_model(arm)
+    qadr, dadr, jids = B._jaddr(m, arm.joints(side))
+    return m, qadr, dadr, jids, m.site(arm.ee_site(side)).id, m.body(arm.hand_body(side)).id, m.joint(arm.finger_joint_names(side)[0]).id
+
+
+def _jaw_axis(arm, dd, gb, j7):
+    """world direction of the finger-closing axis: Piper = the finger slide axis, NERO = gripper_base y (the NYU jaws close along it)."""
+    return dd.xaxis[j7] if arm.kind == "piper" else dd.xmat[gb].reshape(3, 3)[:, 1]
 
 
 def limits(side):
@@ -41,9 +48,12 @@ def fk(side, q):
 def solve(site_pos, approach, jaw, side, seeds_q=(), n_random=14, iters=250, tol=(3e-4, 3e-3, 3e-2), rng_seed=0):
     """-> (q (6,), dict(pos_err, app_err, jaw_err, ok, n_seed)) ; q None when no seed converged (the best residual is still reported)."""
     m, qadr, dadr, jids, site, gb, j7 = _arm(side)
+    arm = AR.arm_desc()
     lo, hi = limits(side)
     approach = np.asarray(approach, float) / np.linalg.norm(approach)
     jaw = np.asarray(jaw, float) / np.linalg.norm(jaw)
+    if arm.kind == "nero":
+        return _solve_nero(m, side, qadr, site, gb, site_pos, approach, jaw, seeds_q, tol)
     q_home = np.array([0.0, 1.58065, -0.578175, 0.0, -0.912, 0.78 if side == "left" else -0.78])
     rng = np.random.default_rng(rng_seed)
     seeds = [np.clip(np.asarray(s, float), lo, hi) for s in seeds_q] + [q_home]
@@ -60,7 +70,7 @@ def solve(site_pos, approach, jaw, side, seeds_q=(), n_random=14, iters=250, tol
             mujoco.mj_comPos(m, dd)
             p = dd.site_xpos[site]
             app = dd.xmat[gb].reshape(3, 3)[:, 2]
-            jx = dd.xaxis[j7]
+            jx = _jaw_axis(arm, dd, gb, j7)
             sgn = 1.0 if jx @ jaw >= 0 else -1.0
             e_p = site_pos - p
             e_a = approach - app                       # vector difference (NOT a cross product: build.solve_hold_ik's cross residual is blind to an antiparallel axis)
@@ -78,7 +88,7 @@ def solve(site_pos, approach, jaw, side, seeds_q=(), n_random=14, iters=250, tol
         mujoco.mj_kinematics(m, dd)
         p = dd.site_xpos[site]
         app = dd.xmat[gb].reshape(3, 3)[:, 2]
-        jx = dd.xaxis[j7]
+        jx = _jaw_axis(arm, dd, gb, j7)
         e = (float(np.linalg.norm(site_pos - p)), float(np.linalg.norm(approach - app)), float(np.linalg.norm((1 if jx @ jaw >= 0 else -1) * jaw - jx)))
         score = e[0] + e[1] + 0.3 * e[2]
         if score < best[0]:
@@ -93,3 +103,26 @@ def solve(site_pos, approach, jaw, side, seeds_q=(), n_random=14, iters=250, tol
         return q, dict(pos_err=e[0], app_err=e[1], jaw_err=e[2], ok=True, n_seed=si)
     _, q, e = best
     return None, dict(pos_err=e[0], app_err=e[1], jaw_err=e[2], ok=False, n_seed=-1)
+
+
+_SRS: dict = {}
+
+
+def _solve_nero(m, side, qadr, site, gb, site_pos, approach, jaw, seeds_q, tol):
+    """NERO: the analytic SRS solution (robots/nero_arm/srs_ik) closest to the first seed; the jaw axis is the gripper_base y axis (+- equivalent)."""
+    from world_model.v2.robots.nero_arm import srs_ik as SRS
+    if side not in _SRS:
+        _SRS[side] = SRS.SRSArm(m, side)
+    arm = _SRS[side]
+    seed = np.asarray(seeds_q[0], float) if len(seeds_q) else None
+    res = SRS.solve_pose(arm, AR._target_T(site_pos, approach, jaw), seed=seed, jaw_symmetric=True)
+    if not isinstance(res, SRS.IKSolution):
+        return None, dict(pos_err=float("inf"), app_err=float("nan"), jaw_err=float("nan"), ok=False, n_seed=-1, why=res.reason)
+    dd = mujoco.MjData(m)
+    dd.qpos[qadr] = res.q
+    mujoco.mj_kinematics(m, dd)
+    Rg = dd.xmat[gb].reshape(3, 3)
+    jx = Rg[:, 1]
+    e = (float(np.linalg.norm(site_pos - dd.site_xpos[site])), float(np.linalg.norm(approach - Rg[:, 2])),
+         float(np.linalg.norm((1 if jx @ jaw >= 0 else -1) * jaw - jx)))
+    return np.asarray(res.q, float), dict(pos_err=e[0], app_err=e[1], jaw_err=e[2], ok=bool(e[0] < tol[0] * 3 and e[1] < tol[1] * 3 and e[2] < tol[2] * 3), n_seed=0)

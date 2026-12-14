@@ -29,7 +29,7 @@ from world_model.v2.core.config import config
 
 DEFAULT_SPEC = LLM.DEFAULT                  # "codex:gpt-5.6-sol:high" (USER 11-05)
 MAX_IDENTICAL_REJECTED = 3                  # ASSUMED (11-09, not a re-ask cap): stop when the model returns the SAME rejected reply this many times (it ignores the feedback; a livelock, seen with a mock)
-MAX_SAME_T4_SIGNATURE = 3              # ASSUMED (USER 11-16 approved N = 3): a T4 (Rule 1 refusal) re-ask loop stops ("t4_repeat") when the failing FIXABLE rows have the same signature on this many consecutive T4 attempts; used by nero/contents/probe_select
+MAX_SAME_T4_SIGNATURE = 3              # ASSUMED (USER 11-16 approved N = 3): a T4 (Rule 1 refusal) re-ask loop stops ("t4_repeat") when the failing FIXABLE rows have the same signature on this many consecutive T4 attempts
 MAX_NEW_TOKENS = 4096                       # part of the cache key; Codex ignores it (its own limits)
 
 
@@ -149,6 +149,9 @@ def make_backend(spec, cache_dir, offline=False, timeout_s=None):
     off = _offline(offline, kind)
     if kind == "mock" and rest and rest[0] == "callback":
         inner = MK.MockCallback(float(rest[1]) if len(rest) > 1 else 0.0)
+    elif kind == "mock" and rest and rest[0] == "v4":                           # "mock:v4:oracle": schema v4 fixtures written as targets (proposer/mock_v4.py)
+        from world_model.v2.proposer.mock_v4 import MockV4Proposer
+        inner = MockV4Proposer(rest[1] if len(rest) > 1 else "oracle")
     elif kind == "mock":
         inner = MK.MockProposer(":".join(rest) if rest else "fixture")          # "mock:geo:<variant>" -> kind "geo:<variant>"
     elif off:
@@ -255,7 +258,7 @@ def propose(task, scene_facts=None, image=None, backend_spec=DEFAULT_SPEC, cache
 
 
 def reask(task, plan, evidence, scene_facts=None, backend_spec=DEFAULT_SPEC, cache_dir=None, offline=False, image=None, world=None, images=None, image_note=None, budget=None):
-    """Rule 2 re-ask.  `plan` = a status-ok plan dict.  `evidence` = the dict of nero/contents/probe_select ({trigger T1|T2|T4, readings, probes_skipped,
+    """Rule 2 re-ask.  `plan` = a status-ok plan dict.  `evidence` = the evidence dict ({trigger T1|T2|T4, readings, probes_skipped,
     failing_rows, worst, ...}, prompt.reask_evidence_block); ask for a complete new plan; record["evidence"], record["trigger"] say what was asked. 
     -> (new plan dict, record)."""
     if plan.get("status") != "ok":

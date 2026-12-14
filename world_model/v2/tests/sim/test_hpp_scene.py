@@ -100,7 +100,7 @@ def run_hpp_check(r):
 
 @pytest.fixture(scope="module")
 def nom(tmp_path_factory):
-    w = behind_world("box_bookcase", 0, nominal=True)[1]
+    w = behind_world("box_stand", 0, nominal=True)[1]
     m = BSW._episode(w).m
     r = HS.export_world(tmp_path_factory.mktemp("hpp_scene"), m, w, BSW.hold_q(w), GROW_M, grow_mode="inflate")
     return dict(w=w, m=m, r=r)
@@ -122,7 +122,7 @@ def test_exported_boxes_equal_mujoco(nom):
     worst, n = 0.0, 0
     static = [g for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] == 0 and (m.geom_contype[g] or m.geom_conaffinity[g])]
     names = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) for g in static]
-    assert sorted(pos) == sorted(names) and len(names) == 11, (sorted(pos), names)
+    assert sorted(pos) == sorted(names) and len(names) == 1 + 2 * 6, (sorted(pos), names)
     for g, nm in zip(static, names):
         o = pos[nm].find("origin")
         c = np.array(o.get("xyz").split(), float)
@@ -198,7 +198,7 @@ def test_goal_pose(nom):
     r, w = nom["r"], nom["w"]
     g = r["goal"]["goal"]
     p7 = r["goal"]["crate_pose"]
-    sup = BSW.supports(w)["bookcase_l1"]
+    sup = BSW.supports(w)["counter2"]
     (cx, cy), (hx, hy), yaw = sup["centre"], sup["half"], sup["yaw"]
     u = np.array([p7[0] - cx, p7[1] - cy]) @ np.array([[np.cos(yaw), np.sin(yaw)], [-np.sin(yaw), np.cos(yaw)]]).T
     T0, T1 = _pose_T(r["start"]["crate_pose"]), _pose_T(p7)
@@ -231,10 +231,10 @@ def test_grown_scene_refuses_5mm(nom, tmp_path):
 @pytest.mark.parametrize("i", range(5))
 def test_drawn_worlds(i, tmp_path):
     from world_model.v2.backends.carry import nyu_hold as NH
-    w = behind_world("box_bookcase", i)[1]
+    w = behind_world("box_stand", i)[1]
     m = BSW._episode(w).m
     env = HS.export_env(tmp_path / "env", m, GROW_M, grow_mode="inflate")
-    assert pathlib.Path(env).exists() and len(list(ET.parse(env).getroot().iter("joint"))) == 11
+    assert pathlib.Path(env).exists() and len(list(ET.parse(env).getroot().iter("joint"))) == 1 + 2 * 6               # the floor and two stands of 6 boxes
     try:
         hq = BSW.hold_q(w)
     except NH.GraspUnreachable as e:
@@ -251,6 +251,7 @@ def test_drawn_worlds(i, tmp_path):
 def _truth_set(m, crate_world):
     """a GeometrySet of the truth boxes of the compiled scene `m` (err 2 mm, source MODEL fixture) for the SET path."""
     from world_model.v2.core import geometry as G
+    from world_model.v2.perception.carry import geom_probe as GP
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
     gs = G.GeometrySet()
@@ -261,16 +262,9 @@ def _truth_set(m, crate_world):
         for f, v in vals.items():
             gs.add_reading(name, f, G.Reading("measure_box", float(v), err if f != "yaw" else 0.0, "sampled", "test fixture from the truth boxes",
                     10))
-    for g in range(m.ngeom):
-        if m.body_rootid[m.geom_bodyid[g]] != 0 or not (m.geom_contype[g] or m.geom_conaffinity[g]) or m.geom_type[g] != mujoco.mjtGeom.mjGEOM_BOX:
-            continue
-        nm = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g)
-        R = d.geom_xmat[g].reshape(3, 3)
-        roles = ("start_support",) if nm == "counter" else ("goal_support",) if nm == HS.goal_geom_name(m) else ()
-        kind = "support" if roles else "obstacle"
-        add(nm, kind, roles, dict(cx=d.geom_xpos[g][0], cy=d.geom_xpos[g][1], cz=d.geom_xpos[g][2], sx=2 * m.geom_size[g][0],
-                sy=2 * m.geom_size[g][1],
-                                  sz=2 * m.geom_size[g][2], yaw=np.arctan2(R[1, 0], R[0, 0])))
+    for nm in GP.entity_names("box_stand"):
+        if nm != "crate":
+            add(nm, "support", ("start_support",) if nm == "counter" else ("goal_support",), GP.true_box(m, d, nm))
     bo = crate_world.box_outer
     add("crate", "object", ("carried",), dict(cx=crate_world.obj_xy[0], cy=crate_world.obj_xy[1], cz=m.body_pos[m.body("obj").id][2] + bo[2] / 2,
             sx=bo[0], sy=bo[1], sz=bo[2],
@@ -282,7 +276,7 @@ def test_set_source(nom, tmp_path):
     from world_model.v2.backends import geom_world as GW
     w = nom["w"]
     gs = _truth_set(nom["m"], w)
-    gw = GW.GeomWorld(gs, "box_bookcase", base_world=w)
+    gw = GW.GeomWorld(gs, "box_stand", base_world=w)
     pm = GW.compose(gw)
     pw = GW.point_world(gw)
     r = HS.export_world(tmp_path, pm, pw, GW.hold_q(gw), GROW_M, grow_mode="inflate")

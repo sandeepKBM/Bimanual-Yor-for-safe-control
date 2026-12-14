@@ -25,7 +25,7 @@ class Fake(Backend):
         if k == 0:
             reply = "here is a plan: {\"belief\": [lift"
         else:
-            d = MK.fixture_plan("box")
+            d = MK.fixture_plan_v3("box")
             if k >= 2:
                 d["steps"][0]["args"]["dz"] = 0.17                    # a different step => a different plan id (schema v2 has no belief)
             reply = json.dumps(d)
@@ -129,7 +129,7 @@ class _Same(Backend):
     name, model = "same", "same"
 
     def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
-        return dict(texts=[json.dumps(MK.fixture_plan("box"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
+        return dict(texts=[json.dumps(MK.fixture_plan_v3("box"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
 
 
 def _refusing_check(kind):
@@ -155,7 +155,7 @@ def test_repeated_planner_refusal_ends_with_the_refusal_kind(monkeypatch, tmp_pa
 @pytest.mark.parametrize("kind", ["planner_refused", "grasp_unreachable"])
 def test_repeated_planner_refusal_rule2_loop(monkeypatch, tmp_path, kind):
     monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(_Same(), cache_dir, mode="rw"))
-    plan0 = MK.fixture_plan("box")
+    plan0 = MK.fixture_plan_v3("box")
     plan0.update(status="ok", task="box")
     plan, acc, rec, info = PP.reask_rule2_until_accepted("box", plan0, dict(trigger="T2"), _refusing_check(kind), backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
     assert acc is None and plan["stage"] == kind

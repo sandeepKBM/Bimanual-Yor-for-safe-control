@@ -289,10 +289,10 @@ def _rec(id_, mech, changes, limits, cannot):
 
 
 CARDS = {c.id: c for c in (
-    SkillCard("lift", "step", _PATH_MECH + " The object path of a lift is a straight rise; when a lift is the first step, the planner may add a small sideways offset to its end point to keep the joints inside their ranges.",
+    SkillCard("lift", "step", _PATH_MECH + " The object path of a lift is a straight rise.",
               (dict(name="dz", type="number", unit="m", range="{step_lift_dz_m}"),),
               "The joint positions of both arms: both claws rise by dz and the object rises with them, level. The claws stay closed on the object. The base pose is unchanged.",
-              _ARM_PLAN + ("step_lift_dz_m", "step_min_motion_m", "lift_end_lateral_offset_range_m"),
+              _ARM_PLAN + ("step_lift_dz_m", "step_min_motion_m"),
               ("rotate the object", "rise by a different amount on each arm", "go through a modelled scene object", "sense the load: the motion is planned, not force-controlled")),
     SkillCard("move", "step", _PATH_MECH,
               (dict(name="dx", type="number", unit="m", range="{step_move_dx_m}"), dict(name="dy", type="number", unit="m", range="{step_move_dy_m}"),
@@ -341,7 +341,7 @@ CARDS = {c.id: c for c in (
                dict(name="pitch_deg", type="number", unit="deg", range="{grasp_pitch_range_deg}")),
               "The joint positions of both arms (they move to the hold pose), the opening of both claws (closed on the tabs), and what is held (the object).",
               ("claw_nut_force_N", "claw_jaw_gap_open_m", "claw_jaw_gap_closed_m", "claw_handle_thickness_m", "claw_grasp_clearance_per_side_m", "arm_joint_speed_deg_s",
-               "grasp_pitch_range_deg", "grasp_standoff_m", "grasp_close_time_s"),
+               "grasp_pitch_range_deg"),
               ("set the squeeze force: the nut force is the actuator limit and the squeeze force of the real claw is unknown", "grasp a tab thicker than the closed jaw gap", "grasp without a hold pose "
                "inside the joint ranges and clear of the world: the planner refuses", "move the base or the object")),
     # ---- recoveries
@@ -396,7 +396,7 @@ CARDS = {c.id: c for c in (
                dict(name="reading_guarantee", value=GEOM_GUARANTEE, unit="-", tag="MEASURED", src=GEOM_NOISE_TABLE + " (the error table; sampled over the noise study's worlds)")),
               ("give an error half-width that is not in the error table: a field with no entry there gets no reading", "see the bottom of an entity that stands on a support, unless the support top is "
                "known", "give the yaw of a footprint that is nearly square", "see inside the object", "give more than a bound on a face that only one camera sees")),
-    SkillCard("measure_support", "geometry_probe", "The same four room cameras and the same fitting pipeline as measure_box, applied to a support entity (a counter top or a bookcase board): "
+    SkillCard("measure_support", "geometry_probe", "The same four room cameras and the same fitting pipeline as measure_box, applied to a support entity (a counter top): "
               "the depth points of the support are selected with your 2D boxes and the fit reads its top surface height and its extent. The result lists, per field, a value, an error "
               "half-width from the error table and an observed flag; a face that only one camera sees gives a one-sided bound on that face.",
               (dict(name="probe", type="string", unit="-", range="measure_support"), dict(name="entity", type="string", unit="-", range="a name from your entities list"),
@@ -445,8 +445,7 @@ _ARMS_CHANGES = " For the base_move before the grasp step the arm joint position
 def _base_move_with_arms(c):
     """the base_move card of a grasp task: the same card + the `arms` input and the pre-grasp mechanism (the object stands on its support)."""
     import dataclasses
-    return dataclasses.replace(c, mechanism=c.mechanism + _ARMS_MECH, inputs=c.inputs + (_ARMS_INPUT,), changes=c.changes + _ARMS_CHANGES,
-                               limits=c.limits + ("grasp_standoff_m",))
+    return dataclasses.replace(c, mechanism=c.mechanism + _ARMS_MECH, inputs=c.inputs + (_ARMS_INPUT,), changes=c.changes + _ARMS_CHANGES)
 
 
 def skill_cards(task, kinds=None, facts=None):

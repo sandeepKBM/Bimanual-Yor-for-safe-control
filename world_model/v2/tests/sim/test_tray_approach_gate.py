@@ -6,14 +6,13 @@
   test_tucked_pose_clear_tray                    TUCKED_Q: >= CLEARANCE_MIN from every world geom (counter2 / table2 scene) at the start pose of tray worlds 0..N_TUCK-1 (owner: 0..9)
 """
 import numpy as np
-import pytest
 
 from world_model.v2.backends import base_sweep as BSW
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
-from world_model.v2.planners import approach as AP
+from world_model.v2.robots.nero_arm import travel_pose as AP
 
 N_TUCK = 10
 
@@ -30,17 +29,9 @@ def test_object_box_tray_top_counts_rim_and_mugs():
 
 def test_object_box_box_unchanged():
     for i in range(3):
-        w = SM.behind_world("box_bookcase", i)[1]
+        w = SM.behind_world("box_stand", i)[1]
         ob = BSW.object_box(w)
         assert ob["half"] == tuple(float(v) / 2 for v in w.box_outer)
-
-
-def test_top_height_sees_tray():
-    w = SM.behind_world("tray6_behind", 0)[1]
-    sup = BSW.supports(w)
-    xy = [(float(w.obj_xy[0]), float(w.obj_xy[1]))]
-    z, what = AP._top_height(BSW, w, xy)
-    assert abs(z - (float(sup["counter"]["top"]) + 0.008 + OB.CUP["H"])) < 1e-9 and what == "object", (z, what)
 
 
 def test_tucked_pose_clear_tray():

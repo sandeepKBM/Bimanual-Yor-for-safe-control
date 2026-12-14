@@ -21,8 +21,8 @@ def test_world_info_tray_and_box():
     wt = SM.behind_world("tray6_behind", 0)[1]
     it = GS.world_info(0, wt, "tray6_behind")
     assert it["n_cups"] == 6 and abs(it["crate_size"][0] - wt.tray_lx) < 1e-12 and abs(it["crate_size"][2] - (wt.base_t + wt.rim_h)) < 1e-12
-    wb = SM.behind_world("box_bookcase", 0)[1]
-    ib = GS.world_info(0, wb, "box_bookcase")
+    wb = SM.behind_world("box_stand", 0)[1]
+    ib = GS.world_info(0, wb, "box_stand")
     assert ib["n_cups"] == 0 and ib["crate_size"] == [float(v) for v in wb.box_outer]
     assert abs(ib["crate_yaw_deg"] - 3.7858) < 1e-3                      # 11-20 table, world 0
 
@@ -37,7 +37,7 @@ def test_grasp_specs_are_the_29_non_default():
 def test_cup_geoms_tray_only():
     mt, _ = NH._model(SM.behind_world("tray6_behind", 0)[1])
     assert len(CL.cup_geoms(mt)) == 6
-    mb, _ = NH._model(SM.behind_world("box_bookcase", 0)[1])
+    mb, _ = NH._model(SM.behind_world("box_stand", 0)[1])
     assert CL.cup_geoms(mb) == []
 
 
@@ -87,17 +87,17 @@ def test_smoke_max_cells(tmp_path):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("i, step, n_cand", [
-    (0, "hold clearance", {"left": 14, "right": 12}),
-    (4, "IK (joint limit)", {"left": 15, "right": 0}),
-    (5, "IK (joint limit)", {"left": 0, "right": 12}),
+    (0, None, {"left": 16, "right": 12}),
+    (4, "IK (joint limit)", {"left": 17, "right": 0}),
+    (5, None, {"left": 12, "right": 13}),
 ])
 def test_box_table_reproduced(i, step, n_cand):
-    """stage 0 on box worlds 0, 4, 5 (box_bookcase): the default verdict fails at the stated step with the stated candidate counts; world 5's cell (0, 0, -5) passes.
-    The expected numbers come from the SRS IK (robots/nero_arm/srs_ik.solve_pose); they no longer reproduce the 11-20 DLS grasp table."""
-    w = SM.behind_world("box_bookcase", i)[1]
+    """stage 0 on worlds 0, 4, 5 of box_stand: the default verdict (step None = it holds) with the stated candidate counts; world 5 also holds with the base turned by -5 deg.
+    MEASURED with the SRS IK (robots/nero_arm/srs_ik.solve_pose)."""
+    w = SM.behind_world("box_stand", i)[1]
     ctx = GS.Ctx(w)
     de = GS.evaluate(ctx, {"left": "left", "right": "right"}, 80, diag=True, check_base=True)
-    assert de["ok"] is False and de.get("step") == step and de["n_cand"] == n_cand
+    assert de["ok"] is (step is None) and de.get("step") == step and de["n_cand"] == n_cand
     if i == 5:
         ctx.set_base((0.0, 0.0, -5))
         r = GS.evaluate(ctx, {"left": "left", "right": "right"}, 0)

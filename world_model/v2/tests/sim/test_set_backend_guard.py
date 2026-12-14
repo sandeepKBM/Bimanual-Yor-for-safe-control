@@ -7,7 +7,6 @@ import pytest
 from world_model.v2.backends import base_sweep as BSW
 from world_model.v2.backends import outcome_carry as OCM
 from world_model.v2.envs.table_behind import worlds as SM
-from world_model.v2.backends import goal as GL
 from world_model.v2.backends import base_route as BR
 
 GW = importlib.import_module("world_model.v2.backends.geom_world")
@@ -38,21 +37,3 @@ def test_measure_reads_truth_goal_under_set_override(monkeypatch):
         assert BR.default_backend() is GW
     assert [seen["goal"].ref["gx"], seen["goal"].ref["gy"]] == pytest.approx(list(truth))
     assert "measured" in out
-
-
-def test_tilt_measure_episodes_run_on_truth_backend(monkeypatch, tmp_path):
-    """the per-plan tilt episodes are true-world records/physics: the set override of run_world must not be active inside them (the guard would raise on their BoxWorld)"""
-    from world_model.v2.backends.carry import tilt_measure as TM
-    seen = []
-    monkeypatch.setattr(TM, "_plan_episode", lambda j: (seen.append(BR.default_backend()) or dict(i=j[5], tilt_max=1.0, tilt_seg={}, stopped_at=None)))
-    try:
-        TM.measure_plan("box_behind", object(), (1.0, 1.2), 0.5, n=2, procs=1, out_dir=tmp_path)
-    except Exception:
-        pass                                                                     # the table build after the episodes is not under test
-    with BR.use_backend(GW):
-        try:
-            TM.measure_plan("box_behind", object(), (1.0, 1.2), 0.5, n=2, procs=1, out_dir=tmp_path)
-        except Exception:
-            pass
-        assert BR.default_backend() is GW                                        # restored
-    assert len(seen) == 4 and all(b is BSW for b in seen)

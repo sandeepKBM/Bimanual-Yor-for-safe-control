@@ -9,7 +9,6 @@ import pytest
 from world_model.v2.backends import base_route as BR
 from world_model.v2.core import base_box as BX
 from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: F401  (SYNTHETIC TEST FIXTURE card: loaded keys of box_behind)
-from world_model.v2.planners import closed_chain as CCP
 from world_model.v2.proposer import compile as CP
 from world_model.v2.proposer import mock as MK
 from world_model.v2.proposer import prompt as PR
@@ -50,7 +49,7 @@ def test_trap_duration():
 
 # ---- schema / prompt / mock ----------------------------------------------------------------------------------------------------------------
 def _valid(task="tray6_behind"):
-    d = MK.fixture_plan(task)
+    d = MK.fixture_plan_v3(task)
     return d, S.validate(d, task, ("counter", "counter2"))
 
 
@@ -85,7 +84,7 @@ def test_fixed_base_schema_unchanged():
     r = S.vocabulary(("counter", "counter2"), base=True)["steps"]["base_move"]["route"]          # USER 11-17: the real format (one key line | turn), 1..4 segments
     assert "1 to 4" in r["format"] and set(r) == {"format", "line", "turn"} and "line_m" not in str(r)
     for t in ("tray6", "box", "pot"):
-        d = MK.fixture_plan(t)
+        d = MK.fixture_plan_v3(t)
         S.validate(d, t, ("counter", "shelf"))
         d2 = copy.deepcopy(d)
         d2["steps"].insert(1, dict(skill="base_move", args=dict(route=[dict(line=-0.5)]), why="x"))
@@ -126,7 +125,7 @@ def _compile(d, task="tray6_behind", cmd=0.25, build=False):
 
 
 def test_compile_behind_ok_and_rules():
-    d = MK.fixture_plan("tray6_behind")
+    d = MK.fixture_plan_v3("tray6_behind")
     cp = _compile(d)
     assert cp.wp.names == ("s0_lift", "s2_place") and cp.wp.base == ((1, R1, 0.25),)
     assert cp.wp.deltas[1] == (0.0, 0.0, -0.05)                        # base-frame offsets: the object keeps its base-frame position across the base move
@@ -158,7 +157,7 @@ def test_compile_behind_ok_and_rules():
 
 
 def test_fixed_base_compile_unchanged():
-    d = MK.fixture_plan("tray6")
+    d = MK.fixture_plan_v3("tray6")
     tp = S.validate(d, "tray6", ("counter", "shelf"))
     cp = CP.compile_plan(tp, "tray6", build=False)
     assert cp.wp.base == () and cp.wp.names == ("s0_lift", "s1_move", "s2_place")
@@ -166,54 +165,10 @@ def test_fixed_base_compile_unchanged():
 
 
 # ---- MuJoCo: sweep + planner ----------------------------------------------------------------------------------------------------------------
-@pytest.fixture(scope="module")
-def tray_inp(synthetic_loaded_card_module):                         # name kept; 11-21: box_behind (the nominal tray default hold refuses, claw-vs-mug 5 mm; pinned in test_tray_default_refuses.py)
-    return CCP._nominal_inputs("box_behind")
-
-
-def test_default_plan_is_r1_and_sweeps_clear(tray_inp):
-    wp = tray_inp.wp
-    assert wp.names == ("s0_lift", "s2_place") and wp.base[0][1] == R1
-    g = CCP.geometry_for(tray_inp)
-    b = g.info["base"]
-    assert b["sweep_min_dist_m"] >= b["clearance_min_m"] and b["n_poses"] == 191
-    assert b["z_under_counter2_m"] >= CCP.CLEAR_M["box"] - 1e-9 and b["table2_margin_min"] > 0
-    assert min(b["sweep_by_segment"].values()) == b["sweep_min_dist_m"]
-    pl = CCP.ClosedChainPlanner().plan(None, CCP.SkillCall("plan", {"task": "box_behind", "a_plan": 0.5}), inputs=tray_inp)
-    modes = [s.mode for s in pl.segments]
-    assert modes == ["s0_lift", "carry", "s2_place", "release"]
-    sb = pl.segments[1]
-    assert sb.meta["phases"] == [("base_move", sb.meta["base_ref"])] and sb.meta["base_ref"]["base_cmd"] == 0.25 and sb.meta["backup_phases"] == [("base_stop", 4.0), ("hold", 0.5)]
-    assert sb.meta["accel"] == dict(source="base_card", base_cmd=0.25) and sb.t1 - sb.t0 > 5.0
-    assert all(pl.segments[i].t1 <= pl.segments[i + 1].t0 + 1e-9 for i in range(3))
-    xo = pl.segments[2].x_obj(0.0)                                     # after the base move: the object sits over the counter-2 goal in the WORLD frame
-    assert abs(xo[0] + 1.38) < 5e-3 and abs(xo[1] + 0.1991) < 5e-3 and abs(xo[2] - CCP.CLEAR_M["box"]) < 1e-6
-
-
-def test_turn_in_place_at_pick_pose_refused(tray_inp):
-    w = tray_inp.wp
-    wp = CCP.WaypointPlan(w.names, w.deltas, w.backups, True, ((1, (("turn", 180.0),), 0.25),))
-    inp = CCP.PlanInputs(tray_inp.m, tray_inp.world, tray_inp.q0, "box_behind", wp=wp)
-    with pytest.raises(CCP.PlanRefused) as e:
-        CCP.geometry_for(inp)
-    assert e.value.info["reason"] == "base_sweep" and e.value.info["segment"] == 0 and e.value.info["dist_m"] < BR.default_backend().CLEARANCE_MIN
-    assert "base_move segment 0 (turn 180 deg) collides" in str(e.value) and len(e.value.info["pair"]) == 2
-
-
-def test_height_over_counter2_refused(tray_inp):
-    w = tray_inp.wp
-    lz = CCP.CLEAR_M["box"] - 0.015                                      # 11-21: lifted 15 mm less than the clearance (the tray test used 0.03 < CLEAR_M["tray"] = 0.05)
-    wp = CCP.WaypointPlan(w.names, ((0.0, 0.0, lz), (0.0, 0.0, -lz)), w.backups, True, w.base)
-    inp = CCP.PlanInputs(tray_inp.m, tray_inp.world, tray_inp.q0, "box_behind", wp=wp)
-    with pytest.raises(CCP.PlanRefused) as e:
-        CCP.geometry_for(inp)
-    assert e.value.info["reason"] == "base_height"
-
-
 def test_goal_tol_5cm_includes_base_end_error(monkeypatch):
     """USER 11-24 "5 cm incl. base error": GOAL_TOL_M = 0.05; for a base task the MEASURED loaded end-pose error box of the final route is added to the miss; no card entry -> refused (missing_card)."""
     assert PR.GOAL_TOL_M == 0.05
-    d = MK.fixture_plan("tray6_behind")
+    d = MK.fixture_plan_v3("tray6_behind")
     cp = _compile(d)
     assert cp.goal["base_end_error_m"] == 0.0 and "SYNTHETIC" in cp.goal["base_end_error_src"] or cp.goal["base_end_error_m"] == 0.0
     monkeypatch.setattr(BR, "carry_end_error", lambda cmd, task, route, card_path=None: (0.051, "MEASURED test", "test"))
@@ -234,17 +189,8 @@ def test_carry_end_error_worst_corner(tmp_path):
     cov = dict(n_segments_max=4, line_m_max=1.0, turn_deg_max=180.0)
     ent = dict(valid=True, covered=cov, n=7, box=dict(dx_m=[-0.03, 0.01], dy_m=[-0.02, 0.04], dyaw_deg=[-1.0, 1.0]), path_dev=dict(dev_max_m=0.01, n=7))
     p = tmp_path / "C.json"
-    p.write_text(json.dumps({"per": {"loaded:box_bookcase/0.25": ent}}))
-    err, tag, src = BR.carry_end_error(0.25, "box_bookcase", R1, str(p))
+    p.write_text(json.dumps({"per": {"loaded:box_stand/0.25": ent}}))
+    err, tag, src = BR.carry_end_error(0.25, "box_stand", R1, str(p))
     assert err == pytest.approx(math.hypot(0.03, 0.04)) and tag.startswith("MEASURED ") and src == str(p)
-    assert BR.carry_end_error(0.5, "box_bookcase", R1, str(p))[0] is None
-    assert BR.carry_end_error(0.25, "box_bookcase", (("line", 1.5),), str(p))[0] is None            # outside the card's line range
-
-
-from world_model.v2.stack.tests.synthetic_card import default_plan_cmd_module  # noqa: E402,F401
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _default_plan_cmd(default_plan_cmd_module):
-    """step 5: the default plan carries no base command; stand-in command 0.25 (test data, see stack/tests/synthetic_card.py)."""
-    return default_plan_cmd_module
+    assert BR.carry_end_error(0.5, "box_stand", R1, str(p))[0] is None
+    assert BR.carry_end_error(0.25, "box_stand", (("line", 1.5),), str(p))[0] is None            # outside the card's line range

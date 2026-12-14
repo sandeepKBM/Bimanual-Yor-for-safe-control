@@ -136,8 +136,8 @@ def _seg_rows(rows, segs, sup_row):
 
 
 def refused(t: TaskDef, spec, why: str, planner: str = "closed_chain") -> Admission:
-    """the planner refused the goal (no path, e.g. closed_chain.PlanRefused): no admission rows, action "refuse (unreachable)" -- the counterpart of
-    carry_cert.refused_static.  The verdict is not admitted and its guarantee is "missing" (a planner failure certifies nothing)."""
+    """the planner refused the goal (no path: core.types.PlanRefused): no admission rows, action "refuse (unreachable)" -- the counterpart of
+    static_admission.refused_static.  The verdict is not admitted and its guarantee is "missing" (a planner failure certifies nothing)."""
     cont = spec.contents
     r = missing("plan", why)
     return Admission(combine([r], "admit"), "refuse (unreachable)", None, float(OCN.a_open_of(spec)), float("inf"), float("inf"), [r],

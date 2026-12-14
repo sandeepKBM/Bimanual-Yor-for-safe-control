@@ -6,7 +6,7 @@ and every reply records the backend that actually answered.
 
 Backends (--backend / $AC_BACKEND):
   openai  forward to an OpenAI-compatible server. --upstream URL, --upstream-model, --max-tokens (hard cap on output tokens).
-          jenga's Qwen (OK'd by jenga 10-27, read-only): ssh -N -L 8781:127.0.0.1:8781 ilab3, model
+          a shared Qwen server (OK'd by its owner 10-27, read-only): ssh -N -L 8781:127.0.0.1:8781 ilab3, model
           "Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8", text only, 16k context, --max-tokens <= 2048, --concurrency 1, pause on TOWER evals.
   codex   GPT via the Codex CLI on the user's ChatGPT login: `codex exec -m <model> --sandbox read-only --ephemeral` in an empty dir.
           Caveats (stored in every log row): Codex adds its own agent system prompt, temperature is not settable, plan rate limits apply.
@@ -31,7 +31,7 @@ DROP_NOTE = "[camera image omitted: this planner backend is text-only]"
 
 
 def strip_images(messages):
-    """Replace image parts by a text note (text-only upstream, e.g. jenga's Qwen3-Coder). Recorded as a caveat on every row."""
+    """Replace image parts by a text note (text-only upstream, e.g. a Qwen3-Coder server). Recorded as a caveat on every row."""
     out = []
     for m in messages:
         c = m.get("content")
@@ -137,7 +137,7 @@ class OpenAIUpstream(Backend):
         asked = int(body.get("max_tokens") or body.get("max_completion_tokens") or self.max_tokens)
         msgs = strip_images(body["messages"]) if self.drop_images else body["messages"]
         fwd = dict(model=self.served, messages=msgs, temperature=float(body.get("temperature") or 0.0),
-                   max_tokens=min(asked, self.max_tokens), seed=0)  # max_tokens = hard cap (jenga's server: <= 2048)
+                   max_tokens=min(asked, self.max_tokens), seed=0)  # max_tokens = hard cap (upstream server: <= 2048)
         req = urllib.request.Request(self.url + "/chat/completions", data=json.dumps(fwd).encode(), headers=self.headers)
         with urllib.request.urlopen(req, timeout=self.timeout_s) as f:
             o = json.loads(f.read())

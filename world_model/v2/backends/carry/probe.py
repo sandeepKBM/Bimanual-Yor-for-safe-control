@@ -157,53 +157,12 @@ def interval_spec(task, c_lo, c_hi, com=None, world=None):
     return sp
 
 
-def static_interval(task, c_lo, c_hi, world=None, planner=None, wp=None):
-    """planner (11-05): None -> carry.resolve_planner() (env BIMANUAL_PLANNER, default "closed_chain").  wp: a closed_chain.WaypointPlan (the proposer's plan)."""
-    world = world if world is not None else CC.world_default(task)
-    return CC.static_cell(task, (round(c_lo, 4), round(c_hi, 4)), world, spec=interval_spec(task, c_lo, c_hi, world=world), planner=planner, wp=wp)
-
-
-def c_admit_max(task, tol=0.01, planner=None, wp=None, world=None):
-    """largest contents mass c with the point interval [c, c] admitted, on the plan of `planner` (None = the process default, CR.resolve_planner) or on wp.
-    world: the run's own world (not cached: a world is not hashable); None = the task's default scene (cached per geometry backend and per BIMANUAL_* environment)."""
-    pl = "closed_chain" if wp is not None else CR.carry_planner(planner)
-    if world is not None:
-        return _c_admit_max_on(task, tol, pl, wp, world)
-    from world_model.v2.backends import base_route as BR
-    be = BR.default_backend()
-    return _c_admit_max(task, tol, pl, wp, getattr(be, "__name__", repr(be)), tuple(env_snapshot()))
-
-
-@functools.lru_cache(maxsize=None)
-def _c_admit_max(task, tol, planner, wp=None, backend=None, cfg=None):
-    """the default-scene bisection, memoized on everything that changes the answer: the geometry backend and the BIMANUAL_* environment (tau limit, probe method, planner, ...)."""
-    return _c_admit_max_on(task, tol, planner, wp, None)
-
-
-def _c_admit_max_on(task, tol, planner, wp, world):
-    """largest contents mass c with the point interval [c, c] admitted (bisection; admission is monotone in the mass: MODEL --
-    torque rows grow with m, the spill limit tightens with the fill).  None if even the lightest prior member is refused."""
-    lo, hi = prior_contents(task)
-    adm = lambda c: not static_interval(task, c, c, world=world, planner=planner, wp=wp)["action"].startswith("refuse")
-    if not adm(lo):
-        return None
-    if adm(hi):
-        return hi
-    a, b = lo, hi
-    while b - a > tol:
-        c = 0.5 * (a + b)
-        a, b = (c, b) if adm(c) else (a, c)
-    return a
-
-
-_REST = {}
 _REST_OVERRIDE = []        # stack of (tag, Envelope): rest_pose()
 
 
 @contextlib.contextmanager
 def rest_pose(env, tag):
-    """inside: the probe's rest-pose rows (rung_torque_u, rung_tau_u, claw_cap_kg, l_admit_max, l_tau_admit_max) use `env` (an Envelope with path key "p0")
-    instead of the planner's start configuration, e.g. the HPP grasp arms (backends/hpp_static.rest_envelope).  `tag` keys the load caches."""
+    """inside: the probe's rest-pose rows (rung_torque_u, rung_tau_u, claw_cap_kg, l_admit_max, l_tau_admit_max) use `env` (an Envelope with path key "p0"), e.g. the HPP grasp arms (backends/hpp_static.rest_envelope).  `tag` keys the load caches."""
     _REST_OVERRIDE.append((str(tag), env))
     try:
         yield env
@@ -211,30 +170,11 @@ def rest_pose(env, tag):
         _REST_OVERRIDE.pop()
 
 
-def _rest_envelope(task, planner=None, world=None):
-    """rest-pose envelope of the planner's start configuration.  world (11-19): the RUN world (claws on its tabs = nyu_hold.hold_pose via the planner's inputs, object
-    reference point of that world); None = the nominal scene.  Only the closed_chain planner follows the world (the scripted legacy path stays on the captured pose)."""
+def _rest_envelope(task, world=None):
+    """rest-pose envelope of the probe: the one given with rest_pose(), e.g. the planned HPP grasp arms (backends/hpp_static.rest_envelope).  No default rest pose: without one it raises."""
     if _REST_OVERRIDE:
         return _REST_OVERRIDE[-1][1]
-    from world_model.v2.backends.carry import nyu_hold as NH
-    pl = CR.carry_planner(planner)
-    k = (task, pl, None if (world is None or pl != "closed_chain") else NH._hold_key(world), _settings_key())
-    if k not in _REST:
-        _REST[k] = _rest_envelope_c(task, pl, world if pl == "closed_chain" else None)
-    return _REST[k]
-
-
-def _rest_envelope_c(task, planner, world=None):
-    spec = interval_spec(task, *prior_contents(task))
-    caps = json.loads(TH.CAP_FILE.read_text())
-    if planner == "closed_chain":
-        CCP = RG.planner_module("closed_chain")
-        offs, _, cap = CCP.static_path(task, None, world)
-    else:
-        offs, _ = CC.path_offsets(task)
-        cap = TH.capture_path(caps["pot"], offs)
-    o_ref = TH.o_ref(world)
-    return E.Envelope(spec, E.Arms(cap), o_ref, np.eye(3), ["left", "right"], grip_mass=caps["pot"]["gripper_mass"], offsets=offs)
+    raise ValueError("the probe's rest pose must be given with probe.rest_pose(backends/hpp_static.rest_envelope(...)); no default rest pose is built")
 
 
 def rung_torque_u(task, m_ff, world=None):
@@ -590,7 +530,7 @@ def _bisect_admit(fn, name, task, lo, hi, world):
 def l_admit_max(task, hi=30.0, world=None):
     """largest total load L [kg] with rung_torque_u(task, L) <= U_ADMIT (worst COM; bisection, u is nondecreasing in L): MODEL.  Cached per task.
     None (reason in L_ADMIT_WHY[("l_admit_max", task, key)]) when the empty object fails or the cap `hi` passes: the caller treats None as not admitted."""
-    k = (task, CR.carry_planner(), _wk(world), _settings_key())      # the planner and settings pick the rest pose (_rest_envelope): a value never crosses them
+    k = (task, CR.carry_planner(), _wk(world), _settings_key())      # a value never crosses a setting
     if k not in _L_ADMIT:
         _L_ADMIT[k] = _bisect_admit(lambda L: rung_torque_u(task, L, world), "l_admit_max", task, empty_mass(task), hi, world)
     return _L_ADMIT[k]

@@ -201,7 +201,7 @@ def _assemble_fl(Phi_q_all, Phi_qd_all,
 
 class FLMPC(CT.MPC):
     def __init__(self, model, NC=3, L=8, NV=6, DT=None,
-                 W_POS_EGO=3000.0, W_VEL_EGO=15.0, W_POS_INT=600.0, W_VEL_INT=8.0,
+                 W_POS_EGO=3000.0, W_VEL_EGO=15.0, W_POS_INT=None, W_VEL_INT=None,       # USER 2026-12-10 ("everywhere okay"): None = the ego arm's weight (was 600 / 8)
                  R_ACC=1e-4, W_JERK=1e-3, K_PAIRS=4, H_MARGIN=0.02,
                  coll_stride=2, a_box=800.0,
                  left_ee_body=None, tilt_max_rad=None,
@@ -216,6 +216,8 @@ class FLMPC(CT.MPC):
         self.NC, self.L, self.NV = NC, L, NV
         self.NP = NC * L
         self.DT = sc.DT if DT is None else DT
+        W_POS_INT = W_POS_EGO if W_POS_INT is None else W_POS_INT        # USER 2026-12-10 ("everywhere okay"): the interaction arm gets the ego arm's weights unless a caller sets them
+        W_VEL_INT = W_VEL_EGO if W_VEL_INT is None else W_VEL_INT
         self.W = dict(pe=W_POS_EGO, ve=W_VEL_EGO, pi=W_POS_INT, vi=W_VEL_INT,
                       r=R_ACC, j=W_JERK)
         self.K_PAIRS = K_PAIRS

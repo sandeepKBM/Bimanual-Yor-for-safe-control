@@ -124,14 +124,6 @@ def test_robot_radius_includes_load_geoms_only_when_asked():
     assert r1 == pytest.approx(math.hypot(1.0, 0.1), abs=1e-9) and r1 > r0               # the held crate's far corner (x 2.0, y +-0.1); the static body is neither
 
 
-def test_covers_copies_equal():
-    from world_model.v2.backends import grasp_rows as GR
-    cov = dict(n_segments_max=2, line_m_max=0.5, turn_deg_max=90.0)
-    for route in ([("line", 0.4)], [("line", 0.6)], [("turn", -91.0)], [("line", 0.1)] * 3, [("shift", 0.6)], [("turn", 90.0), ("line", -0.5)]):
-        assert BR.covers(cov, route) == GR.covers(cov, route) == E.covers(cov, route)
-    assert BR.covers({}, [("line", 0.1)]) == GR.covers({}, [("line", 0.1)]) == "covered malformed"
-
-
 def test_loaded_jobs_and_keys():
     J = E.jobs(("T", "R", "G"), ("loaded",), E.CMDS)
     LW = E.loaded_worlds()
@@ -141,8 +133,8 @@ def test_loaded_jobs_and_keys():
     assert E.jobs(("G",), ("loaded",), E.CMDS) == E.jobs(("G",), ("loaded",), E.CMDS)              # deterministic
     assert all(j["arms"] == "loaded" and j["open"] and set(j["cmds"]) == set(E.CMDS) for j in J) and {j["variant"] for j in J} == set(E.LOADED_VARIANTS)
     assert all(j["stops"] == (j["family"] == "T") for j in J)
-    assert E.key_of("loaded", 0.5) == "loaded:box_bookcase/0.5" and E.key_of("tucked", 0.25) == "tucked/0.25"
-    assert not any(j["arms"] == "loaded" for j in E.jobs()) and len(E.jobs()) == 1378                  # the default (E1) job list is unchanged
+    assert E.key_of("loaded", 0.5) == "loaded:box_stand/0.5" and E.key_of("tucked", 0.25) == "tucked/0.25"
+    assert not any(j["arms"] == "loaded" for j in E.jobs()) and len(E.jobs()) == 708                   # the default (E1) job list: tucked arms only
 
 
 def test_path_dev_finished_and_not_admitted_counts():
@@ -152,7 +144,7 @@ def test_path_dev_finished_and_not_admitted_counts():
         r["variant"] = v
     na = dict(job_id="x", family="R", arms="loaded", base_cmd=0.25, status="not_admitted", variant="m4.5++", row="base_tip", margin=-0.01, why="w")
     end, _ = E.aggregate([fin, unf, na], card_dir="d")
-    e = end["per"]["loaded:box_bookcase/0.25"]
+    e = end["per"]["loaded:box_stand/0.25"]
     pd = e["path_dev"]
     assert pd["dev_max_m"] == 0.20 and pd["dev_max_finished_m"] == 0.02 and pd["n"] == 2 and pd["n_finished"] == 1          # the margin the code reads (dev_max_m) covers the unfinished run
     assert e["n"] == 2 and e["n_not_admitted"] == {"m4.5++": 1} and e["n_admitted"] == {"m0.5": 1, "m4.5": 1} and e["n_not_admitted_by_row"] == {"base_tip": 1}
@@ -188,7 +180,7 @@ def test_admission_filter_is_claw_only_and_tip_is_recorded():
 def test_aggregate_loaded_keys_and_install_keys(tmp_path):
     recs = [_rec("loaded", 0.25, 0.03), _rec("tucked", 0.25, 0.01)]
     end, unl = E.aggregate(recs, card_dir="d")
-    e = end["per"]["loaded:box_bookcase/0.25"]
+    e = end["per"]["loaded:box_stand/0.25"]
     assert e["valid"] and e["path_dev"]["dev_max_m"] == 0.03 and "covered" in e and "box" in e
     assert "loaded" not in unl["arms"] and "box" in end and end["n"] == 1               # the unloaded card and the pre-grasp top-level box are not touched by loaded runs
     out = tmp_path / "o"
@@ -197,9 +189,9 @@ def test_aggregate_loaded_keys_and_install_keys(tmp_path):
     old, _ = E.aggregate([_rec("tucked", 0.25)])
     card = tmp_path / "C.json"
     card.write_text(json.dumps(old))
-    assert E.install_keys(out, card) == ["loaded:box_bookcase/0.25"]
+    assert E.install_keys(out, card) == ["loaded:box_stand/0.25"]
     got = json.loads(card.read_text())
-    assert got["per"]["tucked/0.25"] == old["per"]["tucked/0.25"] and "path_dev" in got["per"]["loaded:box_bookcase/0.25"]      # existing key untouched, new key added
+    assert got["per"]["tucked/0.25"] == old["per"]["tucked/0.25"] and "path_dev" in got["per"]["loaded:box_stand/0.25"]      # existing key untouched, new key added
     assert E.install_keys(out, card) == []                                                # idempotent: nothing absent
 
 
@@ -240,11 +232,11 @@ def test_hover_is_not_a_failure_but_other_kinds_are():
     hov["U_kinds"] = ["route_unfinished", "wheel_liftoff"]
     ok = _rec("loaded", 0.25, 0.03)
     end, _ = E.aggregate([hov, ok], card_dir="d")
-    e = end["per"]["loaded:box_bookcase/0.25"]
+    e = end["per"]["loaded:box_stand/0.25"]
     assert e["valid"] and e["n_hover"] == 1 and e["U_kinds"] == ["route_unfinished", "wheel_liftoff"] and "tip_recorded" in e
     bad = _rec("loaded", 0.25, 0.03)
     bad["U_kinds"] = ["wheel_liftoff", "claw_payload"]
-    e2 = E.aggregate([hov, bad], card_dir="d")[0]["per"]["loaded:box_bookcase/0.25"]
+    e2 = E.aggregate([hov, bad], card_dir="d")[0]["per"]["loaded:box_stand/0.25"]
     assert not e2["valid"] and e2["n_hover"] == 2 and "claw_payload" in e2["U_kinds"]
     col = _rec("tucked", 0.25)
     col["U_kinds"] = ["wheel_liftoff", "collision"]

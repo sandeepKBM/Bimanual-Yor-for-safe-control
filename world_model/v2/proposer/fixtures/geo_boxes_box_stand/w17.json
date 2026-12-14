@@ -1,0 +1,116 @@
+{
+ "task": "box_stand",
+ "world": 17,
+ "size": [
+  2208,
+  1242
+ ],
+ "segmentation": "privileged sim segmentation (ASSUMED stand-in)",
+ "photos": [
+  "room_front",
+  "room_left",
+  "room_back",
+  "room_right"
+ ],
+ "entities": [
+  {
+   "name": "counter",
+   "kind": "support",
+   "roles": [
+    "start_support"
+   ],
+   "boxes": {
+    "room_front": [
+     826,
+     764,
+     1365,
+     981
+    ],
+    "room_left": [
+     565,
+     491,
+     854,
+     819
+    ],
+    "room_back": [
+     965,
+     414,
+     1252,
+     526
+    ],
+    "room_right": [
+     1357,
+     498,
+     1650,
+     833
+    ]
+   }
+  },
+  {
+   "name": "counter2",
+   "kind": "support",
+   "roles": [
+    "goal_support"
+   ],
+   "boxes": {
+    "room_front": [
+     965,
+     459,
+     1252,
+     526
+    ],
+    "room_left": [
+     1356,
+     498,
+     1650,
+     833
+    ],
+    "room_back": [
+     826,
+     811,
+     1365,
+     981
+    ],
+    "room_right": [
+     565,
+     491,
+     854,
+     819
+    ]
+   }
+  },
+  {
+   "name": "crate",
+   "kind": "object",
+   "roles": [
+    "carried"
+   ],
+   "boxes": {
+    "room_front": [
+     980,
+     764,
+     1162,
+     918
+    ],
+    "room_left": [
+     655,
+     499,
+     782,
+     640
+    ],
+    "room_back": [
+     1072,
+     414,
+     1171,
+     493
+    ],
+    "room_right": [
+     1432,
+     533,
+     1584,
+     680
+    ]
+   }
+  }
+ ]
+}

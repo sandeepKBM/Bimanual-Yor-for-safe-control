@@ -68,13 +68,6 @@ def test_zero_cover_is_untilted():
     assert np.all(RCOL.displacement_bound(U, 0.0, 0.0) == 0.0)
 
 
-def test_no_measurement_is_missing():
-    from world_model.v2.planners import closed_chain as CCP
-    plan = CCP.plan_for(CCP._nominal_inputs("box", None), 0.5)
-    r = RCOL.collision_rows(plan)
-    assert not r.ok and r.guarantee == "missing", (r.ok, r.guarantee, r.why)
-
-
 def test_tiltspec_never_defaults_to_zero():
     sp = RCOL.TiltSpec(per_piece=(("s0_lift", 0.05, 0.003, 0.001, 20), ("s1_move", 0.02, 0.002, 0.002, 0)),
                        pivot_obj=(0.0, 0.0, 0.0366), x0=(0.0, 0.0, 0.0), R0=tuple(np.eye(3).ravel()), n=20)

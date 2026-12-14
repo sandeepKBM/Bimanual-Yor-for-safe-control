@@ -9,17 +9,17 @@ import pytest
 from world_model.v2.backends import geom_world as GW
 from world_model.v2.core import geometry as G
 
-TASK = "box_bookcase"
+TASK = "box_stand"
 PAD = dict(cx=0.33, cy=-0.22, cz=0.79, sx=0.40, sy=0.30, sz=0.06, yaw=0.0)
 TABLE = dict(cx=0.30, cy=-0.10, cz=0.734, sx=0.65, sy=0.93, sz=0.06, yaw=0.0)
 
 
 def _gs(pad_roles=(), table_roles=None, pad=True):
-    """crate on the pad, the bookcase floor as goal; optionally a big table (another support)."""
+    """crate on the pad, the goal support; optionally a big table (another support)."""
     g = G.GeometrySet()
     spec = {"crate": ("object", ("carried",), dict(cx=0.40, cy=-0.20, cz=0.915, sx=0.20, sy=0.30, sz=0.15, yaw=0.0)),
-            "bookcase_l1_floor": ("support", ("goal_support",), dict(cx=-0.50, cy=0.20, cz=0.80, sx=0.30, sy=0.80, sz=0.02, yaw=0.1)),
-            "bookcase_mid": ("obstacle", (), dict(cx=-0.50, cy=0.20, cz=1.10, sx=0.30, sy=0.80, sz=0.02, yaw=0.1))}
+            "counter2": ("support", ("goal_support",), dict(cx=-0.50, cy=0.20, cz=0.80, sx=0.30, sy=0.80, sz=0.02, yaw=0.1)),
+            "upper_board": ("obstacle", (), dict(cx=-0.50, cy=0.20, cz=1.10, sx=0.30, sy=0.80, sz=0.02, yaw=0.1))}
     if pad:
         spec["counter"] = ("support", tuple(pad_roles), PAD)
     if table_roles is not None:

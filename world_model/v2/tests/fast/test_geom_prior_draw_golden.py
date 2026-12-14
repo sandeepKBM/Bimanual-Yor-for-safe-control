@@ -9,7 +9,7 @@ import pytest
 
 from world_model.v2.nero.base import geom_prior as GPR
 
-TASKS = ("box_bookcase", "box_bookcase_v2", "tray6_behind", "box_behind")
+TASKS = ("box_stand", "tray6_behind", "box_behind")
 N_WORLDS = 50
 DATA = Path(__file__).parent / "geom_prior_draw_golden.json"            # beside the other baselines (a data/ folder is git-ignored)
 

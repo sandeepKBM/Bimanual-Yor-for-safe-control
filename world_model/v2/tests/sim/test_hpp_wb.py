@@ -20,7 +20,7 @@ from world_model.v2.core import base_box as BX
 from world_model.v2.backends import base_sweep as BSW
 from world_model.v2.backends import hpp_problem as HPR
 from world_model.v2.envs.table_behind.worlds import behind_world
-from world_model.v2.planners import approach as AP
+from world_model.v2.robots.nero_arm import travel_pose as AP
 from world_model.v2.planners.hpp import HPP_PYTHON
 
 SHORT_BUDGET_S = 60.0     # USER 2026-11-28 (as test_hpp_grasp)
@@ -33,8 +33,8 @@ def wb_run(tmp_path_factory):
     from world_model.v2.planners import hpp_planner as HPL
     from world_model.v2.runs import hpp_wb_smoke as WS
     tmp_path = tmp_path_factory.mktemp("wb")
-    _, w = behind_world("box_bookcase", 3, nominal=False)
-    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, seed=0, grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
+    _, w = behind_world("box_stand", 3, nominal=False)
+    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, seed=0, task="box_stand", grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
                            budget={k: SHORT_BUDGET_S for k in ("G0", "G1", "P1", "P2", "P3")})
     HPL.run(pj, parts=["G0", "G1", "G2", "P1", "P2", "P3"], cache_dir=str(tmp_path / "cache"))
     out = tmp_path / "wb.json"                                   # load_solution reads <dir>/workers/*/solution.json, then <dir>/solution.json

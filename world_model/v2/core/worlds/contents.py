@@ -59,9 +59,14 @@ class Common:
     tau_preset: str | None = None
     drop_eps: float = 1e-4                             # initial gap above support [m]
     obj_yaw: float = 0.0                               # object yaw about z at its start [rad] (base/geom_prior draws it; 0 = nominal)
+    grasp_z: float = GRASP_Z                           # tab centre height above the object's base [m]: the height of the two grasp points (GRASP_Z = the low tabs of the tray / crate scenes)
+    support_asset: str = ""                            # "" = the counter on the pan table; else the MolmoSpaces furniture model (backends/scenes/molmo_asset.py) that IS the counter (and counter 2):
+                                                       # counter_centre / counter_half are then its top box, its other parts are added by the scene builder, and there is no pan table
+    support_block: bool = False                        # True = the furniture stand as ONE solid box (counter_centre / counter_half = the whole block), as the measured-set scenes model it
+    c2_yaw: float = 0.0                                # yaw [rad] of counter 2 about its centre, on top of the 180-deg mirror (base/geom_prior; 0 = nominal)
     c2_dxy: tuple = (0.0, 0.0)                         # counter2 offset [m] from the point mirror of the counter (table-behind tasks; base/geom_prior; 0 = nominal)
     base_dpose: tuple = (0.0, 0.0, 0.0)                # robot base offset from its nominal pose (dx m, dy m, dyaw deg about the base geometry centre), world frame: the planning world after a pre-grasp
-                                                       # base_move (stack/planners/closed_chain.planning_world); (0, 0, 0) = nominal.  Applied by build_spec (apply_base_pose).
+                                                       # base_move (planners/waypoint_plan.planning_world); (0, 0, 0) = nominal.  Applied by build_spec (apply_base_pose).
 
     @property
     def grasp_y(self):
@@ -75,11 +80,6 @@ class Common:
     @property
     def counter2_top(self):
         """table-behind scene (nero/base/scene.build_spec): counter2 = the point mirror of the counter, same height. MODEL."""
-        return self.counter_top
-
-    @property
-    def bookcase_l1_top(self):
-        """box_bookcase scene (nero/base/scene._add_bookcase): the plinth top of the lower compartment = the counter top. MODEL (USER 11-16 'Wide + plinth')."""
         return self.counter_top
 
 
@@ -131,11 +131,6 @@ class BoxWorld(Common):
     shelf_top: float = 0.97           # ASSUMED (11-02: counter top + 0.15; a 20 cm lift misses the right arm by 18 mm, 18 cm reaches)
     shelf_t: float = 0.02             # ASSUMED
     shelf_mu: float = 0.6             # ASSUMED
-    bc_dxy: tuple = (0.0, 0.0)        # bookcase position offset [m] (base/geom_prior; 0 = nominal)
-    bc_yaw: float = 0.0               # bookcase yaw about its centre [rad]
-    bc_l1_h: float | None = None      # inner height of compartment l1 [m]; None = nero/base/scene.BC_INNER_H
-    bc_dims: tuple = ()               # ((name, value), ...) per-world bookcase dimensions that replace the BC_* constants of core/worlds/base_scene.py (names: BC_DIM_NAMES); () = the constants
-    bookcase: bool = False            # table-behind task box_bookcase (USER 11-16): the goal is the lower compartment of a 2-level bookcase (nero/base/scene.py), no counter2
 
     # tabs follow the crate end wall (USER 11-19; MODEL, the nominal offsets kept: box_y 0.30 -> 0.15 / 0.21 / 0.186 bit for bit)
     @property
@@ -264,8 +259,8 @@ def _distribute(parts, total):
 
 def _tabs(w):
     yc, yh = (w.tab_inner_y + w.tab_outer_y) / 2, (w.tab_outer_y - w.tab_inner_y) / 2
-    return [("tab_left", [TAB_X / 2, yh, TAB_Z / 2], [0, yc, GRASP_Z]),
-            ("tab_right", [TAB_X / 2, yh, TAB_Z / 2], [0, -yc, GRASP_Z])]
+    return [("tab_left", [TAB_X / 2, yh, TAB_Z / 2], [0, yc, w.grasp_z]),
+            ("tab_right", [TAB_X / 2, yh, TAB_Z / 2], [0, -yc, w.grasp_z])]
 
 
 

@@ -3,7 +3,7 @@ import re
 
 from world_model.v2.proposer import prompt as PR
 
-# item dicts exactly as built in world_model/v2/adapters/geom_bind.py bind_from_views (L166, L175, L183-188, L192)
+# item dicts exactly as built in world_model/v2/backends/geom_bind.py bind_from_views (L166, L175, L183-188, L192)
 AMBIG = dict(kind="ambiguous", entities=["pan_a", "pan_b"], photos=["room_left", "room_right"])
 SPLIT = dict(kind="split", entity="shelf", n_objects=7)
 ROLE = dict(kind="role_entity", entity="box1", role="carried", why="the carried entity must be exactly one object, the crate")

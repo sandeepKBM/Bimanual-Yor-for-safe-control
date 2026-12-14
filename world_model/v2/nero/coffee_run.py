@@ -59,50 +59,6 @@ def cmd_plan_theirs(a):
     print(json.dumps({k: meta[k] for k in ("task", "plan_id", "backend", "models", "proposer", "n_llm_calls", "n_errors", "plan_wall_s")}, default=str))
 
 
-def _ours_job(args):
-    """one ours episode: capsule phase -> (probe -> admission) -> carry of the proposer's compiled plan, via runs/probe_run._e2e_job (stack rule: probe only when the prior is not admissible)."""
-    import numpy as np
-    from world_model.v2.runs.carry import same_worlds as SW
-    from world_model.v2.backends.carry import probe as P
-    from world_model.v2.envs.coffee import coffee as CF
-    from world_model.v2.runs import probe_run as PRUN
-    CF.install_ours()
-    SW._init_worker()
-    i, p, d = args["i"], args["p"], pathlib.Path(args["dir"])
-    doc = json.loads((d / "ours_plan.json").read_text())
-    t0 = time.time()
-    CF.JOB.update(p=p, inj_seed=int(np.random.SeedSequence([55, 1 if CF.variant() == "known" else 2, i, int(round(100 * p))]).generate_state(1)[0]), cap_viol=None, inj=None, ep=None)
-    if "compiled" not in doc:                              # proposer plan rejected: counted for every world (as same_worlds)
-        r = dict(task=CF.TASK, i=i, outcome="plan_rejected", any_U=False, plan_rejected=doc.get("rejected"), result=dict(success=False, unsafe=False, in_R=False, safe_success=False, refused=False, finished=False))
-    else:
-        from world_model.v2.proposer import coffee_proposer as PCF
-        PCF.install()
-        from world_model.v2.proposer import compile as PC
-        cp = PC.CompiledPlan.from_json(doc["compiled"])
-        cal = P.load_calib(P.default_calib(), P.PROBE_METHOD)["eps"]
-        r = PRUN._e2e_job((CF.TASK, i, cal["EPS_LO"], cal["EPS_FREE"], cp.job_plan("refuse")))
-        if "error" not in r:
-            cv = CF.JOB.get("cap_viol")
-            r["any_U"] = bool(r.get("any_U") or cv)
-            r["capsule_U"] = cv
-            res = r.get("result")
-            if cv and res is not None:                         # the capsule phase has its own track (reset before the tray carry): fold its U into the outcome
-                res["unsafe"], res["safe_success"] = True, False
-            r["coffee"] = CF.record_extras()
-            ep = CF.JOB.get("ep")
-            if ep is not None and res is not None:             # second named goal set (AgentChord's tray rule), same stack.goal / stack.outcome path
-                g = CF.general_result(ep, res.get("finished"), bool(r["any_U"]))
-                r["goal_general"], r["result_general"] = g["goal"], g["result"]
-    rec = r.get("record", {}) or {}
-    w = CF.world_for(i)                                          # TRUTH for analysis only: the world's true hidden load; never passed to the planner / probe
-    r.update(load_kg=w.load_kg, load_xy=list(map(float, w.load_xy)))
-    r.update(method="ours", variant=CF.variant(), i=i, p=p, seed_e2e=P._seed("e2e", CF.TASK, i), plan_id=doc["plan"].get("plan_id"), n_reasks=(doc.get("reask") or {}).get("n_reasks"), plan_spec=doc["record"].get("spec"),
-             plan_model=doc["record"].get("model"), plan_reasoning=doc["record"].get("reasoning"), job_wall_s=round(time.time() - t0, 1))
-    if r.get("coffee"):
-        r["coffee"] = dict(r["coffee"], cap_log=None)
-    return r
-
-
 def _theirs_job(args):
     from world_model.v2.proposer.agentchord_probe.nero import coffee as ACC
     _bind_theirs(ACC)
@@ -112,7 +68,7 @@ def _theirs_job(args):
 
 def _job(args):
     try:
-        r = _ours_job(args) if args["method"] == "ours" else _theirs_job(args)
+        r = _theirs_job(args)
     except Exception as e:
         import traceback
         r = dict(method=args["method"], i=args["i"], error=repr(e), tb=traceback.format_exc()[-800:])
@@ -122,6 +78,8 @@ def _job(args):
 
 def cmd_run(a):
     import multiprocessing as mp
+    if a.methods.split(",") != ["theirs"]:
+        raise SystemExit("coffee_run: only --methods theirs runs; the HPP run path (runs/carry/geom_loop.py) has no coffee-tray episode")
     os.environ["BIMANUAL_COFFEE_VARIANT"] = a.variant
     d = vdir(a.out, a.variant)
     tag = f"p{int(round(100 * a.p)):02d}"
@@ -196,7 +154,7 @@ def main(argv=None):
         if name == "run":
             p.add_argument("--n", type=int, default=20)
             p.add_argument("--p", type=float, default=0.0)
-            p.add_argument("--methods", default="ours,theirs")
+            p.add_argument("--methods", default="theirs")
             p.add_argument("--procs", type=int, default=4)
             p.add_argument("--first", type=int, default=0)
     a = ap.parse_args(argv)

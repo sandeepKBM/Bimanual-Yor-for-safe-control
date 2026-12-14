@@ -10,10 +10,29 @@ import math
 import numpy as np
 
 FP = dict(x=[-0.1645576, 0.5770901], y=[-0.6438942, 0.1303877])       # robot frame, m (== nav.DEFAULT_FP)
+# NERO fixed footprint.  MODEL: the base-frame xy box of every colliding geom of the robot + tray + cup (GM.LiveFootprint, pad 0) of a built NERO TeleopSim at its hold pose =
+#   x [-0.1556, 0.5500], y [-0.6683, 0.2490] (measured 2026-12-09, scene h5; the hold pose does not depend on the scene), plus the live-footprint pad 0.02 m on every side, rounded outward to the mm.
+# NERO's box is 11.9 cm wider than FP on +y and 2.4 cm on -y (its 7-DoF arms hang out further than the Piper's); FP is NOT a bound on it.  tests/fast/test_footprint_arms.py checks the numbers
+# against a built NERO sim (sim tier: tests/sim/test_footprint_nero_sim.py).
+NERO_FP = dict(x=[-0.176, 0.570], y=[-0.689, 0.270])
 PERSON_CLEAR_R = 0.30            # disc radius used for a person (torso 0.22 + 0.08 tracking/arm swing allowance)
 
 
-def boundary_pts(fp=FP, step=0.03, pad=0.0):
+def fixed_fp(kind=None):
+    """the fixed footprint box (robot frame) of the robot that is built: FP for "piper", NERO_FP for "nero"; kind=None -> core.config `arms`.  Every safety consumer
+    (shield rows, wall clearance, people distance, gatekeeper / TAMP belief, checker library) takes its default from here, never from FP directly."""
+    if kind is None:
+        from world_model.v2.core.config import config
+        kind = config().arms
+    if kind == "nero":
+        return NERO_FP
+    if kind == "piper":
+        return FP
+    raise ValueError(f"arms={kind!r}: expected 'piper' or 'nero'")
+
+
+def boundary_pts(fp=None, step=0.03, pad=0.0):
+    fp = fixed_fp() if fp is None else fp
     x0, x1 = fp["x"][0] - pad, fp["x"][1] + pad
     y0, y1 = fp["y"][0] - pad, fp["y"][1] + pad
     bx = np.arange(x0, x1 + 1e-9, step)
@@ -126,9 +145,10 @@ def wall_clearance(grid, pose, pts=None):
     return float(grid.lookup(w[:, 0], w[:, 1]).min())
 
 
-def rect_dist_point(p_world, pose, fp=FP):
+def rect_dist_point(p_world, pose, fp=None):
     """distance (>=0 outside, <0 inside = -penetration) from a world point to the footprint rectangle, plus the nearest point on the
     rectangle in the robot frame and the unit vector (world) from the rectangle to the point."""
+    fp = fixed_fp() if fp is None else fp
     R = rot(pose[2])
     q = R.T @ (np.asarray(p_world) - np.asarray(pose[:2]))
     lo = np.array([fp["x"][0], fp["y"][0]]); hi = np.array([fp["x"][1], fp["y"][1]])

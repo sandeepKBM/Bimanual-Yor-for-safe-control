@@ -1,11 +1,9 @@
 """tests for the 11-03 sim-fix list: arm-arm contacts (item 5), carry physics defaults (6), coop wrench sensor / friction (8, 9),
 commanded acceleration (10), logic bugs (12).  SIMULATION ONLY."""
 import json
-import os
 
 import mujoco
 import numpy as np
-import pytest
 
 from world_model.v2.nero import adapters as A
 from world_model.v2.robots.nero_arm import config as C
@@ -122,16 +120,6 @@ def test_certify_sampled_no_world_is_not_a_pass():
     assert r["ok"] is False and r["no_world"]                           # the world never reached this segment
     r = AD._certify_sampled([dict(tag="a", segments=[dict(seg="lift", nominal=dict(viol=None), family={0.0: dict(n_bad=0)})])], "lift", family=(0.0,))
     assert r["ok"] is True and r["n_worlds"] == 1
-
-
-def test_carry_cert_counts_pre_hold_viol():
-    from world_model.v2.backends.carry import carry_cert as CC
-    ce = dict(ok=True, n_worlds=4, eps_conf=0.95, counterexamples=[])
-    recs = [dict(tag="a", pre_hold_viol=None), dict(tag="b", pre_hold_viol=dict(kind="tau_sat", t=0.1))]
-    CC._count_pre_hold(ce, recs)
-    assert ce["ok"] is False and ce["n_pre_hold_viol"] == 1 and ce["counterexamples"][0]["where"] == "pre_hold" and ce["eps_upper"] > 0
-    ce2 = CC._count_pre_hold(dict(ok=True, n_worlds=4), [dict(tag="a", pre_hold_viol=None)])
-    assert ce2["ok"] is True and ce2["n_pre_hold_viol"] == 0
 
 
 def test_one_success_rule_goal_and_pre_hold():

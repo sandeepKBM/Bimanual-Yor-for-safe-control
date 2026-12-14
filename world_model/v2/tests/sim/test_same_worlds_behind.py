@@ -2,6 +2,7 @@
 The cross-method world test needs the AgentChord venv (run with /data/local/ss5772/agentchord/venv_nero/bin/python); it is skipped without it."""
 import pytest
 
+from world_model.v2.core import base_box as BX
 from world_model.v2.backends import base_envelope as BE
 from world_model.v2.backends import base_tip_model as BTM
 from world_model.v2.envs.table_behind import worlds as SM
@@ -42,7 +43,7 @@ def test_pick_command_rows_and_monotone_in_mass(task, bt):
     lv_lo, rows_lo = BE.pick_command(task, P.interval_spec(bt, lo, lo))
     lv_hi, rows_hi = BE.pick_command(task, P.interval_spec(bt, hi, hi))
     for rows in (rows_lo, rows_hi):
-        assert set(rows) == set(BTM.card_commands())
+        assert set(rows) == {x for x in BTM.card_commands() if x <= BX.ROUTE_CMD + 1e-9}     # USER 12-04 "Always 0.1": no faster command is offered
         names = {"base_tip", "base_torque", "claw_dynamic"} | ({"base_open_content"} if task.startswith("tray") else set())
         assert all(set(r) == names for r in rows.values())
         usable = set(BTM.usable_commands())

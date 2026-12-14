@@ -50,9 +50,19 @@ class Ctl(CT.Controller):
         from world_model.v2.controllers.flmpc import mpc_fl  # 2026-11-03: package (was sys.path `import mpc_fl`)
         import sim_common as sc
         self.sc, self.m = sc, C.m
-        self.lj, self.lq, self.ld = sc.joint_addrs(C.m, sc.LEFT_ARM_JOINTS)
-        self.rj, self.rq, self.rd = sc.joint_addrs(C.m, sc.RIGHT_ARM_JOINTS)
+        # arm description (backends/house/arms.ArmDesc, put on the rig by the scene builder); a container without one (build.compose: Piper) keeps the old code path
+        self.arm = getattr(C, "arm", None)
+        nv = 6 if self.arm is None else self.arm.nv
+        self.pairs_fn = None if self.arm is None else self.arm.pairs(C.m)       # None = sim_common.all_pair_barriers (Piper keypoints)
+        if self.arm is None:
+            self.lj, self.lq, self.ld = sc.joint_addrs(C.m, sc.LEFT_ARM_JOINTS)
+            self.rj, self.rq, self.rd = sc.joint_addrs(C.m, sc.RIGHT_ARM_JOINTS)
+        else:
+            self.lj, self.lq, self.ld = sc.joint_addrs(C.m, self.arm.joints("left"))
+            self.rj, self.rq, self.rd = sc.joint_addrs(C.m, self.arm.joints("right"))
         kw = dict(FL_KW)
+        if self.arm is not None:
+            kw.update(self.arm.flmpc_kw())
         if dt_ctrl is not None:
             kw["DT"] = dt_ctrl
         # FL-MPC implementation: 'py' (mpc_fl.FLMPC, default, unchanged) or 'rt' (RTFLMPC, exact Goldfarb-Idnani QP) via
@@ -65,7 +75,7 @@ class Ctl(CT.Controller):
         NP = self.fl.NP
         self.qe_ref = np.tile(np.array(C.info["hold_q"]["left"]), (NP + 1, 1))
         self.qi_ref = np.tile(np.array(C.info["hold_q"]["right"]), (NP + 1, 1))
-        self.z = np.zeros((NP + 1, 6))
+        self.z = np.zeros((NP + 1, nv))
         self.n_infeasible = 0
 
     def tau(self, d):
@@ -73,7 +83,7 @@ class Ctl(CT.Controller):
         # after mj_setState they are not restored at all; FLMPC reads them directly.  Forward makes the call a pure
         # function of (qpos, qvel, warmstart) -> bitwise restorable.
         mujoco.mj_forward(self.m, d)
-        pairs = self.sc.all_pair_barriers(self.m, d, self.ld, self.rd)
+        pairs = (self.pairs_fn or self.sc.all_pair_barriers)(self.m, d, self.ld, self.rd)
         te, ti, ok = self.fl.step(self.m, d, self.lq, self.ld, self.rq, self.rd,
                                   self.qe_ref, self.z, self.qi_ref, self.z, pairs)
         if not ok:
@@ -111,7 +121,7 @@ class Ctl2(Ctl):
 
     def tau(self, d):
         mujoco.mj_forward(self.m, d)
-        pairs = self.sc.all_pair_barriers(self.m, d, self.ld, self.rd)
+        pairs = (self.pairs_fn or self.sc.all_pair_barriers)(self.m, d, self.ld, self.rd)
         kw = dict(left_ee_body=self.lee, tilt_max_rad=TILT_MAX, cup_cone_facets=CONE_FACETS) if self.tilt else {}
         te, ti, ok = self.fl.step(self.m, d, self.lq, self.ld, self.rq, self.rd,
                                   self.qe_ref, self.z, self.qi_ref, self.z, pairs, **kw)

@@ -1,6 +1,6 @@
 """The base sweep's distance cut-off sits above its pass threshold (audit 2026-12-02, finding 1).
 
-Before: distances were capped at DMAX = 0.10 m while the box_bookcase L3 threshold was 0.005 + 0.1216 = 0.1266 m, so that route
+Before: distances were capped at DMAX = 0.10 m while the box_stand L3 threshold was 0.005 + 0.1216 = 0.1266 m, so that route
 check could never pass; and pairs farther than 0.10 m were skipped before their margins were subtracted."""
 import mujoco
 import pytest

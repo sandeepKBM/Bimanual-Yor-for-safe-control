@@ -6,9 +6,7 @@
   test_phenomena_roundtrip  v2 fixture -> v3 (mock) -> phenomena_of == the v2 phenomena list, for every task and variant
   test_v2_still_parses      a v2 reply validates as before; reply_of keeps the format of the plan dict
 PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_failure_modes.py"""
-import copy
 import json
-import re
 
 import pytest
 
@@ -16,11 +14,10 @@ from world_model.v2.checks import kinds as KD
 from world_model.v2.proposer import mock as MK
 from world_model.v2.proposer import prompt as PR
 from world_model.v2.proposer import schema as S
-from world_model.v2.proposer.skills import catalog as CAT
 from world_model.v2.tests.sim.test_skill_cards_gate import ADVICE_RE
 
 SUPPORTS = {"box": ("counter", "shelf"), "tray2": ("counter", "shelf"), "tray4": ("counter", "shelf"), "tray6": ("counter", "shelf"), "pot": ("counter", "shelf"),
-            "tray6_behind": ("counter", "counter2"), "box_behind": ("counter", "counter2"), "box_bookcase": ("counter", "bookcase_l1"), "box_bookcase_v2": ("counter", "bookcase_l1")}
+            "tray6_behind": ("counter", "counter2"), "box_behind": ("counter", "counter2"), "box_stand": ("counter", "counter2")}
 
 APPENDIX = {      # the owner's appendix table (docs/status/failure_modes_plan_2026-11-22.md): kind -> row names
     "arm_torque": ["torque_payload", "rest_payload", "base_torque", "base_stop.torque", "base_stop.landing_hold", "stop", "hold_after_stop", "retrace", "advance", "decel_to_target",
@@ -89,7 +86,7 @@ def test_kinds_card_equals_KINDS_and_has_no_advice():
 def test_kinds_card_in_prompt():
     assert S.V3_KEYS[0] == "failure_modes" and S.reply_keys() == S.V3_KEYS
     assert PR.PROMPT_VERSION == "v3fm"
-    for sysmsg in (PR.system(), PR.system("box_bookcase")):
+    for sysmsg in (PR.system(), PR.system("box_stand")):
         assert '"failure_modes"' in sysmsg and '"phenomena": [' not in sysmsg and "no_row" in sysmsg
     f = PR.scene_facts("box")
     assert f["failure_kinds"] == KD.card() and "robot" in f
@@ -228,7 +225,6 @@ def test_phenomena_roundtrip(task, variant):
     tp = S.validate(MK.to_v3(v2), task, SUPPORTS[task])
     assert tp.phenomena == v2["phenomena"]                                   # ids, why, handles (and the NEW name), same order
     assert tp.to_dict()["phenomena"] == v2["phenomena"] and tp.probes == [q["skill"] for q in v2["probes"]]
-    assert S.validate(v2, task, SUPPORTS[task]).phenomena == v2["phenomena"]  # the v2 reply itself still validates to the same list
 
 
 def test_phenomena_of_shape_rules():
@@ -243,11 +239,6 @@ def test_phenomena_of_shape_rules():
     assert S.phenomena_of([]) == [] and S.phenomena_of(None) == []
 
 
-def test_v2_still_parses_and_reply_of_keeps_format():
-    d = MK.fixture_plan_v2("box")
-    tp = S.validate(d, "box", SUPPORTS["box"])
-    assert tp.schema == "v2" and set(S.reply_of(tp.to_dict())) == set(S.V2_KEYS)
-    assert S.reply_keys(tp.to_dict()) == S.V2_KEYS and S.reply_keys() == S.V3_KEYS
 
 
 def test_mock_backend_replies_are_v3():
@@ -261,9 +252,8 @@ def test_mock_backend_replies_are_v3():
     assert "failure_modes" in r
 
 
-# ===== wave 2 (owner 11-23): grading (checks/grade.py), the row adapter (runs/carry/probe_select.normalized_rows), the re-ask evidence lines =====
+# ===== wave 2 (owner 11-23): grading (checks/grade.py), the re-ask evidence lines =====
 #   test_grade_*              named_failed / missed / false_alarm / no_row / no_kind / unevaluated; worst row; matching by kind
-#   test_normalized_rows_*    margin per row shape, sign against ok, unit from KINDS, support_dest taken once
 #   test_reask_block_*        reask_evidence_block with / without named_failed; missed never shown
 #   test_rejection_prompt_*   rejection_prompt named_failed argument; absent = text unchanged
 from world_model.v2.checks import grade as GR  # noqa: E402
@@ -323,48 +313,6 @@ def test_named_failed_lines_form():
     assert GR.named_failed_lines(nf) == ["you named claw_force at step 4; its handle (choice: L2) still fails by 3.1 N"]
     nf = [dict(id="f1", kind="support", handle={"accept": "ok"}, row="r", step=None, margin=None, unit=None)]
     assert GR.named_failed_lines(nf) == ["you named support; its handle (accept: ok) still fails"]
-
-
-def test_normalized_rows_static_margins_and_sign():
-    from world_model.v2.backends.carry import envelope as E
-    from world_model.v2.runs.carry import probe_select as PS
-    sup = dict(ok=False, margin_m=-0.004)
-    st = dict(rows={"move": {"torque_payload": dict(ok=False, u_max=1.25), "open_content": dict(ok=True, a_plan=0.5, a_open=0.8), "support_dest": sup, "other": dict(ok=True)},
-                    "release": {"support_dest": sup}})
-    allr = PS.normalized_rows(st=st)
-    rs = {r["name"]: r for r in allr}
-    assert len([r for r in allr if r["name"] == "support_dest"]) == 1            # the shared row object is taken once
-    assert rs["torque_payload"]["margin"] == pytest.approx(E.U_ADMIT - 1.25)
-    assert rs["open_content"]["margin"] == pytest.approx(0.3)
-    assert rs["support_dest"]["margin"] == -0.004
-    assert rs["other"]["margin"] is None and rs["other"]["kind"] is None
-    for n in ("torque_payload", "open_content", "support_dest"):
-        assert rs[n]["ok"] == (rs[n]["margin"] >= 0), n                          # margin >= 0 passes
-        assert rs[n]["step"] is None
-        assert rs[n]["unit"] == KD.KINDS[rs[n]["kind"]]["unit"]
-
-
-def test_normalized_rows_path_rule1_base():
-    from world_model.v2.runs.carry import probe_select as PS
-    prows = [dict(name="joint_pos", ok=True, margin=0.1, guarantee="proof"), dict(name="reach", ok=False, margin=-0.02, guarantee="proof"),
-             dict(name="collision", ok=False, margin=None, guarantee="missing")]
-    r1 = [dict(row="collision", step_index=3, distance_m=0.01, d_min_m=0.03)]
-    rs = PS.normalized_rows(prows=prows, rule1=r1, base_why={0.25: ["base_tip: too tall", "base_sweep: hits"], 0.5: ["base_tip: again"]})
-    by = {(r["name"], r["step"]): r for r in rs}
-    assert by[("joint_pos", None)]["ok"] is True and by[("joint_pos", None)]["margin"] >= 0
-    assert by[("reach", None)]["ok"] is False and by[("reach", None)]["margin"] < 0
-    assert by[("collision", None)]["ok"] is None                                  # a MISSING row is not evaluated
-    c = by[("collision", 3)]
-    assert c["ok"] is False and c["margin"] == pytest.approx(-0.02) and c["unit"] == KD.KINDS["collision"]["unit"]
-    base = [r for r in rs if r["name"].startswith("base_")]
-    assert sorted(r["name"] for r in base) == ["base_sweep", "base_tip"]          # one row per name
-    assert all(r["ok"] is False and r["margin"] is None and r["step"] is None for r in base)
-
-
-def test_normalized_rows_feed_grade_end_to_end():
-    from world_model.v2.runs.carry import probe_select as PS
-    g = GR.grade([g_fm("f1", "object_tilt")], PS.normalized_rows(prows=[dict(name="obj_tilt", ok=False, margin=-0.1, guarantee="sampled")]))
-    assert g["named_failed"][0]["margin"] == -0.1
 
 
 G_EV = dict(trigger="T2", readings=[], failing_rows=[dict(row="claw_dynamic[move]")])

@@ -93,7 +93,7 @@ def main(argv=None):
     ap.add_argument("--weld-stiff", action=argparse.BooleanOptionalAction, default=None,
                     help=f"weld solref {CC.WELD_STIFF} (as carry_cert --weld-stiff); default = config.carry_physics()")
     ap.add_argument("--planner", choices=CR.PLANNERS, default=None,
-                    help="plan executed (default: env BIMANUAL_PLANNER, else scripted = legacy PLANS)")
+                    help="plan executed (default: config().planner = hpp, the only planner that runs; a retired one is refused with the last commit that ran it)")
     a = ap.parse_args(argv)
     if a.planner is not None:
         import os

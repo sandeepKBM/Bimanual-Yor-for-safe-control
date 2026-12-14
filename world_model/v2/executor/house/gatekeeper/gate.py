@@ -85,7 +85,7 @@ class Gatekeeper:
         self.step_ms = []
         self.last = {}
         self.last_why = None
-        self.fp_now = GM.FP
+        self.fp_now = GM.fixed_fp()
 
     # shield-compatible counters (run.summarize): the internal shield's fallbacks / vetoes are regime-2 events
     @property

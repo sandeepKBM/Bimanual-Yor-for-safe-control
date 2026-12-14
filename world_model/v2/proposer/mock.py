@@ -15,7 +15,7 @@ spec "mock:<kind>":
   numeric        the fixture plan plus a numeric contents belief and a `covers` range (v1 fields): rejected in v2
   pregrasp       grasp tasks (schema.GRASP_TASKS) only: the fixture plan (which starts with grasp: side same, roll null, pitch 0) with a pre-grasp base_move (arms = pregrasp, route line -0.05
                  then +0.05: no net displacement, so the carry route of the fixture still reaches the goal) in front of it; recovery = hold on the new step
-  (box_bookcase is a grasp task, 11-20: its fixture starts with the grasp step, recoveries: hold on the grasp)
+  (the fixture of a grasp task starts with the grasp step, recoveries: hold on the grasp)
   t2_reask       first reply = the omit_ph1 plan (no probe, PH1 on its fallback: the checker refuses it on the whole prior -> Rule 2 T2); the Rule 2 re-ask ("RULE 2 RE-ASK") is
                  answered with the fixture plan (PH1 -> weigh), which the checker then admits or refuses on the weigh's reading
 A T4 re-ask ("RULE 2 RE-ASK (T4)", Rule 1 refusal, 11-16) is answered DETERMINISTICALLY from the request text: the previous plan (the "YOUR PREVIOUS PLAN (JSON)" block) with (a) the first
@@ -23,7 +23,7 @@ recovery of every refused step (step_index of "RULE 1 REFUSALS") moved to the ne
 placement, the "move" step's dx shifted by +0.01 m.  Not a model: it exercises the loop offline; the same request gives the same reply, a new request (a changed plan) a changed one.
 A Rule 2 re-ask ("RULE 2 RE-ASK") is answered with the fixture plan.
   Geometry mode over a measured set (G3, 11-20), spec "mock:geo" or "mock:geo:<variant>" (GEO_VARIANTS), world index from the images' "w<ii>" directory (default 2):
-  ok                     geometry reply = the fixture of the world (stack/proposer/fixtures/geo_boxes/w<ii>.json; w02_hand.json for world 2): entity names, kinds, roles, priors that cover the
+  ok                     geometry reply = the fixture of the world (proposer/fixtures/geo_boxes_<task>/w<ii>.json): entity names, kinds, roles, priors that cover the
                          true boxes, one 2D box per photo, a measure_box request per entity; the round prompt (GEO_ROUND_MARK) is answered with the fixture plan placed on the model's own goal
                          support name (read from the prompt; canonical_plan maps it)
   reading_outside_prior  as ok, but the crate sx prior is [0.10, 0.12] m (the true size is above it): the reading lands outside the prior
@@ -41,6 +41,7 @@ import re
 from pathlib import Path
 
 from world_model.v2.proposer.house.lang.backend import Backend
+from world_model.v2.core import tasks as TK
 from world_model.v2.proposer import schema as S
 
 KINDS = ("fixture", "malformed", "unknown_skill", "omit_ph1", "wrong_skill", "new_phenomenon", "numeric", "t2_reask", "pregrasp", "geo")
@@ -49,58 +50,49 @@ GEO_VARIANTS = ("ok", "reading_outside_prior", "contents_outside_B", "invalid_al
 # mock:geo:oracle (11-20): the geometry replies of `ok`, but the PLAN is aimed from the TRUE world (the mock only; a result carries "oracle": true so it is never read as a proposer result).
 # MEASURED /common/users/ss5772/downloads/bimanual/2026-11-20_grasp_alternatives/02_per_world_json/w<ii>.json (n = 50 worlds, sim, sampled; ASSUMED search grid 5 cm x 5 deg): per world the first
 # feasible cell of the base grid (smallest |dx|+|dy|, then |dyaw|), (dx m, dy m, dyaw deg) in the world frame = the pre-grasp base offset (base_dpose).  Worlds not listed compile with the default grasp.
-ORACLE_PREMOVE_BY_TASK = {"box_bookcase_v2": {}}                  # box_bookcase_v2: no pre-move table (none measured for its scene: empty = no pre-move), never box_bookcase's
-ORACLE_PREMOVE = {5: (0.0, 0.0, -5.0), 6: (0.0, -0.05, 0.0), 10: (0.0, 0.0, 10.0), 13: (0.0, -0.1, 0.0), 18: (0.0, -0.05, 0.0), 22: (0.0, -0.05, 0.0), 24: (0.0, 0.0, 15.0), 26: (0.0, 0.05, -10.0), 27: (0.0, 0.0, 5.0), 29: (0.0, 0.05, 0.0), 31: (0.0, 0.0, 5.0), 41: (0.0, 0.0, 5.0), 45: (0.0, -0.05, 10.0), 47: (0.0, -0.05, 5.0), 48: (0.0, -0.05, 0.0)}
+ORACLE_PREMOVE = {}   # override: {world: (dx, dy, dyaw)} merged over the task's YAML table (mock.oracle_premove in envs/<task>/task.yaml; held-out sweeps set it); empty = the YAML table alone
 ORACLE_LIFT_EXTRA_M = 0.02    # ASSUMED (mock only): added to the truth planner's default lift dz so the base-move clearance row passes at the worst end of the measured set (world 2: needs > 0.037 m, default 0.030 m)
 ORACLE_PRE_ARMS = "tucked"    # only the tucked-arm end-error card is valid now (the pregrasp card is invalid: wheel_liftoff)
 
 # mock:geo:search (USER 11-23 "Search + review the 5 mm"): the oracle's plan family, searched by runs/carry/geom_loop._Run.search_phase on the run's own measured set (no request charged).
 # Every grid is ASSUMED (a search grid, not a bound).  A world the search does not admit is "no plan found in this family", not "no plan exists".
 SEARCH_PREMOVE = ("table", (0.0, 0.0, 5.0), (0.0, 0.0, -5.0), (0.0, 0.05, 0.0), (0.0, -0.05, 0.0), (0.05, 0.0, 0.0), (-0.05, 0.0, 0.0),
-                  (0.0, 0.0, 10.0), (0.0, 0.0, -10.0), (0.0, 0.0, 15.0), (0.0, 0.0, -15.0))   # ASSUMED: pre-grasp base offset (dx m, dy m, dyaw deg); "table" = ORACLE_PREMOVE.get(world)
+                  (0.0, 0.0, 10.0), (0.0, 0.0, -10.0), (0.0, 0.0, 15.0), (0.0, 0.0, -15.0))   # ASSUMED: pre-grasp base offset (dx m, dy m, dyaw deg); "table" = oracle_premove(task).get(world)
 SEARCH_LIFT_EXTRA_M = (0.02, 0.01, 0.0, 0.03)            # ASSUMED: added to the truth planner's default lift dz (0.02 = ORACLE_LIFT_EXTRA_M)
-SEARCH_STOP_M = (0.0, -0.01, 0.01, -0.02, 0.02, -0.03, 0.03)   # ASSUMED: change of the carry route's last line (+ = the base stops closer); the arm insert changes by the opposite amount
 SEARCH_MAX = 60                                         # ASSUMED: plan checks per world
 
 
 def search_variants():
-    """(lift_extra_m, stop_m) in search order: the oracle's own first, then by distance from it."""
-    v = [(lx, st) for lx in SEARCH_LIFT_EXTRA_M for st in SEARCH_STOP_M]
-    return sorted(v, key=lambda t: (abs(t[0] - ORACLE_LIFT_EXTRA_M) / 0.01 + abs(t[1]) / 0.01, SEARCH_LIFT_EXTRA_M.index(t[0]), SEARCH_STOP_M.index(t[1])))
+    """the extra lifts [m] in search order: the oracle's own first, then by distance from it."""
+    return sorted(SEARCH_LIFT_EXTRA_M, key=lambda v: (abs(v - ORACLE_LIFT_EXTRA_M), SEARCH_LIFT_EXTRA_M.index(v)))
 
 
 def _motion(task):
     """(steps, recoveries) of the fixture plan: the legacy carry.PLANS shapes (ASSUMED, user-confirmed 11-02); table-behind: lift, the known-good route R1, place on counter 2."""
-    if task in ("box_bookcase", "box_bookcase_v2"):                # the default plan of the task (tasks.py route RB + insert_m; ASSUMED): the MOCK's fixture, never shown to the proposer
-        steps = [dict(skill="grasp", args=dict(side="same", roll_deg=None, pitch_deg=0.0), why="close both claws on the crate tabs"),      # 11-20 (B2): the bookcase plan starts with the grasp
+    from world_model.v2.core import tasks as TK
+    t = TK.task(task)
+    if t.grasp and t.base and t.routes:                              # grasp + base-route task: the default plan of the task (its first route; ASSUMED): the MOCK's fixture, never shown to the proposer
+        steps = [dict(skill="grasp", args=dict(side="same", roll_deg=None, pitch_deg=0.0), why="close both claws on the crate tabs"),
                  dict(skill="lift", args=dict(dz=0.03), why="raise the crate off counter 1"),
-                 dict(skill="base_move", args=dict(route=[dict(line=-0.5), dict(turn=180.0), dict(line=1.0), dict(line=0.25)]), why="route RB: back, turn, drive into the opening"),
-                 dict(skill="move", args=dict(dx=-0.05, dy=0.0, dz=0.0), why="push the crate the last 5 cm into the compartment (world -x after the turn)"),
-                 dict(skill="place", args=dict(support="bookcase_l1"), why="lower it onto the plinth"),
+                 dict(skill="base_move", args=dict(route=[{k: v} for k, v in t.routes[0][1]]), why="route RB: back, turn, drive to the goal support"),
+                 dict(skill="place", args=dict(support=t.goal_support), why="lower it onto the goal support"),
                  dict(skill="release", args={}, why="let go")]
-        rec = {"0": [dict(skill="hold", args={})], "1": [dict(skill="set_down", args={})], "2": [dict(skill="retrace", args={})], "3": [dict(skill="retrace", args={})],
-               "4": [dict(skill="hold", args={})]}
-        from world_model.v2.core import tasks as TK
-        if TK.task(task).insert_m <= 0:                                  # no arm insert (box_bookcase_v2): the plan has no move step; its recovery is dropped, later ones shift down
-            j = next(i for i, st in enumerate(steps) if st["skill"] == "move")
-            steps.pop(j)
-            rec = {str(int(k) - (1 if int(k) > j else 0)): v for k, v in rec.items() if int(k) != j}
-        return steps, rec
-    if task in S.BASE_TASKS:                  # route R1 = tasks.py TaskDef.routes, ASSUMED
+        return steps, {"0": [dict(skill="hold", args={})], "1": [dict(skill="set_down", args={})], "2": [dict(skill="retrace", args={})], "3": [dict(skill="hold", args={})]}
+    if t.base:                                # route R1 = tasks.py TaskDef.routes, ASSUMED
         steps = [dict(skill="lift", args=dict(dz=0.05), why="raise the object clear of counter 1"),
-                 dict(skill="base_move", args=dict(route=[dict(line=-0.5), dict(turn=180.0), dict(line=0.5)]), why="route R1: back, turn around, forward to counter 2"),
-                 dict(skill="place", args=dict(support="counter2"), why="lower it onto counter 2"),
+                 dict(skill="base_move", args=dict(route=[{k: v} for k, v in t.routes[0][1]]), why="route R1: back, turn around, forward to counter 2"),
+                 dict(skill="place", args=dict(support=t.goal_support), why="lower it onto counter 2"),
                  dict(skill="release", args={}, why="let go")]
         return steps, {"0": [dict(skill="set_down", args={})], "1": [dict(skill="retrace", args={})], "2": [dict(skill="hold", args={})]}
-    if task == "box":
+    if t.kind == "box":
         steps = [dict(skill="lift", args=dict(dz=0.18), why="raise the crate clear of the counter and above the shelf lip"),
                  dict(skill="move", args=dict(dx=-0.20, dy=0.0, dz=0.0), why="carry it over the shelf"),
-                 dict(skill="place", args=dict(support="shelf"), why="lower it onto the shelf"),
+                 dict(skill="place", args=dict(support=t.goal_support), why="lower it onto the shelf"),
                  dict(skill="release", args={}, why="let go")]
     else:
         steps = [dict(skill="lift", args=dict(dz=0.05), why="raise the object off the counter"),
                  dict(skill="move", args=dict(dx=-0.10, dy=0.0, dz=0.0), why="carry it to the goal"),
-                 dict(skill="place", args=dict(support="counter"), why="set it down"),
+                 dict(skill="place", args=dict(support=t.goal_support), why="set it down"),
                  dict(skill="release", args={}, why="let go")]
     return steps, {str(i): [dict(skill="set_down", args={})] for i in range(3)}
 
@@ -217,21 +209,19 @@ GEO_REJECT = "GEOMETRY REPLY REJECTED"    # = prompt.GEO_REJECT_MARK
 
 
 def geo_reply(task):
-    """the mock's geometry reply: crate / counter / bookcase boards with WIDE priors, no 2D boxes, one measure_box request each.  Not a model."""
+    """the mock's geometry reply: crate / two supports with WIDE priors, no 2D boxes, one measure_box request each.  Not a model."""
     wide = {"cx": [-3.0, 3.0], "cy": [-3.0, 3.0], "cz": [0.0, 2.0], "sx": [0.05, 2.0], "sy": [0.05, 2.0], "sz": [0.01, 2.0], "yaw": [-1.6, 1.6]}
     why = {k: "mock: wide guess" for k in wide}
-    ents = [("crate", "object", ["carried"]), ("counter", "support", []), ("bookcase_lower_floor", "support", ["goal_support"]),
-            ("bookcase_mid_board", "obstacle", []), ("bookcase_top_board", "obstacle", [])]
+    ents = [(n, k, r) for n, (k, r) in list(_DEFAULT_KIND_ROLES.items())[:2]] + [("second_stand", "support", ["goal_support"])]
     return dict(entities=[dict(name=n, kind=k, roles=r, priors=dict(wide), why=dict(why), boxes={}) for n, k, r in ents],
                 probes=[dict(probe="measure_box", entity=n) for n, _, _ in ents], why="mock geometry reply")
 
 
 # --- geometry mode over a measured set (G3, 11-20): fixtures + variants (see the module doc)
-FIXTURE_DIR = Path(__file__).resolve().parents[1] / "stack" / "proposer" / "fixtures" / "geo_boxes"   # the fixtures stay in stack/proposer/
+FIXTURE_DIR = None   # override: one folder for every task (held-out sweeps / tests set it); None = the task's YAML mock.fixture_dir, else proposer/fixtures/geo_boxes_<task>
 _WIDE = {"cx": [-3.0, 3.0], "cy": [-3.0, 3.0], "cz": [0.0, 2.0], "sx": [0.05, 2.0], "sy": [0.05, 2.0], "sz": [0.01, 2.0], "yaw": [-1.6, 1.6]}      # ASSUMED (mock): a prior that covers any scene
-_DEFAULT_KIND_ROLES = {"crate": ("object", ["carried"]), "counter": ("support", []), "bookcase_l1_floor": ("support", ["goal_support"]),
-                       "lower_compartment_floor": ("support", ["goal_support"])}            # name -> (kind, roles); every other name: ("obstacle", [])
-HAND_WORLD = 2
+_DEFAULT_KIND_ROLES = {"crate": ("object", ["carried"]), "counter": ("support", []), "counter2": ("support", ["goal_support"])}            # name -> (kind, roles); every other name: ("obstacle", [])
+DEFAULT_FIXTURE_WORLD = 2                                          # the fixture of a request without a photo path
 
 
 def _norm_fixture(d):
@@ -248,33 +238,32 @@ def _norm_fixture(d):
     return out
 
 
-FIXTURE_TASK = "box_bookcase"                       # the task whose fixtures live in FIXTURE_DIR (geo_boxes/); every other task has its own folder geo_boxes_<task>/
 
 
-TASK_FIXTURE_ROOT = Path(__file__).resolve().parent / "fixtures"   # every task but box_bookcase: proposer/fixtures/geo_boxes_<task>/ (the target layout; no new files under stack/)
+TASK_FIXTURE_ROOT = Path(__file__).resolve().parent / "fixtures"   # default folder of a task: proposer/fixtures/geo_boxes_<task>/ (a task whose YAML mock.fixture_dir is set uses that path under world_model/v2)
 
 
 def fixture_dir(task):
-    """the fixture folder of `task`: FIXTURE_DIR for box_bookcase (unchanged), TASK_FIXTURE_ROOT/geo_boxes_<task>/ for any other task."""
-    return FIXTURE_DIR if task == FIXTURE_TASK else TASK_FIXTURE_ROOT / f"geo_boxes_{task}"
+    """the fixture folder of `task`: FIXTURE_DIR when set, else the task's YAML mock.fixture_dir (under world_model/v2), else TASK_FIXTURE_ROOT/geo_boxes_<task>/."""
+    if FIXTURE_DIR is not None:
+        return Path(FIXTURE_DIR)
+    from world_model.v2.core import tasks as TK
+    rel = TK.task(task).mock_fixture_dir()
+    return Path(__file__).resolve().parents[1] / rel if rel else TASK_FIXTURE_ROOT / f"geo_boxes_{task}"
 
 
 def oracle_premove(task):
-    """-> {world: (dx, dy, dyaw)} pre-grasp offsets of `task`'s oracle: ORACLE_PREMOVE for box_bookcase, the task's own table (empty when none) otherwise."""
-    return ORACLE_PREMOVE if task == FIXTURE_TASK else ORACLE_PREMOVE_BY_TASK.get(task, {})
+    """-> {world: (dx, dy, dyaw)} pre-grasp offsets of `task`'s oracle: the task's YAML table (mock.oracle_premove; {} when none) with the ORACLE_PREMOVE override merged over it."""
+    from world_model.v2.core import tasks as TK
+    return {**TK.task(task).oracle_premove(), **ORACLE_PREMOVE}
 
 
-def load_geo_fixture(task, world_i, hand_first=False):
-    """the entity list of world `world_i`: fixtures/geo_boxes/w<ii>.json when present, else (world 2 only) the hand fixture w02_hand.json; hand_first=True (G3 tests) tries the hand fixture first for world 2
-    (its priors are the TRUE box +-0.12 m: a test fixture only, it must not serve the truth-leak checks).  FileNotFoundError otherwise (the mock never invents boxes)."""
-    fdir = fixture_dir(task)
-    own = fdir / f"w{int(world_i):02d}.json"
-    hand = fdir / "w02_hand.json"
-    order = (hand, own) if (hand_first and int(world_i) == HAND_WORLD) else (own,) + ((hand,) if int(world_i) == HAND_WORLD else ())
-    for f in order:
-        if f.exists():
-            return _norm_fixture(json.loads(f.read_text()))
-    raise FileNotFoundError(f"no geometry fixture for task {task} world {world_i}: {fdir}/w{int(world_i):02d}.json")
+def load_geo_fixture(task, world_i):
+    """the entity list of world `world_i` from the task's fixture folder (fixture_dir); FileNotFoundError when it has none (the mock never invents boxes)."""
+    f = fixture_dir(task) / f"w{int(world_i):02d}.json"
+    if not f.exists():
+        raise FileNotFoundError(f"no geometry fixture for task {task} world {world_i}: {f}")
+    return _norm_fixture(json.loads(f.read_text()))
 
 
 def _world_of(images):
@@ -321,20 +310,38 @@ def _oracle_clearance():
     return BR._base_clr(importlib.import_module("world_model.v2.backends.base_sweep"))
 
 
-def oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=None, stop_m=0.0):
+def oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=None):
     """memoised per (task, world, goal support, knobs): the truth planning costs seconds.  The defaults = the mock:geo:oracle plan."""
     lift_extra = task_lift_extra(task) if lift_extra is None else lift_extra
-    k = (task, int(world_i), goal_support, None if premove is None else (premove if isinstance(premove, str) else tuple(premove)), float(lift_extra), float(stop_m), _oracle_clearance())
+    k = (task, int(world_i), goal_support, None if premove is None else (premove if isinstance(premove, str) else tuple(premove)), float(lift_extra), _oracle_clearance())
     if k not in _ORACLE_MEMO:
-        _ORACLE_MEMO[k] = json.dumps(_oracle_plan(task, world_i, goal_support, premove=premove, lift_extra=lift_extra, stop_m=stop_m))
+        _ORACLE_MEMO[k] = json.dumps(_oracle_plan(task, world_i, goal_support, premove=premove, lift_extra=lift_extra))
     return json.loads(_ORACLE_MEMO[k])
 
 
-def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=None, stop_m=0.0):
-    """the fixture plan of `task` re-aimed from the TRUE world `world_i` (mock only): an optional tucked-arm pre-grasp base_move (ORACLE_PREMOVE), the lift ORACLE_LIFT_M, and the carry's
-    move step set so that the object reference ends exactly at the true goal after the carry route.  Truth backend only (adapters.base_sweep via a lazy import, as the stack core must not
-    import physics).  Knobs (mock:geo:search): premove "table" = ORACLE_PREMOVE.get(world), None or (dx, dy, dyaw) = that offset; lift_extra = added to the default lift dz;
-    stop_m = added to the carry route's last line (the base stops stop_m further along it) and taken off the arm insert along the same heading, so the object's goal is unchanged.
+def _hpp_aim(task, world, be, lift_extra_m=0.0):
+    """-> (route, lift dz) of the oracle's plan for the TRUE world `world` on the truth backend `be`.
+    planner.  HPP plans its own base poses and arm path (USER 2026-12-09 "HPP only"); the compiled steps only have to put the object's end xy on the goal (the compile's aim check) and name the
+    recovery skills, and set-mode compile builds the GoalSpec (a placements candidate of the goal support nearest that end xy) from them.  So:
+      lift dz   max(goal top, start top) + CLEAR_M[kind] - start top + lift_extra_m          (the object clears every support by CLEAR_M for the horizontal motion, compile.clear_m; ASSUMED CLEAR_M, USER 11-24)
+      route     base_route.default_route_form: the first candidate form inside the ASSUMED route ranges that reaches the truth world's required end pose (be.required_end_pose); NO whole-route
+                the HPP solve and its recheck judge the path (no collision check and no hold pose here)
+    The mock only (the truth world is read); a route form that no HPP solve can follow is refused by the planner with its name (hpp_no_path ...)."""
+    from world_model.v2.backends import base_route as BR
+    from world_model.v2.proposer import compile as PC
+    td = TK.task(str(task))
+    sup = be.supports(world)
+    t0 = float(sup[td.start_support]["top"])
+    gs_top = float(sup[td.goal_support]["top"])
+    zc = max(gs_top, t0) + PC.clear_m(task) - t0 + float(lift_extra_m)             # the truth backend's bounds are degenerate: lo = hi = the point value
+    _form, route, _ = BR.default_route_form(td, world, be)
+    return route, zc
+
+
+def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=None):
+    """the fixture plan of `task` re-aimed from the TRUE world `world_i` (mock only): an optional tucked-arm pre-grasp base_move (ORACLE_PREMOVE), the lift ORACLE_LIFT_M, and the carry
+    route set so that the object reference ends at the true goal.  Truth backend only (adapters.base_sweep via a lazy import, as the stack core must not
+    import physics).  Knobs (mock:geo:search): premove "table" = oracle_premove(task).get(world), None or (dx, dy, dyaw) = that offset; lift_extra = added to the default lift dz.
     -> the reply dict (oracle=True in its meta key is added by the caller)."""
     import dataclasses
     import importlib
@@ -349,37 +356,16 @@ def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=N
     wp = dataclasses.replace(w0, base_dpose=tuple(float(v) for v in off)) if off else w0
     d = fixture_plan_v2(task, "fixture", goal_support)
     steps = d["steps"]
+    if not any(st["skill"] == "base_move" for st in steps):                       # a fixed-base task: nothing to re-aim (no base route); the oracle's plan is the fixture plan
+        return d
     carry = next(st for st in steps if st["skill"] == "base_move")
-    from world_model.v2.planners import closed_chain as CCP
     p0 = be.start_pose(wp)
-    with BR.use_backend(be):                                                       # the loop runs under the SET backend: the oracle plans on the truth backend
-        try:                                                                           # the TRUTH planner's default plan of this world at the oracle's lift (lift dz, base route, insert delta), its route
-            dwp = CCP.default_waypoint(task, wp, lift_extra_m=float(lift_extra))      # chosen by the WHOLE-route check (the planner's one route rule): the oracle copies its aim
-        except CCP.PlanRefused as e:
-            if (getattr(e, "info", None) or {}).get("reason") in ("base_route_form", "grasp_unreachable"):   # no route passes the whole-route check, or no hold pose: the oracle has no plan (fail closed)
-                raise
-            _form, dwp = CCP.default_waypoint_form(task, wp, lift_extra_m=float(lift_extra))   # another row refused (e.g. the joint limit): the first form in range; the planner refuses it with its reason
-    route = BR.normalize_route(dwp.base[0][1])
+    with BR.use_backend(be):                                                       # the loop runs under the SET backend: the oracle aims on the truth backend
+        route, zc = _hpp_aim(task, wp, be, float(lift_extra))               # HPP path (USER 2026-12-09 "HPP only"): the truth goal's aim, no whole-route check / hold pose
     carry["args"] = dict(route=[dict({k: round(float(v), 4)}) for k, v in route])
-    route = BR.normalize_route(carry["args"]["route"])
-    head = None
-    if stop_m:
-        k = max(j for j, (kind, v) in enumerate(route) if kind == "line" and v > 0)              # the drive onto the goal support
-        head = BR.route_end(p0, route[:k])[2] if k else p0[2]
-        route = list(route[:k]) + [("line", route[k][1] + float(stop_m))] + list(route[k + 1:])
-        carry["args"] = dict(route=[dict({kk: round(float(v), 4)}) for kk, v in route])
-        route = BR.normalize_route(carry["args"]["route"])
-    pe = BR.route_end(p0, route)
-    ins_names = [n for n in dwp.names if "insert" in n]                                # a task with insert_m = 0 has no insert step: the arm moves by zero
-    ins = np.asarray(dwp.deltas[dwp.names.index(ins_names[0])], float) if ins_names else np.zeros(3)
-    dw = BR.rot(pe[2] - p0[2]) @ ins[:2]                                           # compile: arm delta d = rot(dyaw)^T dw (move args are world-frame)
-    if head is not None:
-        dw = dw - float(stop_m) * np.array([math.cos(head), math.sin(head)])     # the base came stop_m closer along its heading: the arm inserts that much less
     for st in steps:
-        if st["skill"] == "move":                                                      # (absent from a plan without insert)
-            st["args"] = dict(dx=round(float(dw[0]), 4), dy=round(float(dw[1]), 4), dz=0.0)
         if st["skill"] == "lift":
-            st["args"] = dict(dz=round(float(dwp.deltas[0][2]), 4))                 # lift_extra is already in dwp's lift
+            st["args"] = dict(dz=round(float(zc), 4))                               # lift_extra is already in zc
     if off:
         c0 = be.start_pose(w0)
         dx, dy, dyaw = (float(v) for v in off)
@@ -423,16 +409,16 @@ class MockProposer(Backend):
             wi = _world_of(images)
             if wi is None and images:                               # photos that name no world: fail loud, never the hand world's fixture
                 raise ValueError(f"mock geometry request: no w<N> folder in the photo paths {list(images)[:2]}")
-            self._fix = load_geo_fixture(task, HAND_WORLD if wi is None else wi)
-            self._wi = HAND_WORLD if wi is None else wi
+            self._fix = load_geo_fixture(task, DEFAULT_FIXTURE_WORLD if wi is None else wi)
+            self._wi = DEFAULT_FIXTURE_WORLD if wi is None else wi
             _ORACLE_STATE["world"] = self._wi                   # later requests may come through a NEW backend object (re-asks): the world of the last geometry request of this process
             return json.dumps(geo_reply_fixture(self._fix, v))
-        goal = _goal_name(text) or "bookcase_l1"
+        goal = _goal_name(text) or TK.task(task).goal_support
         if v in ("oracle", "search") and (self._wi if self._wi is not None else _ORACLE_STATE["world"]) is not None:
             return _dump(oracle_plan(task, self._wi if self._wi is not None else _ORACLE_STATE["world"], goal))
         if GEO_ROUND in text:
             if v == "queries" and "MODEL QUERY ANSWERS" not in text:
-                fix = self._fix or load_geo_fixture(task, HAND_WORLD)
+                fix = self._fix or load_geo_fixture(task, DEFAULT_FIXTURE_WORLD)
                 cr = next(e for e in fix if e["name"] == "crate")
                 pose = [round(0.5 * sum(cr["priors"][k]), 4) for k in ("cx", "cy")] + [0.0]
                 return json.dumps(dict(probes=[], queries=[dict(skill="arm_room", args=dict(object_pose=pose)), dict(skill="reach_room", args=dict(object_pose=pose))], why="mock: two model queries"))

@@ -21,30 +21,6 @@ def test_claw_wrench_carries_the_weight(tray_ep):
     assert abs(Fz - W) / W < 0.05                       # in the air, at rest: the two welds carry the whole object
 
 
-def test_backups_are_stored_phases_only(tray_ep):
-    ep = tray_ep
-    for seg in ("lift", "carry", "place"):
-        ph = ep.backup_phases(seg)
-        assert ph[0][0] == "stop" and ("weld", False) in ph
-        for p in ph:
-            assert p[0] in ("stop", "to", "hold", "weld", "retreat", "retrace", "jretreat")      # closed_chain (default planner, 3ad9bb8) backs up along stored moves
-            if p[0] == "to":
-                assert p[1].startswith("start_")         # targets are poses stored at admission time, nothing chosen at trigger
-            if p[0] == "retrace":
-                assert set(p[1]) <= {"lift", "carry", "place"}      # back along the plan's own stored moves
-            if p[0] == "jretreat":
-                assert p[1] == "start"                   # to the plan's stored knot 0
-    assert ep.backup_phases("release") is None
-
-
-def test_nominal_tray_carry_ends_in_R():
-    w = SC.sample_tray_world(2, np.random.default_rng(3), fill_max=0.1)
-    r = CR.world_trial(w, "t", branch_backups=False)
-    assert [s["seg"] for s in r["segments"]] == list(CR.SEGS)
-    assert all(s["nominal"]["viol"] is None for s in r["segments"])
-    assert r["end_in_R"][0]
-
-
 def test_weld_solref_option_and_coop_split_zero_error():
     w = SC.sample_tray_world(2, np.random.default_rng(0))
     ep = CR.CarryEpisode(w, weld_solref=(0.004, 1.0))

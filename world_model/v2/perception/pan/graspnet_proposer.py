@@ -2,7 +2,7 @@
 
 Run (graspnet env python, NOT the mujoco env; pin GPU 6 on westeros):
     CUDA_VISIBLE_DEVICES=6 /data/local/ss5772/graspnet/env/bin/python \
-        world_model/v2/nero/pan/graspnet_proposer.py --in cloud.npz --out grasps.json [--top 50]
+        world_model/v2/perception/pan/graspnet_proposer.py --in cloud.npz --out grasps.json [--top 50]
 
 Input .npz : points (N,3) float32 metres, CAMERA frame (OpenCV, z forward); optional colors (N,3) in [0,1].
 Output JSON: list of {score, width, height, depth, rotation (3x3 row-major list), translation (3)}, camera frame,

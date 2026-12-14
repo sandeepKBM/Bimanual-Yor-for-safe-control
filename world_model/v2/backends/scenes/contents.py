@@ -21,6 +21,10 @@ def _base(spec_, c: Common):
     spec = mujoco.MjSpec.from_string(BV.variant_xml(lift=False, gravcomp=c.gravcomp, tau=C.tau_limits(c.tau_preset)))
     W = spec.worldbody
     W.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05], contype=1, conaffinity=1)
+    top = "counter"                                                     # the geom the object starts on
+    if c.support_asset:
+        add_furniture(spec, top, c.support_asset, c.counter_centre, c.counter_half, 0.0, c.counter_mu, c.support_block)
+        return spec
     tab = np.array(c.table_half, float); cx, cy = c.table_centre_xy
     W.add_geom(name="pan_table_top", type=mujoco.mjtGeom.mjGEOM_BOX, size=list(tab), pos=[cx, cy, c.table_top_z - tab[2]],
                contype=1, conaffinity=1, friction=[c.table_mu, *FRIC], rgba=[0.55, 0.45, 0.35, 1])
@@ -28,9 +32,25 @@ def _base(spec_, c: Common):
         W.add_geom(name=f"pan_table_leg{i}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.02, 0.02, (c.table_top_z - 2 * tab[2]) / 2],
                    pos=[cx + sx * (tab[0] - 0.03), cy + sy * (tab[1] - 0.03), (c.table_top_z - 2 * tab[2]) / 2],
                    contype=0, conaffinity=0, rgba=[0.4, 0.35, 0.3, 1])
-    W.add_geom(name="counter", type=mujoco.mjtGeom.mjGEOM_BOX, size=list(c.counter_half), pos=list(c.counter_centre),
+    W.add_geom(name=top, type=mujoco.mjtGeom.mjGEOM_BOX, size=list(c.counter_half), pos=list(c.counter_centre),
                contype=1, conaffinity=1, friction=[c.counter_mu, *FRIC], rgba=[0.5, 0.5, 0.5, 1])
     return spec
+
+
+def add_furniture(spec, name, model, top_centre, top_half, yaw, mu, block=False):
+    """a MolmoSpaces piece as static box geoms: `<name>` = its top box at top_centre (world) with half sizes top_half, `<name>_part<i>` = its other collision boxes, rigidly placed
+    relative to the top (backends/scenes/molmo_asset.furniture: width along y, front to -x at yaw 0).  ValueError when top_half is not the model's own (the piece is never resized).
+    block=True: one solid box `<name>` of half sizes top_half at top_centre instead (a measured piece, any size)."""
+    from world_model.v2.backends.scenes import molmo_asset as MA
+    parts = [("top", top_half, (0.0, 0.0, 0.0))] if block else MA.furniture(model)
+    if not block and not np.allclose(top_half, parts[0][1], atol=1e-4):
+        raise ValueError(f"{name}: top half sizes {tuple(top_half)} are not those of {model} {parts[0][1]}")
+    cy, sy = float(np.cos(yaw)), float(np.sin(yaw))
+    q = {} if yaw == 0.0 else dict(quat=[float(np.cos(yaw / 2)), 0.0, 0.0, float(np.sin(yaw / 2))])
+    for part, half, off in parts:
+        pos = [top_centre[0] + cy * off[0] - sy * off[1], top_centre[1] + sy * off[0] + cy * off[1], top_centre[2] + off[2]]
+        spec.worldbody.add_geom(name=name if part == "top" else f"{name}_{part}", type=mujoco.mjtGeom.mjGEOM_BOX, size=list(top_half if part == "top" else half), pos=pos,
+                                contype=1, conaffinity=1, friction=[mu, *FRIC], rgba=[0.55, 0.38, 0.22, 1], **q)
 
 
 def _box_geom(body, name, half, pos, mass, mu, rgba):
@@ -45,8 +65,8 @@ def _obj_body(W, c, name_sites_z):
         b.quat = [float(np.cos(c.obj_yaw / 2)), 0.0, 0.0, float(np.sin(c.obj_yaw / 2))]
     b.add_freejoint(name="obj_free")
     b.add_site(name="obj_ref", pos=[0, 0, 0], size=[0.004, 0, 0], rgba=[0.2, 1, 0.2, 1])
-    b.add_site(name="obj_grasp_left", pos=[0, c.grasp_y, GRASP_Z], size=[0.006, 0, 0], rgba=[1, 0.2, 0.2, 1])
-    b.add_site(name="obj_grasp_right", pos=[0, -c.grasp_y, GRASP_Z], size=[0.006, 0, 0], rgba=[1, 0.2, 0.2, 1])
+    b.add_site(name="obj_grasp_left", pos=[0, c.grasp_y, c.grasp_z], size=[0.006, 0, 0], rgba=[1, 0.2, 0.2, 1])
+    b.add_site(name="obj_grasp_right", pos=[0, -c.grasp_y, c.grasp_z], size=[0.006, 0, 0], rgba=[1, 0.2, 0.2, 1])
     return b
 
 

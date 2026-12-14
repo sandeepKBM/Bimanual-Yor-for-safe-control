@@ -12,7 +12,7 @@ from world_model.v2.planners import hpp_plan as HP
 
 BASE_LIMITS = (0.5, 0.5, 1.0, 1.0)          # test value: (v_max, a_max, w_max, alpha_max) of a base command box
 SEG_KEYS = ("phases", "backup_phases", "accel")
-REAL = pathlib.Path(RS.HPP_GRASP_SOLUTION_W3)
+REAL = pathlib.Path(RS.HPP_SOLUTION_STAND)
 
 
 def _part(n=5, dbase=0.1, darm=0.1, carry=False):
@@ -57,7 +57,7 @@ def _check(segs):
 def test_registered():
     assert "hpp" in RG.PLANNERS and "hpp" in RG.PLANNER_MODULES
     assert "hpp" in CR.PLANNERS
-    assert CR.PLANNERS == tuple(RG.PLANNERS)
+    assert CR.PLANNERS == tuple(RG.RUN_PLANNERS) == ("hpp",)          # USER 2026-12-09 "HPP only": the run list
     assert CR.resolve_planner("hpp") == "hpp"
     with pytest.raises(ValueError):
         CR.resolve_planner("nope")
@@ -88,18 +88,19 @@ def test_segments_real_solution_readonly():
     _check(segs)
 
 
-def test_carry_paths_refuse_hpp_instead_of_falling_back():
-    """the carry episode and the static admission run closed_chain / scripted only: 'hpp' is refused there, never replaced by scripted."""
+def test_carry_paths_run_hpp_only():
+    """USER 2026-12-09 "HPP only": the carry episode and the static admission run hpp; closed_chain / scripted raise a clear error naming the commit that last ran them."""
     import pytest
     from world_model.v2.backends.carry import carry as CR
-    assert CR.carry_planner("closed_chain") == "closed_chain" and CR.carry_planner("scripted") == "scripted"
-    with pytest.raises(ValueError, match="not run by the carry episode"):
-        CR.carry_planner("hpp")
+    assert CR.carry_planner("hpp") == "hpp" and CR.carry_planner(None) == "hpp"
+    for old in ("closed_chain", "scripted"):
+        with pytest.raises(ValueError, match="3815f52"):
+            CR.carry_planner(old)
 
 
 def test_probe_refuses_hpp_instead_of_scripted():
-    """the probe's rest envelope used to build a scripted envelope for any planner but closed_chain (fallback audit 12-03, B1)."""
+    """the probe's rest envelope raises for the hpp planner and names hpp_static.rest_envelope (fallback audit 12-03, B1)."""
     import pytest
     from world_model.v2.backends.carry import probe as P
-    with pytest.raises(ValueError, match="not run by the carry episode"):
+    with pytest.raises(ValueError, match="hpp_static.rest_envelope"):
         P._rest_envelope("box", "hpp")

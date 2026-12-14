@@ -4,7 +4,7 @@ The existing contents scene (backends/scenes/contents.build_spec: table + counte
   * the swerve variant (build_variant.variant_xml(base="swerve")) instead of the fixed one,
   * the floor plane raised to the lowest wheel vertex (MODEL: see base_geometry) so the robot stands exactly where the fixed-base scene has it
     (all table / counter / object coordinates are unchanged, the table legs are visual only),
-  * a SECOND table + counter BEHIND the robot, or the bookcase (constants and mirror: core/worlds/base_scene.py).
+  * a SECOND table + counter BEHIND the robot (constants and mirror: core/worlds/base_scene.py).
 The swerve variant is injected with a temporary patch of BV.variant_xml.
 """
 from __future__ import annotations
@@ -18,10 +18,9 @@ from world_model.v2.robots.nero_arm import config as C
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.backends.scenes import pan as PS
 from world_model.v2.backends.scenes.base_geometry import base_geometry  # noqa: F401  (callers read BS.base_geometry)
-from world_model.v2.core.worlds.base_scene import *                # noqa: F401,F403  (the spec: RETREAT_M, BC_*, mirror, is_bookcase, ...)
-from world_model.v2.core.worlds.base_scene import (ADVANCE_M, BC_ADVANCE_M, BC_DEPTH, BC_FLOOR_W, BC_GAP_M, BC_INNER_H, BC_INNER_W,  # noqa: F401
-                                                   BC_INSERT_M, BC_PLINTH_H, BC_RETREAT_M, BC_SUPPORT, BC_T, GOAL_GEOMS, RETREAT_M,
-                                                   bc_dim, goal_geom, is_bookcase, mirror)
+from world_model.v2.core.worlds.base_scene import *                # noqa: F401,F403  (the spec: RETREAT_M, mirror, ...)
+from world_model.v2.core.worlds.base_scene import ADVANCE_M, GOAL_GEOMS, RETREAT_M, goal_geom, mirror  # noqa: F401
+from world_model.v2.core.worlds.base_scene import param, scene_of_world, supports_of_type          # noqa: F401  (the scene is data: TaskDef.scene)
 
 
 
@@ -46,60 +45,6 @@ _ORIG_BUILD = SC.build_spec          # contents.scenes.build_spec as shipped (ca
 
 
 
-def bookcase_geometry(world):
-    """MODEL, all from the world + the BC_* constants: world frame, the bookcase opens toward +x (the robot, after the turn it faces -x and stands at larger x).
-    -> dict(x_open, x_back_in, y0, y1 (inner), z_floor (top of the l1 floor = counter top), z_mid_bot, z_mid_top, z_top_bot (underside of the top board), z_top_top,
-            box_end_xy (obj frame origin at the end of the route), goal_xy (after the insert))."""
-    c = world
-    mc = mirror_centre(BC_RETREAT_M, BC_ADVANCE_M)
-    xr, yr = mirror(c.obj_xy, mc)                                   # obj origin (box centre) after the route
-    xr, yr = xr + c.bc_dxy[0], yr + c.bc_dxy[1]                     # bookcase offset (geom_prior; 0 = nominal)
-    inner_w, inner_h, depth, gap = (bc_dim(c, k) for k in ("inner_w", "inner_h", "depth", "gap_m"))
-    h1 = inner_h if c.bc_l1_h is None else float(c.bc_l1_h)         # inner height of l1
-    hx = c.box_outer[0] / 2
-    x_open = float(xr - hx - gap)                                    # opening plane; the box front face (-x) is gap_m in front of it
-    zf = float(c.counter_top)                                        # MODEL: the l1 floor top = the counter top (same arm pose as at the pick)
-    return dict(x_open=x_open, x_back_in=x_open - depth, y0=float(yr - inner_w / 2), y1=float(yr + inner_w / 2), z_floor=zf,
-                yaw=float(c.bc_yaw), centre=(float(x_open - depth / 2), float(yr)),                  # bookcase yaw about its centre (see _add_bookcase)
-                z_mid_bot=zf + h1, z_mid_top=zf + h1 + BC_T, z_top_bot=zf + h1 + inner_h + BC_T, z_top_top=zf + h1 + inner_h + 2 * BC_T,
-                box_end_xy=(float(xr), float(yr)), goal_xy=(float(xr - bc_dim(c, "insert_m")), float(yr)))
-
-
-def _add_bookcase(spec, world, floor_z):
-    g = bookcase_geometry(world)
-    W = spec.worldbody
-    t = BC_T
-    xo, xb = g["x_open"], g["x_back_in"]
-    xc, hxs = (xo + xb) / 2, (xo - xb) / 2
-    yc, hyi = (g["y0"] + g["y1"]) / 2, bc_dim(world, "inner_w") / 2
-    floor_w, plinth_h = bc_dim(world, "floor_w"), bc_dim(world, "plinth_h")
-
-    yaw = float(world.bc_yaw)
-
-    def box(name, hs, pos, vis=False):
-        kw = {}
-        if yaw != 0.0:                                                                                           # yaw the whole bookcase about its centre (xc, yc)
-            dx, dy = pos[0] - xc, pos[1] - yc
-            pos = (xc + np.cos(yaw) * dx - np.sin(yaw) * dy, yc + np.sin(yaw) * dx + np.cos(yaw) * dy, pos[2])
-            kw["quat"] = [float(np.cos(yaw / 2)), 0.0, 0.0, float(np.sin(yaw / 2))]
-        W.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, size=list(hs), pos=list(pos), contype=0 if vis else 1, conaffinity=0 if vis else 1,
-                   friction=[world.counter_mu, *SC.FRIC], rgba=[0.62, 0.45, 0.28, 1], **kw)
-    zf = g["z_floor"]
-    fh = hyi if floor_w is None else floor_w / 2
-    box("bookcase_l1_floor", (hxs, fh, t / 2), (xc, yc, zf - t / 2))                                             # goal support (top = counter top), top of the plinth
-    zb0 = zf - plinth_h                                                                                      # top of the full-width compartment floor
-    box("bookcase_l1_base", (hxs, hyi, t / 2), (xc, yc, zb0 - t / 2))
-    if zf - t - zb0 > 1e-9:
-        box("bookcase_plinth", (hxs, fh, (zf - t - zb0) / 2), (xc, yc, (zf - t + zb0) / 2))                                            # goal support: top = counter top
-    box("bookcase_mid", (hxs, hyi, t / 2), (xc, yc, (g["z_mid_bot"] + g["z_mid_top"]) / 2))                      # roof of level 1 = floor of level 2
-    box("bookcase_top", (hxs, hyi, t / 2), (xc, yc, (g["z_top_bot"] + g["z_top_top"]) / 2))
-    zb, zt = floor_z, g["z_top_top"]                                                                            # sides and back run from the floor to the top board
-    for nm, sy in (("bookcase_side_left", 1), ("bookcase_side_right", -1)):
-        box(nm, (hxs, t / 2, (zt - zb) / 2), (xc, yc + sy * (hyi + t / 2), (zt + zb) / 2))
-    box("bookcase_back", (t / 2, hyi + t, (zt - zb) / 2), (xb - t / 2, yc, (zt + zb) / 2))
-    return g
-
-
 WHEEL = "cylinder"        # USER 2026-12-03 "Change wheel contact": the tyres collide as round cylinders (base_geometry.wheel_cylinders); "mesh" = the YOR model as shipped
 
 
@@ -116,14 +61,38 @@ def round_wheels(spec):
                                 margin=w["margin"], gap=w["gap"], group=w["group"], rgba=[0.2, 0.2, 0.2, 0.0])
 
 
-def build_spec(world, second_table=True, base="swerve", retreat=RETREAT_M, advance=ADVANCE_M, wheel=None):
-    """-> MjSpec: contents scene `world` on the swerve base (+ the mirrored second table/counter).  base="fixed" = same scene on the fixed-base variant.
-    wheel: the tyre collision shape of the swerve base, "cylinder" | "mesh" (None = WHEEL).
-    A BoxWorld(bookcase=True) gets the bookcase instead of the second table (no counter2)."""
+def _add_mirror_counter(spec, c, sup, retreat, advance):
+    """a `mirror_counter` support: table + counter at the 180-deg point mirror of support `of` (the counter) about mirror_centre(retreat, advance), + the world's c2_dxy."""
+    W = spec.worldbody
+    ctr = mirror_centre(retreat, advance)
+    if c.support_asset:
+        cc = mirror(c.counter_centre[:2], ctr) + np.asarray(c.c2_dxy, float)
+        SC.add_furniture(spec, sup["geom"], c.support_asset, (float(cc[0]), float(cc[1]), c.counter_centre[2]), c.counter_half, float(np.pi + c.c2_yaw), c.counter_mu, c.support_block)
+        return
+    if c.c2_yaw != 0.0:
+        raise ValueError("c2_yaw: only a furniture support (support_asset) can be turned")
+    tab = np.array(c.table_half, float)
+    pre = sup["geom"].replace("counter", "table")                  # counter2 -> table2_top, table2_leg<i>
+    t2 = mirror(c.table_centre_xy, ctr) + np.asarray(c.c2_dxy, float)
+    W.add_geom(name=f"{pre}_top", type=mujoco.mjtGeom.mjGEOM_BOX, size=list(tab), pos=[t2[0], t2[1], c.table_top_z - tab[2]],
+               contype=1, conaffinity=1, friction=[c.table_mu, *SC.FRIC], rgba=[0.55, 0.45, 0.35, 1])
+    for i, (sx, sy) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
+        W.add_geom(name=f"{pre}_leg{i}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.02, 0.02, (c.table_top_z - 2 * tab[2]) / 2],
+                   pos=[t2[0] + sx * (tab[0] - 0.03), t2[1] + sy * (tab[1] - 0.03), (c.table_top_z - 2 * tab[2]) / 2],
+                   contype=0, conaffinity=0, rgba=[0.4, 0.35, 0.3, 1])
+    cc = mirror(c.counter_centre[:2], ctr) + np.asarray(c.c2_dxy, float)
+    W.add_geom(name=sup["geom"], type=mujoco.mjtGeom.mjGEOM_BOX, size=list(c.counter_half), pos=[cc[0], cc[1], c.counter_centre[2]],
+               contype=1, conaffinity=1, friction=[c.counter_mu, *SC.FRIC], rgba=[0.5, 0.5, 0.5, 1])
+
+
+def build_spec(world, second_table=True, base="swerve", retreat=None, advance=None, wheel=None, scene=None):
+    """-> MjSpec: contents scene `world` on the swerve base + the scene's supports behind the robot (`scene`: a core/worlds/base_scene.scene_of dict, None = the world's scene:
+    a `mirror_counter` support = the mirrored second table / counter 2; `counter` and `wall_shelf` come from the contents builder / world fields).
+    base="fixed" = same scene on the fixed-base variant.  retreat / advance: the route (None = the support's retreat_m / advance_m).
+    wheel: the tyre collision shape of the swerve base, "cylinder" | "mesh" (None = WHEEL).  second_table=False leaves out the mirror_counter supports."""
     c = world
     wheel = WHEEL if wheel is None else wheel
-    if is_bookcase(world):
-        second_table = False
+    sc = scene_of_world(world) if scene is None else scene
     if base == "swerve":
         with _swerve_variant():
             spec = _ORIG_BUILD(world)
@@ -136,52 +105,50 @@ def build_spec(world, second_table=True, base="swerve", retreat=RETREAT_M, advan
     else:
         spec = _ORIG_BUILD(world)
         ctr, _ = base_geometry()
-    if is_bookcase(world):
-        _add_bookcase(spec, world, float(spec.geom("floor").pos[2]))
-    if second_table:
-        W = spec.worldbody
-        tab = np.array(c.table_half, float)
-        ctr = mirror_centre(retreat, advance)
-        t2 = mirror(c.table_centre_xy, ctr) + np.asarray(c.c2_dxy, float)
-        W.add_geom(name="table2_top", type=mujoco.mjtGeom.mjGEOM_BOX, size=list(tab), pos=[t2[0], t2[1], c.table_top_z - tab[2]],
-                   contype=1, conaffinity=1, friction=[c.table_mu, *SC.FRIC], rgba=[0.55, 0.45, 0.35, 1])
-        for i, (sx, sy) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
-            W.add_geom(name=f"table2_leg{i}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.02, 0.02, (c.table_top_z - 2 * tab[2]) / 2],
-                       pos=[t2[0] + sx * (tab[0] - 0.03), t2[1] + sy * (tab[1] - 0.03), (c.table_top_z - 2 * tab[2]) / 2],
-                       contype=0, conaffinity=0, rgba=[0.4, 0.35, 0.3, 1])
-        cc = mirror(c.counter_centre[:2], ctr) + np.asarray(c.c2_dxy, float)
-        W.add_geom(name="counter2", type=mujoco.mjtGeom.mjGEOM_BOX, size=list(c.counter_half), pos=[cc[0], cc[1], c.counter_centre[2]],
-                   contype=1, conaffinity=1, friction=[c.counter_mu, *SC.FRIC], rgba=[0.5, 0.5, 0.5, 1])
+    for sup in sc["supports"]:
+        if sup["type"] == "mirror_counter" and second_table:
+            _add_mirror_counter(spec, c, sup, param(sup, "retreat_m") if retreat is None else retreat, param(sup, "advance_m") if advance is None else advance)
     return spec
 
 
-def place_pose_xy(world):
-    """world xy of the obj frame origin on counter2 (= the pick pose mirrored about mirror_centre()); bookcase: the end of the insert (bookcase_geometry goal_xy)."""
-    if is_bookcase(world):
-        return np.array(bookcase_geometry(world)["goal_xy"])
-    return mirror(world.obj_xy, mirror_centre()) + np.asarray(world.c2_dxy, float)
+def build_kw(task):
+    """build_spec keywords of a TASK's scene: its own scene (TaskDef.scene) and its base (swerve for a base task, "fixed" otherwise)."""
+    from world_model.v2.core import tasks as TK
+    td = TK.task(task)
+    return dict(scene=scene_of(td), base=td.base or "fixed")
 
 
-def support_tops_behind(world):
-    """support tops and xy extents of the table-behind scene: {'counter': dict(top, x, y), 'counter2': dict(top, x, y), ('shelf': ...)}.
-    MODEL: counter2 = the point mirror of the counter about mirror_centre(), same size and height (build_spec)."""
+def episode_kw(task):
+    """make_ep keywords of a TASK: the base and whether the scene has its second table (a mirror_counter support; no second table on the fixed base)."""
+    from world_model.v2.core import tasks as TK
+    td = TK.task(task)
+    return dict(base=td.base or "fixed", second_table=bool(td.base))
+
+
+def place_pose_xy(world, scene=None):
+    """world xy of the obj frame origin on the goal support of the scene (the ONE implementation; base_sweep / geom_world delegate): `mirror_counter` = the pick pose mirrored about
+    mirror_centre() + c2_dxy."""
+    sc = scene_of_world(world) if scene is None else scene
+    goals = [s for s in sc["supports"] if s.get("goal") and s["type"] == "mirror_counter"]
+    if not goals:
+        raise ValueError("the scene has no mirror_counter support flagged goal: true")
+    g = goals[0]
+    return mirror(world.obj_xy, mirror_centre(param(g, "retreat_m"), param(g, "advance_m"))) + np.asarray(world.c2_dxy, float)
+
+
+def support_tops_behind(world, scene=None):
+    """support tops and xy extents of the table-behind scene: {'counter': dict(top, x, y), <mirror_counter name>: dict(top, x, y)}.
+    MODEL: a mirror_counter = the point mirror of the counter about mirror_centre(), same size and height (build_spec)."""
+    sc = scene_of_world(world) if scene is None else scene
     out = dict(SC.support_tops(world))
-    if is_bookcase(world):
-        g = bookcase_geometry(world)
-        floor_w = bc_dim(world, "floor_w")
-        fh = bc_dim(world, "inner_w") / 2 if floor_w is None else floor_w / 2
-        yc = (g["y0"] + g["y1"]) / 2
-        xc, yc = g["centre"]
-        hxs = (g["x_open"] - g["x_back_in"]) / 2
-        yaw = g["yaw"]
-        ex, ey = abs(np.cos(yaw)) * hxs + abs(np.sin(yaw)) * fh, abs(np.sin(yaw)) * hxs + abs(np.cos(yaw)) * fh      # AABB of the oriented plinth rectangle
-        out["bookcase_l1"] = dict(top=g["z_floor"], x=(float(xc - ex), float(xc + ex)), y=(float(yc - ey), float(yc + ey)), z_roof=g["z_mid_bot"],
-                                  yaw=yaw, centre=(float(xc), float(yc)), half=(float(hxs), float(fh)))       # x / y = AABB; yaw / centre / half = the oriented rectangle (MODEL)
-        return out
-    cx, cy = mirror(world.counter_centre[:2], mirror_centre()) + np.asarray(world.c2_dxy, float)
-    hx, hy, _ = world.counter_half
-    out["counter2"] = dict(top=float(world.counter_top), x=(float(cx - hx), float(cx + hx)), y=(float(cy - hy), float(cy + hy)),
-                         yaw=0.0, centre=(float(cx), float(cy)), half=(float(hx), float(hy)))   # box faces are axis-aligned: the 180-deg mirror keeps the half sizes
+    for sup in sc["supports"]:
+        if sup["type"] == "mirror_counter":
+            cx, cy = mirror(world.counter_centre[:2], mirror_centre(param(sup, "retreat_m"), param(sup, "advance_m"))) + np.asarray(world.c2_dxy, float)
+            hx, hy, _ = world.counter_half
+            yaw = float(world.c2_yaw)
+            ex, ey = abs(np.cos(yaw)) * hx + abs(np.sin(yaw)) * hy, abs(np.sin(yaw)) * hx + abs(np.cos(yaw)) * hy
+            out[sup["name"]] = dict(top=float(world.counter_top), x=(float(cx - ex), float(cx + ex)), y=(float(cy - ey), float(cy + ey)),
+                                    yaw=yaw, centre=(float(cx), float(cy)), half=(float(hx), float(hy)))   # x / y = AABB; the 180-deg mirror keeps the half sizes
     return out
 
 

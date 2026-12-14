@@ -1,22 +1,68 @@
-"""core/worlds/base_scene.py -- physics-free constants and helpers of the two-table / bookcase contents scene on the swerve base (SIMULATION ONLY).
+"""core/worlds/base_scene.py -- physics-free constants and helpers of the two-table contents scene on the swerve base (SIMULATION ONLY).
 
 The scene is the contents scene (core/worlds/contents.py) with a SECOND table + counter BEHIND the robot: the 180-deg point mirror of the first one
 about the rotation centre of the base, here about the mid-point of the base route (retreat RETREAT_M, turn 180 deg in place, advance ADVANCE_M), so
-that at the end of the route the place pose of the tray relative to the robot equals the pick pose.  The bookcase variant (task box_bookcase)
-replaces table 2 / counter 2.  The MjSpec builder, and the helpers that read the compiled swerve model (base_geometry, mirror_centre,
-bookcase_geometry, place_pose_xy, support_tops_behind), are backends/scenes/base_scene.py.
+that at the end of the route the place pose of the object relative to the robot equals the pick pose.  In a furniture scene (task box_stand) both
+counters are MolmoSpaces pieces (support key `asset`).  The MjSpec builder, and the helpers that read the compiled swerve model (base_geometry, mirror_centre,
+place_pose_xy, support_tops_behind), are backends/scenes/base_scene.py.
 """
 from __future__ import annotations
+
+import functools
 
 import numpy as np
 
 from world_model.v2.core import tasks as _TK
 
 
-# Base route pick -> place (ASSUMED): at the pick pose the arms' shoulder links (z ~ 0.8, 0.13 m in front of the base centre) touch the counter corner, so the base cannot turn
-# there (seen 11-09: the turn stalls at yaw ~0.4 rad against the counter).  Route: drive back RETREAT_M (-x), turn 180 deg in place, drive forward ADVANCE_M (now -x).
-RETREAT_M = 0.50       # ASSUMED m: elbows (link3/4, z ~ counter height) sweep ~0.45-0.5 m from the base centre; 0.30 stalled against the counters at yaw ~1.0-1.45 rad (11-09)
-ADVANCE_M = 0.50       # ASSUMED m: the same clearance from counter 2 at the turn
+# ---- the scene as data: TaskDef.scene (envs/<task>/task.yaml `scene:`; schema in core/task_load.py _scene).  Every number below is read from there (its tag and src are in the YAML).
+def scene_of(task):
+    """the `scene:` of a task (name or TaskDef) as dict(supports=[support dict], draws=[(name, Bound)], groups={group: names}); a support dict = its plain keys (name, type, geom,
+    goal, of, levels) and its parameters, each a tuple of pairs ((v, ..), (tag, ..), (src, ..))."""
+    td = _TK.task(task) if isinstance(task, str) else task
+    d = dict(td.scene)
+    return dict(supports=[dict(s) for s in d.get("supports", ())], draws=list(d.get("draws", ())), groups=dict(d.get("groups", ())))
+
+
+def param(sup, name):
+    """the value of parameter `name` of support dict `sup`."""
+    if name not in sup:
+        raise KeyError(f"support {sup.get('name')!r} ({sup.get('type')}): no parameter {name!r}; have {sorted(k for k, v in sup.items() if isinstance(v, tuple))}")
+    return dict(sup[name])["v"]
+
+
+def param_tag(sup, name):
+    """(tag, src) of parameter `name` of support dict `sup`."""
+    d = dict(sup[name])
+    return d["tag"], d["src"]
+
+
+def supports_of_type(scene, typ):
+    return [s for s in scene["supports"] if s["type"] == typ]
+
+
+def _all_scenes():
+    return {n: scene_of(t) for n, t in sorted(_TK.TASKS.items()) if t.scene}
+
+
+def _one(typ, what):
+    """the single support of type `typ` shared by every task scene that has one (the module constants below are one value each): ValueError when two tasks disagree."""
+    found = {n: s for n, sc in _all_scenes().items() for s in supports_of_type(sc, typ)}
+    if not found:
+        raise ValueError(f"no task scene has a {typ} support ({what})")
+    first = next(iter(found.values()))
+    params = lambda s: {k: v for k, v in s.items() if k != "asset"}                                      # noqa: E731  (the numbers must agree; what the support is built from may differ)
+    bad = sorted(n for n, s in found.items() if params(s) != params(first))
+    if bad:
+        raise ValueError(f"{what}: the {typ} supports of {bad} differ from {next(iter(found))}'s; a module constant needs one value (pass the scene explicitly)")
+    return first
+
+
+_M2 = _one("mirror_counter", "RETREAT_M / ADVANCE_M")
+
+# Base route pick -> place: the mid-point of the route is the mirror centre of counter 2 (support `counter2`: retreat_m, advance_m, tagged in the YAML).
+RETREAT_M = param(_M2, "retreat_m")
+ADVANCE_M = param(_M2, "advance_m")
 
 
 def mirror(p_xy, centre):
@@ -24,44 +70,83 @@ def mirror(p_xy, centre):
     return 2 * np.asarray(centre, float) - np.asarray(p_xy, float)
 
 
+def _goal_geoms():
+    out = {}
+    for n, sc in _all_scenes().items():
+        for s in sc["supports"]:
+            if s.get("goal"):
+                if out.setdefault(s["name"], s["geom"]) != s["geom"]:
+                    raise ValueError(f"task {n}: goal support {s['name']!r} has geom {s['geom']!r}, another task has {out[s['name']]!r}")
+    return out
 
-# ---- bookcase variant (task box_bookcase, USER 11-16).  Existing counter2 scene above is untouched; a BoxWorld(bookcase=True) gets a 2-level bookcase INSTEAD OF table2 / counter2.
-# Sizes: USER-approved defaults 11-16 ("go ahead with the bookcase sizes you proposed as long as you know a solution is possible"), all ASSUMED.
-BC_INNER_W = 1.10      # ASSUMED m: inner width of the compartments (y).  USER range 0.55-0.70 is INFEASIBLE for any insertion deeper than ~0.04 m: at the hold pose the wrists / elbows of the two arms
-                       # stand at |dy| = 0.44-0.52 m from the box centre (links 3-7, MODEL, measured on the compiled scene 11-16), at x from -0.35 to +0.02 m of the tab line, so the arms must fit
-                       # between the side boards: half width >= 0.52 + 0.005 clearance (CLEARANCE_MIN) -> 1.10 here (0.60 gave -50 mm: right gripper base vs bookcase_side_left).
-BC_INNER_H = 0.35      # ASSUMED m (range 0.30-0.40): inner height of each level
-BC_FLOOR_W = 0.30      # ASSUMED m (= the pick counter width; 0.40 gave -13 mm: left finger vs the floor board): width (y) of the l1 floor board, centred; None = full inner width.  A full-width floor is INFEASIBLE with the two-sided tab grasp: at the hold pose arm links 3-5
-                       # dip to 0.06-0.07 m BELOW the tab line / support top at |dy| 0.25-0.50 m (MODEL, compiled scene 11-16; the pick counter is only 0.30 wide for the same reason), so once the
-                       # links are inside the compartment they hit the floor (-10 mm at the route end, worse at the place).  So the floor is a central board and the side voids hold the arms.
-BC_PLINTH_H = 0.15     # ASSUMED m: the compartment floor board (bookcase_l1_base) top is this far BELOW the counter top; the goal support bookcase_l1_floor is a BC_FLOOR_W wide plinth (bookcase_plinth) on it.
-                       # Arm links dip 0.06-0.07 m below the support top (MODEL), so 0.15 leaves >= 0.08 m; raise in 0.05 steps (max 0.25) if arm_world to the base floor < 20 mm.
-BC_DEPTH = 0.45        # ASSUMED m (range 0.35-0.45): inner depth (x), opening to back board
-BC_T = 0.02            # ASSUMED m: board / side / back thickness
-BC_GAP_M = -0.25       # ASSUMED m: after the base route the box FRONT face (-x, 0.10 m ahead of the obj origin) stands this far in front of the opening plane (negative = INSIDE: the base route
-                       # itself drives the box 0.25 m into the compartment, the arms 0.05 m more)
-BC_INSERT_M = _TK.BOOKCASE_INSERT_M    # ASSUMED m: the arm's straight insert move (base frame +x after the turn).  USER range 0.10-0.20 is INFEASIBLE for the arms: SRS IK scan 11-16, the hold pose reaches
-                       # 0.05 m (joint margin 0.032 rad) but not 0.07-0.095 (left/right arm outside a joint limit).  Final: front face 0.30 m inside the opening, box centre 0.20 m inside, back face 0.10 m inside, 0.15 m to the back board (depth 0.45).
-BC_RETREAT_M = _TK.BOOKCASE_RETREAT_M    # derived from the TaskDef route (core/tasks.py: the one source)
-BC_ADVANCE_M = sum(_TK.BOOKCASE_ADVANCE_SEGS_M)    # derived: the sum of the route segments after the 180 turn
-BC_SUPPORT = "bookcase_l1"            # TaskDef.goal_support
-BC_DIM_NAMES = dict(inner_w="BC_INNER_W", inner_h="BC_INNER_H", floor_w="BC_FLOOR_W", plinth_h="BC_PLINTH_H", depth="BC_DEPTH", gap_m="BC_GAP_M", insert_m="BC_INSERT_M")
-GOAL_GEOMS = {"counter2": "counter2", "bookcase_l1": "bookcase_l1_floor"}      # goal_support name -> its MuJoCo geom
+
+GOAL_GEOMS = _goal_geoms()      # goal_support name -> its MuJoCo geom (every support flagged `goal: true`)
 
 
 def goal_geom(goal_support):
     return GOAL_GEOMS[goal_support]
 
 
-def bc_dim(world, name):
-    """the bookcase dimension `name` (a key of BC_DIM_NAMES) of `world`: its own value in world.bc_dims when it has one, else the module constant (read at call time)."""
-    d = dict(getattr(world, "bc_dims", ()) or ())
-    bad = [k for k in d if k not in BC_DIM_NAMES]
+# ---- the SIM entities of a task scene (what the binder and the probes name): the carried object, the contents scene's table plate, and the geoms the supports of the scene build.
+CARRIED = "crate"                  # MODEL: the sim entity of the carried object = every geom of body `obj` (box, tray, pot; the pot's lid body too); perception/carry/geom_probe.entity_geoms
+PAN_TABLE = "pan_table"            # MODEL: the contents scene's table plate (sim geom `pan_table_top`), present in every carry scene
+
+
+def support_geom_names(sup):
+    """the collidable named static geoms the scene builder makes for support `sup` (its own geom first): counter / wall_shelf = the one geom; mirror_counter = its geom + the table top
+    under it (backends/scenes/base_scene._add_mirror_counter: `counter2` -> `table2_top`)."""
+    t = sup["type"]
+    if sup.get("asset"):                                       # a MolmoSpaces piece: named by its top box (its other parts belong to the same piece)
+        return (sup["geom"],)
+    if t == "mirror_counter":
+        return (sup["geom"], sup["geom"].replace(sup["of"], "table") + "_top")       # the support it mirrors (`of`) names the counter part: `counter2` -> `table2`
+    return (sup["geom"],)
+
+
+def scene_entity_names(scene):
+    """the sim entity names of `scene` (a scene_of dict): the carried object, the table plate and every support's geoms, in that order, no repeats."""
+    out = [CARRIED] if any(s.get("asset") for s in scene["supports"]) else [CARRIED, PAN_TABLE]          # a furniture scene has no pan table
+    for sup in scene["supports"]:
+        out += [n for n in support_geom_names(sup) if n not in out]
+    return tuple(out)
+
+
+def all_entity_names():
+    """the union of scene_entity_names over every registered task scene (first appearance order)."""
+    out = []
+    for sc in _all_scenes().values():
+        out += [n for n in scene_entity_names(sc) if n not in out]
+    return tuple(out)
+
+
+def _one_geom(role):
+    """the geom of the support named by every task's `<role>_support` (the module constant needs one value): ValueError when two tasks disagree."""
+    found = {}
+    for n, t in sorted(_TK.TASKS.items()):
+        name = getattr(t, role + "_support", "")
+        for sup in scene_of(t)["supports"]:
+            if name and sup["name"] == name:
+                found.setdefault(sup["geom"], []).append(n)
+    if len(found) != 1:
+        raise ValueError(f"the {role} support geom differs between task scenes: {found}")
+    return next(iter(found))
+
+
+START_GEOM = _one_geom("start")        # the geom of the support every carry task starts on
+
+
+@functools.lru_cache(maxsize=None)
+def _base_scene(support_asset):
+    cands = {n: sc for n, sc in _all_scenes().items() if _TK.TASKS[n].base and str(dict(_TK.TASKS[n].world_kw).get("support_asset", "")) == support_asset}
+    if not cands:
+        raise ValueError(f"no table-behind task scene with support_asset={support_asset!r}")
+    first_n = sorted(cands)[0]
+    bad = sorted(n for n, sc in cands.items() if sc["supports"] != cands[first_n]["supports"])
     if bad:
-        raise KeyError(f"bc_dims: unknown name {bad}; have {sorted(BC_DIM_NAMES)}")
-    return d[name] if name in d else globals()[BC_DIM_NAMES[name]]
+        raise ValueError(f"scenes with support_asset={support_asset!r} differ ({bad} vs {first_n}); pass the scene explicitly")
+    return cands[first_n]
 
 
-def is_bookcase(world):
-    return bool(getattr(world, "bookcase", False))
-
+def scene_of_world(world):
+    """the scene (scene_of dict) of the arrangement a swerve-base world builds: the table-behind tasks' scene whose world_kw `support_asset` equals the world's."""
+    return _base_scene(str(getattr(world, "support_asset", "")))

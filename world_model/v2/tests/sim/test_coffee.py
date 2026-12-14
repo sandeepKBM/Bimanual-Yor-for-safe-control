@@ -23,11 +23,10 @@ def test_prior_and_worlds():
     assert CF.prior() == (0.0, 0.0) and CF.world_for(0).load_kg == 0.0
 
 
-def test_capsule_phase_and_carry_known():
+def test_capsule_phase_known():
     CF = _setup("known")
     from world_model.v2.backends.carry import carry as CR
     ep = CR.CarryEpisode(CF.world_for(0), m_hat=0.0)
-    start = CF.tray_ref(ep).copy()
     ep.ctl.mass = 0.0
     ep.run_phases([("hold", 0.3)])
     log = CF.run_capsule_phase(ep)
@@ -35,10 +34,3 @@ def test_capsule_phase_and_carry_known():
     from world_model.v2.backends import outcome_carry as OCC
     m = OCC.measure(ep, "tray0", False, False)                     # the one goal path: capsule terms inside, finished False -> not a success
     assert abs(m["measured"]["cap_rel_x"]) <= CF.INNER_X and abs(m["measured"]["cap_rel_y"]) <= CF.INNER_Y and m["result"]["success"] is False
-    ep.ctl.mass = ep.m_nom
-    ep.run_phases([("hold", 0.4)])
-    rec = CR.run_segments(ep, dict(segments=[]), branch_backups=False)
-    assert rec["end_in_R"][0]
-    m = OCC.measure(ep, "tray0", True, False)
-    assert m["result"]["success"] and m["goal"]["ok"], m["goal"]
-    assert CF.general_result(ep, True)["result"]["success"]

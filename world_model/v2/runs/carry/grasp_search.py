@@ -1,7 +1,7 @@
 """grasp_search.py -- for each varied world of a grasp task, which alternatives to the default grasp of nyu_hold.solve exist (11-20, step 12; READ-ONLY on the scene code).
 
 A port of the 11-20 box search (downloads/bimanual/2026-11-20_grasp_alternatives/04_search.py + 05_summary.py + 06_owner_check.py), generalised by --task
-{box_bookcase, tray6_behind}, with two additions: stage 1 (grasp alternatives at the nominal base through the public API nyu_hold.hold_report) and the claw-vs-mug column.
+{box_stand, tray6_behind}, with two additions: stage 1 (grasp alternatives at the nominal base through the public API nyu_hold.hold_report) and the claw-vs-mug column.
 
 Stages (per world; --stages picks, default 0,1,2,3):
   0  default grasp at the nominal base (decomposition below, diag) + the box-search base0 alternatives (jaw sign only, tab swap) + reproduction check vs nyu_hold.solve.
@@ -17,7 +17,7 @@ Verdict classes.  Box-comparable (stage 1 ignored; 04_search.verdict): "reachabl
 tried alternative".  Full: reachable (default) | reachable (grasp choice at base0: <specs>) | base_move (<n> cells[, swap]) | unreachable (all tried).
 Unreachable reason (at the default grasp): finger-vs-counter (hold clearance, pair finger vs counter) | joint-7 limit | other.
 
-usage: python -m world_model.v2.runs.carry.grasp_search --task {box_bookcase,tray6_behind} --worlds 0-49 --procs N --out DIR [--stages 0,1,2,3] [--max-cells K] [--no-grid]
+usage: python -m world_model.v2.runs.carry.grasp_search --task {box_stand,tray6_behind} --worlds 0-49 --procs N --out DIR [--stages 0,1,2,3] [--max-cells K] [--no-grid]
        python -m world_model.v2.runs.carry.grasp_search --task ... --out DIR --summary [--md FILE]
 Per-world JSON w<NN>.json is written atomically on completion; a rerun skips the worlds already done.  Hold results are host-dependent (CPU tag in every file).
 """
@@ -47,7 +47,8 @@ from world_model.v2.nero.base import geom_prior as GP
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.robots.nero_arm.srs_ik import SRSArm
 
-TASKS = ("box_bookcase", "tray6_behind")
+from world_model.v2.core import tasks as TK
+TASKS = TK.task_set("grasp_search")
 GRID_D = [round(x, 2) for x in np.arange(-0.20, 0.2001, 0.05)]       # ASSUMED search range (ours, 11-20)
 GRID_YAW = [-15, -10, -5, 0, 5, 10, 15]                                # deg, ASSUMED (11-20)
 PITCH_LIST_DEG = (-10, -5, 0, 5, 10)                                   # ASSUMED (12-A1): range = schema.GRASP_PITCH_DEG, the 5 deg step is ours
@@ -320,7 +321,7 @@ def evaluate(ctx, tabs, dls_seeds, jaw_signs=(1, -1), diag=False, check_base=Fal
 def world_info(i, w, task):
     """per-world description: the geometry draw (GP.draw), the object footprint / height and the mug count."""
     dr = GP.draw(task, i)
-    if task == "box_bookcase":
+    if TK.task(task).kind == "box":                         # a box task (crate); the others carry a tray with mugs
         size = [float(v) for v in w.box_outer]
         n_cups = 0
     else:
@@ -438,7 +439,7 @@ def run_world(i, task, stages=(0, 1, 2, 3), alt_dls_seeds=0, grid=True, assert_r
     res["stages"] = list(stages)
     res["assumed"] = dict(grid_d=GRID_D, grid_yaw_deg=GRID_YAW, pitch_list_deg=list(PITCH_LIST_DEG),
                           note="search ranges are ASSUMED (ours, 11-20; pitch step 11-20 step 12); yaw about the swerve rotation centre; alt DLS seeds=%d (SRS exact always on)" % alt_dls_seeds)
-    res["scene"] = "plain fixed-base scene of nyu_hold._model (as hold_pose in the planner path; no counter2 / table2 / bookcase)"
+    res["scene"] = "plain fixed-base scene of nyu_hold._model (as hold_pose in the planner path; no counter2 / table2)"
     ctx = Ctx(w)
     tabs0 = {"left": "left", "right": "right"}
     swap = {"left": "right", "right": "left"}

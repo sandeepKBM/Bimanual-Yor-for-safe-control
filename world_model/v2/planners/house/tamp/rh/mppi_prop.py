@@ -46,7 +46,7 @@ from world_model.v2.planners.house.tamp import plan_cert as PC
 from world_model.v2.planners.house.tamp.rh.api import Candidate, RHConfig, State
 
 # ---------------------------------------------------------------------------------------------------------------- distance-to-goal field
-FOOTPRINT_HALF = 0.5 * min(GM.FP["x"][1] - GM.FP["x"][0], GM.FP["y"][1] - GM.FP["y"][0])      # ~0.371 m
+FOOTPRINT_HALF = 0.5 * min(GM.fixed_fp()["x"][1] - GM.fixed_fp()["x"][0], GM.fixed_fp()["y"][1] - GM.fixed_fp()["y"][0])      # ~0.371 m
 INFLATE_LEVELS = (FOOTPRINT_HALF, 0.30, 0.22, 0.13)                                           # tried in order until the start is connected to the goal
 
 

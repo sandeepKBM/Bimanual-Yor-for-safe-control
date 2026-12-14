@@ -50,11 +50,14 @@ def cell_list(task):
     return [c for (c,) in CC.cells(task)]
 
 
+def seed_of(task, cell, i):
+    return int(hashlib.sha256(f"{task}|{cell[0]}-{cell[1]}|{i}".encode()).hexdigest()[:8], 16)
+
+
 def world_for(task, cell, i, seeds="cert"):
-    """the world of (task, cell, i).  seeds='cert': carry_cert.cell_seed (the worlds the certificate samples); 'baseline': baseline_ungated.seed_of."""
+    """the world of (task, cell, i).  seeds='cert': carry_cert.cell_seed (the worlds the certificate samples); 'baseline': seed_of."""
     from world_model.v2.backends.carry import carry_cert as CC
-    from world_model.v2.backends.carry import baseline_ungated as BU
-    seed = CC.cell_seed(task, cell, i) if seeds == "cert" else BU.seed_of(task, cell, i)
+    seed = CC.cell_seed(task, cell, i) if seeds == "cert" else seed_of(task, cell, i)
     return seed, CC.sample_world(task, cell, np.random.default_rng(seed))
 
 

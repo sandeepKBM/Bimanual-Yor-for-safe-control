@@ -34,14 +34,14 @@ def _grip():
     return G
 
 
-def _cc():
-    from world_model.v2.planners import closed_chain as CC
-    return CC
+def _timing():
+    from world_model.v2.planners import path_timing as PT
+    return PT
 
 
-def _appr():
-    from world_model.v2.planners import approach as AP
-    return AP
+def _wp():
+    from world_model.v2.planners import waypoint_plan as WP
+    return WP
 
 
 def _br():
@@ -131,9 +131,8 @@ FACTS = [
     ("arm_payload_kg_per_arm", lambda: _cfg().MANUAL["payload_kg"], "kg", DATASHEET, "robots/nero_arm/config.py:MANUAL"),
     ("arm_reach_m", lambda: _cfg().MANUAL["reach_m"], "m", DATASHEET, "robots/nero_arm/config.py:MANUAL"),
     ("arm_joint_torque_limit_Nm", lambda: [round(float(x), 2) for x in _cfg().tau_limit()], "Nm", "MODEL", "robots/nero_arm/config.py:TAU_MJCF_NM"),
-    ("arm_plan_joint_accel_limit_rad_s2", lambda: _cc().QDD_MAX, "rad/s^2", "ASSUMED", "planners/closed_chain.py:QDD_MAX"),
-    ("arm_plan_accel_ramp_s", lambda: _cc().RAMP_T_S, "s", "ASSUMED", "planners/closed_chain.py:RAMP_T_S"),
-    ("lift_end_lateral_offset_range_m", lambda: [float(min(_cc().DY_GRID)), float(max(_cc().DY_GRID))], "m", "ASSUMED", "planners/closed_chain.py:DY_GRID"),
+    ("arm_plan_joint_accel_limit_rad_s2", lambda: _timing().QDD_MAX, "rad/s^2", "ASSUMED", "planners/path_timing.py:QDD_MAX"),
+    ("arm_plan_accel_ramp_s", lambda: _timing().RAMP_T_S, "s", "ASSUMED", "planners/path_timing.py:RAMP_T_S"),
     # ---- claws (the NYU gripper, one per arm)
     ("claw_nut_force_N", lambda: _cfg().NUT_FORCE_N, "N", "MODEL", "robots/nero_arm/config.py:NUT_FORCE_N"),
     ("claw_nut_travel_m", lambda: _nyu().NUT_TRAVEL_M, "m", "MODEL", "robots/nero_arm/nyu_gripper.py:NUT_TRAVEL_M"),
@@ -164,13 +163,11 @@ FACTS = [
     ("step_move_dy_m", _step_range("move", "dy"), "m", "ASSUMED", "proposer/schema.py:STEP_SKILLS"),
     ("step_move_dz_m", _step_range("move", "dz"), "m", "ASSUMED", "proposer/schema.py:STEP_SKILLS"),
     ("step_min_motion_m", lambda: _compile().MIN_MOVE_M, "m", "ASSUMED", "proposer/compile.py:MIN_MOVE_M"),
-    ("step_min_height_above_start_support_m", lambda: dict(_cc().CLEAR_M), "m", "ASSUMED", "planners/closed_chain.py:CLEAR_M"),
+    ("step_min_height_above_start_support_m", lambda: dict(_wp().CLEAR_M), "m", "ASSUMED", "planners/waypoint_plan.py:CLEAR_M"),
     ("grasp_pitch_range_deg", lambda: _schema().GRASP_PITCH_DEG, "deg", "ASSUMED", "proposer/schema.py:GRASP_PITCH_DEG"),
-    ("grasp_standoff_m", lambda: _appr().STANDOFF_M, "m", "ASSUMED", "planners/approach.py:STANDOFF_M"),
-    ("grasp_close_time_s", lambda: _appr().CLOSE_T_S, "s", "ASSUMED", "planners/closed_chain.py:CLOSE_T_S"),
     ("recovery_stop_time_s", lambda: _types().STOP_T_S, "s", "ASSUMED", "core/types.py:STOP_T_S"),
     ("recovery_object_accel_m_s2", lambda: _carry().A_BACKUP, "m/s^2", "ASSUMED", "backends/carry/carry.py:A_BACKUP"),
-    ("release_retreat_m", lambda: _cc().RETREAT_M, "m", "ASSUMED", "planners/closed_chain.py:RETREAT_M"),
+    ("release_retreat_m", lambda: _carry().RETREAT, "m", "ASSUMED", "backends/carry/carry.py:RETREAT"),
     # ---- weigh probe (claw_guard; nero/contents/probe.py)
     ("probe_torque_noise_Nm", lambda: _probe().TAU_NOISE, "Nm", "ASSUMED", "backends/carry/probe.py:TAU_NOISE"),
     ("probe_height_step_m", lambda: _probe().DZ, "m", "ASSUMED", "backends/carry/probe.py:DZ"),

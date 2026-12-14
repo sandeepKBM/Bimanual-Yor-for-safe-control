@@ -7,7 +7,7 @@
   run(theta_t)         runs the probe (Probe.run(M_stop)) and returns probing.Reading("weigh", {"contents_mass_kg": (lo, hi)}, "interval" | "lower_bound", detail):
                          interval     the probe stopped "free": the object hung free, both bounds read (contents mass = total M - the known empty mass).
                          lower_bound  any other stop (decided_refuse, rung_not_admissible, load_guard, z_cap ...): only the lower bound is read; hi = inf (one-sided, the previous
-                                      Theta_t hi stays); a lower-bound-only reading is Rule 2 T2 when the admission then fails (probe_select).
+                                      Theta_t hi stays); a lower-bound-only reading is Rule 2 T2 when the admission then fails.
                        detail carries the probe's `why`, the total mass interval [M_lo, M_hi] exactly as the probe holds it (bit-identical to today's record Theta), and shows=["PH1"].
 The skill measures the TOTAL mass only (PH1, ruling 11-09): no moments (PH2), no height (PH3), no split (PH7).  The episode `ep` is the carry episode the carry continues in
 (the probe leaves the claws holding at the start pose with the feed-forward `probe.m_ff`; the caller ramps it).

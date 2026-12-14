@@ -1,4 +1,4 @@
-"""Owner gate (11-19, plan Phase 2): the depth box fit on the four lab cameras (nero/contents/geom_probe.py), box_bookcase, CLEAN sim depth.
+"""Owner gate (11-19, plan Phase 2): the depth box fit on the four lab cameras (nero/contents/geom_probe.py), box_stand, CLEAN sim depth.
 SIMULATION ONLY, CPU (osmesa), no network.  Heavy (10 worlds x 4 cameras at 2K): run on ilab cores.
 PYTHONPATH=. MUJOCO_GL=osmesa python -m pytest -q world_model/v2/nero/contents/tests/test_geom_probe_gate.py
 
@@ -25,13 +25,12 @@ from world_model.v2.backends.scenes import contents as SC
 
 TOL_M, TOL_DEG = 0.005, 0.5           # ASSUMED (gate tolerance, 11-19)
 WORLDS = range(10)
-BOARDS = ("counter", "bookcase_l1_floor", "bookcase_l1_base", "bookcase_plinth", "bookcase_mid", "bookcase_top", "bookcase_side_left", "bookcase_side_right",
-          "bookcase_back", "pan_table")
+BOARDS = ("counter", "counter2")
 GEOM_OF = {"pan_table": "pan_table_top"}      # entity -> the geom that defines its truth box
 
 
 def _scene(i):
-    _, w = SM.behind_world("box_bookcase", i)
+    _, w = SM.behind_world("box_stand", i)
     m = BS.build_spec(w).compile()
     d = mujoco.MjData(m)
     SC.settle(m, d, PI.SETTLE_S)

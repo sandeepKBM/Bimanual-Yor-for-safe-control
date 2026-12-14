@@ -442,7 +442,7 @@ def run_world(args):
         rec.update(load_kg=w.load_kg, load_xy=list(map(float, w.load_xy)))
         lo, hi = CF.prior()
         m_hat = 0.5 * (lo + hi)                                                # ASSUMED: AgentChord's payload feedforward = prior mid-contents (as same_worlds 'theirs')
-        ep = CR.CarryEpisode(w, a_plan=E.A_NOM, m_hat=m_hat, planner="scripted")
+        ep = CR.CarryEpisode(w, a_plan=E.A_NOM, m_hat=m_hat)
         for s in SIDES:                                                        # nothing grasped at t = 0 (the weld is part of the grasp atom)
             ep.weld(s, False)
         ep.ctl.mass = 0.0

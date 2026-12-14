@@ -9,7 +9,7 @@ image's mono pose; observe_pose.render uses it and so has that 34 mm lateral bia
 
 SEGMENTATION = privileged sim segmentation (ASSUMED stand-in for a real segmenter, as in observe_pose and the FoundationPose bench).
 The target's points are chosen by the segmentation pass's geom ids of the named entity (entity_geoms).  The hidden contents body is never
-measured: entity_geoms("crate") is the geoms of body "obj" only.
+measured: entity_geoms(CARRIED) is the geoms of the carried object's bodies (CARRIED_BODIES: `obj`), never `contents` or the pot lid.
 
 Conventions of measure_box (all MODEL = our choices, not measured):
   * footprint (sx, sy, yaw): minimum-area rectangle (rotating calipers over the convex hull) of the xy points in the TOP BAND, i.e. points with
@@ -21,7 +21,7 @@ Conventions of measure_box (all MODEL = our choices, not measured):
   * fit_ok False (with `why`) when fewer than MIN_POINTS points or fewer than MIN_CAMS cameras see the entity.
 Not observable from these cameras: the bottom z of an entity resting on a support (hidden; it needs support_top_z, else the low percentile
 is the lowest VISIBLE point), and the yaw of a near-square footprint.  Cameras are at 2.2 m looking down obliquely, so thin vertical entities
-(bookcase sides) have their top band small: their footprint is mostly the 2 cm edge.
+have their top band small: their footprint is mostly the 2 cm edge.
 """
 from __future__ import annotations
 
@@ -35,8 +35,17 @@ BAND_M = 0.02                          # MODEL (our choice): top band depth for 
 DENS_R, DENS_N = 0.015, 15            # MODEL (our choice): density outlier filter on the band xy: drop points with < DENS_N neighbours within DENS_R [m]
 ERODE_PX = 3                           # MODEL (our choice): label-boundary erosion window [px] (was 11, which shrank silhouettes ~2.3 cm per side; flying pixels are now also removed by a depth-discontinuity test)
 SEGMENTATION = "privileged sim segmentation (ASSUMED stand-in)"
-ENTITY_NAMES = ("crate", "counter", "pan_table", "bookcase_l1_floor", "bookcase_l1_base", "bookcase_mid", "bookcase_top",
-                "bookcase_side_left", "bookcase_side_right", "bookcase_back", "bookcase_plinth")
+from world_model.v2.core.worlds import base_scene as _BSC      # noqa: E402  (physics-free: the task scenes)
+
+CARRIED = _BSC.CARRIED                     # the sim entity of the carried object (every geom of body `obj`, plus the pot's `lid` body)
+CARRIED_BODIES = ("obj",)                 # MODEL: the carried object body (the pot lid is a separate body and is not part of the measured pot: truth = the pan bounding square, tests/fast/test_geom_scene_keys)
+ENTITY_NAMES = _BSC.all_entity_names()     # every sim entity of any task scene (scene_entity_names(scene_of(task)) = one task's); a name absent from a model is skipped by the callers
+SCENE_ENTITY_NAMES = ENTITY_NAMES          # kept name: the same list (the wall shelf, counter 2 and its table are in it)
+
+
+def entity_names(task=None):
+    """the sim entity names of a task's scene (core/worlds/base_scene.scene_entity_names of the TaskDef scene); None = ENTITY_NAMES (every scene)."""
+    return ENTITY_NAMES if task is None else _BSC.scene_entity_names(_BSC.scene_of(task))
 _NONROBOT_BODIES = ("obj", "contents", "pan", "lid", "hidden")   # free objects: not the robot, so not self-filtered
 
 
@@ -46,55 +55,71 @@ def _mj():
     return mujoco
 
 
-def entity_geoms(m, name):
-    """-> sorted geom ids of the named entity.  'crate' = all geoms of body 'obj' (NOT 'contents')."""
+def entity_geoms(m, name, names=None):
+    """-> sorted geom ids of the named entity.  CARRIED ('crate') = all geoms of the bodies in CARRIED_BODIES (NOT 'contents').  names = the entity list the name must be in (default ENTITY_NAMES: every scene's)."""
+    names = ENTITY_NAMES if names is None else names
     mj = _mj()
-    if name == "crate":
-        ids = [g for g in range(m.ngeom) if m.geom_bodyid[g] == m.body("obj").id]
+    if name == CARRIED:
+        ids = [g for g in range(m.ngeom) if m.body(m.geom_bodyid[g]).name in CARRIED_BODIES]
     elif name == "pan_table":
         ids = [g for g in range(m.ngeom) if (m.geom(g).name or "").startswith("pan_table_top")]
-    elif name in ENTITY_NAMES:
-        ids = [g for g in range(m.ngeom) if m.geom(g).name == name]
+    elif name in names:
+        ids = [g for g in range(m.ngeom) if m.geom(g).name == name or (m.geom(g).name or "").startswith(name + "_part")]      # a furniture piece: its top and its other boxes
     else:
-        raise ValueError(f"unknown entity {name!r}; known {ENTITY_NAMES}")
+        raise ValueError(f"unknown entity {name!r}; known {names}")
     if not ids:
         raise ValueError(f"entity {name!r} has no geoms in this model")
     return sorted(ids)
 
 
-def true_box(m, d, name):
-    """(cx, cy, cz, sx, sy, sz, yaw) from the model, for scoring only.  Geom boxes: exact (yaw folded as in measure_box; a single upright box).
-    crate: union of the body's wall / floor / lid box geoms (tabs excluded: they are not part of the crate's box), upright, footprint from its walls."""
+def _half(m, g):
+    """half-extents of geom g in its own frame: a box; a CYLINDER = its bounding square box (r, r, half-height) (USER 12-06 "Bounding square")."""
     mj = _mj()
-    ids = entity_geoms(m, name)
-    if name == "crate":
+    t = m.geom_type[g]
+    if t == mj.mjtGeom.mjGEOM_BOX:
+        return np.array(m.geom_size[g], float)
+    assert t == mj.mjtGeom.mjGEOM_CYLINDER, f"geom {m.geom(g).name!r}: type {t} is neither a box nor a cylinder"
+    r, hh = m.geom_size[g][:2]
+    return np.array([r, r, hh], float)
+
+
+def true_box(m, d, name, names=None):
+    """(cx, cy, cz, sx, sy, sz, yaw) from the model, for scoring only.  Geom boxes: exact (yaw folded as in measure_box; a single upright box).
+    crate: union of the body's wall / floor / lid box geoms (tabs excluded: they are not part of the crate's box), upright, footprint from its walls.
+    A body with cylinder geoms (the pot): the footprint is the bounding square of its cylinder geoms, the z extent the union of all its (non-tab) geoms (USER 12-06 "Bounding square")."""
+    ids = entity_geoms(m, name, names)
+    if name == CARRIED:
         ids = [g for g in ids if not (m.geom(g).name or "").startswith("tab")]
+    cyl = [g for g in ids if m.geom_type[g] == _mj().mjtGeom.mjGEOM_CYLINDER]
     lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
     yaw = 0.0
     for g in ids:
-        assert m.geom_type[g] == mj.mjtGeom.mjGEOM_BOX
         R = d.geom_xmat[g].reshape(3, 3)
-        he = np.abs(R) @ m.geom_size[g]
+        he = np.abs(R) @ _half(m, g)
         lo, hi = np.minimum(lo, d.geom_xpos[g] - he), np.maximum(hi, d.geom_xpos[g] + he)
-    if name == "crate":
+    if name == CARRIED:
         yaw = float(np.arctan2(*d.geom_xmat[ids[0]].reshape(3, 3)[[1, 0], 0]))
         # footprint from the walls in the body frame, then back to world: take the body yaw and the oriented extents of all geoms
         R0 = d.geom_xmat[ids[0]].reshape(3, 3)
         pts = []
         for g in ids:
             for s in np.ndindex(2, 2, 2):
-                pts.append(d.geom_xpos[g] + d.geom_xmat[g].reshape(3, 3) @ (m.geom_size[g] * (2 * np.array(s) - 1)))
+                pts.append(d.geom_xpos[g] + d.geom_xmat[g].reshape(3, 3) @ (_half(m, g) * (2 * np.array(s) - 1)))
         P = np.array(pts) @ R0           # coordinates in the (upright) crate frame
         l, h = P.min(0), P.max(0)
+        if cyl:
+            Pf = np.array([p for g, p in zip([g for g in ids for _ in range(8)], pts) if g in cyl]) @ R0
+            l[:2], h[:2] = Pf.min(0)[:2], Pf.max(0)[:2]
         c = R0 @ (0.5 * (l + h))
         ext = h - l
         sx, sy = ext[0], ext[1]
         return _fold(c[0], c[1], 0.5 * (lo[2] + hi[2]), sx, sy, hi[2] - lo[2], yaw)
     c, s = 0.5 * (lo + hi), hi - lo
-    if len(ids) == 1:
+    if not any(m.geom(g).name.startswith("pan_table_top") for g in ids):      # one box, or a furniture piece: the union of its boxes in the piece's own frame
         R = d.geom_xmat[ids[0]].reshape(3, 3)
         yaw = float(np.arctan2(R[1, 0], R[0, 0]))
-        s = 2 * np.array(m.geom_size[ids[0]])
+        P = np.array([(d.geom_xpos[g] + d.geom_xmat[g].reshape(3, 3) @ (_half(m, g) * (2 * np.array(k) - 1))) @ R for g in ids for k in np.ndindex(2, 2, 2)])
+        c, s = R @ (0.5 * (P.min(0) + P.max(0))), P.max(0) - P.min(0)
     return _fold(c[0], c[1], c[2], s[0], s[1], s[2], yaw)
 
 

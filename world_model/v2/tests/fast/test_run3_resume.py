@@ -11,10 +11,10 @@ import pytest
 from world_model.v2.runs.carry import geom_loop as GL
 from world_model.v2.runs.carry import run3_geo as R3
 
-CFG = ("box_bookcase", "mock:geo:oracle", "clean")
+CFG = ("box_stand", "mock:geo:oracle", "clean")
 
 
-def _rec(out, i, outcome="refused", task="box_bookcase", spec="mock:geo:oracle", noise="clean", assumptions=()):
+def _rec(out, i, outcome="refused", task="box_stand", spec="mock:geo:oracle", noise="clean", assumptions=()):
     d = out / "worlds"
     d.mkdir(parents=True, exist_ok=True)
     (d / f"w{i:02d}.json").write_text(json.dumps(dict(schema=GL.SCHEMA, task=task, world=i, outcome=outcome, proposer=dict(spec=spec),

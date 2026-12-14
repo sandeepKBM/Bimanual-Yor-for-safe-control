@@ -1,12 +1,11 @@
-"""adapters/static_admission.py -- runs checks/admit.admit and returns carry_cert.static_cell's dict (BIMANUAL_CHECKER=unified).  SIMULATION ONLY.
+"""backends/static_admission.py -- runs checks/admit.admit and returns carry_cert.static_cell's dict (BIMANUAL_CHECKER=unified).  SIMULATION ONLY.
 
-The caller (nero/contents/carry_cert.static_cell) builds the PathSamples (scripted: payload_envelope.scripted_path; closed_chain: the planner's static_path;
+The caller (backends/carry/carry_cert.static_cell) builds the PathSamples (payload_envelope.PathSamples;
 a PlanRefused never gets here), so this module imports no planner.  Keys, rounding, row names and the guarantee texts are the legacy dict's; the decision
 (action, a_admit, rows' ok / u / margin) is admit's.  T_cap is always None here (the old claw twist rule has no unified counterpart).
 """
 from __future__ import annotations
 
-import os
 
 import numpy as np
 
@@ -29,12 +28,15 @@ def support_top(task: str, world) -> dict:
     if t.base:
         from world_model.v2.backends import base_route as BR
         return BR.default_backend().supports(world)[t.goal_support]
+    if CS.is_set_world(world):                                                    # a fixed-base task's measured set: the set backend's supports (the point world's tops, same format)
+        from world_model.v2.backends import geom_world as GW
+        return GW.supports(world)[t.goal_support]
     return SC.support_tops(world)[t.goal_support]
 
 
 def plan_end_xy(task: str, world, wp):
     """MODEL: world xy of the carried object at the END of the compiled plan of a table-behind task: the run world's object start xy + the planned object offset (waypoint nodes, arm/base
-    frame), mapped through the base route's end pose from the geometry backend's start pose (the transform closed_chain._x_obj(after_base) applies to the carry).  None when there is no
+    frame), mapped through the base route's end pose from the geometry backend's start pose (the transform after the base drive).  None when there is no
     waypoint plan or it has no base move."""
     if wp is None or not getattr(wp, "base", None):
         return None
@@ -53,24 +55,36 @@ def support_geo_for(world, goal):
     """the support geometry of the goal landing + `bounds` when the backend has them (a set backend: the support row is then the minimum over every member, checks/support.py); the truth backend
     adds nothing (same pattern as rule1_contents.Ctx.support_geo)."""
     from world_model.v2.backends import base_route as BR
-    be = BR.default_backend()
+    if CS.is_set_world(world):                                                    # a set world always reads the set backend (fixed-base tasks too: the support rectangle = the set's, never the midpoint scene's)
+        from world_model.v2.backends import geom_world as GW
+        be = GW
+    else:
+        be = BR.default_backend()
     geo = be.support_geo(world, goal)
     fb = getattr(be, "support_geo_bounds", None)
     return dict(geo, bounds=fb(world, goal)) if callable(fb) else geo
 
 
-def admit_static(task: str, cell, world, spec, path: AD.PathSamples, planner: str, wp=None, be=None, end_xy=None) -> dict:
+def admit_static(task: str, cell, world, spec, path: AD.PathSamples, planner: str, wp=None, be=None, end_xy=None, end_yaw=None) -> dict:
     """A set world (GeomWorld) goes to static_cell_set (the per-member rows, G2); a sim world runs the single admission (truth runs unchanged).
-    be: the envelope backend (None -> payload_envelope.EnvelopeBackend of the world); end_xy: the world xy of the object at the plan's end (None -> plan_end_xy(wp)).
-    Both are for a plan that is not a waypoint plan (backends/hpp_static: an HPP plan); a set world takes neither."""
+    be: the envelope backend (None -> payload_envelope.EnvelopeBackend of the world); end_xy: the world xy of the object at the plan's end (None -> plan_end_xy(wp));
+    end_yaw: the world yaw of the object at the plan's end (None -> start yaw + base turn, base_sweep.support_geo).
+    These are for a plan that is not a waypoint plan (backends/hpp_static: an HPP plan); a set world takes none."""
     if CS.is_set_world(world):
-        if be is not None or end_xy is not None:
-            raise ValueError("admit_static: be / end_xy are not supported on a set world")
+        if be is not None or end_xy is not None or end_yaw is not None:
+            raise ValueError("admit_static: be / end_xy / end_yaw are not supported on a set world")
         return static_cell_set(task, cell, world, spec, path, planner, wp)
-    return _admit_one(task, cell, world, spec, path, planner, wp, be=be, end_xy=end_xy)
+    return _admit_one(task, cell, world, spec, path, planner, wp, be=be, end_xy=end_xy, end_yaw=end_yaw)
 
 
-def _admit_one(task: str, cell, world, spec, path: AD.PathSamples, planner: str, wp=None, pw=None, be=None, end_xy=None) -> dict:
+def refused_static(task, cell, spec, why):
+    """static verdict when no admission row can be formed: not admitted, no rows.  Same keys the callers read."""
+    cont = spec.contents
+    return dict(task=task, cell=list(cell), contents_m=[cont.m_lo, cont.m_hi], action="refuse (unreachable)", a_admit=None, a_open=min([ol.a_max for ol in spec.open_limits], default=np.inf),
+                u_nom=float("inf"), worst_nom={}, u_one_nom=float("inf"), worst_one={}, T_cap=None, rows={}, planner="hpp", why=why)
+
+
+def _admit_one(task: str, cell, world, spec, path: AD.PathSamples, planner: str, wp=None, pw=None, be=None, end_xy=None, end_yaw=None) -> dict:
     """one admission.  world = what the support / plan readers take (a sim world, or the GeomWorld of a set); pw = the sim world the envelope's o_ref reads (None -> world).
     be / end_xy: see admit_static."""
     t = TK.task(task)
@@ -80,13 +94,18 @@ def _admit_one(task: str, cell, world, spec, path: AD.PathSamples, planner: str,
         d = np.asarray(path.disp, float).copy()
         end_xy = plan_end_xy(task, world, wp) if end_xy is None else np.asarray(end_xy, float)    # USER 11-17: the support row at the PLAN's end pose
         if end_xy is None:                                                  # no plan end pose = MISSING = refused (never an admission)
-            from world_model.v2.backends.carry import carry_cert as CCT
-            return CCT.refused_static(task, cell, spec, "support_dest: the plan's end pose is not available (MISSING): " + ("no waypoint plan" if wp is None else "no base move in the plan"))
+            return refused_static(task, cell, spec, "support_dest: the plan's end pose is not available (MISSING): " + ("no waypoint plan" if wp is None else "no base move in the plan"))
         d[:2] = end_xy - be.o_ref()[:2]
         path = AD.PathSamples(path.offs, path.per_seg, path.cap, d)
     geo = None
-    if t.base:
-        geo = support_geo_for(world, t.goal_support)
+    if t.base or CS.is_set_world(world):                 # a set world's support row holds for EVERY member (bounds: centre / yaw / lower size, crate pose / yaw / lower footprint), never for the midpoint support only
+        from world_model.v2.core.geometry import GeometryMissing
+        try:
+            geo = support_geo_for(world, t.goal_support)
+        except GeometryMissing as e:                    # the bounds cannot be formed: refused by name, never the midpoint row
+            return refused_static(task, cell, spec, f"support_dest: the support bounds are not available (MISSING): {e}")
+    if geo is not None and end_yaw is not None:         # the COM offset and the footprint turn with the yaw the object really ends in
+        geo = dict(geo, obj_yaw=float(end_yaw))
     adm = AD.admit(t, spec, path, be, (sup["x"], sup["y"], geo) if geo else (sup["x"], sup["y"]))
     rows = {}
     by_name = {r.name[len("torque_payload["):-1]: r for r in adm.rows if r.name.startswith("torque_payload[")}

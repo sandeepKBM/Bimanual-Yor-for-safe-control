@@ -30,7 +30,7 @@ import math
 from world_model.v2.core import base_box as BX
 from world_model.v2.checks.row import Row, missing
 
-BASE_STOP_MAX_S = 4.0        # ASSUMED s: the recovery's timeout (= CarryEpisode.BASE_STOP_MAX_S = closed_chain.BASE_STOP_MAX_S)
+BASE_STOP_MAX_S = 4.0        # ASSUMED s: the recovery's timeout (= CarryEpisode.BASE_STOP_MAX_S = path_timing.BASE_STOP_MAX_S)
 SEG_TIMEOUT_S = 2.0         # ASSUMED USER 11-22 (= base_route.SEG_TIMEOUT_S = nero/base/swerve.SEG_TIMEOUT_S): the driver's wall cap per segment beyond its profile time; the stop rows stay on the NOMINAL timeline
 PRE_STEER_MAX_S = 1.0        # ASSUMED s (= base_route.PRE_STEER_MAX_S = nero/base/drive.PRE_STEER_MAX_S)
 PRE_STEER_KINDS = ("shift", "line")    # = robots/yor_base/drive.PRE_STEER_KINDS: segment kinds the driver precedes with the pre-steer REST phase

@@ -43,9 +43,9 @@ def test_five_fields(facts):
     assert {"lift", "move", "place", "release", "base_move", "grasp", "hold", "retrace", "set_down", "let_go", "weigh", "measure_box", "measure_support",
             "arm_room", "path_clear", "grasp_room", "reach_room"} <= ids
     assert CAT.CARDS["grasp"].offered and not CAT.CARDS["grasp_room"].offered and not CAT.CARDS["reach_room"].offered     # 11-20 B2: grasp is offered to the grasp tasks only
-    assert "grasp" in [c["id"] for c in CAT.skill_cards("box_bookcase")]
+    assert "grasp" in [c["id"] for c in CAT.skill_cards("box_stand")]
     assert all("grasp" not in [c["id"] for c in CAT.skill_cards(t)] for t in ("box", "tray6", "pot", "tray6_behind", "box_behind"))
-    assert "base_move" in [c["id"] for c in CAT.skill_cards("box_bookcase")] and "base_move" not in [c["id"] for c in CAT.skill_cards("box")]
+    assert "base_move" in [c["id"] for c in CAT.skill_cards("box_stand")] and "base_move" not in [c["id"] for c in CAT.skill_cards("box")]
 
 
 def _texts(x):
@@ -92,7 +92,7 @@ def test_numbers_read_from_source(facts):
     f2["recovery_stop_time_s"]["value"] = 7.77
     f2["probe_height_cap_m"]["value"] = 0.0555
     f2["step_lift_dz_m"]["value"] = [0.011, 0.222]
-    cs = {c["id"]: c for c in CAT.skill_cards("box_bookcase", facts=f2)}
+    cs = {c["id"]: c for c in CAT.skill_cards("box_stand", facts=f2)}
     assert "7.77 s" in cs["hold"]["mechanism"] and "0.0555 m" in cs["weigh"]["changes"] and "[0.011, 0.222]" in json.dumps(cs["lift"]["inputs"])
     src = open(CAT.__file__).read().split("skill cards (USER 11-20: first principles)")[-1] + open(RC.__file__).read()
     assert not re.search(r"\b\d+\.\d+ ?(m|s|Nm|kg|N|deg)\b", src), "a hand-copied number in the card text"
@@ -105,7 +105,7 @@ def test_weigh_range_equals_catalog_bound(facts):
 
 def test_card_gate_covers_the_prompt():
     """the plan prompt of a behind task carries the robot card and the step / recovery cards; nothing else states a limit."""
-    f = PR.scene_facts("box_bookcase")
+    f = PR.scene_facts("box_stand")
     assert f["robot"]["id"] == "robot" and {c["id"] for c in f["skill_cards"]} == {"lift", "move", "place", "release", "base_move", "grasp", "hold", "retrace", "set_down", "let_go"}
     assert [c["id"] for c in f["measuring_skills"]] == ["weigh"]
     for c in f["skill_cards"] + f["measuring_skills"] + [f["robot"]]:
@@ -121,11 +121,11 @@ def test_schema_ranges_equal_facts(facts):
     assert r["line_m"] == [-facts["base_route_max_line_m"]["value"], facts["base_route_max_line_m"]["value"]]
     assert r["turn_deg"] == [-facts["base_route_max_turn_deg"]["value"], facts["base_route_max_turn_deg"]["value"]]
     assert r["segments"] == f"1..{facts['base_route_max_segments']['value']}"
-    card = {c["id"]: c for c in CAT.skill_cards("box_bookcase", facts=facts)}["base_move"]
+    card = {c["id"]: c for c in CAT.skill_cards("box_stand", facts=facts)}["base_move"]
     assert str(facts["base_route_max_segments"]["value"]) in json.dumps(card["inputs"])
 
 
-def _without_cards(text, task="box_bookcase"):
+def _without_cards(text, task="box_stand"):
     """the prompt text minus the card JSON blocks (robot card, step / recovery / probe / query cards, phenomenon cards): their numbers are robot facts read from source
     (test_numbers_read_from_source), and a robot constant can equal a scene number by coincidence at 2 decimals; every other number of the prompt is checked."""
     from world_model.v2.proposer.skills import catalog as CAT
@@ -140,10 +140,10 @@ def _without_cards(text, task="box_bookcase"):
 @pytest.mark.parametrize("i", range(3))
 def test_prompt_has_no_scene_number(i):
     """the geometry-mode prompts (first round with the cards, second round with an empty structure) carry no number taken from world i's truth
-    (support tops and extents, bookcase board extents, crate size and start, goal xy, base start pose), in any of 4 / 3 / 2 decimals or %g, outside the card blocks."""
+    (support tops and extents, crate size and start, goal xy, base start pose), in any of 4 / 3 / 2 decimals or %g, outside the card blocks."""
     from world_model.v2.tests.sim.test_geo_prompt_gate import _forms, _scene_numbers
     from world_model.v2.core import geometry as GM
-    raw = [PR.geo_first_prompt("box_bookcase"), PR.geo_plan_prompt("box_bookcase", GM.GeometrySet())]
+    raw = [PR.geo_first_prompt("box_stand"), PR.geo_plan_prompt("box_stand", GM.GeometrySet())]
     texts = [_without_cards(t) for t in raw]
     assert all(len(a) < len(b) for a, b in zip(texts, raw)), "the card blocks were not found in the prompts (the strip would test nothing)"
     hits = []

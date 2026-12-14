@@ -37,9 +37,9 @@ from world_model.v2.robots.yor_base import swerve as SW
 from world_model.v2.robots.nero_arm import clearance as CL
 from world_model.v2.robots.nero_arm.clearance import CLEARANCE_MIN          # 5 mm, ASSUMED (clearance.py)
 from world_model.v2.robots.nero_arm.arm_track_card import travel_pair_margin as _arm_track_travel_pair_margin
-ARM_TRACK_PAIR_MARGIN = _arm_track_travel_pair_margin()   # MEASURED nero/results/arm_track_2026-11-21/CARD.json (per arm geom, travel leg, max over n); None until installed; read by stack/planners/approach.py
+ARM_TRACK_PAIR_MARGIN = _arm_track_travel_pair_margin()   # MEASURED nero/results/arm_track_2026-11-21/CARD.json (per arm geom, travel leg, max over n); None until installed
 from world_model.v2.robots.nero_arm.arm_track_card import final_pair_margin as _arm_track_final_pair_margin
-ARM_TRACK_FINAL_PAIR_MARGIN = _arm_track_final_pair_margin()   # MEASURED, same card, FINAL leg (the leg grasp_rows grasp_approach applies); None until installed; read by stack/planners/approach.py
+ARM_TRACK_FINAL_PAIR_MARGIN = _arm_track_final_pair_margin()   # MEASURED, same card, FINAL leg; None until installed
 from world_model.v2.backends.carry import envelope as E
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.core import tasks as TK
@@ -90,23 +90,6 @@ def supports(world):
             "counter2": dict(top=float(c1["top"]), x=(float(min(a[0], b[0])), float(max(a[0], b[0]))), y=(float(min(a[1], b[1])), float(max(a[1], b[1]))))}
 
 
-def obstacles(world, prefix="bookcase"):
-    """MODEL (the compiled scene): world-frame axis-aligned extents (AABB of the yawed box) of the furniture geoms named `prefix*` (the bookcase boards): {name: dict(x, y, z [, yaw_deg])} [m]."""
-    ep = _episode(world)
-    m, d = ep.m, ep.d
-    out = {}
-    for i in range(m.ngeom):
-        nm = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, i)
-        if nm and nm.startswith(prefix) and m.geom_type[i] == mujoco.mjtGeom.mjGEOM_BOX:
-            c = d.geom_xpos[i]
-            h = np.abs(d.geom_xmat[i].reshape(3, 3)) @ m.geom_size[i]          # half extents of the AABB of the (yawed) box (= geom_size at yaw 0)
-            out[nm] = {ax: [round(float(c[k] - h[k]), 4), round(float(c[k] + h[k]), 4)] for k, ax in enumerate("xyz")}
-            yaw = float(np.arctan2(d.geom_xmat[i][3], d.geom_xmat[i][0]))
-            if abs(yaw) > 1e-9:
-                out[nm]["yaw_deg"] = round(float(np.degrees(yaw)), 2)
-    return out
-
-
 def _dpose(world):
     """the world's base offset from the scene's nominal base pose (dx m, dy m, dyaw rad) (Common.base_dpose; (0, 0, 0) = nominal)."""
     dx, dy, dyaw = (float(v) for v in getattr(world, "base_dpose", (0.0, 0.0, 0.0)))
@@ -138,6 +121,20 @@ def hold_q(world=None, grasp=None):
     return NH.hold_pose(w, grasp=grasp) if grasp is not None else NH.hold_pose(w)
 
 
+def hold_guess(world, task):
+    """({side: q (7,)} | None, source text): an arm guess for a planner that solves the grasp itself (HPP: base and arms together).  It is a starting point only, so it never refuses a world: the
+    world's own hold pose at its start base, else the hold pose of the task's nominal world, else None (the planner draws its own guesses)."""
+    from world_model.v2.backends.carry import nyu_hold as NH
+    try:
+        return hold_q(world), "hold pose of this world at its start base"
+    except NH.GraspUnreachable as e:
+        why = str(e)[:160]
+    try:
+        return hold_q(world_default(task)), f"hold pose of the nominal {task} world (this world has none at its start base: {why})"
+    except NH.GraspUnreachable:
+        return None, f"none (no hold pose at the start base in this world or the nominal {task} world: {why})"
+
+
 def compose(world):
     """compiled two-table swerve model of the world (the arms' SRS constants are read from it)."""
     return BS.compose(world)
@@ -149,17 +146,11 @@ def place_pose_xy(world):
 
 def goal(world):
     """MODEL (truth of the sim scene; a measured geometry set answers the same call later).  The goal of the table-behind task in the world frame:
-    dict(goal_xy = obj reference xy at the plan end (scene.place_pose_xy), pre_xy = obj reference xy when the base route ends (before the arm insert),
-    heading = base yaw at the route end (faces the goal support; the bookcase yaw is followed), insert_m (arm insert along the base +x after the turn),
-    retreat_m (first route segment, ASSUMED scene constants), support = goal support name)."""
-    bc = BS.is_bookcase(world)
+    dict(goal_xy = obj reference xy at the plan end (scene.place_pose_xy), heading = base yaw at the route end (faces the goal support; the support's yaw is followed),
+    retreat_m (first route segment, ASSUMED scene constant), support = goal support name)."""
     gxy = np.asarray(BS.place_pose_xy(world), float)
     yaw0 = start_pose(world)[2] - _dpose(world)[2]               # the SCENE's base yaw: the goal heading does not depend on a pre-grasp turn (11-20 B3)
-    heading = float(yaw0 + np.pi + (float(world.bc_yaw) if bc else 0.0))
-    ins = float(BS.bc_dim(world, "insert_m")) if bc else 0.0
-    pre = gxy - ins * np.array([np.cos(heading), np.sin(heading)])
-    return dict(goal_xy=[float(gxy[0]), float(gxy[1])], pre_xy=[float(pre[0]), float(pre[1])], heading=heading, insert_m=ins,
-                retreat_m=float(BS.BC_RETREAT_M if bc else BS.RETREAT_M), support="bookcase_l1" if bc else "counter2")
+    return dict(goal_xy=[float(gxy[0]), float(gxy[1])], heading=float(yaw0 + np.pi + float(world.c2_yaw)), retreat_m=float(BS.RETREAT_M), support="counter2")
 
 
 def object_box(world):
@@ -177,13 +168,13 @@ def object_box(world):
 
 
 def required_end_pose(world, off_xy=(0.0, 0.0)):
-    """MODEL: the base pose (x, y, yaw) at the end of the route such that the carried object (base-frame offset off_xy from its start xy, welded) stands at goal()['pre_xy']:
-    c_e = pre - R(dl) (obj_xy + off - c0), dl = heading - start yaw."""
+    """MODEL: the base pose (x, y, yaw) at the end of the route such that the carried object (base-frame offset off_xy from its start xy, welded) stands at goal()['goal_xy']:
+    c_e = goal - R(dl) (obj_xy + off - c0), dl = heading - start yaw."""
     g = goal(world)
     c0 = np.asarray(start_pose(world)[:2], float)
     dl = g["heading"] - start_pose(world)[2]
     R = np.array([[np.cos(dl), -np.sin(dl)], [np.sin(dl), np.cos(dl)]])
-    ce = np.asarray(g["pre_xy"], float) - R @ (np.asarray(world.obj_xy, float)[:2] + np.asarray(off_xy, float) - c0)
+    ce = np.asarray(g["goal_xy"], float) - R @ (np.asarray(world.obj_xy, float)[:2] + np.asarray(off_xy, float) - c0)
     return (float(ce[0]), float(ce[1]), float(g["heading"]))
 
 
@@ -223,7 +214,7 @@ def load_margin(world):
 
 
 def geo_bounds(world):
-    """BOUNDS of the scene facts the closed-form rows read: dict(supports={key: dict(top=(lo, hi), centre, centre_hw, half_lo, yaw, yaw_hw, z_roof=(lo, hi)|None)},
+    """BOUNDS of the scene facts the closed-form rows read: dict(supports={key: dict(top=(lo, hi), centre, centre_hw, half_lo, yaw, yaw_hw)},
     crate=dict(size_lo, size_hi, pos_hw, yaw, yaw_hw)).  Truth: degenerate (every half-width 0, lo == hi == the point value)."""
     sup = supports(world)
     out = {}
@@ -231,9 +222,8 @@ def geo_bounds(world):
         (x0, x1), (y0, y1) = v["x"], v["y"]
         cen = v.get("centre") or (0.5 * (x0 + x1), 0.5 * (y0 + y1))
         half = v.get("half") or (0.5 * (x1 - x0), 0.5 * (y1 - y0))
-        zr = v.get("z_roof")
         out[k] = dict(top=(float(v["top"]), float(v["top"])), centre=(float(cen[0]), float(cen[1])), centre_hw=(0.0, 0.0), half_lo=(float(half[0]), float(half[1])),
-                      yaw=float(v.get("yaw", 0.0)), yaw_hw=0.0, z_roof=None if zr is None else (float(zr), float(zr)))
+                      yaw=float(v.get("yaw", 0.0)), yaw_hw=0.0)
     ob = object_box(world)
     size = tuple(2.0 * float(h) for h in ob["half"])
     return dict(supports=out, crate=dict(size_lo=size, size_hi=size, pos_hw=(0.0, 0.0), z_hw=0.0, yaw=float(ob["yaw"]), yaw_hw=0.0), tag="truth backend: degenerate bounds (point values)")

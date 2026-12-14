@@ -1,30 +1,23 @@
 """runtime fallbacks fail closed / are counted: carry planner+wp, unknown world, executor look-ahead crash, basic FL-MPC n_fallback, StepMonitor n_record_errors,
 CachedVLM key (reasoning, backend), goldens env restore, FL-MPC impl record."""
-import os
 import types
 
-import numpy as np
 import pytest
 
 from world_model.v2.backends.carry import carry as CA
 from world_model.v2.executor import executor as EX
 
 
-def test_scripted_with_waypoint_plan_raises():
-    with pytest.raises(ValueError, match="scripted"):
-        CA.CarryEpisode(world=None, planner="scripted", wp=object())
-
-
 def test_unknown_world_kind_raises():
     with pytest.raises(ValueError, match="neither a tray, pot nor box"):
-        CA.CarryEpisode(world=types.SimpleNamespace(), planner="scripted")
+        CA.CarryEpisode(world=types.SimpleNamespace(), planner="hpp")
 
 
 def test_box_world_without_box_outer_raises():
     w = CA.SC.BoxWorld()
     object.__setattr__(w, "box_outer", None) if hasattr(w, "__dataclass_fields__") else setattr(w, "box_outer", None)
     with pytest.raises(ValueError, match="box_outer"):
-        CA.CarryEpisode(world=w, planner="scripted")
+        CA.CarryEpisode(world=w, planner="hpp")
 
 
 def test_lookahead_crash_is_uncovered(monkeypatch):

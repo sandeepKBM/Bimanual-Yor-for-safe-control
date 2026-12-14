@@ -11,11 +11,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_finish_run_dir_readme_and_manifest(tmp_path):
     (tmp_path / "worlds").mkdir()
-    (tmp_path / "CONFIG.json").write_text(json.dumps(dict(task="box_bookcase", spec="mock:geo:ok", argv=["x", "--worlds", "0-1"])))
+    (tmp_path / "CONFIG.json").write_text(json.dumps(dict(task="box_stand", spec="mock:geo:ok", argv=["x", "--worlds", "0-1"])))
     (tmp_path / "worlds" / "w00.json").write_text("{}")
     RS.finish_run_dir(tmp_path, cause="unit test", rulings=["USER 11-27 test"], commit="abc123")
     rd = (tmp_path / "README.md").read_text()
-    assert "abc123" in rd and "unit test" in rd and "USER 11-27 test" in rd and "box_bookcase" in rd
+    assert "abc123" in rd and "unit test" in rd and "USER 11-27 test" in rd and "box_stand" in rd
     lines = (tmp_path / "MANIFEST.sha256").read_text().splitlines()
     rels = [ln.split("  ", 1)[1] for ln in lines]
     assert rels == sorted(rels) and "worlds/w00.json" in rels and "README.md" in rels and "MANIFEST.sha256" not in rels

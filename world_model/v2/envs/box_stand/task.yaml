@@ -1,0 +1,59 @@
+# box_stand: lift a closed box from a TV stand, back up, turn 180 deg, set it down on a second, identical TV stand, let go.
+# Furniture and box are standard MolmoSpaces pieces (backends/scenes/molmo_asset.py reads their sizes from the asset files; tests/fast/test_box_stand_scene.py compares them with the
+# numbers below):  stand = TV_Stand_223_1 (1.016 m wide, 0.351 m deep, 0.714 m high, flat open top);  box = Box_28 with its flaps closed (0.180 x 0.238 x 0.218 m).
+# The asset masses are not used (box_mass and the contents prior are the crate's).  The stand is never resized.
+# support_asset: the counter and counter 2 ARE the stand: counter_centre / counter_half = its top box.
+#   counter_half MODEL (asset file).  counter_centre z = floor (0.00715, MODEL: the swerve base's lowest wheel point) + stand height - top half thickness (MODEL).
+#   counter_centre x 0.40 ASSUMED: the robot base stands clear of the stand (48 mm with the stand at x 0.38, 8 mm at 0.34; MODEL, nominal base pose).
+# grasp_z 0.10 ASSUMED: the tabs sit 10 cm above the box's base, so the arms stay above a wide flat top (at 0.0355 the gripper enters the stand by 10 mm; MODEL, nyu_hold.solve).
+# goal_dxy MODEL, NOMINAL world only: the 180-deg mirror of the start pose about the route's mid-point (as box_behind); readers use adapters/base_sweep.goal(world).
+extends: box_behind
+world_kw:
+  - shelf: false
+  - support_asset: "TV_Stand_223_1"
+  - counter_centre: [0.4, -0.22, 0.672888]
+  - counter_half: [0.1757467, 0.508151, 0.0477844]
+  - box_outer: [0.1805, 0.2378, 0.2178]
+  - grasp_z: 0.1
+goal_support: "counter2"
+shape: {type: "Rect", lx: 0.1805, ly: 0.2378}
+geom_tags:
+  - {fact: "shape", tag: "MODEL", src: "MolmoSpaces Box_28, flaps closed (backends/scenes/molmo_asset.closed_box)"}
+  - {fact: "empty_mass", tag: "ASSUMED", src: "objects.py BOX mass (the asset's 2.0 kg is not used)"}
+  - {fact: "empty_com", tag: "ASSUMED", src: "objects.py boxed(): COM at lz / 2 (uniform empty crate)"}
+empty_com: [0.0, 0.0, 0.1089]
+planners: [hpp]                    # USER 2026-12-09 "HPP only": a goal HPP cannot plan is refused by name
+note: "two identical MolmoSpaces TV stands, the goal stand behind the robot; moves = none: the base route carries the box, plans come from the planner"
+seed_id: null
+fixed_of: "box"
+grasp: true
+sets: ["proposer", "rule1", "grasp_search"]
+truth_classes: null
+
+# proposer prompt wording (goal only, no skill / step hints).  Inherits object_name and grasp from box, base_block from box_behind.
+prompt:
+  object_name: "closed cardboard box"
+  instruction: "Carry the closed cardboard box (it holds hidden contents) from stand 1 in front of the robot, where it stands at xy = ({start_x}, {start_y}) (object centre), to stand 2 BEHIND the robot, at xy = ({goal_x}, {goal_y}) (object centre), on the support named \"{goal_support}\", and let go."
+  goal_text:
+    text: "Put the closed cardboard box (it holds hidden contents) from the stand in front of the robot onto the second stand behind the robot, and let go."
+    src: "wording of box_behind (USER 2026-12-06 approved) with the new object and support names"
+
+# the environment as data.  draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).  Sizes and heights are not drawn: the furniture is standard.
+scene:
+  supports:
+    - {name: "counter", type: "counter", geom: "counter", asset: "TV_Stand_223_1"}
+    - name: "counter2"
+      type: "mirror_counter"
+      of: "counter"
+      geom: "counter2"
+      asset: "TV_Stand_223_1"
+      goal: true
+      retreat_m: {v: 0.5, tag: "ASSUMED", src: "base route pick -> place (11-09 smoke route): elbows (link3/4, z ~ counter height) sweep ~0.45-0.5 m from the base centre; 0.30 stalled against the counters at yaw ~1.0-1.45 rad (11-09)", unit: "m"}
+      advance_m: {v: 0.5, tag: "ASSUMED", src: "base route pick -> place (11-09 smoke route): the same clearance from counter 2 at the turn", unit: "m"}
+  draws:
+    - obj_dx: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "the crate range (USER 11-19, approved), kept for the box on the stand: start x offset", unit: "m"}
+    - obj_dy: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "the crate range (USER 11-19, approved): start y offset", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "ASSUMED", src: "the crate range (USER 11-19, approved): start yaw", unit: "deg"}
+    - c2_dx: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "the goal-furniture range (USER 11-19, approved): goal stand position offset x", unit: "m"}
+    - c2_dy: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "the goal-furniture range (USER 11-19, approved): goal stand position offset y", unit: "m"}
+    - c2_yaw_deg: {lo: -5.0, hi: 5.0, tag: "ASSUMED", src: "the goal-furniture range (USER 11-19, approved): goal stand yaw", unit: "deg"}

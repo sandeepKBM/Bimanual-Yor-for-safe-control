@@ -21,7 +21,7 @@ from world_model.v2.backends import hpp_export as HE
 from world_model.v2.backends import hpp_problem as HPR
 from world_model.v2.backends import hpp_scene as HS
 from world_model.v2.envs.table_behind.worlds import behind_world
-from world_model.v2.planners import approach as AP
+from world_model.v2.robots.nero_arm import travel_pose as AP
 from world_model.v2.planners.hpp import HPP_PYTHON
 
 TOL_HANDLE_M = 1e-3       # USER 2026-11-28: the hold IK tolerance band (measured 11-28: 0.63-0.67 mm on worlds nominal, 2, 3, 9)
@@ -36,7 +36,7 @@ def _rot_deg(A, B):
 
 @pytest.mark.parametrize("wi,nominal", [(0, True), (3, False)])
 def test_tab_handles_equal_hold_handles(wi, nominal):
-    _, w = behind_world("box_bookcase", wi, nominal=nominal)
+    _, w = behind_world("box_stand", wi, nominal=nominal)
     m = BSW._episode(w).m
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
@@ -51,8 +51,8 @@ def test_tab_handles_equal_hold_handles(wi, nominal):
 
 
 def test_grasp_problem_of_unreachable_world(tmp_path):
-    _, w = behind_world("box_bookcase", 0, nominal=False)
-    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, grasp=True, start_arms=AP.TUCKED_Q)
+    _, w = behind_world("box_stand", 0, nominal=False)
+    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, grasp=True, start_arms=AP.TUCKED_Q, task="box_stand")
     P = json.loads(pathlib.Path(pj).read_text())
     assert P["mode"] == "grasp"
     G = P["grasp"]
@@ -69,8 +69,8 @@ def test_grasp_mode_server(tmp_path, base_solve):
     if not pathlib.Path(HPP_PYTHON).exists():
         pytest.skip("HPP env missing")
     from world_model.v2.planners import hpp_planner as HPL
-    _, w = behind_world("box_bookcase", 3, nominal=False)
-    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, seed=0, grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
+    _, w = behind_world("box_stand", 3, nominal=False)
+    pj = HPR.build_problem(tmp_path / "p", w, BSW, cmd=0.25, seed=0, task="box_stand", grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(w),
                            budget={k: SHORT_BUDGET_S for k in ("G0", "G1", "P1", "P2", "P3")}, base_solve=base_solve)
     r = HPL.run(pj, parts=["G0", "G1", "G2", "P1"], cache_dir=str(tmp_path / "cache"))
     for n in ("G0", "G1", "G2", "P1"):

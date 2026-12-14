@@ -121,7 +121,7 @@ class Belief:
     pose_people: np.ndarray = field(default_factory=lambda: np.zeros(3))    # pose the relative people check is anchored at (people are sensed relative to the robot)
     grid: object = None                                 # OccGrid (occupancy EDT)
     r_cup: np.ndarray = field(default_factory=lambda: np.zeros(2))          # cup position in the base frame
-    fp: dict = field(default_factory=lambda: dict(GM.FP))
+    fp: dict = field(default_factory=lambda: dict(GM.fixed_fp()))
     a_hw: np.ndarray = field(default_factory=lambda: BS.A_HW.copy())
     v_cap: np.ndarray = field(default_factory=lambda: BS.V_STICK.copy())
 
@@ -201,7 +201,7 @@ def belief_from_ws(ws, robot: RobotInfo, shield_cfg, gk: GKConfig, fp=None, dock
                   e_p=gk.e_p, v_p_max=gk.v_p_max, latency_s=gk.latency_s,
                   person_model=gk.person_model, a_p=gk.a_p, people=ppl, **extra,
                   pose_wall=np.asarray(robot.ctrl_pose, float).copy(), pose_people=np.asarray(robot.pose, float).copy(), grid=robot.grid,
-                  r_cup=np.asarray(r_c, float), fp=dict(fp or GM.FP), a_hw=np.asarray(robot.a_hw, float).copy())
+                  r_cup=np.asarray(r_c, float), fp=dict(fp or GM.fixed_fp()), a_hw=np.asarray(robot.a_hw, float).copy())
 
 
 def build_belief(sim, shield_cfg, gk: GKConfig, fp=None, docks=(), people_vel=None, e_v=None, tracks=None) -> Belief:
@@ -247,4 +247,4 @@ def _build_belief_legacy(sim, shield_cfg, gk: GKConfig, fp=None, docks=(), peopl
                   e_p=gk.e_p, v_p_max=gk.v_p_max, latency_s=gk.latency_s,
                   person_model=gk.person_model, a_p=gk.a_p, people=ppl, **extra,
                   pose_wall=np.asarray(pose_c, float).copy(), pose_people=np.asarray(pose_t, float).copy(), grid=sim.occ_ctrl,
-                  r_cup=np.asarray(r_c, float), fp=dict(fp or GM.FP), a_hw=np.asarray(sim.a_hw, float).copy())
+                  r_cup=np.asarray(r_c, float), fp=dict(fp or GM.fixed_fp()), a_hw=np.asarray(sim.a_hw, float).copy())

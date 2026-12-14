@@ -69,27 +69,6 @@ def test_rot_angle_and_closed_chain():
     assert not r.ok and r.worst["index"] == 30 and r.worst["drot"] == pytest.approx(0.02, abs=1e-9)
 
 
-@pytest.fixture(scope="module")
-def plans():
-    from world_model.v2.planners import closed_chain as CCP
-    return {task: CCP.plan_for(CCP._nominal_inputs(task, None), 0.5) for task in ("box", "tray4", "box_behind")}
-
-
-def test_adapter_rows_on_planned_paths(plans):
-    from world_model.v2.backends import motion_rows as MR
-    for task, plan in plans.items():
-        rows = {r.name: r for r in MR.motion_rows(plan)}
-        assert set(rows) == {"joint_pos", "joint_speed", "reach", "closed_chain"}, task
-        assert rows["joint_speed"].ok and rows["joint_speed"].guarantee == "proof", (task, rows["joint_speed"].why)
-        for name in ("reach", "closed_chain"):                         # path samples only: sampled (USER 2026-12-02 sampled labels, 8086ba9)
-            assert rows[name].ok and rows[name].guarantee == "sampled", (task, name, rows[name].why)
-        if task == "box":                                              # finding 11-16 (raised to the user): hold pose J7 inside the 0.05 rad margin
-            r = rows["joint_pos"]
-            assert not r.ok and r.worst["side"] == "right" and r.worst["joint"] == 6, r.worst
-        else:
-            assert rows["joint_pos"].ok, (task, rows["joint_pos"].why)
-
-
 # 11-21: the carry compile reads the measured `loaded:<task>/<level>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card
 # (stack/tests/synthetic_card.py: margin 0, tagged SYNTHETIC) so this file tests its own logic; it asserts no production card value.  No production fallback.
 from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401

@@ -21,6 +21,7 @@ Masses/sizes are assumptions of this scene (no source), chosen so that they sit 
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import mujoco
@@ -54,8 +55,19 @@ SETS = {
 }
 
 
+@dataclass
+class PickSpec:
+    """pick_props option for `--pick-table off`: `names` (a prop set as for prop_names) stand on the scene's furniture at `layout` (placement.Resolved);
+    table=True keeps the added pick table (the legacy layout, `layout` unused)."""
+    names: object = "default"
+    table: bool = True
+    layout: object = None
+
+
 def prop_names(spec):
-    """pick_props option -> tuple of prop names.  spec: True | 'default' | set name | iterable of names | dict name -> dict(overrides)."""
+    """pick_props option -> tuple of prop names.  spec: True | 'default' | set name | iterable of names | dict name -> dict(overrides) | PickSpec."""
+    if isinstance(spec, PickSpec):
+        spec = spec.names
     if spec is True:
         spec = "default"
     if isinstance(spec, str):
@@ -79,22 +91,29 @@ def add_pick_props(house, spawn_xy, yaw, spec="default"):
     """add the pick table + props to the (uncompiled) house MjSpec.  Returns the list of prop names.  The caller (scene.build_rig) must NOT put the table into its `own` list."""
     names = prop_names(spec)
     overrides = spec if isinstance(spec, dict) else None
+    layout = spec.layout if isinstance(spec, PickSpec) and not spec.table else None      # --pick-table off: the props stand on the furniture of `layout`
     q = [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
-    tc = robot_to_world(spawn_xy, yaw, TABLE_FWD, TABLE_CY)
-    tb = house.worldbody.add_body(name=TABLE_NAME, pos=[tc[0], tc[1], 0.0], quat=q)
-    th = 0.03
-    tb.add_geom(name=f"{TABLE_NAME}_top", type=mujoco.mjtGeom.mjGEOM_BOX, size=[TABLE_SIZE[0] / 2, TABLE_SIZE[1] / 2, th / 2], pos=[0, 0, TABLE_TOP_Z - th / 2],
-                rgba=[0.55, 0.42, 0.30, 1], contype=1, conaffinity=1, friction=[0.6, 0.005, 0.0001])
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            tb.add_geom(name=f"{TABLE_NAME}_leg{sx}{sy}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.02, 0.02, (TABLE_TOP_Z - th) / 2],
-                        pos=[sx * (TABLE_SIZE[0] / 2 - 0.03), sy * (TABLE_SIZE[1] / 2 - 0.03), (TABLE_TOP_Z - th) / 2], rgba=[0.55, 0.42, 0.30, 1], contype=1, conaffinity=1)
+    if layout is None:
+        tc = robot_to_world(spawn_xy, yaw, TABLE_FWD, TABLE_CY)
+        tb = house.worldbody.add_body(name=TABLE_NAME, pos=[tc[0], tc[1], 0.0], quat=q)
+        th = 0.03
+        tb.add_geom(name=f"{TABLE_NAME}_top", type=mujoco.mjtGeom.mjGEOM_BOX, size=[TABLE_SIZE[0] / 2, TABLE_SIZE[1] / 2, th / 2], pos=[0, 0, TABLE_TOP_Z - th / 2],
+                    rgba=[0.55, 0.42, 0.30, 1], contype=1, conaffinity=1, friction=[0.6, 0.005, 0.0001])
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                tb.add_geom(name=f"{TABLE_NAME}_leg{sx}{sy}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.02, 0.02, (TABLE_TOP_Z - th) / 2],
+                            pos=[sx * (TABLE_SIZE[0] / 2 - 0.03), sy * (TABLE_SIZE[1] / 2 - 0.03), (TABLE_TOP_Z - th) / 2], rgba=[0.55, 0.42, 0.30, 1], contype=1, conaffinity=1)
     for nm in names:
         c = prop_cfg(nm, overrides)
         sx, sy, sz = c["size"]
-        wp = robot_to_world(spawn_xy, yaw, c["pos"][0], c["pos"][1])
+        if layout is None:
+            wp = robot_to_world(spawn_xy, yaw, c["pos"][0], c["pos"][1])
+            pz, pq = TABLE_TOP_Z + sz / 2 + 0.0005, q
+        else:
+            px, py, pz, pyaw = layout.props[nm]
+            wp, pq = (px, py), [math.cos(pyaw / 2), 0.0, 0.0, math.sin(pyaw / 2)]
         # compiled 10 m up (out of the way of the hold-pose IK contact check in scene.set_hold); place_props() puts them on the table
-        b = house.worldbody.add_body(name=nm, pos=[wp[0], wp[1], TABLE_TOP_Z + sz / 2 + 0.0005 + STOW_UP], quat=q)
+        b = house.worldbody.add_body(name=nm, pos=[wp[0], wp[1], pz + STOW_UP], quat=pq)
         b.add_freejoint(name=f"{nm}_free")
         kw = dict(rgba=list(c["rgba"]), contype=1, conaffinity=1 | ARM_BITS, friction=list(PROP_FRICTION), condim=4)
         if c["kind"] == "cylinder":
@@ -112,20 +131,62 @@ FINGER_OPEN = 0.035
 
 def set_ready(rig):
     """task="pick": put the arms in READY_Q with open fingers (and make it the controller's hold/reference pose).  Called by TeleopSim before the controller is built."""
-    from world_model.v2.backends.house import build as B
-    m, d = rig.m, rig.d
-    for side, names in (("left", B.LEFT_J), ("right", B.RIGHT_J)):
-        qa, _, _ = B._jaddr(m, names)
-        d.qpos[qa] = READY_Q[side]
-        for k, sg in ((7, 1.0), (8, -1.0)):
-            d.qpos[m.jnt_qposadr[m.joint(f"{side}_arm_joint{k}").id]] = sg * FINGER_OPEN
-            d.ctrl[m.actuator(f"{side}_arm_joint{k}_pos").id] = sg * FINGER_OPEN
-    rig.info["hold_q"] = {k: list(v) for k, v in READY_Q.items()}
+    m, d, arm = rig.m, rig.d, rig.arm
+    ready = READY_Q if arm.kind == "piper" else _nero_ready_q(rig)
+    for side in ("left", "right"):
+        qa, _ = arm.addrs(m, side)
+        d.qpos[qa] = ready[side]
+        opening = FINGER_OPEN if arm.kind == "piper" else arm.finger_open
+        arm.set_fingers(m, d, side, opening)
+        arm.set_finger_ctrl(m, d, side, opening)
+    rig.info["hold_q"] = {k: list(v) for k, v in ready.items()}
+    rig.info["ready_q"] = {k: list(v) for k, v in ready.items()}
     mujoco.mj_forward(m, d)
 
 
-def place_props(m, d, spawn_xy, yaw, overrides=None):
-    """move every compiled prop from its +STOW_UP parking spot onto the table (zero velocity).  Call once after scene.new_rig, before the first mj_forward of the sim."""
+READY_SITE = dict(x=0.40, y_centre=-0.21, y_half=0.30, z=0.85)     # USER 2026-12-09 ("T3 numbers approved"): NERO READY site (robot frame), jaw axis x.  The Piper READY (x 0.36, y +-0.30, z 0.95) has NO in-limit NERO SRS solution (grid scan 11-09: x 0.30-0.40, y +-0.10..0.20 at z 0.85 solve); site 0.17 m above the pick table top
+READY_APPROACH = (0.5, 0.0, -0.866)        # USER 2026-12-09 ("T3 numbers approved"): NERO READY tool axis (robot frame, unit): 30 deg forward of straight down.  Straight down (0, 0, -1) at this site leaves at most 0.05 rad to a joint limit (joint 4; scan 12-09, 6 deg arm-angle grid, best branch);
+                                           # the 30 deg tilt gives 0.46 rad (joint 4) at y_half 0.20 and 0.53 rad at y_half 0.30; 0.30 keeps both hands >= 0.15 m from the crate (y -0.36..-0.06; at 0.20 the left finger passed 4.5 mm from it on the transit).  The READY jaw yaw is irrelevant to a pick: the legs of the plan re-orient the hand.
+READY_JOINT_MARGIN_MIN_RAD = 0.2           # USER 2026-12-09 ("T3 numbers approved"): a READY solution is accepted only with at least this distance to every joint limit (PickCfg.joint_margin_min_rad of the planner is 0.05); the margin of the chosen one is in rig.info["ready_margin"]
+
+
+def _nero_ready_q(rig):
+    """NERO READY pose: of the in-limit SRS solutions of the READY hand target (site READY_SITE, tool axis READY_APPROACH, jaw axis x) with joint margin >= READY_JOINT_MARGIN_MIN_RAD,
+    the one nearest to the hold pose (same elbow branch as the hold) whose pose has the planner's clearance (>= CLEARANCE_MIN to the static geoms, the props and its own links).  Raises when a side has none.  rig.info["ready_margin"] = {side: margin of the chosen solution [rad]}."""
+    from world_model.v2.backends.house import arms as AR
+    m, d, info = rig.m, rig.d, rig.info
+    sp, yaw = np.array(info["spawn"]), info["yaw"]
+    c, s = math.cos(yaw), math.sin(yaw)
+    out, marg = {}, {}
+    for side, sg in (("left", 1.0), ("right", -1.0)):
+        loc = np.array([READY_SITE["x"], READY_SITE["y_centre"] + sg * READY_SITE["y_half"]])
+        hand = np.array([sp[0] + c * loc[0] - s * loc[1], sp[1] + s * loc[0] + c * loc[1], READY_SITE["z"]])
+        ap = np.asarray(READY_APPROACH, float)
+        app = np.array([c * ap[0] - s * ap[1], s * ap[0] + c * ap[1], ap[2]])
+        jaw = np.array([c, s, 0.0])                                        # READY jaw axis = robot x axis in the world (jaw axis along y leaves link5 / link6 2-3 mm from the gripper base: no solution clears 5 mm)
+        seed = np.array(info["hold_q"][side])
+        sols = [(q, e) for q, e in AR.nero_candidates(m, d, side, hand, app, jaw, n_sol=48, psi_step_deg=3.0) if e["margin"] >= READY_JOINT_MARGIN_MIN_RAD]
+        if not sols:
+            raise RuntimeError(f"arms=nero: no in-limit IK solution with joint margin >= {READY_JOINT_MARGIN_MIN_RAD} rad for the {side} READY pose (site {loc.tolist()} z {READY_SITE['z']})")
+        # nearest to the hold pose first; the first one whose pose is clear (planner clearance backend: static geoms, props, same-arm link pairs; jaws open) is the READY
+        from world_model.v2.backends.pick_clearance import CLEARANCE_MIN, PickClearance
+        pc = PickClearance(m, d, (side,))
+        q = e = None
+        for q_, e_ in sorted(sols, key=lambda qe: float(np.abs(qe[0] - seed).max())):
+            if pc.measure({side: q_}, target="all", depth=False)[0] >= CLEARANCE_MIN:
+                q, e = q_, e_
+                break
+        if q is None:
+            raise RuntimeError(f"arms=nero: none of the {len(sols)} in-limit {side} READY solutions has clearance >= {CLEARANCE_MIN * 1e3:.0f} mm")
+        out[side] = q.tolist()
+        marg[side] = float(e["margin"])
+    info["ready_margin"] = marg
+    return out
+
+
+def place_props(m, d, spawn_xy, yaw, overrides=None, layout=None):
+    """move every compiled prop from its +STOW_UP parking spot onto the table (zero velocity).  Call once after scene.new_rig, before the first mj_forward of the sim.
+    layout (placement.Resolved, `--pick-table off`): onto the furniture surface of the layout instead of the pick table."""
     for nm in PROPS:
         try:
             b = m.body(nm).id
@@ -133,9 +194,13 @@ def place_props(m, d, spawn_xy, yaw, overrides=None):
             continue
         c = prop_cfg(nm, overrides)
         q = int(m.jnt_qposadr[m.body_jntadr[b]])
-        wp = robot_to_world(spawn_xy, yaw, c["pos"][0], c["pos"][1])
-        d.qpos[q:q + 3] = (wp[0], wp[1], TABLE_TOP_Z + c["size"][2] / 2 + 0.0005)
-        d.qpos[q + 3:q + 7] = (math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2))
+        if layout is None:
+            wp = robot_to_world(spawn_xy, yaw, c["pos"][0], c["pos"][1])
+            pz, pyaw = TABLE_TOP_Z + c["size"][2] / 2 + 0.0005, yaw
+        else:
+            wp, pz, pyaw = layout.props[nm][:2], layout.props[nm][2], layout.props[nm][3]
+        d.qpos[q:q + 3] = (wp[0], wp[1], pz)
+        d.qpos[q + 3:q + 7] = (math.cos(pyaw / 2), 0.0, 0.0, math.sin(pyaw / 2))
         d.qvel[int(m.jnt_dofadr[m.body_jntadr[b]]):int(m.jnt_dofadr[m.body_jntadr[b]]) + 6] = 0.0
     mujoco.mj_forward(m, d)
 

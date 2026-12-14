@@ -12,7 +12,7 @@ Q_PATH = {"skill": "path_clear", "args": {"waypoints": [[0, -0.2, 0], [-0.3, -0.
 
 
 def _reply(queries=None):
-    d = MK.geo_reply("box_bookcase")
+    d = MK.geo_reply("box_stand")
     if queries is not None:
         d["queries"] = queries
     return d
@@ -20,7 +20,7 @@ def _reply(queries=None):
 
 def test_reply_parses_with_queries():
     gs, probes, qs = GS.validate_geo_reply(_reply([Q_ARM, Q_PATH, {"query": "grasp_room", "side": "swap", "pitch_deg": 10}]))
-    assert len(gs.entities) == 5 and len(probes) == 5 and [q["skill"] for q in qs] == ["arm_room", "path_clear", "grasp_room"]
+    assert len(gs.entities) == 3 and len(probes) == 3 and [q["skill"] for q in qs] == ["arm_room", "path_clear", "grasp_room"]
     assert GS.validate_geo_reply(_reply())[2] == []
 
 

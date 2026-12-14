@@ -426,7 +426,9 @@ def plan_route(idx, start_xy, goal_xy, door, fp=None, vmax=0.3, amax=0.25, jmax=
                fillet_radii=(0.6, 0.45, 0.3, 0.2), approach=1.2, turn_pen=1.5, min_radius=0.2, tray_off=(0.45, -0.21), extras=(0.8, 0.6, 0.4, 0.2, 0.0), pads=(0.0, 0.05, 0.10)):
     """Plan start -> door -> goal.  `door` = an entry of door_list().  Always returns a dict; out['route'] is None with
     out['reason'] when there is no route (a valid result)."""
-    fp = fp or DEFAULT_FP
+    if fp is None:
+        from world_model.v2.backends.house.teleop import geom as _GM
+        fp = _GM.fixed_fp()                              # the footprint of the arms that are built (config `arms`); Piper: == DEFAULT_FP
     F = F or build_occupancy(idx)
     C = C or coarsen(F, 5)
     out = dict(house=idx, door=door["id"], start=list(map(float, start_xy)), goal=list(map(float, goal_xy)), fp=fp,

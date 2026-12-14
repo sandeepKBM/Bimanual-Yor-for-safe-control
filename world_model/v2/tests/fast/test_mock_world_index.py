@@ -25,7 +25,7 @@ def test_world_of_takes_the_last_folder():
 
 def test_geo_request_without_world():
     with pytest.raises(ValueError, match="no w<N> folder"):
-        M.MockProposer("geo:oracle")._ask_geo(M.GEO_MARK, ["/x/photos/cam0.png"], "box_bookcase")
+        M.MockProposer("geo:oracle")._ask_geo(M.GEO_MARK, ["/x/photos/cam0.png"], "box_stand")
 
 
 def test_new_object_uses_current_world(monkeypatch):
@@ -33,10 +33,10 @@ def test_new_object_uses_current_world(monkeypatch):
     monkeypatch.setattr(M, "oracle_plan", lambda task, wi, goal=None, **kw: seen.append(int(wi)) or dict(steps=[]))
     monkeypatch.setattr(M, "load_geo_fixture", lambda task, wi: [])
     monkeypatch.setattr(M, "geo_reply_fixture", lambda ents, v="ok": dict(entities=[]))
-    M.MockProposer("geo:oracle")._ask_geo(M.GEO_MARK, ["/r/photos/w07/a.png"], "box_bookcase")   # world 7's geometry request (the previous world of this worker)
+    M.MockProposer("geo:oracle")._ask_geo(M.GEO_MARK, ["/r/photos/w07/a.png"], "box_stand")   # world 7's geometry request (the previous world of this worker)
     M.set_current_world(8)                                                                       # run_world_geo starts world 8
     try:
-        M.MockProposer("geo:oracle")._ask_geo("plan request", [], "box_bookcase")                # a re-ask through a new object, no photos
+        M.MockProposer("geo:oracle")._ask_geo("plan request", [], "box_stand")                # a re-ask through a new object, no photos
     finally:
         M.set_current_world(None)
     assert seen == [8]

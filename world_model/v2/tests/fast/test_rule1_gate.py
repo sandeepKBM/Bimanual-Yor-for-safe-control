@@ -8,7 +8,6 @@ blocked at branch time t).  landing_ok passes iff the landing is in a set of goo
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from world_model.v2.checks import theta as TH
 from world_model.v2.checks import rule1 as R1
@@ -138,43 +137,6 @@ def test_random_soundness_vs_point_oracle():
 
 
 # ---------------------------------------------------------------------------------------------------------- physics consistency (box, closed_chain)
-@pytest.fixture(scope="module")
-def box_records(tmp_path_factory):
-    # planner passed explicitly; no os.environ change (a module-scoped setdefault leaked BIMANUAL_PLANNER into later test files: ilab job 1301045)
-    from world_model.v2.backends import rule1_contents as RC
-    out = tmp_path_factory.mktemp("r1")
-    from world_model.v2.adapters.tests.tilt_input import measured_tilt      # the load tilt of the collision row: MEASURED per cell (n = 4 ASSUMED test choice)
-    return {cell: RC.run_cell("box", cell, out, n_sampled=0, planner="closed_chain", fallback=False, tilt=measured_tilt("box", cell)) for cell in ((1.0, 1.5), (3.0, 3.5))}
-
-
-@pytest.mark.skip(reason="RETIRED (USER 11-19): fixed-base task, out of scope; with the measured load tilt its nominal plan is refused at lift (4.4 mm < 5 mm, n=4 tilt). Listed in docs/status/checker_measured_set_plan_2026-11-19.md Part 3")
-def test_rule1_admits_only_inside_the_static_admission(box_records):
-    from world_model.v2.backends.carry import carry_cert as CC
-    w = CC.world_default("box")
-    for cell, recs in box_records.items():
-        static = CC.static_cell("box", cell, w, planner="closed_chain")
-        refused = static["action"].startswith("refuse")
-        assert recs, cell
-        for r in recs:
-            if refused:
-                assert not r["admitted"], (cell, r["seg"])           # Rule 1 never admits a step of a plan the static admission refuses
-            if r["admitted"]:
-                assert r["guarantee"] in ("proof", "sampled")
-                assert r["admission"]["recovery"] == r["program"]
-    light = {r["seg"]: r for r in box_records[(1.0, 1.5)]}
-    assert light["lift"]["admitted"] and light["carry"]["admitted"], [(s, r.get("refusal")) for s, r in light.items()]
-    # 11-17 (USER "Both / Accept 4"): the swept collision bound is refined (adapters/collision_rows.refine_samples, SWEPT_MAX_DEPTH 4).  The place gap
-    # box_wall_e vs shelf (sample distance 7.1 mm; coarse bound 2.1 mm) now bounds at 5.9 mm, so place is ADMITTED; the binding row is a lift interval
-    # (shelf|box_wall_w, bound 5.256 mm, margin about +0.26 mm over d_min 5 mm = U_OBJ_CLEAR_M, ASSUMED).  Soundness checked 11-17 on this plan: over all
-    # 43 geometry intervals, refined bound <= dense true minimum (256 subdivisions, linear-interpolation MODEL) and >= the coarse bound; min slack 1.25 mm.
-    # The coarse refusal is pinned in test_coarse_swept_bound_refuses_place below.
-    assert light["place"]["admitted"], light["place"].get("refusal")
-    for r in box_records[(1.0, 1.5)]:
-        if r["admitted"]:
-            assert r.get("executable") is True and any(a["name"] == "between_samples" or "between_samples" in str(a) for a in r["admission"]["assumptions"])
-    assert not any(r["admitted"] for r in box_records[(3.0, 3.5)])
-
-
 def test_empty_theta_is_never_admitted():
     """independent review 11-16: contradictory evidence (empty Theta_t) must not admit every step vacuously."""
     cm, lo, _ = make_callables({"A": box(0.0, 5.0)})

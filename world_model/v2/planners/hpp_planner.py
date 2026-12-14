@@ -35,7 +35,7 @@ from world_model.v2.core.types import BimanualPlan, PlanRefused, SkillCall
 from world_model.v2.planners.hpp import HPP_PYTHON
 
 SERVER = pathlib.Path(__file__).resolve().parent / "hpp" / "server.py"
-NO_PATH = ("no_path", "no_junction", "invalid_path", "stats_violation")   # server refusal reasons -> hpp_no_path
+NO_PATH = ("no_path", "no_junction", "invalid_path", "stats_violation", "discontinuous_path", "tilt_violation")   # server refusal reasons -> hpp_no_path
 
 
 def content_key(problem_json, parts=None):
@@ -69,7 +69,8 @@ def _to_mujoco_order(Q, mp):
 
 def _env():
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
-    env.update(BIMANUAL_NO_NETWORK="1", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", NUMBA_NUM_THREADS="1")
+    env.update(BIMANUAL_NO_NETWORK="1", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", NUMBA_NUM_THREADS="1",
+               PYTHONHASHSEED="0")      # pyhpp's constraint graph factory lists a Python set of constraint names: without a fixed hash seed their order, and so the plan, changes at every start
     return env
 
 
@@ -266,10 +267,22 @@ class HPPPlanner:
     when a fresh solve is needed and the env is missing.  Executes through executor.run_segments (not the static_cell / Rule 1 paths: there is no certificate)."""
     name = NAME
 
+    def capabilities(self):                                              # target-state design (core.types.GoalPlanner): planners/hpp_goal_planner.py
+        from world_model.v2.planners import hpp_goal_planner as GP
+        return GP.capabilities()
+
+    def plan_goals(self, ws, goals, sim, theta, opts):
+        from world_model.v2.planners import hpp_goal_planner as GP
+        return GP.plan_goals(self, ws, goals, sim, theta, opts)
+
+    def plan_recovery(self, ws, plan, branch, goal, sim, theta, opts):
+        from world_model.v2.planners import hpp_goal_planner as GP
+        return GP.plan_recovery(self, ws, plan, branch, goal, sim, theta, opts)
+
     def plan(self, ws, task, sim=None, theta=None):
         import importlib
         from world_model.v2.core import registry as RG
-        from world_model.v2.planners import approach as AP
+        from world_model.v2.robots.nero_arm import travel_pose as TP
         from world_model.v2.planners import hpp_plan as HP
         ep = getattr(sim, "episode", None) if sim is not None else None
         world = getattr(ep, "world_run", None) or getattr(ep, "world", None) or ws
@@ -284,13 +297,14 @@ class HPPPlanner:
         BSW = importlib.import_module(RG.HPP_BASE_BACKEND)
         HPR = importlib.import_module(RG.HPP_PROBLEM)
         out_dir = args.get("out_dir") or tempfile.mkdtemp(prefix="hpp_plan_", dir=os.environ.get("TMPDIR"))
-        pj = HPR.build_problem(out_dir, world, BSW, cmd=cmd, seed=int(args.get("seed", 0)), task=args.get("task", "box_bookcase"),
-                               grasp=True, start_arms=AP.TUCKED_Q, seed_arms=BSW.hold_q(world))
+        name = args.get("task", "box_stand")
+        seed_arms, guess_src = BSW.hold_guess(world, name)
+        pj = HPR.build_problem(out_dir, world, BSW, cmd=cmd, seed=int(args.get("seed", 0)), task=name, grasp=True, start_arms=TP.TUCKED_Q, seed_arms=seed_arms)
         cached = (pathlib.Path(pj).parent / "cache" / f"{content_key(pj)}.json").exists()
         if not cached and not pathlib.Path(HPP_PYTHON).exists():
             raise RuntimeError(f"hpp env unavailable: no interpreter at {HPP_PYTHON} (a fresh solve needs it) and no cached solution for this problem")
         sol = run(pj, timeout_s=args.get("timeout_s"))
         segs, summ = HP.segments(sol, (box.v, box.a, box.w, box.alpha), a_plan=a_plan, cmd=cmd)
         return BimanualPlan(segments=segs, planner=NAME,
-                            provenance=dict(base_cmd=cmd, box=BX.as_dict(box), a_plan=a_plan, problem=str(pj), meta=sol.get("_meta"), timing=summ),
+                            provenance=dict(base_cmd=cmd, box=BX.as_dict(box), a_plan=a_plan, problem=str(pj), meta=sol.get("_meta"), timing=summ, grasp_guess=guess_src),
                             assumptions=dict(base_cmd=dict(value=cmd, tag="ASSUMED"), a_plan=dict(value=a_plan, tag="ASSUMED" if "a_plan" in args else "USER 2026-12-04")))

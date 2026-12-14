@@ -181,7 +181,7 @@ def _base_geoms(m):
 
 
 def _base_clear(m, d):
-    """-> (min GJK distance [m], (base geom, other geom)) of the base geoms vs the world geoms (table / counter / shelf / bookcase) and the object's geoms.  The base does
+    """-> (min GJK distance [m], (base geom, other geom)) of the base geoms vs the world geoms (table / counter / shelf) and the object's geoms.  The base does
     not move with the arm joints, so this is computed once per model."""
     _, world, obj = CL.classify(m, "obj")
     nm = lambda g: m.geom(g).name or f"g{g}:{m.body(m.geom_bodyid[g]).name}"
@@ -388,7 +388,7 @@ def solve(world=None, n_sol=12, seeds=80, verbose=False, shift=None, grasp=None,
                 tcp=tgt)
 
 
-from world_model.v2.core.types import PlanRefused      # noqa: E402  (a refusal for behind_job / the planners: outcome refused_planner)
+from world_model.v2.core.types import PlanRefused      # noqa: E402  (a refusal for the planners: outcome refused_planner)
 
 
 class GraspUnreachable(PlanRefused):
@@ -476,7 +476,7 @@ def _hold_key(world, grasp=None, base_pose=None):
     (`_g<side>-<roll>-<pitch>`, `_b<dx>_<dy>_<dyaw>`); the default key has none (so it is the key of the code before grasp / base_pose existed)."""
     import dataclasses
     import hashlib
-    d = {k: v for k, v in dataclasses.asdict(world).items() if k not in _HOLD_IRRELEVANT and not (k == "base_dpose" and tuple(v) == (0.0, 0.0, 0.0)) and not (k == "bc_dims" and not v)}   # base_dpose / bc_dims only when set
+    d = {k: v for k, v in dataclasses.asdict(world).items() if k not in _HOLD_IRRELEVANT and not (k == "base_dpose" and tuple(v) == (0.0, 0.0, 0.0))}   # base_dpose only when set
     key = type(world).__name__ + "_" + hashlib.sha1(repr(sorted(d.items())).encode()).hexdigest()[:16] + "_" + solver_fingerprint()[:16]
     gs = _grasp_norm(grasp)
     if gs is not None:

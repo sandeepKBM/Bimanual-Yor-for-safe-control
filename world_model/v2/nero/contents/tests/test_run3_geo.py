@@ -29,20 +29,21 @@ def _env(monkeypatch, tmp_path):
 
 def test_parse_worlds():
     assert R3.parse_worlds("0-3,7,5-6") == [0, 1, 2, 3, 5, 6, 7]
+    assert R3.parse_worlds("0:3") == [0, 1, 2] and R3.parse_worlds("0:3,5") == [0, 1, 2, 5]      # a:b half open (USER 2026-12-09 spelling)
 
 
 def test_feasibility_classes():
-    assert R3.feasibility_class(2) == "default_ok" and R3.feasibility_class(5) == "base_move" and R3.feasibility_class(0) == "none"
-    assert len(R3.DEFAULT_OK) == 15 and len(R3.BASE_MOVE) == 15
+    """box_stand has no table of which worlds are feasible: every world is "unscored", never a guess."""
+    assert {R3.feasibility_class(i, "box_stand") for i in (0, 2, 5)} == {"unscored"}
 
 
 def test_live_spec_refuses_procs(tmp_path):
     with pytest.raises(SystemExit):
-        R3.main(["--worlds", "0-1", "--spec", "claude:claude-sonnet-5-5:high", "--procs", "2", "--out", str(tmp_path)])
+        R3.main(["--task", "box_stand", "--worlds", "0-1", "--spec", "claude:claude-sonnet-5-5:high", "--procs", "2", "--out", str(tmp_path)])
 
 
 def _fake(i, **kw):
-    return dict(schema=GL.SCHEMA, task=R3.TASK, world=int(i), outcome="refused", refused_by="proposer_error", refusal=dict(code="proposer_error", why="fake", phase="plan"),
+    return dict(schema=GL.SCHEMA, task="box_stand", world=int(i), outcome="refused", refused_by="proposer_error", refusal=dict(code="proposer_error", why="fake", phase="plan"),
                 requests=dict(plan=dict(max=8, used=1, log=[]), callback=dict(max=4, used=0, log=[])), rows=[], wall_s=0.1,
                 proposer=dict(spec="mock:geo:ok"), geometry=dict(noise="clean"), **kw)   # proposer.spec / geometry.noise: --resume refuses records of another configuration (dd70c38)
 
@@ -54,7 +55,7 @@ def test_resume_atomic(tmp_path, monkeypatch):
     monkeypatch.setattr(SM, "behind_world", lambda task, i: (0, object()))
     monkeypatch.setattr(R3, "add_scoring", lambda rec, w: rec)
     out = tmp_path / "o"
-    args = ["--worlds", "1-3", "--spec", "mock:geo:ok", "--out", str(out)]
+    args = ["--task", "box_stand", "--worlds", "1-3", "--spec", "mock:geo:ok", "--out", str(out)]
     R3.main(args)
     assert ran == [1, 2, 3] and [p.name for p in sorted((out / "worlds").glob("*"))] == ["w01.json", "w02.json", "w03.json"]
     cfg = json.loads((out / "CONFIG.json").read_text())
@@ -77,7 +78,7 @@ def e2e(tmp_path_factory):
     mp.setenv("BIMANUAL_NO_NETWORK", "1")
     mp.setenv("BIMANUAL_PLAN_CACHE", str(base / "plancache"))
     out = base / "run"
-    R3.main(["--worlds", "2", "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out)])           # the oracle plan is aimed from the TRUE world (mock only): it reaches the carry
+    R3.main(["--task", "box_stand", "--worlds", "2", "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out)])           # the oracle plan is aimed from the TRUE world (mock only): it reaches the carry
     yield out
     mp.undo()
 
@@ -87,13 +88,13 @@ def test_mock_end_to_end_world(e2e):
     p = out / "worlds" / "w02.json"
     rec = json.loads(p.read_text())
     print("E2E", rec["outcome"], rec["refused_by"], rec["refusal"], rec["requests"]["plan"]["used"], [x["kind"] for x in rec["requests"]["plan"]["log"]], rec["phases"])
-    assert rec["schema"] == "run3_geo/1" and rec["task"] == "box_bookcase" and rec["world"] == 2
+    assert rec["schema"] == "run3_geo/1" and rec["task"] == "box_stand" and rec["world"] == 2
     assert rec["outcome"] in ("delivered", "refused", "failed") and rec["outcome"] != "error", rec["refusal"]
     assert rec["proposer"]["oracle"] is True and rec["proposer"]["spec"] == "mock:geo:oracle"       # never mistaken for a proposer result
     # the oracle plan is aimed from the TRUE world: it must pass the COMPILE (aim, route, support).  11-20 status: on the measured set the planner then refuses world 2 (named reasons in
     # plan.rejected_attempts: approach_clearance / base_sweep / joint limit at the set's worst end), so the run does not yet reach the carry; when it does, the carry record must be complete.
     ra = rec["plan"].get("rejected_attempts", [])
-    # 11-26 (f26a283): the default base route must pass the whole-route clearance check (38.1 mm); box_bookcase world 2 is refused there (geom_loop.py labels a plan-time PlanRefused
+    # 11-26 (f26a283): the default base route must pass the whole-route clearance check (38.1 mm); box_stand world 2 is refused there (geom_loop.py labels a plan-time PlanRefused
     # oracle_refused: the mock oracle's truth planner found no plan), so the oracle never reaches a plan or the carry.  Fail closed is the expected result; the request-count / plan / scoring checks below need a plan.
     routed_out = rec["plan"]["final"] is None and rec["refused_by"] == "oracle_refused" and "whole-route check" in str((rec["refusal"] or {}).get("why"))
     assert rec["plan"]["final"] is not None or routed_out or (ra and ra[0]["stage"] == "planner"), rec["plan"]      # never a compile rejection: the aim is right
@@ -111,7 +112,7 @@ def test_mock_end_to_end_world(e2e):
         assert rq["plan"]["max"] == 8 and rq["callback"]["max"] == 4 and 2 <= rq["plan"]["used"] <= 8
         assert [x["kind"] for x in rq["plan"]["log"][:2]] == ["geometry", "round"]
         assert g["noise"] == "clean" and g["noise_seed"] == 1002 and g["err_table"]["sha256"] and g["set"] and g["set_key"] and g["binding"]["targets"]
-        assert rec["scoring"]["n_fields"] > 0 and rec["scoring"]["truth_feasibility_2026_11_20"] == "default_ok"
+        assert rec["scoring"]["n_fields"] > 0 and rec["scoring"]["truth_feasibility_2026_11_20"] == "unscored"
     else:
         assert rq["plan"]["max"] == 8 and rq["callback"]["max"] == 4 and g["noise"] == "clean" and g["noise_seed"] == 1002 and g["err_table"]["sha256"]
         assert rec["refusal"]["phase"] in ("rounds", "plan") and rec["run"] is None   # the oracle plan is built inside the geometry round loop
@@ -124,7 +125,7 @@ def test_mock_end_to_end_world(e2e):
     orig = GL.run_world_geo
     GL.run_world_geo = lambda *a, **k: ran.append(1) or orig(*a, **k)
     try:
-        R3.main(["--worlds", "2", "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out), "--resume"])   # same spec as the record (resume refuses another configuration)
+        R3.main(["--task", "box_stand", "--worlds", "2", "--spec", "mock:geo:oracle", "--noise", "clean", "--out", str(out), "--resume"])   # same spec as the record (resume refuses another configuration)
     finally:
         GL.run_world_geo = orig
     assert ran == []
@@ -142,7 +143,7 @@ def test_no_true_number_in_prompts(e2e):
     from world_model.v2.runs.carry import box_score as BSC
     out = e2e
     rec = json.loads((out / "worlds" / "w02.json").read_text())
-    _, w = SM.behind_world("box_bookcase", 2)
+    _, w = SM.behind_world("box_stand", 2)
     m, d = BSC._settled(w)
     truth = []
     for n in GP.ENTITY_NAMES:

@@ -35,7 +35,7 @@ N_FK, N_DIST = 1000, 200
 
 @pytest.fixture(scope="module")
 def exp(tmp_path_factory):
-    return RE.export(tmp_path_factory.mktemp("hpp_export"), behind_world("box_bookcase", 0, nominal=True)[1])
+    return RE.export(tmp_path_factory.mktemp("hpp_export"), behind_world("box_stand", 0, nominal=True)[1])
 
 
 def _rand_q(rng, r, base=True):
@@ -164,7 +164,7 @@ def test_joint_limits_equal(exp):
 def _obstacle_model(exp, center, half):
     from world_model.v2.backends.scenes import base_scene as BS
     with RE._lift_enabled():
-        spec = BS.build_spec(behind_world("box_bookcase", 0, nominal=True)[1], base="swerve")
+        spec = BS.build_spec(behind_world("box_stand", 0, nominal=True)[1], base="swerve")
     spec.worldbody.add_geom(name="hpp_obst", type=mujoco.mjtGeom.mjGEOM_BOX, size=list(half), pos=list(center), contype=1, conaffinity=1)
     return spec.compile()
 
@@ -266,7 +266,7 @@ def test_hold_pose_self_clear(exp):
     data, gdata = model.createData(), pin.GeometryData(gm)
     m = exp["model"]
     d = mujoco.MjData(m)
-    hp = NH.hold_pose(behind_world("box_bookcase", 0, nominal=True)[1])
+    hp = NH.hold_pose(behind_world("box_stand", 0, nominal=True)[1])
     for s in RE.SIDES:
         for n, v in zip(C.joint_names(s), np.asarray(hp[s])):
             d.qpos[m.jnt_qposadr[m.joint(n).id]] = v

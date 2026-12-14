@@ -4,7 +4,6 @@ For each world of a vlm/contents_eval records file (same task + seed -> same wor
 prior with no stop rule (until free or the next rung is not admissible), torque noise on (seeded), and store every rung's reading
 and the sound probe bound [P_lo, P_hi] after it.  vlm/contents_feedback.py replays these traces against a VLM's belief: the
 ladder does not depend on the VLM (it always starts from the full prior), so one trace serves every model.
-Also writes the static carry ceiling per task (probe.c_admit_max, MODEL): carry admitted iff contents hi <= ceiling.
 
     python -m world_model.v2.runs.carry.probe_trace --records REC --calib CALIB.json --procs 3 --out DIR
 """
@@ -32,8 +31,10 @@ def _job(args):
         w = CC.sample_world(task, TK.prior_box(task), np.random.default_rng(seed))
         ep = PR._episode(w)
         M = PR.true_mass(ep)
-        pr = PR.make_probe(ep, task, eps_lo, eps_free, rng=np.random.default_rng(seed + 1), noise=True, method=method)
-        why = pr.run(M_stop=None)
+        from world_model.v2.runs.probe_run import _rest_at_hold
+        with _rest_at_hold(task, w, ep):
+            pr = PR.make_probe(ep, task, eps_lo, eps_free, rng=np.random.default_rng(seed + 1), noise=True, method=method)
+            why = pr.run(M_stop=None)
         return dict(task=task, seed=seed, probe_method=method, M_true=M, empty=PR.empty_mass(task), why=why, rungs=pr.rungs,
                     final=[pr.M_lo, pr.M_hi], viol=ep.track["viol"], track=pr.track, wall_s=round(time.time() - t0, 1))
     except Exception as e:
@@ -49,7 +50,6 @@ def main(argv=None):
     ap.add_argument("--method", choices=PR.METHODS, default=None, help="probe method (default: env BIMANUAL_PROBE, else claw_guard)")
     ap.add_argument("--procs", type=int, default=3)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--ceilings-only", action="store_true")
     a = ap.parse_args(argv)
     if a.method is not None:
         os.environ["BIMANUAL_PROBE"] = a.method
@@ -58,13 +58,6 @@ def main(argv=None):
     cal = PR.load_calib(a.calib, a.method or PR.PROBE_METHOD)["eps"]
     recs = [json.loads(l) for l in open(a.records)]
     worlds = sorted({(r["task"], int(r["seed"])) for r in recs})
-    tasks = sorted({t for t, _ in worlds})
-    if a.ceilings_only:
-        ceil = {t: PR.c_admit_max(t) for t in tasks}
-        (out / "CEILINGS.json").write_text(json.dumps(dict(c_admit_max=ceil, empty={t: PR.empty_mass(t) for t in tasks},
-                                                           label="MODEL: largest contents mass c with [c, c] admitted (static rows)"), indent=1))
-        print(ceil, flush=True)
-        return
     method = a.method or PR.PROBE_METHOD
     jobs = [(t, s, cal["EPS_LO"], cal["EPS_FREE"], method) for t, s in worlds]
     print(f"{len(jobs)} worlds", flush=True)

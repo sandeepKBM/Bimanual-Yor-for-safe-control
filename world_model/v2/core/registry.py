@@ -22,19 +22,21 @@ MEASURE = {                        # measuring skills of the probe-selection bui
     "shake_listen": None,
     "watch_item": None,
 }
-PLANNERS = {
-    "scripted": "world_model.v2.planners.scripted:ScriptedPlanner",
-    "closed_chain": "world_model.v2.planners.closed_chain:ClosedChainPlanner",
-    "hpp": "world_model.v2.planners.hpp_planner:HPPPlanner",
-}
+PLANNERS = {"hpp": "world_model.v2.planners.hpp_planner:HPPPlanner"}
+RUN_PLANNERS = tuple(PLANNERS)      # USER 2026-12-09 "HPP only": the planners a run (geometry loop, carry episode, task YAML `planners:`) may name
+RETIRED_PLANNERS = {"scripted": "3815f52", "closed_chain": "3815f52", "approach": "3815f52"}      # deleted planners: name -> the last commit whose run path ran it (git history is the way back)
+
+
+def retired_message(name):
+    return (f"planner {name!r} is deleted: HPP is the only carry planner (USER 2026-12-09); the last commit whose run path ran it is {RETIRED_PLANNERS[name]} "
+            f"(git checkout {RETIRED_PLANNERS[name]} to reproduce such a run); the planners are {RUN_PLANNERS}")
+
+
 TARGET_PROPOSERS = {                # Rule 4 target proposers: class(task, allow_set_down) -> callable(state, theta_t, failing_rows) -> [Target]
     "mock": "world_model.v2.proposer.mock:MockTargetProposer",
 }
 FACTS = {                           # fact tables the skill cards render: name -> function() -> {key: (value, unit, tag, src)}
     "robot": "world_model.v2.proposer.robot_facts:facts",
-}
-GRASP_APPROACH = {                  # the closed-chain planner's grasp approach: name -> function(PlanInputs) -> Approach
-    "default": "world_model.v2.planners.approach:approach_for",
 }
 WORLD_LISTS = {                     # task world lists: name -> function(task, i) -> (seed, world)
     "table_behind": "world_model.v2.envs.table_behind.worlds:behind_world",
@@ -64,7 +66,7 @@ CHECKERS = {                       # unified rows (11-09): each is a function re
 
 _KINDS = {"universes": UNIVERSES, "skills": SKILLS, "measure": MEASURE, "planners": PLANNERS, "producers": PRODUCERS, "checkers": CHECKERS,
           "target_proposers": TARGET_PROPOSERS, "tray_filters": TRAY_FILTERS,
-          "world_lists": WORLD_LISTS, "grasp_approach": GRASP_APPROACH, "facts": FACTS}
+          "world_lists": WORLD_LISTS, "facts": FACTS}
 
 
 def get(kind: str, name: str):
@@ -81,11 +83,10 @@ def get(kind: str, name: str):
     return getattr(importlib.import_module(mod), attr)
 
 
-PLANNER_MODULES = {                # the planner modules whose plan geometry the rows and the episode read (plan_for, static_path, approach_for, ...)
-    "closed_chain": "world_model.v2.planners.closed_chain",
-    "scripted": "world_model.v2.planners.scripted",
-    "approach": "world_model.v2.planners.approach",
+PLANNER_MODULES = {                # planner-side modules the lower layers (rows, the episode) read by name
     "hpp": "world_model.v2.planners.hpp_planner",
+    "hpp_recovery": "world_model.v2.planners.hpp_recovery",     # plan_recovery(branch_state, goal) of an HPP carry plan (executor phase wb_recover); not a carry planner name
+    "waypoint_plan": "world_model.v2.planners.waypoint_plan",   # WaypointPlan, planning_world; not a carry planner name
 }
 HPP_PROBLEM = "world_model.v2.backends.hpp_problem"          # adapter modules the HPP planner builds its problem from (planners/ may not import backends/)
 HPP_BASE_BACKEND = "world_model.v2.backends.base_sweep"
@@ -97,6 +98,8 @@ def planner_module(planner):
     PLANNER_MODULES.  Lower layers (rows, the episode) take the planner this way and never import planners/ by path."""
     if not isinstance(planner, str):
         return planner
+    if planner in RETIRED_PLANNERS:
+        raise ValueError(retired_message(planner))
     if planner not in PLANNER_MODULES:
         raise KeyError(f"planner_module: unknown planner {planner!r}; have {sorted(PLANNER_MODULES)}")
     return importlib.import_module(PLANNER_MODULES[planner])

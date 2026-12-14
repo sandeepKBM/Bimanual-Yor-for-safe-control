@@ -5,7 +5,8 @@ import types
 import pytest
 
 from world_model.v2.backends import base_route as BR
-from world_model.v2.planners import closed_chain as CCP
+from world_model.v2.planners import waypoint_plan as CCP
+from world_model.v2.core.types import PlanRefused
 
 ROUTE = (("line", 0.3), ("turn", 30.0))
 
@@ -49,20 +50,20 @@ def test_pre_margin_read_from_card(tmp_path):
 
 def test_pre_margin_refuses_when_sweep_inside_margin(tmp_path):
     card = _card(tmp_path, {"tucked/0.25": dict(covered=COV, path_dev=PD)})
-    with pytest.raises(CCP.PlanRefused) as e:
+    with pytest.raises(PlanRefused) as e:
         BR.check_pre(None, _wp(), backend=Backend(min_dist=0.02), card_path=card)         # 20 mm < 5 mm + 20 mm
     assert e.value.info["reason"] == "base_sweep_pre"
 
 
 @pytest.mark.parametrize("per", [{"tucked/0.25": dict(box={})}, {"pregrasp/0.25": dict(path_dev=PD)}, {"tucked/0.25": dict(covered=COV, path_dev=dict(PD, dev_max_m="x"))}, {"tucked/0.25": dict(covered=COV, path_dev=dict(PD, dev_max_m=-1.0))}])
 def test_pre_missing_path_dev_fails_closed(tmp_path, per):
-    with pytest.raises(CCP.PlanRefused) as e:
+    with pytest.raises(PlanRefused) as e:
         BR.check_pre(None, _wp(), backend=Backend(), card_path=_card(tmp_path, per))
     assert e.value.info["reason"] == "missing_card" and "tucked/0.25" in str(e.value)
 
 
 def test_pre_missing_card_file_fails_closed(tmp_path):
-    with pytest.raises(CCP.PlanRefused) as e:
+    with pytest.raises(PlanRefused) as e:
         BR.check_pre(None, _wp(), backend=Backend(), card_path=str(tmp_path / "nope.json"))
     assert e.value.info["reason"] == "missing_card"
 
@@ -77,38 +78,38 @@ def test_pre_explicit_margin_bypasses_card():
 def _loaded_card(tmp_path, **kw):
     e = dict(valid=True, covered=COV, path_dev=PD)
     e.update(kw)
-    return _card(tmp_path, {"loaded:box_bookcase/0.25": e})
+    return _card(tmp_path, {"loaded:box_stand/0.25": e})
 
 
 def test_carry_margin_read(tmp_path):
     card = _loaded_card(tmp_path)
-    m, tag, src = BR.carry_tracking_margin(0.25, "box_bookcase", ROUTE, card)
-    assert m == 0.02 and tag.startswith("MEASURED ") and "loaded:box_bookcase/0.25" in tag and src == card
+    m, tag, src = BR.carry_tracking_margin(0.25, "box_stand", ROUTE, card)
+    assert m == 0.02 and tag.startswith("MEASURED ") and "loaded:box_stand/0.25" in tag and src == card
 
 
 @pytest.mark.parametrize("kw, frag", [(dict(valid=False, U_kinds=["wheel_liftoff"]), "invalid"), (dict(covered=dict(COV, line_m_max=0.2)), "outside the measured family"),
                                       (dict(path_dev=None), "no MEASURED path deviation"), (dict(covered=None), "malformed|no MEASURED|outside")])
 def test_carry_margin_fails_closed(tmp_path, kw, frag):
     import re
-    m, why, _ = BR.carry_tracking_margin(0.25, "box_bookcase", ROUTE, _loaded_card(tmp_path, **kw))
+    m, why, _ = BR.carry_tracking_margin(0.25, "box_stand", ROUTE, _loaded_card(tmp_path, **kw))
     assert m is None and why.startswith("missing_card") and re.search(frag, why)
 
 
 def test_carry_margin_missing_key_or_card(tmp_path):
-    assert BR.carry_tracking_margin(0.5, "box_bookcase", ROUTE, _loaded_card(tmp_path))[0] is None            # command not measured
+    assert BR.carry_tracking_margin(0.5, "box_stand", ROUTE, _loaded_card(tmp_path))[0] is None            # command not measured
     assert BR.carry_tracking_margin(0.25, "tray6_behind", ROUTE, _loaded_card(tmp_path))[0] is None             # other task
-    assert BR.carry_tracking_margin(0.25, "box_bookcase", ROUTE, str(tmp_path / "nope.json"))[0] is None
-    assert BR.carry_tracking_margin(0.25, "box_bookcase", ROUTE, _card(tmp_path, {"tucked/0.25": dict(path_dev=PD)}))[0] is None   # a pre-grasp key does not serve the loaded drive
+    assert BR.carry_tracking_margin(0.25, "box_stand", ROUTE, str(tmp_path / "nope.json"))[0] is None
+    assert BR.carry_tracking_margin(0.25, "box_stand", ROUTE, _card(tmp_path, {"tucked/0.25": dict(path_dev=PD)}))[0] is None   # a pre-grasp key does not serve the loaded drive
 
 
 class Geo:
-    """closed_chain.Geometry stand-in for check_continuation: bounds / offs / q / info['base'] (what check() stored)."""
+    """planned-geometry stand-in for check_continuation: bounds / offs / q / info['base'] (what check() stored)."""
     def __init__(self, info=None):
         import numpy as np
         self.bounds = {"s0": (0, 1)}
         self.offs = [np.zeros(3), np.zeros(3)]
         self.q = {"left": np.zeros((2, 7)), "right": np.zeros((2, 7))}
-        self.info = {"base": dict(base_cmd=0.25, task="box_bookcase")} if info is None else info
+        self.info = {"base": dict(base_cmd=0.25, task="box_stand")} if info is None else info
 
 
 def test_continuation_uses_loaded_margin(tmp_path):
@@ -132,15 +133,15 @@ def test_continuation_fails_closed(tmp_path):
 
 def test_carry_margin_extra_cards(tmp_path, monkeypatch):
     """no explicit card: END_CARD first, then BR.END_CARDS_EXTRA; a key found in END_CARD is never taken from an extra card; a missing extra file is no error; a key in neither is missing_card."""
-    main = _loaded_card(tmp_path)                                                                  # loaded:box_bookcase/0.25, dev 0.02
+    main = _loaded_card(tmp_path)                                                                  # loaded:box_stand/0.25, dev 0.02
     (tmp_path / "x").mkdir()
-    extra = _card(tmp_path / "x", {"loaded:box_bookcase_v2/0.25": dict(valid=True, covered=COV, path_dev=dict(PD, dev_max_m=0.03)),
-                             "loaded:box_bookcase/0.25": dict(valid=True, covered=COV, path_dev=dict(PD, dev_max_m=0.09))})
+    extra = _card(tmp_path / "x", {"loaded:box_stand/0.35": dict(valid=True, covered=COV, path_dev=dict(PD, dev_max_m=0.03)),
+                             "loaded:box_stand/0.25": dict(valid=True, covered=COV, path_dev=dict(PD, dev_max_m=0.09))})
     monkeypatch.setattr(BR, "END_CARD", main)
     monkeypatch.setattr(BR, "END_CARDS_EXTRA", (str(tmp_path / "nope.json"), extra))
-    m, tag, src = BR.carry_tracking_margin(0.25, "box_bookcase_v2", ROUTE)
-    assert m == 0.03 and src == extra and "loaded:box_bookcase_v2/0.25" in tag
-    assert BR.carry_tracking_margin(0.25, "box_bookcase", ROUTE)[0] == 0.02                       # the installed key wins
-    m, why, _ = BR.carry_tracking_margin(0.5, "box_bookcase_v2", ROUTE)
+    m, tag, src = BR.carry_tracking_margin(0.35, "box_stand", ROUTE)
+    assert m == 0.03 and src == extra and "loaded:box_stand/0.35" in tag
+    assert BR.carry_tracking_margin(0.25, "box_stand", ROUTE)[0] == 0.02                       # the installed key wins
+    m, why, _ = BR.carry_tracking_margin(0.5, "box_stand", ROUTE)
     assert m is None and why.startswith("missing_card")
-    assert BR.carry_tracking_margin(0.25, "box_bookcase_v2", ROUTE, main)[0] is None               # an explicit card is the only one read
+    assert BR.carry_tracking_margin(0.35, "box_stand", ROUTE, main)[0] is None               # an explicit card is the only one read

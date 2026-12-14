@@ -1,5 +1,5 @@
 """backends/base_route.py -- plan checks of a base route (table-behind D1, 11-09).  PURE: no physics import; the MuJoCo side is a backend
-(world_model/v2/adapters/base_sweep.py, resolved by default_backend(); the stack core never imports adapters / nero).   SIMULATION ONLY.
+(world_model/v2/backends/base_sweep.py, resolved by default_backend(); the stack core never imports adapters / nero).   SIMULATION ONLY.
 
 A route = 1..MAX_SEGMENTS segments ("line", d metres along the robot's CURRENT +x) | ("turn", deg CCW) about the base rotation centre c (in place).
 Internal only (USER 11-17, never from the proposer: the schema accepts line | turn objects only): ("shift", d metres along the robot's CURRENT +y = left, yaw held, holonomic swerve base),
@@ -10,7 +10,7 @@ Arms hold their joint references during it (ASSUMED A4); the carried object is w
   route_poses(p0, route)            sampled base poses along the route (1 cm per line step, 2 deg per turn step: ASSUMED A7)
   route_end(p0, route)              nominal end pose (x, y, yaw)
   route_horizon(route, box, gap)    upper bound of the driver's time (core/base_box.route_duration at gap + SEG_TIMEOUT_S, plus the pre-steer rest of a shift or a line, base_stop.PRE_STEER_KINDS)
-  check(world, task, wp, geo, backend)        the checks of a planned geometry (what closed_chain.geometry_for calls):
+  check(world, task, wp, geo, backend)        the checks of a planned geometry (a goal planner's route check):
         (a) swept clearance of base, arms, object, mugs vs the world (convex-hull distance) >= backend CLEARANCE_MIN + margin   -> PlanRefused naming segment + geom pair + distance
         (b) table-2 reach: the arm path after the base move is part of the planned geometry (SRS IK + DP in the base frame: the object keeps its base-frame
             offset across the base move; later moves are rotated into the base frame), so reach / joint margins there are the planner's own; reported
@@ -35,7 +35,7 @@ from world_model.v2.core.route import STEP_M, STEP_DEG  # noqa: E402  ASSUMED A7
 from world_model.v2.core import base_box as BX  # noqa: E402
 from world_model.v2.core import results as RES  # noqa: E402
 GAP_S = 0.5                 # ASSUMED: rest after each route segment (smoke gap) [s]
-END_CARDS_EXTRA = ()      # further cards the LOADED keys are looked up in when END_CARD lacks the key (a missing file = no keys; an existing key is never taken from here)
+END_CARDS_EXTRA = (RES.BASE_END_ERROR_STAND_CARD,)      # further cards the LOADED keys are looked up in when END_CARD lacks the key (a missing file = no keys; an existing key is never taken from here)
 END_CARD = RES.BASE_END_ERROR_CARD     # MEASURED (sim, runs/end_error_card.py; core/results.py): path_dev per key "arms/<cmd:g>" and "loaded:<task>/<cmd:g>"; None = no card measured (the margins are missing_card); relative paths are read from world_model/v2 (read as JSON: no physics import)
 
 
@@ -107,7 +107,7 @@ def use_backend(be):
 
 
 def geo_bounds(be, world):
-    """the bounds of the scene facts the closed-form rows read (backend.geo_bounds: supports' top / roof / centre / half / yaw intervals, the crate's size / position / yaw intervals).
+    """the bounds of the scene facts the closed-form rows read (backend.geo_bounds: supports' top / centre / half / yaw intervals, the crate's size / position / yaw intervals).
     A backend without the call (a test double) is DEGENERATE: its point supports and object box with every half-width 0 -- the rows then compute exactly their point numbers."""
     f = getattr(be, "geo_bounds", None)
     if f is not None:
@@ -115,8 +115,7 @@ def geo_bounds(be, world):
     sup = be.supports(world)
     out = {}
     for k, v in sup.items():
-        zr = v.get("z_roof")
-        out[k] = dict(top=(float(v["top"]), float(v["top"])), z_roof=None if zr is None else (float(zr), float(zr)), centre_hw=(0.0, 0.0), yaw_hw=0.0)
+        out[k] = dict(top=(float(v["top"]), float(v["top"])), centre_hw=(0.0, 0.0), yaw_hw=0.0)
     return dict(supports=out, crate=None, tag="backend without geo_bounds: degenerate (point values)")
 
 
@@ -159,7 +158,7 @@ def _path_dev_margin(entry, what, src):
 
 def pre_tracking_margin(arms, cmd, card_path=None, route=None):
     """margin of a PRE-GRASP base_move at (arms, cmd): the MEASURED path_dev.dev_max_m of key "arms/<cmd:g>" of the end-error card.  With `route` given, the entry must cover it (card_covers: the
-    segment count under CARD_SEGMENTS_ANY, the line / turn ranges always; the job's rule, adapters/grasp_rows.load_card).  -> (margin_m, tag, src); (None, why, src) when the card /
+    segment count under CARD_SEGMENTS_ANY, the line / turn ranges always; the same rule as card_covers).  -> (margin_m, tag, src); (None, why, src) when the card /
     key / path_dev is missing or malformed or the route is outside its family (the caller refuses with reason missing_card: fail closed)."""
     key = f"{arms}/{_g(cmd)}"
     if not (card_path or END_CARD):
@@ -181,12 +180,12 @@ def pre_tracking_margin(arms, cmd, card_path=None, route=None):
 
 
 def outside_family_reason(why):
-    """the refusal text of a pre-grasp route outside the measured family of the card entry (the one text of the planner's check_pre and the job's grasp_rows.load_card)."""
+    """the refusal text of a pre-grasp route outside the measured family of the card entry (used by check_pre)."""
     return f"missing_card: route outside the measured family ({why})"
 
 
 def covers(covered, route):
-    """"" when `route` is inside the measured family `covered` (n_segments_max, line_m_max, turn_deg_max), else the reason.  Same rule as adapters/grasp_rows.covers and nero/base/end_error_card.covers
+    """"" when `route` is inside the measured family `covered` (n_segments_max, line_m_max, turn_deg_max), else the reason.  Same rule as runs/end_error_card.covers
     (stack/tests/test_base_route_margin.py keeps the copies equal)."""
     try:
         if len(route) > int(covered["n_segments_max"]):
@@ -226,7 +225,7 @@ def _loaded_entry(cmd, task, route, card_path=None):
     key = f"loaded:{task}/{_g(cmd)}"
     if not srcs:
         return None, key, None, "", f"missing_card: no base end-error card measured (core/results.BASE_END_ERROR_CARD is None): {key}"
-    first = None
+    first, looked = None, " or ".join(srcs)
     for src in srcs:
         try:
             e = _read_card(src)["per"][key]
@@ -237,7 +236,7 @@ def _loaded_entry(cmd, task, route, card_path=None):
                 return None, key, src, "", f"missing_card: route outside the measured family of {key} ({why})"
             return e, key, src, note, ""
         except (OSError, KeyError) as ex:                      # no such card / no such key here: try the next card
-            first = first or (None, key, src, "", f"missing_card: no MEASURED path deviation for {key} in {src} ({ex.__class__.__name__}: {str(ex)[:120]})")
+            first = first or (None, key, src, "", f"missing_card: no MEASURED path deviation for {key} in {looked} ({ex.__class__.__name__}: {str(ex)[:120]})")
         except (ValueError, TypeError, AttributeError) as ex:
             return None, key, src, "", f"missing_card: no MEASURED path deviation for {key} in {src} ({ex.__class__.__name__}: {str(ex)[:120]})"
     return first
@@ -499,29 +498,26 @@ def route_forms(p0, p_end, retreat_m):
     return out
 
 
-def default_route_form(task_def, world=None, backend=None, off_xy=(0.0, 0.0), skip=(), standoff_m=0.0):
+def default_route_form(task_def, world=None, backend=None, off_xy=(0.0, 0.0), skip=()):
     """-> (form, route, info).  world None: the TaskDef's route R1 (nominal world only; form "taskdef").  With a world: the route is computed from the backend geometry
-    (be.start_pose, be.required_end_pose): the first candidate of route_forms that is inside the ASSUMED ranges (MAX_SEGMENTS ...) and not in `skip`.  standoff_m: the route ends
-    this far back along the required end heading (closed_chain.search_default; the caller's arm insert grows by the same distance).  Collision is NOT judged
-    here: the one route collision rule is `check` (the WHOLE route, the planned lifted arms, CLEARANCE_MIN + the MEASURED card margin), run by closed_chain.default_waypoint /
+    (be.start_pose, be.required_end_pose): the first candidate of route_forms that is inside the ASSUMED ranges (MAX_SEGMENTS ...) and not in `skip`.  Collision is NOT judged
+    here: the one route collision rule is `check` (the WHOLE route, the planned lifted arms, CLEARANCE_MIN + the MEASURED card margin), run by the caller /
     PlanInputs, which pass a failing form back in `skip`.  None left -> PlanRefused (fail closed), the reason names each form."""
     if world is None:
         return "taskdef", default_route(task_def), {}
     be = backend or default_backend()
     p0 = be.start_pose(world)
     pe = tuple(float(a) for a in be.required_end_pose(world, off_xy))
-    if standoff_m:
-        pe = (pe[0] - float(standoff_m) * math.cos(pe[2]), pe[1] - float(standoff_m) * math.sin(pe[2]), pe[2])
     why = []
     for form, route in route_forms(p0, pe, be.goal(world)["retreat_m"]):
-        if form in skip:                                 # a form the caller found to fail the WHOLE-route check (closed_chain: base_route.check on the planned geometry)
+        if form in skip:                                 # a form the caller found to fail the WHOLE-route check (base_route.check on the planned geometry)
             why.append(f"{form}: refused by the whole-route check")
             continue
         errs = check_ranges(route)
         if errs:
             why.append(f"{form}: {'; '.join(errs)}")
             continue
-        return form, route, dict(start_pose=[float(a) for a in p0], required_end_pose=[float(a) for a in pe], standoff_m=float(standoff_m))
+        return form, route, dict(start_pose=[float(a) for a in p0], required_end_pose=[float(a) for a in pe])
     _refuse("no base route of <= %s segments reaches the required end pose (%.3f, %.3f, %.1f deg) from the start pose: %s"
             % (MAX_SEGMENTS if MAX_SEGMENTS is not None else "any number of", pe[0], pe[1], math.degrees(pe[2]), " | ".join(why)), reason="base_route_form")
 
@@ -535,15 +531,9 @@ def default_route(task_def, world=None, backend=None, off_xy=(0.0, 0.0), skip=()
     return normalize_route(task_def.routes[0][1])
 
 
-def _goal_support(sup):
-    """the support the route ends at, from the backend's support dict (the episode path passes the KIND as `task`, not the TaskDef name): the bookcase compartment when the
-    world has one, else counter2."""
-    return "bookcase_l1" if "bookcase_l1" in sup else "counter2"
-
-
 # ---- the checks ---------------------------------------------------------------------------------------------------------------------
 def check(world, task, wp, geo, clear_m, backend=None, margin_m=None, card_path=None):
-    """geo = a closed_chain.Geometry of `wp` (arm space, base frame).  clear_m = closed_chain.CLEAR_M[kind].  Raises PlanRefused.  -> info dict (stored in geo.info['base'])."""
+    """geo = the planned geometry (bounds / offs / q / info) of `wp` (arm space, base frame).  clear_m = waypoint_plan.CLEAR_M[kind].  Raises PlanRefused.  -> info dict (stored in geo.info['base'])."""
     be = backend or default_backend()
     if len(wp.base) != 1:
         _refuse(f"{task}: a base plan needs exactly one base_move (found {len(wp.base)})", reason="base_plan")
@@ -561,7 +551,7 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=None, card_path=
     else:
         margin_tag, margin_src = "explicit margin_m argument of the caller", None
     sup = be.supports(world)
-    gs = _goal_support(sup)
+    gs = "counter2"
     top1, top2 = float(sup["counter"]["top"]), float(sup[gs]["top"])
     if after < 1 or after > len(wp.names):
         _refuse(f"{task}: base_move must come after the first arm move (the object is lifted before the base moves)", reason="base_plan")
@@ -574,7 +564,7 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=None, card_path=
     if z_under2_w < clear_m - 1e-9:
         _refuse(f"{task}: during the base move the object underside is {z_under2:.3f} m above counter 2 (top {top2:.3f} m)"
                 + ("" if z_under2_w == z_under2 else f", {z_under2_w:.3f} m at the worst end of the measured set (start top {gbs['counter']['top'][0]:.4f}, goal top {gbs[gs]['top'][1]:.4f})")
-                + f"; needs >= {clear_m:.3f} m (closed_chain.CLEAR_M, ASSUMED)", reason="base_height", z_under=float(z_under2_w), need=float(clear_m))
+                + f"; needs >= {clear_m:.3f} m (waypoint_plan.CLEAR_M, ASSUMED)", reason="base_height", z_under=float(z_under2_w), need=float(clear_m))
     p0 = be.start_pose(world)
     poses = route_poses(p0, route)
     clr = _base_clr(be)

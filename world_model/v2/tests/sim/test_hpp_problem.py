@@ -81,14 +81,14 @@ def test_exact_growth():
 
 @pytest.fixture(scope="module")
 def nom(tmp_path_factory):
-    _, w = behind_world("box_bookcase", 0, nominal=True)
+    _, w = behind_world("box_stand", 0, nominal=True)
     out = tmp_path_factory.mktemp("hpp_problem")
-    pj = HPR.build_problem(out / "a", w, BSW, cmd=0.25, seed=0, budget=dict(P1=SHORT_BUDGET_S))
+    pj = HPR.build_problem(out / "a", w, BSW, cmd=0.25, seed=0, budget=dict(P1=SHORT_BUDGET_S), task="box_stand")
     return dict(w=w, out=out, pj=pj, P=json.loads(pathlib.Path(pj).read_text()))
 
 
 def test_exact_env_urdf(nom, tmp_path):
-    pj = HPR.build_problem(tmp_path / "exact", nom["w"], BSW, cmd=0.25, seed=0, budget=dict(P1=SHORT_BUDGET_S), grow_mode="exact", robot_convex=False)
+    pj = HPR.build_problem(tmp_path / "exact", nom["w"], BSW, cmd=0.25, seed=0, budget=dict(P1=SHORT_BUDGET_S), grow_mode="exact", robot_convex=False, task="box_stand")
     P = json.loads(pathlib.Path(pj).read_text())
     root = ET.parse(P["files"]["env_move_urdf"]).getroot()
     links = {e.get("name") for e in root.iter("link")}
@@ -101,7 +101,7 @@ def test_exact_env_urdf(nom, tmp_path):
 
 def test_problem_json(nom, tmp_path):
     P = nom["P"]
-    thr, clr = BR.sweep_threshold(BSW, BR.carry_tracking_margin(0.25, "box_bookcase", None)[0])
+    thr, clr = BR.sweep_threshold(BSW, BR.carry_tracking_margin(0.25, "box_stand", None)[0])
     assert P["margins"]["move"] == pytest.approx(thr) and P["margins"]["still"] == pytest.approx(clr) == pytest.approx(BSW.CLEARANCE_MIN)
     assert "MEASURED" in P["margins"]["tags"]["m_move"] and "ASSUMED" in P["margins"]["tags"]["m_still"]
     mp = P["mapping"]
@@ -110,9 +110,9 @@ def test_problem_json(nom, tmp_path):
     assert P["pairs"]["claw_geoms"] and len(P["pairs"]["crate_geoms"]) == 8
     from world_model.v2.planners import hpp_planner as HPL
     k0 = HPL.content_key(nom["pj"])
-    pj2 = HPR.build_problem(tmp_path / "b", nom["w"], BSW, cmd=0.25, seed=0, budget=dict(P1=SHORT_BUDGET_S))        # same world, another folder: same key
+    pj2 = HPR.build_problem(tmp_path / "b", nom["w"], BSW, cmd=0.25, seed=0, budget=dict(P1=SHORT_BUDGET_S), task="box_stand")        # same world, another folder: same key
     assert HPL.content_key(pj2) == k0
-    pj3 = HPR.build_problem(tmp_path / "c", nom["w"], BSW, cmd=0.25, seed=1, budget=dict(P1=SHORT_BUDGET_S))        # another seed: another key
+    pj3 = HPR.build_problem(tmp_path / "c", nom["w"], BSW, cmd=0.25, seed=1, budget=dict(P1=SHORT_BUDGET_S), task="box_stand")        # another seed: another key
     assert HPL.content_key(pj3) != k0
 
 
@@ -164,8 +164,8 @@ def test_set_problem_uses_point_crate(nom, tmp_path):
     from world_model.v2.backends import geom_world as GW
     from world_model.v2.tests.sim.test_hpp_scene import _truth_set
     w = nom["w"]
-    gw = GW.GeomWorld(_truth_set(BSW._episode(w).m, w), "box_bookcase", base_world=w)
-    pj = HPR.build_problem(tmp_path, gw, GW, cmd=0.25, seed=0)
+    gw = GW.GeomWorld(_truth_set(BSW._episode(w).m, w), "box_stand", base_world=w)
+    pj = HPR.build_problem(tmp_path, gw, GW, cmd=0.25, seed=0, task="box_stand")
     Ps = json.loads(pathlib.Path(pj).read_text())
     grown_T = HS.obj_pose(GW.compose(gw))
     print(f"\nSET problem: crate start z {Ps['crate_pose'][2]:.4f} (truth {nom['P']['crate_pose'][2]:.4f}; "

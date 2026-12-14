@@ -15,7 +15,6 @@ What is checked here:
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from world_model.v2.backends.carry import carry as CR
 from world_model.v2.executor import executor as EX
@@ -75,62 +74,3 @@ def test_stop_earlier_keeps_the_hermite_stop(monkeypatch):
 
 
 # ----------------------------------------------------------------------------------------------------------------------- Rule 1 model on the box plan
-def _box_model(cell=(1.0, 1.5)):
-    from world_model.v2.backends import rule1_contents as RC
-    ctx = RC.Ctx("box", "closed_chain")                         # fresh: models are cached per Ctx
-    lo, hi = RC.cell_total("box", cell)
-    adm, model = RC.plan_admission(ctx, cell, lo, hi)
-    assert model is not None, adm.action
-    return ctx, model
-
-
-def test_rule1_model_finishes_exactly_the_last_T_branches(monkeypatch):
-    ctx, model = _box_model()
-    g = model.geo
-    n_finish = {}
-    for seg in model.names:
-        Tseg, sT, (i0, i1) = model.T[seg], ctx._stop_T(seg), g.bounds[seg]
-        n_finish[seg] = 0
-        for br in model.branches[seg]:
-            assert br.ahead is not None, (seg, br.t)            # no MISSING branch on the box plan any more
-            in_zone = br.v > 1e-9 and (Tseg - br.t) <= sT + 1e-9
-            assert bool(getattr(br, "finish", False)) == in_zone, (seg, br.t, Tseg)
-            if in_zone:
-                n_finish[seg] += 1
-                assert br.idx_e == i1, (seg, br.t, br.idx_e, i1)                  # ends on the segment's last sample
-                assert br.a_stop == pytest.approx(model.a)                         # at the plan's own acceleration
-                assert i0 <= br.idx_b <= i1
-    assert n_finish["place"] >= 1, n_finish
-
-
-def test_executor_and_rule1_take_the_same_decision_on_the_box_plan(monkeypatch):
-    """the executor's stop decision, run on each segment's PLANNED joint reference at every Rule 1 branch time, equals the Rule 1 model's finish flag."""
-    ctx, model = _box_model()
-    for seg in model.names:
-        pc = model.cc.segment(seg)
-        dur = pc.n * DT
-        sT = ctx._stop_T(seg)
-        for br in model.branches[seg]:
-            if br.v <= 1e-9:
-                continue
-            ep = FakeEp({s: [(0.0, dur, list(np.asarray(pc.q[s])))] for s in SIDES}, br.t)
-            EX.run_phases(ep, [("stop", sT)])
-            assert (ep.stop_log[-1]["mode"] == "finish") == bool(br.finish), (seg, br.t, dur, ep.stop_log[-1])
-
-
-def test_one_stop_time_source_is_read_at_call_time(monkeypatch):
-    """STOP_T_S (stack/types.py, ASSUMED 0.3 s) is the one source: a patch reaches both planners' backup programs, Rule 1 and Rule 4 (the sweep relies on it)."""
-    from world_model.v2.backends import rule1_contents as RC
-    from world_model.v2.backends import rule4_contents as R4
-    from world_model.v2.core import types as TY
-    from world_model.v2.planners import closed_chain as CCP
-    from world_model.v2.planners import scripted as SP
-    assert TY.STOP_T_S == 0.3
-    monkeypatch.setattr(TY, "STOP_T_S", 0.45)
-    for seg in ("lift", "carry", "place"):
-        assert CCP.backup_phases_for(seg)[0] == ("stop", 0.45), seg
-        assert SP.backup_phases(seg)[0] == ("stop", 0.45), seg
-    assert RC.MotionRef("stop_hold", "lift").stop_T == 0.45
-    assert R4._stop_t0() == 0.45
-    ctx = RC.Ctx("box", "closed_chain")
-    assert all(ctx._stop_T(s) == 0.45 for s in ("lift", "carry", "place"))

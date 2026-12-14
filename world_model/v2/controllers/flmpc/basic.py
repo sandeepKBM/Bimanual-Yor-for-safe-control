@@ -52,7 +52,7 @@ def _osqp_solve(H, f, lower, upper, A, b):
 
 class FLMPCBasic(FLMPC):
     def __init__(self, model, NC=3, L=8, NV=6, DT=None,
-                 W_POS_EGO=3000.0, W_VEL_EGO=15.0, W_POS_INT=600.0, W_VEL_INT=8.0,
+                 W_POS_EGO=3000.0, W_VEL_EGO=15.0, W_POS_INT=None, W_VEL_INT=None,        # None = the ego arm's weights (USER 2026-12-10 "everywhere okay", FLMPC)
                  R_ACC=1e-4, W_JERK=1e-3,
                  delay_steps=0, tau_max_vec=None, qd_max=None):       # qd_max: rad/s, scalar / (NV,) / (2, NV); OFFICIAL config.MANUAL, passed by the caller
         super().__init__(model, NC=NC, L=L, NV=NV, DT=DT, W_POS_EGO=W_POS_EGO, W_VEL_EGO=W_VEL_EGO, W_POS_INT=W_POS_INT,

@@ -2,10 +2,9 @@
 import numpy as np
 import pytest
 
-from world_model.v2.backends.carry import carry as CR
 from world_model.v2.backends.carry import carry_cert as CC
 from world_model.v2.backends.carry import probe as PR
-from world_model.v2.backends.carry import nyu_hold as NH
+from world_model.v2.runs.probe_run import _rest_at_hold      # the probe rows on the arms the episode holds the object with
 
 
 def test_interval_spec_tray_one_mug_may_hold_all_fill():
@@ -17,7 +16,9 @@ def test_interval_spec_tray_one_mug_may_hold_all_fill():
 
 
 def test_rung_torque_row_monotone_in_push():
-    us = [PR.rung_torque_u("box", m) for m in (0.5, 1.5, 3.0, 5.0)]
+    w = CC.sample_world("box", (1.0, 1.0001), np.random.default_rng(3))
+    with _rest_at_hold("box", w, PR._episode(w)):
+        us = [PR.rung_torque_u("box", m) for m in (0.5, 1.5, 3.0, 5.0)]
     assert all(b >= a - 1e-9 for a, b in zip(us, us[1:]))
 
 
@@ -25,7 +26,8 @@ def test_rung_torque_row_monotone_in_push():
 def probe_box():
     w = CC.sample_world("box", (1.0, 1.0001), np.random.default_rng(3))
     ep = PR._episode(w)
-    return PR.make_probe(ep, "box", eps_lo=0.05, eps_free=0.05, noise=False, method="ladder"), ep
+    with _rest_at_hold("box", w, ep):
+        yield PR.make_probe(ep, "box", eps_lo=0.05, eps_free=0.05, noise=False, method="ladder"), ep
 
 
 def test_first_rung_pushes_no_more_than_lightest_object(probe_box):
@@ -55,7 +57,8 @@ def test_poslift_light_pot_goes_free_truth_inside():
     assert PR.method_of(pr) == "poslift" and type(pr) is PR.PosLiftProbe
     M = PR.true_mass(ep)
     pr.M_lo = PR.empty_mass("pot")
-    why = pr.run(M_stop=None)
+    with _rest_at_hold("pot", w, ep):
+        why = pr.run(M_stop=None)
     assert why == "free", (why, pr.rungs[-1])
     assert pr.M_lo - 1e-9 <= M <= pr.M_hi + 1e-9 and pr.M_hi - pr.M_lo < 0.5
     assert max(r["claw_rise_mm"] for r in pr.rungs) <= 1e3 * PR.Z_MAX + 2.0
@@ -67,7 +70,8 @@ def test_poslift_heavy_box_lower_bound_only():
     ep = PR._episode(w)
     pr = PR.make_probe(ep, "box", eps_lo=0.0766, eps_free=0.0316, noise=False)
     M = PR.true_mass(ep)
-    why = pr.run(M_stop=PR.empty_mass("box") + 3.0)
+    with _rest_at_hold("box", w, ep):
+        why = pr.run(M_stop=PR.empty_mass("box") + 3.0)
     assert why in ("decided_refuse", "rung_not_admissible", "z_cap", "abort"), why
     assert pr.M_lo <= M + 1e-9 and pr.M_hi >= M - 1e-9
 
@@ -88,29 +92,6 @@ def test_adaptive_dz_shrinks_with_headroom_and_stops_at_dz_min():
     assert PR.adaptive_dz(0.05 * k, k) < PR.DZ_MIN                   # 0.05 mm < DZ_MIN 0.1 mm -> the probe stops
     assert PR.adaptive_dz(-0.1, k) < PR.DZ_MIN
     assert 1e3 * PR.adaptive_dz(0.1 * k, k) == pytest.approx(1e3 * PR.DZ_MIN)   # exactly at DZ_MIN is allowed
-
-
-def test_l_admit_max_is_the_u_boundary(monkeypatch):
-    """on each planner's rest pose.  closed_chain (the default, 3ad9bb8) refuses tray6 at planning (no hold pose with >= 5 mm clearance,
-    docs/status/planner_default_diff_2026-11-23.md); the scripted plan still has its captured rest pose."""
-    for planner, tasks in (("closed_chain", ("box", "pot")), ("scripted", ("box", "tray6", "pot"))):
-        monkeypatch.setenv("BIMANUAL_PLANNER", planner)
-        for t in tasks:
-            L = PR.l_admit_max(t)
-            assert PR.rung_torque_u(t, L) <= PR.E.U_ADMIT + 1e-9
-            assert PR.rung_torque_u(t, L + 0.01) > PR.E.U_ADMIT
-    monkeypatch.setenv("BIMANUAL_PLANNER", "closed_chain")
-    with pytest.raises(NH.GraspUnreachable):
-        PR.l_admit_max("tray6")
-
-
-def test_l_admit_max_cache_is_per_planner(monkeypatch):
-    """the cached limit is keyed by the planner: box differs by about 2e-5 kg between the closed_chain and scripted rest poses (measured 2026-12-05)."""
-    vals = {}
-    for planner in ("closed_chain", "scripted", "closed_chain"):
-        monkeypatch.setenv("BIMANUAL_PLANNER", planner)
-        vals.setdefault(planner, set()).add(PR.l_admit_max("box"))
-    assert len(vals["closed_chain"]) == 1 and vals["closed_chain"] != vals["scripted"]
 
 
 def test_rate_free_test_equals_old_test_at_full_step():

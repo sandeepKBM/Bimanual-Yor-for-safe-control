@@ -64,9 +64,9 @@ def test_jobs_counts_and_ids():
     ids = [j["job_id"] for j in J]
     assert len(ids) == len(set(ids))
     n = {f: sum(1 for j in J if j["family"] == f) for f in E.FAMILIES}
-    assert n == {"C": 23, "C_open": 23, "G": 566 * 2, "R": E.N_RANDOM * 2}
+    assert n == {"C": 21, "C_open": 21, "G": 566, "R": E.N_RANDOM}
     assert [j["family"] for j in J][:1] == ["C"] and all(j["stops"] == (j["family"] == "C") for j in J)
-    assert all(j["open"] == (j["family"] != "C") for j in J) and len(E.jobs(arms=("tucked",), families=("C",))) == 18
+    assert all(j["open"] == (j["family"] != "C") for j in J) and len(E.jobs(arms=("tucked",), families=("C",))) == 21
 
 
 def _rec(fam, arms, lv, route, dx, dy, dyaw, U=(), st="ok", stops=(), a=0.3, al=0.4):
@@ -86,7 +86,7 @@ def test_aggregate_box():
             _rec("G", "tucked", 0.25, (("line", 0.2), ("turn", -30.0)), -0.004, 0.001, -0.3, U=["route_unfinished"]),
             _rec("G", "tucked", 0.25, L, 0, 0, 0, st="sweep_refused"), _rec("R", "tucked", 0.25, L, 0, 0, 0, st="error"),
             _rec("C", "tucked", 0.5, L, 0.001, 0.001, 0.1), _rec("G", "tucked", 0.5, L, 0.0, 0.0, 0.0, U=["collision"]),
-            _rec("C", "pregrasp", 0.25, L, 0.003, 0.0, 0.2)]
+            _rec("C", "tucked", 0.1, L, 0.003, 0.0, 0.2)]
     end, unl = E.aggregate(recs)
     k = end["per"]["tucked/0.25"]
     assert k["n"] == 2 and not k["valid"] and k["counts"] == dict(n_total=4, n_error=1, n_refused=1) and k["U_kinds"] == ["route_unfinished"]                       # a route_unfinished run is kept
@@ -102,12 +102,3 @@ def test_aggregate_box():
     # no valid key: the top-level box is omitted
     end2, _ = E.aggregate([_rec("C", "tucked", 0.25, L, 0, 0, 0, U=["collision"])])
     assert "box" not in end2
-
-
-def test_covers_and_grasp_rows_copy_agree():
-    from world_model.v2.backends import grasp_rows as GR
-    cov = dict(n_segments_max=2, line_m_max=0.5, turn_deg_max=30.0)
-    for route in ((("line", 0.5),), (("line", 0.6),), (("turn", -31.0),), (("line", 0.1), ("turn", 10.0), ("line", 0.1)), (("line", -0.5), ("turn", 30.0))):
-        assert E.covers(cov, route) == GR.covers(cov, route)
-    assert E.covers(cov, (("line", 0.5),)) == "" and "segments" in E.covers(cov, (("line", 0.1),) * 3) and "line" in E.covers(cov, (("line", 0.6),)) and "turn" in E.covers(cov, (("turn", 31.0),))
-    assert E.covers({}, (("line", 0.1),)) == "covered malformed"

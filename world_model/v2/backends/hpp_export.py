@@ -2,7 +2,7 @@
 for HPP.  SIMULATION ONLY (no hardware code).  Runs in the main env (mujoco, scipy; no pinocchio / HPP import).  H1 of the HPP plan.
 
 Source model: backends/scenes/base_scene.build_spec(world, base="swerve") compiled with the lift ENABLED (build_variant.variant_xml(lift=True): the
-YOR 2-stage telescope Slider_1 / Slider_2 that the swerve scene leaves out).  The nominal box_bookcase world (envs/table_behind/worlds.behind_world)
+YOR 2-stage telescope Slider_1 / Slider_2 that the swerve scene leaves out).  The nominal box_stand world (envs/table_behind/worlds.behind_world)
 when `world` is None.  Numbers are read from the compiled model unless tagged.
 
 Frames and joints
@@ -68,7 +68,7 @@ def _lift_enabled():
 
 def compile_model(world):
     """-> MjModel of build_spec(world, base='swerve') with the lift joints (Slider_1, Slider_2) enabled.  The caller supplies the world (backends may
-    not import envs; the nominal box_bookcase world is envs/table_behind/worlds.behind_world("box_bookcase", 0, nominal=True)[1])."""
+    not import envs; the nominal box_stand world is envs/table_behind/worlds.behind_world("box_stand", 0, nominal=True)[1])."""
     from world_model.v2.backends.scenes import base_scene as BS
     with _lift_enabled():
         return BS.build_spec(world, base="swerve").compile()

@@ -288,7 +288,7 @@ def _ladder(sim, filt, ex, filter_kind, people, seed, goal, max_s, stall_s, plan
                 safe, info = filt.filter(sim, cmd)
                 ex._log(sim.tick(safe), info, cmd, safe, _WaitOp())
                 for xy, _v in (sim.people_state or []):
-                    dmin = min(dmin, float(GM.rect_dist_point(np.asarray(xy, float), sim.pose(), getattr(filt, "fp_now", GM.FP))[0]))
+                    dmin = min(dmin, float(GM.rect_dist_point(np.asarray(xy, float), sim.pose(), getattr(filt, "fp_now", GM.fixed_fp()))[0]))
             filt.coast(False)
             pa = sim.pose()
             rec.update(t_start=float(t_b), t_end=float(sim.t), pose_after=[float(x) for x in pa], displacement=round(float(math.hypot(pa[0] - rec["pose_before"][0], pa[1] - rec["pose_before"][1])), 4),

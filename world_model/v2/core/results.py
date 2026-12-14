@@ -1,25 +1,37 @@
 """core/results.py -- the registry of dated result paths that code reads (the dated-path guard tests/fast/dated_paths.py exempts this file).  Paths are absolute."""
+import math
 
-# MEASURED in sim with runs/end_error_card.py (run --arms loaded --task box_bookcase_v2, aggregate): the loaded keys "loaded:box_bookcase_v2/<level>" of the base end-error card.
-# A missing file = no keys (backends/base_route.carry_tracking_margin then answers missing_card for v2).
-BASE_END_ERROR_V2_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_v2_2026-11-24/CARD_end_error.json"
+import numpy as np
 
 # MEASURED in sim (runs/base_accel_card.py, base MPC, PREREG.md there): per command x of core/base_box.CARD_GRID, the joint achieved base acceleration peaks per segment
 # kind and the usable flag.  backends/base_tip_model.accels(cmd, "measured") reads it.
 BASE_ACCEL_CARD = "/common/users/ss5772/bimanual_data/results/base_accel_card_2026-12-03d/CARD.json"     # MEASURED: round tyres + MPC (PREREG there); 0.1-0.5 usable, 0.7 and 1 not
 # MEASURED in sim (runs/end_error_card.py, base MPC, code ac7106d, PREREG.md and MANIFEST.sha256 there; USER 2026-12-04 "Do a"): the unloaded base card per arms pose and
-# the route end-error card, keys <arms>/<cmd:g> and loaded:box_bookcase/<cmd:g>.  The stop overshoot is not measured yet: None = no card (the rows that read it give
+# the route end-error card, keys <arms>/<cmd:g> and loaded:<task>/<cmd:g>.  The stop overshoot is not measured yet: None = no card (the rows that read it give
 # MISSING, never a substitute).  The per-level cards under nero/results/ measured the removed PathFollower and are not read.
 BASE_UNLOADED_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_2026-12-03/CARD_unloaded.json"
 BASE_STOP_CARD = None
 BASE_END_ERROR_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_2026-12-03/CARD_end_error.json"
+# the loaded keys of the furniture task (loaded:box_stand/<cmd:g>), same protocol, PREREG.md there; read through backends/base_route.END_CARDS_EXTRA.
+BASE_END_ERROR_STAND_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_stand_2026-12-14/CARD_end_error.json"
 
 # the restructure golden store runs/goldens.py checks against by default (OSMesa; README.txt there names the commit, and per smoke the cause and ruling of each change).
 GOLDEN_STORE = "/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-12-05_optc"
 
-# a cached real HPP grasp solution (problem.json + solution.json, read-only): tests/fast/test_hpp_registered.py turns it into segments.
-HPP_GRASP_SOLUTION_W3 = "/common/users/ss5772/bimanual_data/results/hpp_grasp_2026-11-28/dbg4_w3"
+# MEASURED in sim (runs/geom_noise_study.py, code 260b9ff, worlds 0..49, clean seed 0 + zed2i_lab seeds 0-3, README.md there): the error tables of the tray / pot / box scenes,
+# keys "<kind>:<target>" (crate, pan_table, counter, and shelf / counter2 / table2_top where the scene has them).
+GEOM_NOISE_SCENES = "/common/users/ss5772/bimanual_data/results/geom_noise_scenes_2026-12-07"
+# the same study for the furniture scene (box_stand), keys "stand:<target>" (crate, counter, counter2).
+GEOM_NOISE_STAND = "/common/users/ss5772/bimanual_data/results/geom_noise_stand_2026-12-14"
+
+# the stored HPP solution of the nominal box_stand world, seed 0, all six parts (problem.json + solution.json, read-only): tests/fast/test_hpp_registered.py, tests/sim/test_hpp_recovery_sim.py
+HPP_SOLUTION_STAND = "/common/users/ss5772/bimanual_data/results/hpp_box_stand_2026-12-14/nominal_s0"
 PROBE_CALIB_CLAW_GUARD = "/common/users/ss5772/bimanual_data/results/probe_calib_claw_guard_2026-12-03/CALIB.json"   # MEASURED n=20/task, every probe task (USER 2026-12-03); README next to it
+
+# MEASURED in sim (runs/house/pick/track_card.py, FoundationPose after a pick scan, GPU, README.md next to it): the tracker's error vs sim truth over n frames; perception/house/foundation/obj_tracker.py
+# carries its p95 as TRACK_ERR_XY_M / TRACK_ERR_Z_M and tests/fast/test_obj_tracker.py checks the constants against it when the file exists.
+OBJTRACK_CARD = "/common/users/ss5772/bimanual_data/results/objtrack_card_2026-12-10/CARD.json"
+VLM_SIZE = "/common/users/ss5772/bimanual_data/results/vlm_size_2026-12-10"
 
 
 # ----------------------------------------------------------------------------------------------------------------------- result folders
@@ -85,3 +97,16 @@ def finish_run_dir(out, *, cause, rulings=(), commit=None):
     L += ["", "MANIFEST.sha256 lists sha256 of every other file in this folder (`sha256sum -c MANIFEST.sha256`)."]
     (out / "README.md").write_text("\n".join(L) + "\n")
     (out / "MANIFEST.sha256").write_text("\n".join(manifest_lines(out)) + "\n")
+
+
+def clean(x):
+    """JSON-friendly: inf -> None, tuples -> lists, numpy scalars -> float."""
+    if isinstance(x, dict):
+        return {str(k): clean(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [clean(v) for v in x]
+    if isinstance(x, (float, np.floating)):
+        return None if math.isinf(x) or math.isnan(x) else float(x)
+    if isinstance(x, np.integer):
+        return int(x)
+    return x

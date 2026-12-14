@@ -324,7 +324,7 @@ class MiniMap:
             cv2.polylines(pad, [pts], False, (255, 210, 90), 2, cv2.LINE_AA)
         # footprint
         from world_model.v2.backends.house.teleop import geom as GM
-        fp = GM.FP
+        fp = GM.fixed_fp()
         R = GM.rot(pose[2])
         corners = np.array([[fp["x"][0], fp["y"][0]], [fp["x"][1], fp["y"][0]], [fp["x"][1], fp["y"][1]], [fp["x"][0], fp["y"][1]]])
         wc = corners @ R.T + pose[:2]

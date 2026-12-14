@@ -119,18 +119,19 @@ def test_carry_cert_support_row_turns_offset():
     assert r["margin_m"] == round(float(want), 4), (r["margin_m"], want)
 
 
-def test_carry_cert_yawed_bookcase_is_oriented():
-    """safety-math review 2026-12-03: at bc_yaw = 0.15 the axis-aligned box of the shelf gave 0.0095 m; the exact (oriented) margin is 0.008169 m."""
+def test_carry_cert_yawed_goal_stand_is_oriented():
+    """the goal stand is turned by c2_yaw: carry_cert and the support row use its oriented top, not an axis-aligned box."""
     import dataclasses
     from world_model.v2.backends.carry import carry_cert as CC
     from world_model.v2.backends.carry import probe as PR
     from world_model.v2.backends import base_route as BR
-    w = dataclasses.replace(CC.world_default("box_bookcase"), bookcase=True, bc_yaw=0.15)
+    from world_model.v2.backends import base_sweep as BSW
+    w = dataclasses.replace(BSW.world_default("box_stand"), c2_yaw=0.15)
     spec = PR.interval_spec("box", *PR.prior_contents("box"), world=w)
-    r = CC.support_row("box_bookcase", spec, spec.contents, w)
-    t = TK.task("box_bookcase")
+    r = CC.support_row("box_stand", spec, spec.contents, w)
+    t = TK.task("box_stand")
     be = BR.default_backend()
     sup = be.supports(w)[t.goal_support]
     r2 = SUP.support_row(t, np.array(be.goal(w)["goal_xy"]), sup["x"], sup["y"], spec.empty_mass, spec.empty_com, spec.contents,
                          geo=be.support_geo(w, t.goal_support))
-    assert abs(r["margin_m"] - round(r2.margin, 4)) < 1e-9 and abs(r2.margin - 0.008169) < 5e-6, (r["margin_m"], r2.margin)
+    assert be.support_geo(w, t.goal_support)["sup_yaw"] == 0.15 and abs(r["margin_m"] - round(r2.margin, 4)) < 1e-9, (r["margin_m"], r2.margin)

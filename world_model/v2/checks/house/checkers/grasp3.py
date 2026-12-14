@@ -181,8 +181,9 @@ def _corners(lo, hi):
     return np.array(list(itertools.product(*[(l, h) for l, h in zip(lo, hi)])), float)
 
 
-def grip_gauge(cand, m, delta, acc, mu, fgrip=FINGER_FORCE_N):
+def grip_gauge(cand, m, delta, acc, mu, fgrip=None):
     """G(w) for arrays: m (K,), delta (K,3), acc (K,3) -> (K,) gauge and a dict of the component shares.  G <= 1 <=> the load is in the grasp wrench set."""
+    fgrip = A.FINGER_FORCE_N if fgrip is None else fgrip          # call time: apply_pick_limits may have replaced the Piper value (arm row)
     m = np.atleast_1d(np.asarray(m, float)); delta = np.atleast_2d(delta); acc = np.atleast_2d(acc)
     F = m[:, None] * (acc + np.array([0.0, 0.0, G]))
     r = cand.r_nom[None, :] + delta
@@ -206,16 +207,17 @@ def grip_gauge(cand, m, delta, acc, mu, fgrip=FINGER_FORCE_N):
 def _payload_margin(cand, m_hi, com_half, fgrip=None):
     """static payload check (assign's SINGLE_MAX_KG already carries the dynamic derate).  Bimanual: equal split + CoM shift along the squeeze axis."""
     if cand.arms == 1:
-        return 1.0 - m_hi / SINGLE_MAX_KG
+        return 1.0 - m_hi / A.SINGLE_MAX_KG
     s = int(np.argmax(np.abs(cand.n)))
     share = m_hi * (0.5 + min(0.5, com_half[s] / max(cand.width, 1e-9)))
-    return 1.0 - share / SINGLE_MAX_KG
+    return 1.0 - share / A.SINGLE_MAX_KG
 
 
 def _eval(cand, extent3, mass_range, com_half, mu_lo, mu_hi, accel_box, fgrip):
     m_lo, m_hi = float(mass_range[0]), float(mass_range[1])
+    fgrip = A.FINGER_FORCE_N if fgrip is None else fgrip          # call time (see grip_gauge)
     if cand.arms == 1:
-        wmax = SINGLE_MAX_WIDTH_M
+        wmax = A.SINGLE_MAX_WIDTH_M
     else:
         wmax = None
     # width gate
@@ -239,13 +241,13 @@ def _eval(cand, extent3, mass_range, com_half, mu_lo, mu_hi, accel_box, fgrip):
     dom = max(comps, key=lambda k: comps[k][i])
     binding = dict(binding="payload" if pay < grip_margin else dom, mass=float(mm[i]), com_delta=[float(x) for x in dd[i]], accel=[float(x) for x in aa[i]],
                    mu=float(mu_lo), gauge=gmax, payload_margin=float(pay))
-    reason = "ok" if margin >= 0 else (f"payload: {m_hi:.2f} kg" + (" per hand split" if cand.arms == 2 else "") + f" over {SINGLE_MAX_KG:.2f} kg limit" if pay < 0 else
+    reason = "ok" if margin >= 0 else (f"payload: {m_hi:.2f} kg" + (" per hand split" if cand.arms == 2 else "") + f" over {A.SINGLE_MAX_KG:.2f} kg limit" if pay < 0 else
                                        f"grip load exceeds wrench set at corner (m={mm[i]:.2f} kg, delta={np.round(dd[i],3).tolist()}, a={aa[i].tolist()}); dominant: {dom}")
     return CandidateResult(cand.name, cand.arms, margin >= 0, float(margin), cand.width, reason, binding, float(min(1.0 - np.max(gm_hi), pay)), cand.access)
 
 
 def check_grasp(extent, mass_range, com_box=None, mu_range=(MU_LO_DEFAULT, MU_HI_DEFAULT), category=None, has_handle=None, accel_box=ACCEL_DEFAULT,
-                has_rim=None, handle_kind=None, grip_force=FINGER_FORCE_N):
+                has_rim=None, handle_kind=None, grip_force=None):
     """-> GraspReport.  extent=(a,b,h); mass_range=(m_lo,m_hi) kg; com_box = CoM half-extents (scalar | 3-seq in the object frame x||a,y||b,z up | None=COM_FRAC*extent);
     mu_range=(mu_lo, mu_hi) (feasibility uses mu_lo); accel_box=((ax_lo,ax_hi),(ay..),(az..)) m/s^2 INCLUDING lift accel.
     A candidate is feasible iff margin >= 0 at ALL 128 box corners (exact; see module docstring)."""
@@ -259,7 +261,7 @@ def check_grasp(extent, mass_range, com_box=None, mu_range=(MU_LO_DEFAULT, MU_HI
 
 
 def decide(extent, mass_range, com_box=None, mu_range=(MU_LO_DEFAULT, MU_HI_DEFAULT), category=None, has_handle=None, accel_box=ACCEL_DEFAULT,
-           has_rim=None, handle_kind=None, grip_force=FINGER_FORCE_N, centroid_y=None):
+           has_rim=None, handle_kind=None, grip_force=None, centroid_y=None):
     """-> dict(mode in {single, bimanual, infeasible}, arms, arm, grasp, margin, reason, fallback_arms, report).
     single preferred over bimanual (less coordination); infeasible => no candidate passes for ALL corners -> Checker 4's probe takes over."""
     rep = check_grasp(extent, mass_range, com_box, mu_range, category, has_handle, accel_box, has_rim, handle_kind, grip_force)

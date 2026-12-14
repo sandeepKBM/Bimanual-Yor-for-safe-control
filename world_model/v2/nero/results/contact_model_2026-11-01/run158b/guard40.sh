@@ -1,5 +1,5 @@
 #!/bin/bash
-# jenga request 11-01 (stricter than the user's 72): if westeros load1 > 40 on 3 checks in a row, pause (SIGSTOP) half of OUR running
+# request 11-01 (stricter than the user's 72): if westeros load1 > 40 on 3 checks in a row, pause (SIGSTOP) half of OUR running
 # pool workers (keep >= 3 running); when load1 < 32 on 3 checks in a row, resume (SIGCONT) them all. Our PIDs only: workers are the
 # spawn children of the main PID in main.pid. Exits (after resuming everything) when the run is done.
 O=/data/local/ss5772/pan_cert/run158b

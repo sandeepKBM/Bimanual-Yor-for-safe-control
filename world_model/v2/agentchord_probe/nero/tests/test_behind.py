@@ -99,8 +99,8 @@ def test_monitor_abort_brakes_then_recovery(tmp_path, monkeypatch):
     assert r["n_recoveries_run"] >= 1 and r["outcome"] in ("budget", "completed", "graph_error")
 
 
-# ---- box_bookcase_v2 (goal = the bookcase compartment bookcase_l1)
-BC = "box_bookcase_v2"
+# ---- box_stand (two furniture stands)
+BC = "box_stand"
 
 
 def _bc_plan(tmp_path, name):
@@ -121,19 +121,16 @@ def _bc_plan(tmp_path, name):
     return BH.make_plan(BC, tmp_path / f"plan_{name}", backend="canned", canned=str(cf), rgb=RGB)
 
 
-def test_bookcase_task_mapping_and_prompt(tmp_path):
+def test_stand_task_mapping_and_prompt(tmp_path):
     assert BC in BH.TASKS_BEHIND and BH.base_task(BC) == "box" and BH.base_task("tray6_behind") == "tray6" and BH.base_task("box_behind") == "box"
-    assert BH.goal_name(BC) == "bookcase_l1" and BH.goal_name("box_behind") == "counter2"
+    assert BH.goal_name(BC) == "counter2" and BH.goal_name("box_behind") == "counter2"
     BH.install()
     text, facts = BH.task_prompt(BC)
-    td, w = TK.task(BC), BH.rep_world(BC)
-    assert "'bookcase_l1'" in text and "bookcase boards" in text and "side_left" in text and "side_right" in text and "back" in text
-    assert "BEHIND the robot" in text and "move_base" in text and "R1" not in text      # no route hint, as our proposer's bookcase prompt
-    assert "counter2" not in text and BH.TURN_FACT not in text
-    # the numbers are the ones our proposer's bookcase prompt gets
+    w = BH.rep_world(BC)
+    assert "'counter2'" in text and "BEHIND the robot" in text and "move_base" in text
     from world_model.v2.proposer import prompt as PRM
-    sp = PRM._task_spec_bookcase(BC, w)
-    assert f"x = {sp['goal_xy'][0]:.2f} m" in text and f"x = {sp['start_xy'][0]:.2f} m" in text and f"z = {sp['goal_top']:.2f} m" in text
+    sp = PRM.task_spec(BC, w)
+    assert f"x = {sp['goal_xy'][0]:.2f} m" in text and f"x = {sp['start_xy'][0]:.2f} m" in text and f"z = {sp['goal_top']:.2f} m" in text      # the numbers our proposer's prompt gets
     assert "contents_kg" not in text and "truth" not in text.lower()
 
 
@@ -147,12 +144,12 @@ def test_behind_prompts_unchanged_for_tray_and_box():
     import hashlib
     BH.install(1.0)          # the hashes were taken at the default cap; the cap numbers (box_of(1.0)) are in the text
     got = {t: hashlib.sha256(BH.task_prompt(t)[0].encode()).hexdigest() for t in ("tray6_behind", "box_behind")}
-    assert got == PROMPT_SHA256          # computed from the pre-bookcase behind.py (HEAD 2d2d92e) with its turn-fact assert removed
+    assert got == PROMPT_SHA256          # computed at 2d2d92e
 
 
-def test_bookcase_canned_plan_runs_world(tmp_path):
+def test_stand_canned_plan_runs_world(tmp_path):
     meta = _bc_plan(tmp_path, "bc")
     r = BH.same_world_trial(BC, 2, pathlib.Path(meta["graph"]).parent / "plan.json", cmd=0.5)
     assert r["outcome"] != "error", (r.get("reason"), r.get("tb"))
     assert r["method"] == "theirs" and r["task"] == BC and "success" in r["result"] and "xy_err" in r["measured"]
-    assert r["edges"][3]["info"]["support"] in ("bookcase_l1", "counter")
+    assert r["edges"][3]["info"]["support"] in ("counter2", "counter")

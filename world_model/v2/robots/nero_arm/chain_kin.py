@@ -1,5 +1,5 @@
 """robots/nero_arm/chain_kin.py -- pose helpers of a two-arm hold: the TCP target for an object offset and the FK check of chosen joint configurations.
-Pure kinematics (numpy + the arm object's fk); the closed-chain planner and the motion rows both use them.  SIMULATION ONLY.
+Pure kinematics (numpy + the arm object's fk); the planned-path rows and the motion rows use them.  SIMULATION ONLY.
 """
 from __future__ import annotations
 

@@ -19,7 +19,7 @@ def test_quat_yaw_and_R0():
 
 
 def test_end_point():
-    _, w = behind_world("box_bookcase", 0, nominal=True)
+    _, w = behind_world("box_stand", 0, nominal=True)
     o = TH.o_ref(w)
     rest = np.r_[0.4, -0.2, 0.8, _q(0.0)]
     assert np.allclose(HS.end_point(w, rest, rest), o)

@@ -32,31 +32,7 @@ def test_missing_or_malformed_card(tmp_path):
     assert ATC.load(bad)[0] is None
     bad.write_text("{")
     assert ATC.load(bad)[0] is None
-    assert ATC.travel_pair_margin(tmp_path / "nope.json") is None      # planner side: no margin until installed (grasp_rows is the gate)
-
-
-def test_grasp_rows_margin_read_and_missing_card(tmp_path, synthetic_arm_track_card):
-    """grasp_rows on the world-2 plan of test_grasp_rows_gate (synthetic +-1 mm base box): explicit zero margins = the pre-11-21 row; a 0.1 m margin lowers the approach margin and names the arm path deviation in
-    the reason; the card path is read (margins + source in the row's assumptions); no card -> grasp_approach missing_card (hold row unchanged)"""
-    from world_model.v2.backends import grasp_rows as GR
-    from world_model.v2.adapters.tests import test_grasp_rows_gate as G
-    from world_model.v2.adapters.tests import test_pregrasp_world_gate as T
-    from world_model.v2.envs.table_behind import worlds as SM
-    w2 = SM.behind_world(G.TASK, 2)[1]
-    cp = T._compile(w2, T.NET_ZERO, "pregrasp")
-    z = dict(travel=0.0, final=0.0, all=0.0)
-    r0 = GR.grasp_rows(w2, cp.wp, base_box=G.TEST_BOX, task=G.TASK, arm_margin=z)
-    rb = GR.grasp_rows(w2, cp.wp, base_box=G.TEST_BOX, task=G.TASK, arm_margin=dict(travel=0.1, final=0.1, all=0.1))
-    a0, ab = r0[0], rb[0]
-    assert a0["name"] == ab["name"] == "grasp_approach" and ab["margin"] <= a0["margin"] + 1e-12 and ab["assumptions"]["arm_track"]["margins_m"]["travel"] == 0.1
-    if not ab["ok"]:
-        assert "arm path deviation" in ab["why"]
-    card = _card(tmp_path)
-    rc = GR.grasp_rows(w2, cp.wp, base_box=G.TEST_BOX, task=G.TASK, arm_track_card_path=str(card))
-    assert rc[0]["assumptions"]["arm_track"]["margins_m"] == dict(travel=0.03, final=0.004) and rc[0]["assumptions"]["arm_track"]["source"] == str(card)
-    rm = GR.grasp_rows(w2, cp.wp, base_box=G.TEST_BOX, task=G.TASK, arm_track_card_path=str(tmp_path / "nope.json"))
-    assert rm[0]["name"] == "grasp_approach" and not rm[0]["ok"] and rm[0]["guarantee"] == "missing" and rm[0]["worst"]["reason"] == "missing_card"
-    assert rm[1]["name"] == "grasp_hold" and rm[1]["ok"] == r0[1]["ok"] and rm[1]["margin"] == r0[1]["margin"]
+    assert ATC.travel_pair_margin(tmp_path / "nope.json") is None      # planner side: no margin until installed
 
 
 def test_per_geom_margin_read_and_absent_geom_uses_overall_max(tmp_path):
@@ -80,9 +56,8 @@ def test_per_geom_margin_read_and_absent_geom_uses_overall_max(tmp_path):
 def test_sweep_pair_margin_is_subtracted_per_pair():
     """base_sweep.sweep subtracts pair_margin(first geom name) from each pair's distance: a margin of d on the arm geoms lowers min_dist by exactly the worst pair's margin"""
     from world_model.v2.backends import base_sweep as BSW
-    from world_model.v2.adapters.tests import test_grasp_rows_gate as G
     from world_model.v2.envs.table_behind import worlds as SM
-    w2 = SM.behind_world(G.TASK, 2)[1]
+    w2 = SM.behind_world("box_stand", 2)[1]
     poses = [(0, *BSW.start_pose(w2))]
     r0 = BSW.sweep(w2, poses)
     r1 = BSW.sweep(w2, poses, pair_margin=lambda name: 0.01 if name.startswith(("left_arm", "right_arm")) else 0.0)
@@ -98,22 +73,3 @@ from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_modu
 @pytest.fixture(scope="module", autouse=True)
 def _synthetic_loaded_card(synthetic_loaded_card_module):
     return synthetic_loaded_card_module
-
-
-def test_production_card_world2_grasp_approach_refuses(monkeypatch):
-    """PRODUCTION arm-track card (nero/results/arm_track_2026-11-21, MEASURED, n = 53): world 2 of box_bookcase has no standoff whose approach clears (every standoff tried refuses with reason approach_clearance).
-    Pins the real consequence of the installed card; plumbing tests use the SYNTHETIC arm-track card (stack/tests/synthetic_card.py) and do not assert this."""
-    import dataclasses
-    from world_model.v2.backends import base_sweep as BSW
-    from world_model.v2.envs.table_behind import worlds as SM
-    from world_model.v2.planners import closed_chain as CCP
-    assert ATC.ARM_TRACK_CARD.name == "CARD.json" and "arm_track_2026-11-21" in str(ATC.ARM_TRACK_CARD) and BSW.ARM_TRACK_PAIR_MARGIN is not None
-    from world_model.v2.planners import approach as AP
-    for mod, name in ((AP, "_APPROACH"), (CCP, "_GEO"), (CCP, "_PLANS")):      # the memos are keyed on the inputs, not on the margin: a world-2 entry made under the synthetic card must not be read
-        monkeypatch.setattr(mod, name, {})
-    w2 = SM.behind_world("box_bookcase", 2)[1]
-    wp = dataclasses.replace(CCP.WaypointPlan(("s0_lift",), ((0, 0, 0.03),), ("hold",)), grasp=(("same", None, 0.0),))
-    with pytest.raises(CCP.PlanRefused) as ei:
-        AP.approach_for(CCP.inputs_for_world("box_bookcase", w2, wp))
-    info = ei.value.info
-    assert info.get("reason") == "approach_clearance" and info.get("standoffs_tried") and all(r["reason"] == "approach_clearance" for r in info["standoffs_tried"]), (info.get("reason"), str(ei.value)[:300])

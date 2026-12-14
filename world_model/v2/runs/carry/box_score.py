@@ -1,7 +1,7 @@
 """nero/contents/box_score.py -- step 10 (K1 design, Part 1): score a model's FIRST geometry reply (priors + 2D boxes) against the scene truth.  SIMULATION ONLY, offline scoring.
 
 What it does
-  * truth_boxes(world)  the 5 scored elements of box_bookcase as 3D boxes (geom_probe.true_box, for scoring only) and the visible-pixel 2D box of each in the four room4 photos.
+  * truth_boxes(world)  the scored elements of box_stand as 3D boxes (geom_probe.true_box, for scoring only) and the visible-pixel 2D box of each in the four room4 photos.
   * score(reply, truth) PURE: parse (last JSON object), status ok | invalid | refusal, match the reply's entities to the elements, per-element IoU3d / containment / errors /
                         IoU2d, summary.  `score` = mean 3D IoU of the midpoint boxes over the 5 elements (missing = 0).  Priors are the proposer's guesses (ASSUMED by definition);
                         the checker never uses them.
@@ -42,27 +42,22 @@ from world_model.v2.proposer import schema as SCH
 FIELDS = GM.FIELDS                      # cx cy cz sx sy sz yaw
 SONNET = "claude:claude-sonnet-5-5:high"   # decisions 11-20: the run proposer
 CODEX = "codex:gpt-5.6-sol:high"           # = nero/pan/llm.DEFAULT (read lazily in default_specs()); step-10 comparison only
-WORLDS = tuple(range(10))               # ASSUMED protocol (D10-5): box_bookcase varied worlds 0-9
-TASK = "box_bookcase"
+WORLDS = tuple(range(10))               # ASSUMED protocol (D10-5): box_stand varied worlds 0-9
+TASK = "box_stand"
 PHOTOS = ("room_front", "room_left", "room_back", "room_right")
 
 MATCH_GATE_M = 0.30   # ASSUMED (D10-4): a reply entity with 3D IoU 0 is matched to an element only if its centre is within this distance
-GROUP_GATE_M = 0.10   # ASSUMED (D10-4): a reply entity belongs to a group element (bookcase) when its centre is inside the element's truth box grown by this
+GROUP_GATE_M = 0.10   # ASSUMED (D10-4): a reply entity belongs to a group element when its centre is inside the element's truth box grown by this
 VIS_MIN_PX = 200      # ASSUMED (D10-4): an element is visible in a photo when >= this many segmentation pixels (= geom_probe.MIN_POINTS)
 TOL = 1e-9            # containment tolerance on the interval ends [same units as the field]
 _BIG = 1e6            # cost of a forbidden pair in the assignment
-
-_BOOK_BOARDS = ("bookcase_back", "bookcase_side_left", "bookcase_side_right", "bookcase_l1_base", "bookcase_l1_floor", "bookcase_mid", "bookcase_top", "bookcase_plinth")
 
 # ASSUMED scoring choice (D10-1).  parts = what the 2D truth covers (visible pixels of these geoms); alternates = the 3D truth boxes a reply may legitimately mean
 # (a box, or a union of scene entities).  Part / alternate names are geom_probe entity names (+ "pan_table_legs" = the four legs).
 ELEMENTS = (
     dict(name="crate", kind="object", role="carried", group=False, parts=("crate",), alternates=(("crate",),)),
     dict(name="counter", kind="support", role="start_support", group=False, parts=("counter",), alternates=(("counter",),)),
-    dict(name="goal_support", kind="support", role="goal_support", group=False, parts=("bookcase_l1_floor",),
-         alternates=(("bookcase_l1_floor",), ("bookcase_l1_floor", "bookcase_plinth"))),
-    dict(name="table", kind="support", role=None, group=False, parts=("pan_table",), alternates=(("pan_table",), ("pan_table", "pan_table_legs"))),
-    dict(name="bookcase", kind="obstacle", role=None, group=True, parts=_BOOK_BOARDS, alternates=(_BOOK_BOARDS,)),
+    dict(name="goal_support", kind="support", role="goal_support", group=False, parts=("counter2",), alternates=(("counter2",),)),
 )
 _BY_NAME = {e["name"]: e for e in ELEMENTS}
 ANCHORS = {"carried": "crate", "goal_support": "goal_support"}    # reply role -> element
@@ -474,14 +469,14 @@ def score(reply, truth):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------- truth (MuJoCo; the only physics in this module)
-def _settled(world):
-    """(m, d) exactly as plan_images.render_world builds the state the photos show: BS.build_spec, compile, SC.settle(SETTLE_S), mj_forward."""
+def _settled(world, task=None):
+    """(m, d) exactly as plan_images.render_world builds the state the photos show: BS.build_spec (of the task's scene and base when `task` is given), compile, SC.settle(SETTLE_S), mj_forward."""
     os.environ.setdefault("MUJOCO_GL", "osmesa")
     import mujoco
     from world_model.v2.backends.scenes import base_scene as BS
     from world_model.v2.perception.carry import plan_images as PI
     from world_model.v2.backends.scenes import contents as SC
-    m = BS.build_spec(world).compile()
+    m = BS.build_spec(world, **({} if task is None else BS.build_kw(task))).compile()
     d = mujoco.MjData(m)
     SC.settle(m, d, PI.SETTLE_S)
     mujoco.mj_forward(m, d)
@@ -700,7 +695,7 @@ def _spec_stats(rows):
                            iou3d_mean=float(np.mean([e["iou3d"] for e in els])) if els else None,
                            iou2d_mean=_median([v for e in els for v in e["iou2d"].values() if v is not None]),
                            centre_err_m_p50=_median([e["centre_err_m"] for e in els if e["centre_err_m"] is not None]),
-                           contained_frac=(float(np.mean([e["n_contained"] / len(FIELDS) for e in els])) if els and name != "bookcase" else None))
+                           contained_frac=(float(np.mean([e["n_contained"] / len(FIELDS) for e in els])) if els else None))
     ce = [s["summary"]["centre_err_m"]["median"] for s in ss if s["summary"]["centre_err_m"]["median"] is not None]
     cm = [s["summary"]["centre_err_m"]["max"] for s in ss if s["summary"]["centre_err_m"]["max"] is not None]
     se = [s["summary"]["size_err_m"]["median"] for s in ss if s["summary"]["size_err_m"]["median"] is not None]
@@ -733,10 +728,10 @@ def table(rows, out_dir):
     worlds = sorted({r["world"] for r in rows})
     shas = sorted({r.get("prompt_sha") for r in rows if r.get("prompt_sha")})
     summ = {}
-    L = [f"sampled, n = {len(worlds)} worlds (box_bookcase {','.join(map(str, worlds))}, varied geometry: geom_prior ASSUMED ranges), one request per model per world, the same four room4 photos "
+    L = [f"sampled, n = {len(worlds)} worlds (box_stand {','.join(map(str, worlds))}, varied geometry: geom_prior ASSUMED ranges), one request per model per world, the same four room4 photos "
          f"(2208x1242, clean sim render, ASSUMED cameras) and the same prompt (prompt_sha {', '.join(shas) or '-'}); priors are the proposer's guesses (ASSUMED by definition) and the checker never uses them.",
          "", f"geometry prompt version {', '.join(sorted({r.get('geo_prompt_version') or '-' for r in rows}))}; score = mean 3D IoU of the midpoint prior boxes over the 5 elements "
-         "(crate, counter, goal_support, table, bookcase; missing = 0); a reply that is not valid as a geometry reply scores 0 here; errors / cache misses / missing photos are not scored.", ""]
+         "(crate, counter, goal_support; missing = 0); a reply that is not valid as a geometry reply scores 0 here; errors / cache misses / missing photos are not scored.", ""]
     for s in specs:
         rs = [r for r in rows if r["spec"] == s]
         st = _spec_stats(rs)

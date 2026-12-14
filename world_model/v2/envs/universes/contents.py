@@ -9,7 +9,9 @@ import numpy as np
 
 from world_model.v2.core.types import Bound, Sim, TaskSpec, ThetaBox, WorldSpec
 
-TASKS = ("tray2", "tray4", "tray6", "box")
+from world_model.v2.core import tasks as TK
+
+TASKS = TK.task_set("contents")
 SETS = ("cert", "corners")
 
 

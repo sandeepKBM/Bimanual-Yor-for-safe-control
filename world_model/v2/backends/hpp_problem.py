@@ -14,12 +14,17 @@ Truth backend = backends/base_sweep; set backend = backends/geom_world (SET worl
 from the planning POINT world).  Claw fingers / gripper bodies vs the crate are not checked (the weld); every other pair is.
 
 Grasp mode (grasp=True; USER 2026-11-28 "ofc for 2 and 3": HPP plans the grasp): the robot starts with free arms (start_arms, the caller's;
-the runs pass planners/approach.TUCKED_Q) and the crate on the counter; parts G0 drive, G1 reach, G2 leg come before P1 (planners/hpp/server.py),
+the runs pass robots/nero_arm/travel_pose.TUCKED_Q) and the crate on the counter; parts G0 drive, G1 reach, G2 leg come before P1 (planners/hpp/server.py),
 the handles are hpp_scene.tab_handles (no hold solve).  Truth backend only.
 
 Base poses at the two ends (base_solve, default "free", USER 2026-11-29 "yes build it, both ends"): the grasp base pose and the J2 / G base pose come
 out of a projection that moves the base WITH the arms, started from base_guesses (BASE_GUESS: around the crate, guess 0 = the nominal pose).
 base_solve "locked" (USER 2026-11-28): drawn in GRASP_BASE_REGION / GOAL_BASE_REGION around the nominal pose and held while the arms are projected.
+
+Fixed-base tasks (TaskDef.base is None: box, tray2/4/6, pot; USER 2026-12-09 "HPP only"): the robot is the same exported swerve robot with the base x, y, yaw LOCKED at the
+world's base pose in every part (problem key "fixed_base": true, goal.base_pose = the start pose, no base region, no base guesses, base_solve "locked"; the server anchors
+the base).  The scene is hpp_scene.fixed_scene (the task's own supports, no second table); the goal is hpp_scene.fixed_goal_pose (start + goal_dxy on the goal support).  The
+carry margin has no base card: m_move = CLEARANCE_MIN + the MEASURED arm-track card's travel-leg deviation (_margins_fixed).  `cmd` is not used (None).
 
 Tags: each number below says its tag (ASSUMED = chosen by us, not approved; USER 2026-11-28 = approved 11-28, ledger row "HPP numbers approved"); each is carried in problem.json "assumptions".
 """
@@ -34,6 +39,7 @@ from world_model.v2.backends import base_route as BR
 from world_model.v2.backends import hpp_export as HE
 from world_model.v2.backends import hpp_scene as HS
 from world_model.v2.core import base_box as BX
+from world_model.v2.core import tasks as TK
 from world_model.v2.core.types import PlanRefused
 
 PART_NAMES = ("P1", "P2", "P3")
@@ -77,7 +83,7 @@ ASSUMPTIONS = dict(
     own_tab_min_m="ASSUMED (USER 11-03 example): nyu_gripper.GRASP_CLEARANCE_M; the leg needs min(it, the gap at JG) claw vs its own tab "
                   "(planners/approach.py rule)",
     GOAL_BASE_REGION="USER 2026-11-28 region of the J2 / G base pose around the route-end pose (dx, dy [m] in its frame, dyaw [deg])",
-    J1_crate="J1: crate pose = start pose raised by (m_move + a draw of lift_extra_m); J2: goal pose pulled back by goal.insert_m along the goal "
+    J1_crate="J1: crate pose = start pose raised by (m_move + a draw of lift_extra_m); J2: goal pose "
              "heading and raised the same way (ASSUMED shape of the junction)")
 
 
@@ -138,6 +144,12 @@ def grasp_cells(world, procs=1):
     return [(c, h) for c, h in out if h is not None], len(cells)
 
 
+def _crate_tilt_max_deg(task):
+    """the task's U limit on obj_tilt_deg (core/tasks; ASSUMED there): the server's tilt check of the carry parts (server.sample_path_checked users)."""
+    from world_model.v2.core import tasks as TK
+    return float(TK.u_tilt_limit_deg(task))
+
+
 def _margins(backend, task, cmd):
     """-> (m_still, m_move, tags dict, cmd).  Fails closed: PlanRefused(reason='missing_card') when the card has no valid entry."""
     clr = float(getattr(backend, "CLEARANCE_MIN", 0.005))
@@ -154,8 +166,32 @@ def _margins(backend, task, cmd):
     return clr, float(thr), tags, lv
 
 
-def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_bookcase", grow_mode="swept", robot_convex=True,
-                  goal_region=True, grasp=False, start_arms=None, seed_arms=None, hold_cells=None, base_solve="free"):
+FIXED_ASSUMPTIONS = dict(
+    fixed_base="the base (x, y, yaw) is LOCKED at the world's base pose in every part: the task has no base move (TaskDef.base is None); lift_1 = lift_2 locked as in every task",
+    m_move_fixed="USER 2026-12-09 (\"20.45 mm (5 + measured approach error)\"): m_move = CLEARANCE_MIN + the arm-track card's travel-leg max deviation (robots/nero_arm/arm_track_card, max over n), "
+                 "which measured the grasp approach; a fixed-base task has no base card, and the carry leg is taken to track no worse than that leg",
+    goal_fixed="the goal object pose = start xy + TaskDef.goal_dxy, z = goal support top + the start rest offset, the start orientation (hpp_scene.fixed_goal_pose, MODEL)",
+    object_shapes="tray: mugs = their bounding boxes at the start pose, rigid on the tray; pot: bounding square box + lid bounding box rigid on the pot, handles as boxes "
+                  "(USER 2026-12-06 Bounding square); non-box static geoms = their oriented bounding boxes (hpp_scene.geom_bbox)")
+
+
+def _margins_fixed(backend, task):
+    """-> (m_still, m_move, tags dict, None) of a fixed-base task: PlanRefused(reason='missing_card') when the arm-track card is not readable."""
+    from world_model.v2.robots.nero_arm import arm_track_card as ATC
+    clr = float(getattr(backend, "CLEARANCE_MIN", 0.005))
+    card, why = ATC.load()
+    if card is None:
+        raise PlanRefused(f"hpp: {why}", reason="missing_card", part="P2", detail=str(why))
+    m = float(ATC.margins(card)["travel"])
+    thr, _ = BR.sweep_threshold(backend, m)
+    tags = dict(m_still="ASSUMED backend.CLEARANCE_MIN (robots/nero_arm/clearance.py: 5 mm, the planner's clearance rule)",
+                m_move="base_route.sweep_threshold = CLEARANCE_MIN + the MEASURED arm-track card travel-leg deviation (max over n; ASSUMED to cover the weld carry: "
+                       "the card measured the grasp approach); fixed base: no base card", base_cmd=None, card_margin_m=m, card_src=str(ATC.ARM_TRACK_CARD))
+    return clr, float(thr), tags, None
+
+
+def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, *, task, grow_mode="swept", robot_convex=True,
+                  goal_region=True, grasp=False, start_arms=None, seed_arms=None, hold_cells=None, base_solve="free", goal=None):
     """write the exports and <out_dir>/problem.json -> the path of problem.json.  `backend`: backends/base_sweep (truth: world = a sim world) or
     backends/geom_world (set: world = a GeomWorld).  budget: {part: seconds} overriding BUDGET_S.
     grow_mode "swept" (default; one coal Box per obstacle with swept-sphere radius = the margin) or "exact" (23 pieces per box); both are the
@@ -165,16 +201,25 @@ def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_b
     start; seed_arms = {side: (7,)} a hold pose used only as the projection guess of JG (None: random and start-arm guesses); hold_cells =
     grasp_cells(world) (the hold-solver seeds: the server tries each cell's base pose with its hold as the guess, before its random draws).
     base_solve "free" (USER 2026-11-29): the grasp and goal base poses come out of the projection from base_guesses (grasp.base_guesses around the
-    start crate, nominal = the start pose; goal.base_guesses around the goal crate, nominal = the route-end pose); "locked": the 11-28 draws."""
+    start crate, nominal = the start pose; goal.base_guesses around the goal crate, nominal = the route-end pose); "locked": the 11-28 draws.
+    task: the task name (required, no default); its scene names the start and goal support geoms (hpp_scene.goal_geom_name(model, task))."""
     if base_solve not in BASE_SOLVES:
         raise ValueError(f"base_solve must be one of {BASE_SOLVES}")
     out = pathlib.Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    m_still, m_move, mtags, lv = _margins(backend, task, cmd)
+    fixed = not TK.task(task).base
+    if fixed:
+        base_solve, goal_region = "locked", False
+        m_still, m_move, mtags, lv = _margins_fixed(backend, task)
+    else:
+        m_still, m_move, mtags, lv = _margins(backend, task, cmd)
     is_set = hasattr(backend, "point_world")
     if grasp and (is_set or start_arms is None):
         raise ValueError("grasp mode needs the truth backend and start_arms")
-    if grasp:
+    if fixed and not is_set:                   # the fixed-base truth scene: the swerve robot, the task's own supports, no second table
+        robot_world, hq = world, (None if grasp else backend.hold_q(world))
+        scene, crate_model = HS.fixed_scene(world, task), None
+    elif grasp:
         robot_world, hq = world, None
         scene, crate_model = backend._episode(world).m, None
     elif is_set:
@@ -188,10 +233,15 @@ def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_b
     else:
         robot_world, hq = world, backend.hold_q(world)
         scene, crate_model = backend._episode(world).m, None
-    ex = HS.export_world(out, scene, robot_world, hq, m_still, grow_mode=grow_mode, crate_model=crate_model, extra_env_grows={"move": m_move},
-                         start_arms=start_arms if grasp else None)
+    ex = HS.export_world(out, scene, robot_world, hq, m_still, grow_mode=grow_mode, crate_model=crate_model, extra_env_grows={"move": m_move}, task=task,
+                         start_arms=start_arms if grasp else None, fixed=fixed)
     qm = ex["robot"]["q_map"]
     ge = ex["goal"]
+    if goal is not None:                       # target-state design: goal pose region, goal support and base region from the GoalSpec (backends/hpp_goal.py)
+        from world_model.v2.backends import hpp_goal as HG
+        ge, goal_region = HG.apply_goal(ge, ex, goal, backend, world, goal_region)
+        if fixed:                              # the base does not move: the goal region is the object's; the base stays at the start pose
+            ge["base_pose_route_end"], ge["goal"]["heading"], goal_region = list(ex["start"]["base_pose"]), float(ex["start"]["base_pose"][2]), False
     mapping = dict(x=0, y=1, cos=2, sin=3, lift=qm["lift_1"], lift_2=qm["lift_2"],
                    left=[qm[f"left_arm_joint{i + 1}"] for i in range(7)], right=[qm[f"right_arm_joint{i + 1}"] for i in range(7)], nq=int(qm["nq"]))
     envs = {}
@@ -204,7 +254,7 @@ def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_b
                           real_links=[f"env/{ln}_0" for ln in e["real_link"].values()],
                           swept={f"env/{ln}_0": float(r) for ln, r in e.get("swept", {}).items()})
     prob = dict(
-        schema=1, task=task, backend="geom_world" if is_set else "base_sweep", seed=int(seed), base_cmd=lv, box=BX.as_dict(BX.box_of(lv)),
+        schema=1, task=task, backend="geom_world" if is_set else "base_sweep", seed=int(seed), base_cmd=lv, box=None if fixed else BX.as_dict(BX.box_of(lv)),
         files=dict(robot_urdf=ex["robot"]["urdf"], robot_srdf=ex["robot"]["srdf"], crate_urdf=ex["crate"]["urdf"], crate_srdf=ex["crate"]["srdf"],
                    env_still_urdf=envs["still"]["urdf"], env_still_srdf=envs["still"]["srdf"], env_move_urdf=envs["move"]["urdf"],
                    env_move_srdf=envs["move"]["srdf"]),
@@ -212,7 +262,7 @@ def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_b
         envs={k: {a: b for a, b in v.items() if a not in ("urdf", "srdf")} for k, v in envs.items()},
         q_robot=[float(v) for v in ex["start"]["q_hpp"]], crate_pose=[float(v) for v in ex["start"]["crate_pose"]],
         goal_crate_pose=[float(v) for v in ge["crate_pose"]], goal=dict(base_pose=[float(v) for v in ge["base_pose_route_end"]],
-                                                                       heading=float(ge["goal"]["heading"]), insert_m=float(ge["goal"]["insert_m"]),
+                                                                       heading=float(ge["goal"]["heading"]),
                                                                        goal_xy=[float(v) for v in ge["goal"]["goal_xy"]],
                                                                        base_region=(GOAL_BASE_REGION if goal_region is True
                                                                                     else goal_region or None)),
@@ -224,7 +274,10 @@ def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_b
         margins=dict(still=m_still, move=m_move, tags=mtags),
         validation_step_m=VALIDATION_STEP_M,
         budget_s={**BUDGET_S, **{k: float(v) for k, v in (budget or {}).items()}}, shortcut_s=SHORTCUT_S,
-        sampling=SAMPLING, assumptions=ASSUMPTIONS, base_solve=base_solve, base_guess=BASE_GUESS)
+        sampling=SAMPLING, assumptions={**ASSUMPTIONS, **FIXED_ASSUMPTIONS} if fixed else ASSUMPTIONS, base_solve=base_solve, base_guess=BASE_GUESS,
+        crate_level=True, crate_tilt_max_deg=_crate_tilt_max_deg(task))     # USER 2026-12-10 (carry-path fixes): the server keeps the carried crate level and refuses a path above the task's U tilt
+    if fixed:
+        prob["fixed_base"] = True
     if base_solve == "free":
         prob["goal"]["base_guesses"] = base_guesses(prob["goal"]["base_pose"], prob["goal_crate_pose"], np.random.default_rng(int(seed) * 1000 + 12_000))
     if grasp:
@@ -237,7 +290,6 @@ def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_b
             for side in ("left", "right"):
                 for i in range(7):
                     seed_q[qm[f"{side}_arm_joint{i + 1}"]] = float(seed_arms[side][i])
-        names = ex["crate_geom_names"]
         sx, sy, syaw = (float(v) for v in ex["start"]["base_pose"])
         seeds = []
         for cell, hq_ in (hold_cells[0] if hold_cells else []):
@@ -249,10 +301,10 @@ def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, task="box_b
             seeds.append(dict(offset=[float(v) for v in cell], base_pose=[sx + cell[0], sy + cell[1], syaw + float(np.deg2rad(cell[2]))], seed_q=q_))
         prob["mode"] = "grasp"
         prob["grasp"] = dict(start_arms={k: [float(v) for v in start_arms[k]] for k in ("left", "right")}, seed_q=seed_q,
-                             base_region=GRASP_BASE_REGION, pregrasp_m=float(HE.CLAW_CLEARANCE_M + HS.HANDLE_CLEARANCE_M),
+                             base_region=None if fixed else GRASP_BASE_REGION, pregrasp_m=float(HE.CLAW_CLEARANCE_M + HS.HANDLE_CLEARANCE_M),
                              approach={k: [float(v) for v in Ro @ NH.APPROACH[k]] for k in ("left", "right")},
                              own_tab_min_m=float(NG.GRASP_CLEARANCE_M), leg_step_m=LEG_STEP_M,
-                             tabs={k: next(h for h, n in names.items() if n == f"tab_{k}") for k in ("left", "right")},
+                             tabs={k: ex["crate_tabs"][k] for k in ("left", "right")},
                              hold_seeds=seeds, hold_cells_tried=int(hold_cells[1]) if hold_cells else 0, grid_step=GRASP_GRID_STEP)
         if base_solve == "free":
             prob["grasp"]["base_guesses"] = base_guesses(prob["start_base_pose"], prob["crate_pose"], np.random.default_rng(int(seed) * 1000 + 11_000))

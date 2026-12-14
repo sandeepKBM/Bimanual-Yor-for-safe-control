@@ -203,7 +203,7 @@ def test_no_network_env_forces_replay_only(tmp_path, monkeypatch):
     from world_model.v2.proposer import propose as PP
     from world_model.v2.proposer import escalate as ES
     monkeypatch.setenv("BIMANUAL_NO_NETWORK", "1")
-    ch = ES.Channel("box_bookcase", "claude:claude-sonnet-5-5:high", cache_dir=str(tmp_path), offline=False, budget=PP.RequestBudget(4))
+    ch = ES.Channel("box_stand", "claude:claude-sonnet-5-5:high", cache_dir=str(tmp_path), offline=False, budget=PP.RequestBudget(4))
     be = ch._backend()
     assert type(be).__name__ == "CachedVLM" and be.mode == "ro" and type(be.inner).__name__ == "_ReplayOnly"
 

@@ -24,6 +24,8 @@ x, y, yaw, lift, left 7, right 7) and the crate poses (x, y, z, qx, qy, qz, qw) 
 """
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 
 from world_model.v2.backends import payload_envelope as PE
@@ -80,9 +82,11 @@ def _offsets(arms, keys, world):
 class Backend(PE.EnvelopeBackend):
     """checks.admit.Backend on HPP samples: the envelope with R0 (the crate's axes in the arm model); the Arms of a cap are built once."""
 
-    def __init__(self, world, R0):
+    def __init__(self, world, R0, end_yaw=None):
+        """end_yaw: the crate's world yaw at the plan's end (the support row; None for a backend that judges no landing)."""
         super().__init__(world)
         self.R0 = np.asarray(R0, float)
+        self.end_yaw = end_yaw
         self._arms = {}
 
     def arms(self, cap):
@@ -119,13 +123,24 @@ def path_samples(parts, world, crate_rest, crate_end, base_yaw_grasp, n=N_PER_PA
             keys.append(key)
         per_seg[seg] = keys
         prev = keys[-1]
-    be = Backend(world, crate_R0(crate_rest, base_yaw_grasp))
+    be = Backend(world, crate_R0(crate_rest, base_yaw_grasp), end_yaw=quat_yaw(np.asarray(crate_end, float)[-4:]))
     cap = _cap(qs)
     arms = be.arms(cap)
     offs = _offsets(arms, list(qs), world)
     cap["tcp"] = {k: {s: arms.terms[(k, s)]["p"].tolist() for s in SIDES} for k in qs}
     disp = end_point(world, crate_rest, crate_end) - TH.o_ref(world)
     return PathSamples(offs, per_seg, cap, disp), be
+
+
+def plan_samples(parts, world, segs):
+    """(PathSamples, Backend) of a whole HPP plan: parts = planners/hpp_planner.run's solution ({part: dict with "q" (n, 18)}, grasp mode: G2 present), segs = the plan's timed Segments (hpp_plan.segments:
+    meta["full_q"] holds the full HPP rows whose last 7 columns are the crate pose).  world = a SIM world (the planning point world of a set: geom_world.point_world); see admit_plan for what that covers."""
+    fq = {sg.meta["part"]: sg.meta.get("full_q") for sg in segs if sg.meta.get("full_q") is not None}
+    if "P1" not in fq or "P3" not in fq or "G2" not in parts:
+        raise ValueError("hpp_static.plan_samples: needs a grasp-mode plan (parts G2, P1, P2, P3 and the timed full_q of P1 and P3)")
+    crate_rest, crate_end = np.asarray(fq["P1"][0][-7:], float), np.asarray(fq["P3"][-1][-7:], float)
+    jg = parts["G2"]["q"][-1]
+    return path_samples({n: parts[n]["q"] for n in ("P1", "P2", "P3")}, world, crate_rest, crate_end, float(jg[2]))
 
 
 def rest_envelope(world, q_grasp, R0, spec):
@@ -142,7 +157,139 @@ def admit(task, world, c_lo, c_hi, path, be):
     from world_model.v2.backends.carry import probe as PR
     spec = PR.interval_spec(task, c_lo, c_hi, world=world)
     end_xy = TH.o_ref(world)[:2] + np.asarray(path.disp, float)[:2]
-    return SA.admit_static(task, (round(float(c_lo), 4), round(float(c_hi), 4)), world, spec, path, "hpp", be=be, end_xy=end_xy)
+    return SA.admit_static(task, (round(float(c_lo), 4), round(float(c_hi), 4)), world, spec, path, "hpp", be=be, end_xy=end_xy, end_yaw=be.end_yaw)
+
+
+ROWS_COVERED = ("torque_payload[lift|carry|place] at N_PER_PART HPP samples per part (sampled; each sample a proof under MODEL)", "open_content (tray tasks, proof under MODEL)",
+                "support_dest at the plan's end (proof under MODEL, placement error not covered)")
+ROWS_NOT_COVERED = ("the SET members: size vertices x COM-offset corners (static_admission.static_cell_set refuses be / end_xy): the rows are judged on ONE sim world, the planning point world of the set",
+                    "pre-grasp rows (approach / hold clearance over the 8 corners of the MEASURED base end-pose error box): HPP clears its own grasp path with its margins and the timed recheck instead",
+                    "a per-plan tilt MEASUREMENT by a sim run; planned_path_rows here covers the planned path only (FK closed chain + planned crate tilt, no physics)", "Rule 1 (rule1_contents: branch-point recovery certificates; backends/rule1_hpp.py is not built)",
+                    "Rule 2 / T2 / T4 re-asks: the HPP path runs the weigh probe once after the grasp (runs/carry/hpp_carry), then admits or refuses; no re-ask")
+
+
+_ARM_MODEL = []
+
+
+def _arm_model():
+    """the arm model of Arms (MJCF, base at the start pose), composed once per process."""
+    if not _ARM_MODEL:
+        from world_model.v2.backends.pan import covered as CV
+        _ARM_MODEL.append(CV.compose())
+    return _ARM_MODEL[0]
+
+
+def timed_poses(segs, model=None):
+    """FK of the TIMED arm references of the carry parts: {part: dict(t (n,), TL (n,4,4), TR (n,4,4), tilt_deg (n,))}.  TL / TR = the claw TCP site poses
+    (arm model frame; the base and lift cancel in the left-right relation); tilt = the crate z axis vs the world z from the last 4 columns (x, y, z, w) of
+    the part's timed full_q.  Needs the segments of hpp_plan.segments (meta phases wb_track + full_q)."""
+    import mujoco
+    from world_model.v2.nero import adapters as A
+    m = model or _arm_model()
+    d = mujoco.MjData(m)
+    qa = {s: A.arm_addrs(m, s)[0] for s in SIDES}
+    site = {s: m.site(f"{s}_arm_ee_grasp").id for s in SIDES}
+    out = {}
+    for sg in segs:
+        part, ph, fq = sg.meta.get("part"), sg.meta.get("phases"), sg.meta.get("full_q")
+        if part not in ("P1", "P2", "P3") or not ph or ph[0][0] != "wb_track" or ph[0][2] <= 0:
+            continue
+        refs = ph[0][1]
+        n = len(refs["t"])
+        T = {s: np.tile(np.eye(4), (n, 1, 1)) for s in SIDES}
+        for k in range(n):
+            for s in SIDES:
+                d.qpos[qa[s]] = refs[s][k]
+            mujoco.mj_kinematics(m, d)
+            for s in SIDES:
+                T[s][k, :3, 3] = d.site_xpos[site[s]]
+                T[s][k, :3, :3] = d.site_xmat[site[s]].reshape(3, 3)
+        if fq is None or len(fq) != n:
+            raise ValueError(f"hpp_static.timed_poses: {part} has no timed full_q of {n} samples")
+        qx, qy, qz, qw = (np.asarray(fq, float)[:, -4:] / np.linalg.norm(np.asarray(fq, float)[:, -4:], axis=1, keepdims=True)).T
+        tilt = np.degrees(np.arccos(np.clip(1.0 - 2.0 * (qx * qx + qy * qy), -1.0, 1.0)))
+        out[part] = dict(t=np.asarray(refs["t"], float), TL=T["left"], TR=T["right"], tilt_deg=tilt, q=dict(left=np.asarray(refs["left"], float), right=np.asarray(refs["right"], float)))
+    return out
+
+
+JOINT_LIMIT_TOL_RAD = 1e-9   # MODEL: floating-point rounding of a sample that rides a limit (the HPP bounds equal the MJCF ranges); NO inset, no margin
+
+
+def _joint_limit_row(m, part, v):
+    """every timed sample of both arms inside the MJCF joint ranges (config.URDF_LIMITS: the exporter asserts they are equal, the HPP URDF carries them).  margin = min over
+    samples and joints of the distance to the nearest limit [rad], negative = outside; the timed reference is a spline through the HPP waypoints, which ride limits, so it can
+    overshoot between them (2026-12-10: left j7 / right j6 by 0.013-0.033 rad)."""
+    from world_model.v2.checks.row import Row
+    from world_model.v2.robots.nero_arm import config as C
+    worst = None
+    for side, names in (("left", C.LEFT_ARM_JOINTS), ("right", C.RIGHT_ARM_JOINTS)):
+        lo = np.array([m.joint(n).range[0] for n in names])
+        hi = np.array([m.joint(n).range[1] for n in names])
+        q = v["q"][side]
+        mar = np.minimum(q - lo, hi - q)
+        k, j = np.unravel_index(int(np.argmin(mar)), mar.shape)
+        if worst is None or mar[k, j] < worst["margin_rad"]:
+            worst = dict(side=side, joint=int(j) + 1, index=int(k), t=float(v["t"][k]), q=float(q[k, j]), lo=float(lo[j]), hi=float(hi[j]), margin_rad=float(mar[k, j]))
+    ok = bool(worst["margin_rad"] >= -JOINT_LIMIT_TOL_RAD)
+    return Row("joint_limits", ok=ok, margin=worst["margin_rad"], unit="rad to the nearest MJCF limit", guarantee="sampled" if ok else "refuted", worst=worst, n=int(len(v["t"])),
+               assumptions=dict(limits="MODEL: MJCF jnt_range of the arm model = config.URDF_LIMITS = the HPP URDF bounds (checked 2026-12-10, 14 joints)", tol=dict(v=JOINT_LIMIT_TOL_RAD, tag="MODEL (rounding)"),
+                                sampling="DT samples of the timed reference; the tracked joints (controller error) NOT covered"),
+               why="" if ok else f"{part}: {worst['side']} arm joint {worst['joint']} at {worst['q']:.4f} rad is {-worst['margin_rad']:.4f} rad outside [{worst['lo']:.3f}, {worst['hi']:.3f}] at t={worst['t']:.1f} s")
+
+
+def planned_path_rows(task, segs, model=None):
+    """the rows on the PLANNED, TIMED path of an HPP plan (before anything moves): -> {"closed_chain": Row, "obj_tilt": Row, "joint_limits": Row}, each the worst part of P1 / P2 / P3.
+      closed_chain  checks.motion.closed_chain_row (EPS_CC_POS / EPS_CC_ROT unchanged) on the object pose each arm implies: A = T_left(t), B = T_right(t) G with
+                    G = T_right(0)^-1 T_left(0) the grasp relation of the first carry sample (the weld freezes it).  Both are FK of the planned arm joints at the
+                    timed DT samples, i.e. the reference the tracker follows (the interpolation between HPP waypoints included).
+      obj_tilt      the crate tilt of the timed full_q vs the task's U limit obj_tilt_deg (core/tasks.u_tilt_limit_deg).
+      joint_limits  every timed arm sample inside the MJCF joint ranges (_joint_limit_row; USER 2026-12-10 B4 finding).
+    Guarantee: sampled at the DT samples; between samples, the tracking error and the contents' COM offset are not covered."""
+    from world_model.v2.core import tasks as TK
+    from world_model.v2.checks import motion as MO
+    from world_model.v2.checks.row import Row
+    poses = timed_poses(segs, model)
+    if not poses:
+        raise ValueError("hpp_static.planned_path_rows: no carry part with a timed reference")
+    first = poses[next(p for p in ("P1", "P2", "P3") if p in poses)]
+    G = np.linalg.inv(first["TR"][0]) @ first["TL"][0]
+    lim = TK.u_tilt_limit_deg(task)
+    m = model or _arm_model()
+    cc, tl, jl = {}, {}, {}
+    for part, v in poses.items():
+        cc[part] = MO.closed_chain_row(v["TL"], np.einsum("nij,jk->nik", v["TR"], G), t=v["t"], name="closed_chain")
+        mx = float(v["tilt_deg"].max())
+        k = int(np.argmax(v["tilt_deg"]))
+        ok = bool(mx < lim)
+        tl[part] = Row("obj_tilt", ok=ok, margin=float(1.0 - mx / lim), unit="1 - tilt/U", guarantee="sampled" if ok else "refuted",
+                       worst=dict(index=k, t=float(v["t"][k]), tilt_deg=mx, limit_deg=lim), n=int(len(v["t"])),
+                       assumptions=dict(limit=dict(v=lim, tag="ASSUMED (core/tasks U obj_tilt_deg)"), model="MODEL: crate z axis of the timed HPP full_q vs world z",
+                                        sampling="DT samples of the timed reference; tracking error and the contents' COM offset NOT covered"),
+                       why="" if ok else f"planned crate tilt {mx:.1f} deg exceeds {lim:.1f} deg in {part} at t={v['t'][k]:.1f} s")
+        jl[part] = _joint_limit_row(m, part, v)
+    out = {}
+    for name, rows in (("closed_chain", cc), ("obj_tilt", tl), ("joint_limits", jl)):
+        part = min(rows, key=lambda p: rows[p].margin)
+        r = rows[part]
+        per = {p: dict(margin=float(x.margin), ok=bool(x.ok), worst=x.worst) for p, x in rows.items()}
+        out[name] = dataclasses.replace(r, assumptions={**r.assumptions, "per_part": per, "worst_part": part}, why=("" if r.ok else f"{part}: {r.why}"))
+    return out
+
+
+PLANNED_REFUSAL = dict(closed_chain="hpp_closed_chain", obj_tilt="hpp_obj_tilt", joint_limits="hpp_joint_limit")      # row -> refusal code of the run (runs/carry/hpp_carry)
+
+
+def admit_plan(task, world, parts, segs, c_lo, c_hi):
+    """the static admission of contents mass [c_lo, c_hi] on a whole HPP plan: -> (admission dict as admit, PathSamples, Backend).  Rows: ROWS_COVERED; not covered: ROWS_NOT_COVERED.
+    The planned-path rows (planned_path_rows: closed chain, crate tilt) are evaluated on the timed segments and do not depend on the contents: they go in
+    st["planned_path"] = {row: Row dict}; a failing one sets st["planned_path_refused"] = [codes] (hpp_closed_chain | hpp_obj_tilt); the caller refuses by name.
+    Guarantee: sampled over the HPP samples on `world` (see admit); the module doc lists what the samples do not cover."""
+    ps, be = plan_samples(parts, world, segs)
+    st = admit(task, world, c_lo, c_hi, ps, be)
+    rows = planned_path_rows(task, segs)
+    st["planned_path"] = {k: dataclasses.asdict(r) for k, r in rows.items()}
+    st["planned_path_refused"] = [(PLANNED_REFUSAL[k], r.why) for k, r in rows.items() if not r.ok]
+    return st, ps, be
 
 
 def c_admit_max(task, world, path, be, tol=0.01):

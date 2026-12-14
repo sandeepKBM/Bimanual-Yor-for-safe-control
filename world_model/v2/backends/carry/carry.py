@@ -33,8 +33,6 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import os
-import pathlib
 import time
 
 import mujoco
@@ -140,28 +138,28 @@ R_SPEED = 0.005            # m/s
 SPILL_TAU = 0.025          # s, low-pass on the mug acceleration (spill proxy)
 
 
-PLANNERS = tuple(RG.PLANNERS)         # one list: core/registry.PLANNERS (scripted, closed_chain, hpp)
+PLANNERS = tuple(RG.RUN_PLANNERS)     # the planners a run may name: core/registry.RUN_PLANNERS (USER 2026-12-09 "HPP only")
+
 
 def resolve_planner(planner=None):
-    """which plan the contents carry executes / is admitted on.  None -> env BIMANUAL_PLANNER (default "closed_chain" = stack/planners/closed_chain.py: SRS IK +
-    TOPP-RA, planned joint references, an unreachable path is refused before it runs); "scripted" = the legacy PLANS + continuation IK, kept to reproduce old runs; "hpp" = planners/hpp_planner (whole-body, runs through executor.run_segments only).
-    Every carry task gets closed_chain unless "scripted" is asked for (argument or env); where closed_chain cannot plan, the task is refused at planning (PlanRefused)."""
+    """which plan the contents carry executes / is admitted on.  None -> config().planner (default "hpp": planners/hpp_planner, whole-body, run through executor.run_segments).
+    "closed_chain" / "scripted" are deleted: they raise ValueError naming the commit that last ran them (core/registry.RETIRED_PLANNERS)."""
     p = config().planner if planner is None else planner
+    if p in RG.RETIRED_PLANNERS:
+        raise ValueError(RG.retired_message(p))
     if p not in PLANNERS:
         raise ValueError(f"planner must be one of {PLANNERS}, got {p!r}")
     return p
 
 
-CARRY_PLANNERS = ("scripted", "closed_chain")   # the planners the carry episode, its phases and the static admission can run
+CARRY_PLANNERS = ("hpp",)   # the planners the carry episode, its phases and the static admission can run
 
 
 def carry_planner(planner=None):
-    """resolve_planner for the carry episode and the static admission: they run closed_chain or scripted only.  Any other registered planner (hpp:
-    planners/hpp_planner.HPPPlanner, a whole-body plan run through executor.run_segments) is refused here with a clear error, never replaced."""
+    """resolve_planner for the carry episode and the static admission: hpp only (a retired planner raises in resolve_planner with the commit that last ran it)."""
     p = resolve_planner(planner)
     if p not in CARRY_PLANNERS:
-        raise ValueError(f"planner {p!r} is not run by the carry episode / static admission (they run {CARRY_PLANNERS}); "
-                         f"plan with core.registry PLANNERS[{p!r}] and run the plan with executor.run_segments")
+        raise ValueError(f"planner {p!r} is not run by the carry episode / static admission (they run {CARRY_PLANNERS})")
     return p
 
 
@@ -271,25 +269,21 @@ class CarryEpisode(CT.Episode):
         (base/monitors.py), `base_move(ref)` runs a route.  goal_support="counter2" (needs base="swerve"): in_R / the drop check read that support."""
         if base not in ("", "swerve"):
             raise ValueError(f"base must be '' or 'swerve', got {base!r}")
-        if goal_support not in ("", "counter2", "bookcase_l1") or (goal_support and base != "swerve"):
-            raise ValueError(f"goal_support {goal_support!r} needs base='swerve' (and is '', 'counter2' or 'bookcase_l1')")
+        if goal_support not in ("", "counter2") or (goal_support and base != "swerve"):
+            raise ValueError(f"goal_support {goal_support!r} needs base='swerve' (and is '' or 'counter2')")
         if start is None:
             start = "free" if (wp is not None and getattr(wp, "grasp", ())) else "held"
         if start not in ("held", "free"):
             raise ValueError(f"start must be 'held' or 'free', got {start!r}")
         self.start, self.grasped = start, start == "held"
-        self.check_world = None                                 # 11-20 G5: None = plan_inputs() reads the run world (truth); a GeomWorld (geometry mode) = the planning inputs / plan key come from the measured set; physics keeps `world`
+        self.check_world = None                                 # 11-20 G5: None = the run world (truth); a GeomWorld (geometry mode) = the planning inputs / plan key come from the measured set; physics keeps `world`
         self.world_run, self.world_plan = world, None           # the run world; the planning world after set_hold (base at the pre-grasp end pose; None before the grasp)
         self.base, self.goal_support = base, goal_support
         self.sb = self.driver = self.bmon = None
         self.step_hooks = []                                    # per-step callbacks hook(ep), run at the end of _step (see _step)
-        self.planner = carry_planner(planner)                 # "closed_chain" (default) | "scripted"
-        self.wp = wp                                            # 11-05 opt-in: closed_chain.WaypointPlan written by the proposer (stack/proposer/compile.py); None = the default plan
-        if wp is not None:
-            if planner == "scripted":
-                raise ValueError("planner='scripted' with a waypoint plan: a waypoint plan is planned by closed_chain only (pass planner=None or 'closed_chain')")
-            self.planner = "closed_chain"                       # a waypoint plan (planner None / closed_chain) is planned by the closed-chain planner only
-        self.cc = None                                          # closed_chain plan being executed (set by the planner / executor)
+        self.planner = carry_planner(planner)                 # "hpp" (the only carry planner, USER 2026-12-09)
+        self.wp = wp                                            # planners/waypoint_plan.WaypointPlan written by the proposer (proposer/compile.py) | None; HPP uses its goal, the episode its grasp and pre-grasp base move
+        self.cc = None                                          # an executor plan object with planned joint references (meta["cc"]); HPP plans carry none
         # 11-03 item 6: PHYS_DEFAULT -> config.carry_physics() (fric_comp=True + stiff weld);
         # an explicit None / False / value is honoured as before.
         cp = C.carry_physics()
@@ -326,8 +320,8 @@ class CarryEpisode(CT.Episode):
         from world_model.v2.backends.carry import nyu_hold as NH
         if start == "free":                                    # 11-20 B4: no hold solve (the grasp may be unreachable at the scene base pose); arms at the travel pose, claws open
             if hold_q is None:
-                AP = RG.planner_module("approach")
-                hold_q = AP.tucked_q()
+                from world_model.v2.robots.nero_arm.travel_pose import tucked_q
+                hold_q = tucked_q()
             hq = {s: np.asarray(hold_q[s], float) for s in SIDES}
         else:
             hq = NH.hold_pose(world) if hold_q is None else {s: np.asarray(hold_q[s], float) for s in SIDES}                           # 11-19: claws on THIS world's tabs (was the nominal capture's W0_liftoff); GraspUnreachable -> the caller refuses
@@ -420,7 +414,7 @@ class CarryEpisode(CT.Episode):
         from world_model.v2.controllers import base_mpc as BMPC
         self.driver = DR.BaseDriver(self, self.sb, BMPC.MPCFollower)          # the base MPC drives every route (USER 2026-12-03 "make MPC the default")
         self.bmon = MON.BaseMonitors(m, self.sb, self.arm_g, self.carried)
-        self.support_geoms = {n: m.geom(n).id for n in ("counter", "counter2", "bookcase_l1_floor") if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) >= 0}
+        self.support_geoms = {n: m.geom(n).id for n in ("counter", "counter2") if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) >= 0}
         if self.goal_support:
             tops = BS.support_tops_behind(self.world)
             # a drop = below the start resting height, or below the goal support's resting height when that is lower (counter2 = counter height, MODEL)
@@ -551,8 +545,8 @@ class CarryEpisode(CT.Episode):
 
     def set_hold(self, hq, world_plan=None):
         """11-20 B4: close the grasp at the CURRENT pose: both welds on (the relative pose at this instant), the payload model on, the load-state rows armed, the claw command frozen where the jaws stopped;
-        `hq` = the NOMINAL hold pose {side: q (7,)} of the plan (stored as `q0`, so the certified plan key binds: plan_inputs() / closed_chain() use it); `world_plan` = the planning world (base at the pre-grasp
-        end pose; default: closed_chain.planning_world(world_run, wp)).  The measured residual q - hq is the caller's record."""
+        `hq` = the NOMINAL hold pose {side: q (7,)} of the plan (stored as `q0`); `world_plan` = the planning world (base at the pre-grasp
+        end pose; default: waypoint_plan.planning_world(world_run, wp)).  The measured residual q - hq is the caller's record."""
         for s in SIDES:
             a = self.m.actuator(f"{s}_arm_gripper_pos").id
             self.d.ctrl[a] = G.open_frac_to_ctrl(G.opening_frac(self.m, self.d, s))       # the jaws stay where they stopped
@@ -564,24 +558,17 @@ class CarryEpisode(CT.Episode):
         self._vprev = {b: np.zeros(3) for b in self.cups}
         self.q0 = {s: np.asarray(hq[s], float).copy() for s in SIDES}
         if world_plan is None and self.wp is not None and getattr(self.wp, "grasp", ()):
-            CCP = RG.planner_module("closed_chain")
-            world_plan = CCP.planning_world(self.world_run, self.wp)
+            world_plan = RG.planner_module("waypoint_plan").planning_world(self.world_run, self.wp)
         self.world_plan = world_plan if world_plan is not None else self.world_run
 
     def task_name(self):
         """the full task name (tasks.py) of this episode: the TaskDef of the same kind and goal support (the episode's own `task` is the object kind)."""
         from world_model.v2.core import tasks as TK
         cand = [(n, td) for n, td in TK.TASKS.items() if getattr(td, "base", "") and td.kind == self.task and td.goal_support == self.goal_support]
-        if len(cand) > 1:                                      # tasks of one kind and goal support (box_bookcase, box_bookcase_v2) differ by world_kw: the one whose every field the world has
+        if len(cand) > 1:                                      # tasks of one kind and goal support (box_behind, box_stand) differ by world_kw: the one whose every field the world has
             fit = [(n, td) for n, td in cand if all(getattr(self.world, k, None) == v for k, v in td.world_kw)]
             cand = sorted(fit, key=lambda t: -len(t[1].world_kw)) or cand
         return cand[0][0] if cand else self.task
-
-    def plan_inputs(self):
-        """closed_chain.PlanInputs of a plan with a grasp step: the PLANNING world (base at the pre-grasp end pose) and the hold pose of the planned grasp, exactly what compile / Rule 1 key on
-        (inputs_for_world).  Independent of the arms' present pose (before the grasp they are at the travel pose)."""
-        CCP = RG.planner_module("closed_chain")
-        return CCP.inputs_for_world(self.task_name(), self.world_run if self.check_world is None else self.check_world, self.wp)
 
     def tcp_error(self, q_hold):
         """11-20 B4: the claws' present TCP pose against the TCP pose of `q_hold` at the SAME base pose (forward kinematics of the model; encoders + FK only).
@@ -630,7 +617,7 @@ class CarryEpisode(CT.Episode):
         return dict(st=st, weld={s: self.m.eq_data[i].copy() for s, i in self.weld_id.items()},
                     ctl=copy.deepcopy(self.ctl, {id(self.m): self.m}), k=self.k, paths={s: list(v) for s, v in self.paths.items()},
                     track=copy.deepcopy(self.track), acc=copy.deepcopy(self._acc), vprev=copy.deepcopy(self._vprev),
-                    e_int=copy.deepcopy(self.e_int), wc=self.wc.state(), active_piece=getattr(self, "_active_piece", None), ow_support=getattr(self, "_ow_support", frozenset()),     # 11-17: the closed_chain piece being tracked (path stop)
+                    e_int=copy.deepcopy(self.e_int), wc=self.wc.state(), active_piece=getattr(self, "_active_piece", None), ow_support=getattr(self, "_ow_support", frozenset()),     # 11-17: the planned piece being tracked (path stop)
                     logs=self._logs_state(), clock=copy.copy(getattr(self, "_clock", None)), grasped=self.grasped, world_plan=self.world_plan, world=self.world, q0=self.q0,          # 11-20 B4
                     **({} if self.base != "swerve" else dict(base=self.driver.state(), bmon=self.bmon.state())))
 
@@ -727,7 +714,7 @@ class CarryEpisode(CT.Episode):
         return super()._cmd(s, t)
 
     def _add_joint_path(self, s, t0, t1, wp, margin=None, err=0.0):
-        """11-05 (closed_chain): append PLANNED joint references wp ((n+1), 7) at the control period over [t0, t1]; no IK.  `margin` / `err` = the plan's smallest
+        """11-05: append PLANNED joint references wp ((n+1), 7) at the control period over [t0, t1]; no IK.  `margin` / `err` = the plan's smallest
         joint-limit distance [rad] and FK miss [m] over this move (recorded like _add_path's)."""
         self.paths[s].append((t0, t1, wp))
         tr = self.track
@@ -785,7 +772,7 @@ class CarryEpisode(CT.Episode):
         ctl.qi_ref = np.stack([self._cmd("right", t + i * self.FDT) for i in range(self.NP + 1)]) - dq["right"]
         # 11-17 (USER ruling "velocity reference in tracker"): the FL-MPC velocity reference over the horizon = d/dt of the position reference
         # (rad/s; control rate 1/DT = 200 Hz, horizon nodes spaced FDT = fl.DT; np.gradient = central difference, one-sided at the ends).  The reference is the
-        # planned joint path (_cmd = piecewise-linear closed_chain / stop / Hermite waypoints), so this is its derivative.  The coop shift dq is constant over the
+        # planned joint path (_cmd = piecewise-linear planned / stop / Hermite waypoints), so this is its derivative.  The coop shift dq is constant over the
         # horizon and drops out.  A held reference (equal nodes) gives exactly 0.
         ctl.qe_vref = np.gradient(ctl.qe_ref, self.FDT, axis=0)
         ctl.qi_vref = np.gradient(ctl.qi_ref, self.FDT, axis=0)
@@ -1149,46 +1136,14 @@ class CarryEpisode(CT.Episode):
         return np.array([c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]])
 
     def retreat_phase(self):
-        """the let-go retreat phase of the claws at the START pose (probe refuse path): legacy ("retreat", r, T) or, under closed_chain, the planned one."""
-        if self.planner == "closed_chain":
-            self.closed_chain()
-            return ("jretreat", "start")
-        elif self.planner == "scripted":
-            return ("retreat", RETREAT, 0.8)
-        else:
-            raise ValueError(f"planner {self.planner!r} is not one of {CARRY_PLANNERS}")
-
-    def closed_chain(self):
-        """the closed_chain plan for this episode's world / hold pose / a_plan (cached per process and on disk); raises PlanRefused if unreachable."""
-        CCP = RG.planner_module("closed_chain")
-        self.cc = CCP.plan_for_episode(self)               # a grasp plan: inputs_from_episode -> self.plan_inputs()
-        return self.cc
+        """the let-go retreat phase of the claws at the START pose (probe refuse path)."""
+        return ("retreat", RETREAT, 0.8)
 
     def segment_phases(self, seg):
-        if self.planner == "closed_chain":
-            CCP = RG.planner_module("closed_chain")
-            cc = self.closed_chain()
-            if seg != "release":
-                self.last_accel = cc.accel_record(seg)
-            return CCP.phases_for(seg)
-        elif self.planner == "scripted":
-            SP = RG.planner_module("scripted")      # the legacy plan lives in stack/planners/scripted.py (11-03)
-            ph, acc = SP.segment_phases(self.task, seg, self.a_plan)
-            if seg != "release":
-                self.last_accel = acc                                       # 11-03 item 10: recorded next to a_plan
-            return ph
-        else:
-            raise ValueError(f"planner {self.planner!r} is not one of {CARRY_PLANNERS}")
-
-    def backup_phases(self, seg):
-        if self.planner == "closed_chain":
-            CCP = RG.planner_module("closed_chain")
-            return CCP.backup_phases_for(seg, self.wp)
-        elif self.planner == "scripted":
-            SP = RG.planner_module("scripted")
-            return SP.backup_phases(seg)
-        else:
-            raise ValueError(f"planner {self.planner!r} is not one of {CARRY_PLANNERS}")
+        """the release phases (let go on the support, retreat).  Every other segment's phases are in the plan's Segments (planners/hpp_plan.segments), run by run_segments."""
+        if seg != "release":
+            raise ValueError(f"no phase table for segment {seg!r}: an HPP plan carries its own phases in each Segment (planners/hpp_plan.segments); run it with run_segments")
+        return [("hold", 0.2), ("weld", False), ("retreat", RETREAT, 0.8), ("hold", 0.5)]
 
     def store(self, seg):
         self.stored[f"start_{seg}"] = {s: self.tcp(s) for s in SIDES}
@@ -1226,22 +1181,12 @@ def run_segments(ep, rec, branch_backups=True, t0=None, interrupt=None, certs=No
     part (11-20 B4): "all" (default, today's behaviour) | "pre" (only the pre-grasp base move + the grasp: segments of mode approach / grasp) | "carry" (every segment after them; the step indices of
     certs stay the plan's, executor step0).  A plan without a grasp step has no pre segments: "pre" runs nothing, "carry" = "all"."""
     EX = RG.executor(getattr(ep, "executor", None))
-    ScriptedPlanner = RG.planner_module("scripted").ScriptedPlanner
-    from world_model.v2.core.types import SkillCall
     if part not in ("all", "pre", "carry"):
         raise ValueError(f"part must be all | pre | carry, got {part!r}")
-    planner = getattr(ep, "planner", None)
-    if planner == "closed_chain":
-        from types import SimpleNamespace
-        ClosedChainPlanner = RG.planner_module("closed_chain").ClosedChainPlanner
-        plan = ClosedChainPlanner().plan(None, SkillCall("carry_task", dict(task=ep.task, a_plan=ep.a_plan)), SimpleNamespace(episode=ep))
-        rec.setdefault("planner", dict(name="closed_chain", **{k: plan.provenance[k] for k in ("key", "summary")},
-                                       **({"wp": ep.wp.key_data()} if getattr(ep, "wp", None) is not None else {})))
-    elif planner == "scripted":
-        plan = ScriptedPlanner().plan(None, SkillCall("carry_task", dict(task=ep.task, a_plan=ep.a_plan)), None)
-        rec.setdefault("planner", dict(name="scripted"))
-    else:
-        raise ValueError(f"episode planner {planner!r} is not one of {CARRY_PLANNERS}")
+    plan = getattr(ep, "hpp_plan", None)                    # the BimanualPlan of planners/hpp_goal_planner (the geometry loop / the caller sets it before the run)
+    if plan is None:
+        raise RuntimeError("episode planner 'hpp': no plan on the episode (set ep.hpp_plan = the BimanualPlan of planners/hpp_goal_planner.plan_goals)")
+    rec.setdefault("planner", dict(name="hpp", base_cmd=plan.provenance.get("base_cmd"), a_plan=plan.provenance.get("a_plan"), key=(plan.provenance.get("meta") or {}).get("key")))
     n_pre = sum(1 for sg in plan.segments if sg.mode in EX.PRE_GRASP_MODES)
     kw = {}
     if part == "pre":

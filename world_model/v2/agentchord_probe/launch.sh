@@ -2,7 +2,7 @@
 # agentchord_probe/launch.sh -- start the LLM gateway on the host, then run ac_run.py inside the EmbodiChain container.
 #
 # Usage: launch.sh RUN_NAME BACKEND GPU -- <ac_run.py args, without --out/--plan-dir/--gpu-id>
-#   BACKEND: codex | qwen-jenga | replay | fake      GPU: westeros GPU index (must be free; caller holds the lock)
+#   BACKEND: codex | qwen-coder | replay | fake      GPU: westeros GPU index (must be free; caller holds the lock)
 #   env PLAN_NAME (default RUN_NAME): which plan dir to use/regenerate (runs/plans/<PLAN_NAME>), so many runs can share one plan.
 # Example: launch.sh e0_single_codex codex 6 -- --task SinglePourWater --episodes 20 --p 0.05 --recovery --regenerate
 #
@@ -28,16 +28,16 @@ case $BACKEND in
   # gpt-5.5 / gpt-5 are rejected for Codex on a ChatGPT account (10-27).  10-29 USER: the best GPT-5.6 (sol) for AgentChord, VIZ-COAST
   # and our layer for now (10-27..28 runs used terra); all three move to one open-weight model later.  The gateway logs the model per row.
   codex)      GW=(--backend codex --model "${AC_CODEX_MODEL:-gpt-5.6-sol}" --reasoning "${AC_CODEX_REASONING:-high}" --concurrency 1) ;;
-  qwen-jenga) GW=(--backend openai --upstream "http://127.0.0.1:${AC_JENGA_PORT:-18781}/v1"
+  qwen-coder) GW=(--backend openai --upstream "http://127.0.0.1:${AC_QWEN_PORT:-18781}/v1"
                   --upstream-model Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8 --max-tokens 2048 --concurrency 1 --drop-images) ;;
   replay)     GW=(--backend replay) ;;
   fake)       GW=(--backend fake) ;;
   *) echo "unknown backend $BACKEND"; exit 1 ;;
 esac
-# qwen-jenga needs a tunnel the caller opened: ssh -N -L 18781:127.0.0.1:8781 ilab3   (jenga's rules: 1 in flight, <=2048 tokens)
+# qwen-coder needs a tunnel the caller opened: ssh -N -L 18781:127.0.0.1:8781 ilab3   (server rules: 1 in flight, <=2048 tokens)
 
 cd "$REPO"
-"$PY" -m world_model.v2.agentchord_probe.gateway "${GW[@]}" --port "$PORT" --log "$PLAN/llm_log.jsonl" \
+"$PY" -m world_model.v2.vlm_service.agentchord_probe.gateway "${GW[@]}" --port "$PORT" --log "$PLAN/llm_log.jsonl" \
   ${AC_REUSE:+--reuse} > "$OUT/gateway.log" 2>&1 &
 GWPID=$!
 trap 'kill $GWPID 2>/dev/null || true' EXIT
@@ -46,7 +46,7 @@ for _ in $(seq 50); do grep -q "gateway backend" "$OUT/gateway.log" 2>/dev/null 
 echo "{\"run\":\"$RUN\",\"backend\":\"$BACKEND\",\"gpu\":$GPU,\"port\":$PORT,\"plan\":\"$PLAN\",\"sif\":\"$SIF\",\"started\":\"$(date -Is)\"}" > "$OUT/launch.json"
 
 # GPU isolation: DexSim renders through Vulkan, which IGNORES CUDA_VISIBLE_DEVICES (10-28: --nv + CUDA_VISIBLE_DEVICES=6 put
-# every sim on physical GPU 0, jenga's). --nvccli + NVIDIA_VISIBLE_DEVICES exposes only /dev/nvidia$GPU inside the container.
+# every sim on physical GPU 0). --nvccli + NVIDIA_VISIBLE_DEVICES exposes only /dev/nvidia$GPU inside the container.
 UUID=$(nvidia-smi -i "$GPU" --query-gpu=uuid --format=csv,noheader)
 watchdog() {  # kill this run if any of its processes shows up on a GPU other than $GPU
   while sleep 10; do

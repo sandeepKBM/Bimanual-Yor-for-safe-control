@@ -9,7 +9,7 @@ from world_model.v2.checks import monitors as MON
 
 def test_from_carry_box_hold():
     w = CS.build_world("box")
-    ep = CR.CarryEpisode(w, planner="scripted")
+    ep = CR.CarryEpisode(w, planner="hpp")
     ep.run_phases([("hold", 0.4)])
     s = from_carry(ep)
     t = TK.task("box")

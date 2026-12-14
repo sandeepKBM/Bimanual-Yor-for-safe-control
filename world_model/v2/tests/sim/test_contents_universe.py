@@ -44,7 +44,7 @@ def test_registry():
 
 
 def test_schema_validator():
-    rec = schema.build_record(universe="contents", world_id="w", seed=1, theta={}, task="tray2", planner="scripted", outcome="ok")
+    rec = schema.build_record(universe="contents", world_id="w", seed=1, theta={}, task="tray2", planner="hpp", outcome="ok")
     assert set(schema.KEYS) <= set(rec)
     bad = dict(rec, outcome="maybe")
     with pytest.raises(ValueError):

@@ -39,10 +39,10 @@ def test_no_scene_number():
 
 
 def test_not_the_plan_prompt():
-    assert PR.geo_system() != PR.system("box_bookcase") and "phenomena" not in PR.geo_system()
+    assert PR.geo_system() != PR.system("box_stand") and "phenomena" not in PR.geo_system()
     assert "two-arm robot in a simulation" in PR.geo_system()      # the role sentence of SYSTEM_V3's first paragraph
 
 
 def test_photo_size_line():
-    assert "2208 x 1242 pixels" in PR.geo_first_prompt("box_bookcase")
+    assert "2208 x 1242 pixels" in PR.geo_first_prompt("box_stand")
     assert PR.GEO_PROMPT_VERSION

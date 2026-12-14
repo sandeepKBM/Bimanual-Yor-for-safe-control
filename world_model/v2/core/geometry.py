@@ -20,6 +20,8 @@ from dataclasses import dataclass, field as dc_field
 from world_model.v2.core.interval import Interval
 
 FIELDS = ("cx", "cy", "cz", "sx", "sy", "sz", "yaw")     # m, m, m (box centre height), m, m, m (full sizes), rad about +z
+YAW_PERIOD = math.pi / 2     # MODEL: a measured box yaw is known modulo this (the noise study folds the yaw error and the truth mod 90 deg into [-pi/4, pi/4): runs/geom_noise_study._fold / _err)
+TOP = "top_z"                # m, world height of a support's top plane: an OPTIONAL measured field.  cz and sz are derived from it, so their errors are not independent: cz + sz/2 alone overstates the range of the top
 KINDS = ("object", "support", "obstacle")
 ROLES = ("carried", "goal_support", "start_support")
 SOURCES = ("MEASURED", "MODEL")
@@ -29,6 +31,15 @@ STATUSES = ("ok", "missing", "contradiction")
 
 class GeometryMissing(Exception):
     """a field the checker needs has no reading, or its readings contradict."""
+
+
+class GeometryDegenerate(Exception):
+    """a size interval of the carried object reaches 0 or below (lower bound <= 0): the measurement does not bound the object from below, so no physics spec can be built for the set's
+    smallest member.  .items = [(entity, field, lo, hi)].  Not a GeometryMissing: a re-ask cannot read a field that IS read."""
+
+    def __init__(self, msg, items=()):
+        super().__init__(msg)
+        self.items = [tuple(i) for i in items]
 
 
 @dataclass(frozen=True)
@@ -41,10 +52,13 @@ class Reading:
     n: "int | None" = None      # sample count behind err
     source: str = "MEASURED"    # "MEASURED" | "MODEL"
     note: str = ""
+    fold: "float | None" = None  # the period the value is read modulo (YAW_PERIOD for a yaw): err is a FOLDED error, so the true value is v +- err modulo `fold`
 
     def __post_init__(self):
         if not (math.isfinite(self.value) and math.isfinite(self.err) and self.err >= 0):
             raise ValueError(f"reading {self.probe!r}: need finite value and err >= 0 (got {self.value}, {self.err})")
+        if self.fold is not None and not (math.isfinite(self.fold) and self.fold > 0):
+            raise ValueError(f"reading {self.probe!r}: fold must be a positive period (got {self.fold})")
         if self.guarantee not in GUARANTEES:
             raise ValueError(f"unknown guarantee {self.guarantee!r}; have {GUARANTEES}")
         if self.source not in SOURCES:
@@ -52,17 +66,29 @@ class Reading:
 
     @property
     def interval(self) -> Interval:
-        return Interval(self.value - self.err, self.value + self.err)
+        """[value - err, value + err].  A folded reading (fold = P) is known modulo P: the value is taken into [-P/2, P/2); when v +- err leaves that range (a fold boundary is crossed, or err >= P/2)
+        the true value (folded into the same range) may sit on either side, so the interval is the whole range [-P/2, P/2] (the one interval that covers both pieces; never narrower)."""
+        v, e = self.value, self.err
+        if self.fold is not None:
+            P = float(self.fold)
+            if not -P / 2 <= v < P / 2:
+                v = (v + P / 2) % P - P / 2          # only an out-of-range value is moved (an in-range one keeps its bits)
+            if v - e < -P / 2 or v + e > P / 2:
+                return Interval(-P / 2, P / 2)
+        return Interval(v - e, v + e)
 
     def to_json(self) -> dict:
-        return {"probe": self.probe, "value": self.value, "err": self.err, "guarantee": self.guarantee,
-                "noise_model": self.noise_model, "n": self.n, "source": self.source, "note": self.note}
+        out = {"probe": self.probe, "value": self.value, "err": self.err, "guarantee": self.guarantee,
+               "noise_model": self.noise_model, "n": self.n, "source": self.source, "note": self.note}
+        if self.fold is not None and self.interval != Interval(self.value - self.err, self.value + self.err):
+            out["fold"] = self.fold                                  # written only when the fold changes the interval; absent = the linear [v - e, v + e] (the same interval a folded reading gives when it stays inside), so every record without a crossing is byte-identical to the old ones
+        return out
 
     @staticmethod
     def from_json(d) -> "Reading":
         return Reading(probe=d["probe"], value=float(d["value"]), err=float(d["err"]), guarantee=d["guarantee"],
                        noise_model=d.get("noise_model", ""), n=d.get("n"), source=d.get("source", "MEASURED"),
-                       note=d.get("note", ""))
+                       note=d.get("note", ""), fold=d.get("fold"))
 
 
 @dataclass
@@ -122,9 +148,9 @@ class GeometrySet:
     def _field(self, entity: str, fname: str) -> Field:
         if entity not in self.entities:
             raise KeyError(f"unknown entity {entity!r}")
-        if fname not in FIELDS:
-            raise ValueError(f"unknown field {fname!r}; have {FIELDS}")
-        return self.entities[entity].fields[fname]
+        if fname not in (*FIELDS, TOP):
+            raise ValueError(f"unknown field {fname!r}; have {(*FIELDS, TOP)}")
+        return self.entities[entity].fields.setdefault(fname, Field())
 
     def set_prior(self, entity: str, fname: str, lo: float, hi: float, why: str = "") -> None:
         """ASSUMED prior (Codex's guess). Stored only; never narrows `set`."""
@@ -175,6 +201,10 @@ class GeometrySet:
     def box_hull(self, entity: str) -> dict:
         return {f: self.require(entity, f) for f in FIELDS}
 
+    def top(self, entity: str) -> "Interval | None":
+        """the measured height range of the entity's top plane; None = it has no top reading.  Contradicting readings raise (fail closed)."""
+        return self.require(entity, TOP) if self.entities[entity].fields.get(TOP, Field()).readings else None
+
     def entities_with_role(self, role: str) -> list:
         return [e for e in self.entities.values() if role in e.roles]
 
@@ -203,7 +233,7 @@ class GeometrySet:
         for ed in d["entities"]:
             e = g.add_entity(ed["name"], ed["kind"], ed.get("roles", ()))
             for k, fd in ed.get("fields", {}).items():
-                if k not in FIELDS:
+                if k not in (*FIELDS, TOP):
                     raise ValueError(f"unknown field {k!r}")
                 e.fields[k] = Field.from_json(fd)
         g.contradictions = list(d.get("contradictions", []))
@@ -216,6 +246,8 @@ class GeometrySet:
         for e in self.entities.values():
             fl = {}
             for k, f in e.fields.items():
+                if k not in FIELDS:
+                    continue
                 fl[k] = {"prior": f.prior.to_json() if f.prior else None, "set": f.set.to_json() if f.set else None,
                          "status": f.status, "source": f.source,
                          "readings": [{"probe": r.probe, "value": r.value, "err": r.err, "guarantee": r.guarantee,

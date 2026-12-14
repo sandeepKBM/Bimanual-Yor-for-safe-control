@@ -6,7 +6,6 @@ import os
 import subprocess
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
 os.environ.setdefault("MUJOCO_GL", "osmesa")
@@ -53,7 +52,7 @@ class Rec(Backend):
 
     def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
         self.calls.append(dict(text=text, images=list(images)))
-        return dict(texts=[json.dumps(MK.fixture_plan("box"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
+        return dict(texts=[json.dumps(MK.fixture_plan_v3("box"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
 
 
 @pytest.fixture
@@ -109,13 +108,6 @@ def test_reasks_carry_the_same_images(rec, tmp_path):
     PP.reask("box", plan, ev, backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
     PP.reask_rejected("box", [dict(plan=plan, reply="{}", stage="schema", reasons=["x"])], backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
     assert [c["images"] for c in rec.calls[n:]] == [[im], [im]] and all(c["text"].endswith(note) for c in rec.calls[n:])
-
-
-def test_probe_select_passes_images_from_proposer_cfg():
-    import inspect
-    from world_model.v2.runs.carry import probe_select as PS
-    src = inspect.getsource(PS)
-    assert 'images=cfg.get("images")' in src and 'image_note=cfg.get("image_note")' in src
 
 
 def test_codex_backend_builds_data_url(monkeypatch, tmp_path):

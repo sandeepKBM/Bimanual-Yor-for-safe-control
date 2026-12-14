@@ -1,4 +1,4 @@
-"""Pre-grasp base routes (USER 11-24 "Segments ASSUMED, ranges card"): the planner (base_route.check_pre) and the job (grasp_rows.load_card) apply the SAME card_covers on the
+"""Pre-grasp base routes (USER 11-24 "Segments ASSUMED, ranges card"): base_route.check_pre applies card_covers on the
 same card entry: the segment count is relaxed (ASSUMED), the MEASURED line / turn ranges bind, and the refusal text is the same."""
 import json
 import types
@@ -6,7 +6,6 @@ import types
 import pytest
 
 from world_model.v2.backends import base_route as BR
-from world_model.v2.backends import grasp_rows as GR
 from world_model.v2.core.types import PlanRefused
 
 COV = dict(n_segments_max=2, line_m_max=0.5, turn_deg_max=40.0)
@@ -42,18 +41,14 @@ def _planner(tmp_path, route):
         return None, str(e)
 
 
-def test_segments_relaxed_same_in_planner_and_job(tmp_path):
+def test_segments_relaxed_in_the_planner(tmp_path):
     route = (("line", 0.1),) * 3                                                   # 3 > 2 measured segments, ranges inside
     info, _ = _planner(tmp_path, route)
     assert info is not None and "ASSUMED (USER 11-24)" in info["tracking_margin_tag"]
-    box, _c, why = GR.load_card(_card(tmp_path), "tucked", 0.25, route)
-    assert box is not None and why == ""
 
 
 @pytest.mark.parametrize("route,frag", [((("line", 0.6),), "line"), ((("turn", 45.0),), "turn"), ((("line", 0.1),) * 3 + (("line", 0.7),), "line")])
-def test_range_outside_card_refused_with_the_jobs_text(tmp_path, route, frag):
+def test_range_outside_card_refused(tmp_path, route, frag):
     info, msg = _planner(tmp_path, route)
     assert info is None
-    _b, _c, why = GR.load_card(_card(tmp_path), "tucked", 0.25, route)
-    assert why.startswith("missing_card: route outside the measured family") and frag in why
-    assert why in msg
+    assert "missing_card: route outside the measured family" in msg and frag in msg

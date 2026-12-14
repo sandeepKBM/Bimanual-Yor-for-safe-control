@@ -22,11 +22,10 @@ DiscretizedCollisionAndJointBound(step) in its own scene -> waypoints every `val
 by pair class, closed-chain residual).
 Pairs: claw fingers / gripper bodies vs the crate are removed (the weld).  The crate vs the GROWN pieces of the support it rests on (start support in
 P1, goal support in P3) is removed; the crate is judged against the REAL support box there ("<G>__real" link).  Real-box links are otherwise removed.
-Seeding: pyhpp exposes no seed.  libc srand(seed * 1000 + k) makes the configuration shooter deterministic (checked), and the junction draws use a
-numpy rng of the same seed; but neither the projection / junction draw nor the planners are reproducible run to run (measured 11-28: two P1 runs, seed
-0:
-J1 crate z 0.8949 vs 0.9048, length_raw 0.2256 vs 0.1897; the source of the entropy is not found).  The seed is recorded in solution.json; the
-adapter's cache is what makes a result repeatable.
+Seeding: pyhpp exposes no seed.  libc srand(seed * 1000 + k) seeds the configuration shooter and the planners, and the junction draws use a numpy rng of
+the same seed.  The start environment must also fix PYTHONHASHSEED (planners/hpp_planner._env): pyhpp's constraint graph factory turns a Python set of
+constraint names into a list, so their order follows the string hash.  With both fixed, the same problem gives the same solution
+(tests/sim/test_hpp_repeatable.py).  The seed is recorded in solution.json.
 Grasp mode (problem "mode": "grasp"; USER 2026-11-28 "ofc for 2 and 3": HPP plans the grasp).  The robot starts with free arms (grasp.start_arms)
 and the crate rests on the counter; three parts come before P1:
   G0 drive  base free, arms free, scene "move", crate LOCKED (an obstacle grown by m_move)          S0 -> JB (grasp base pose B, start arms)
@@ -40,6 +39,8 @@ base locked) must exist.
 The crate start pose is first projected onto its contact surface (the free state's placement; CONTACT_LIFT_M of hpp_scene): it moves by ~1 mm.
 Pair rules of G1 / G2 (as planners/approach.py): robot vs the crate body >= m_still (grown copy), claw vs its own tab >= min(grasp.own_tab_min_m,
 the gap at JG), every other robot geom vs a tab >= m_still; the planner checks tabs at 0 margin and the sampled stats judge the rest.
+Fixed base (problem "fixed_base": true; tasks with no base move): the base is LOCKED at the start pose in every part (P2 too: its base is anchored; J1, J2, G and the grasp
+junction JG are projected at the start base pose with the base locked, sampling.base_draws draws of sampling.tries_per_base tries each); there is no base region, guess or drive (G0 is the zero-length leg).
 solution.json: {"parts": {name: {...}}, "seed": int, "junctions": {...}} or {"refused": reason, "part": name, "detail": str, "parts": <parts done>}.
 """
 import ctypes
@@ -53,7 +54,7 @@ import numpy as np
 import pinocchio
 import pyhpp.core as core
 import pyhpp.manipulation as pm
-from pyhpp.constraints import LockedJoint
+from pyhpp.constraints import ComparisonType, ComparisonTypes, Implicit, LockedJoint, Orientation
 from pyhpp.manipulation import Device, Graph, ManipulationPlanner, Problem
 from pyhpp.manipulation.constraint_graph_factory import ConstraintGraphFactory, Rule
 from pyhpp.manipulation.urdf import loadModel
@@ -198,9 +199,17 @@ class Ctx:
         f = ConstraintGraphFactory(g)
         f.setGrippers(GR)
         f.setObjects(["crate"], [HD], [["crate/bottom"]])
-        f.environmentContacts([f"env/{E['supports'][r]['geom']}_top" for r in ("start", "goal")])
+        f.environmentContacts(list(dict.fromkeys(f"env/{E['supports'][r]['geom']}_top" for r in ("start", "goal"))))   # one support under both ends: one surface
         f.setRules([Rule(GR, HD, True)] if graph == "both" else [Rule(GR, ["", ""], True)])
         f.generate()
+        if graph == "both" and self.crate_lock is None and P.get("crate_level"):
+            # the carried crate stays level (roll = pitch = 0, yaw free) in every state of the carry parts: the planned tilt is then 0, not whatever the closed chain allows
+            # (w2 of 2026-12-10: P2 planned 63.9 deg tilt without it).  Orientation error log3(R) masked to its x, y components: zero iff R is a pure rotation about z.
+            cts = ComparisonTypes()
+            for _ in range(2):
+                cts.append(ComparisonType.Equality)
+            level = Orientation("crate_level", d, d.model().getJointId("crate/root_joint"), pinocchio.SE3.Identity(), pinocchio.SE3.Identity(), [True, True, False])
+            g.addNumericalConstraintsToGraph([Implicit(level, cts, [True, True])])
         g.initialize()
         p.constraintGraph(g)
         for tn in g.getTransitionNames():
@@ -303,10 +312,6 @@ def sample_junction(P, ctx, kind, k, bq=None, tries=None, guess_q=None, free_bas
         pose = cp0.copy()
         if kind in ("J1", "J2"):
             pose[2] += mv + rng.uniform(*S["lift_extra_m"])
-        if kind == "J2":
-            h = float(gp["heading"])
-            pose[0] -= gp["insert_m"] * np.cos(h)
-            pose[1] -= gp["insert_m"] * np.sin(h)
         q = q0.copy()
         q[:4] = bq
         q[-7:] = pose
@@ -357,6 +362,8 @@ def sample_goal_pair(P, ctx2, ctxg, k):
     projected in the move scene (ctx2) and G in the still scene (ctxg, base not locked by its bounds; the projector locks it).  The first draw is the
     nominal pose.  -> (J2, G, info) or (None, None, info)."""
     S, R = P["sampling"], P["goal"].get("base_region")
+    if P.get("fixed_base"):
+        return sample_goal_pair_fixed(P, ctx2, ctxg, k)
     if P.get("base_solve") == "free":
         return sample_goal_pair_free(P, ctx2, ctxg, k)
     rng = np.random.default_rng(int(P["seed"]) * 1000 + 7000 + k)
@@ -374,6 +381,25 @@ def sample_goal_pair(P, ctx2, ctxg, k):
                 return j2, g, dict(base_pose=pose, offset=rec["offset"], draw=b, n_draws=b + 1, draws=_brief(draws))
         draws.append(rec)
     return None, None, dict(n_draws=len(draws), draws=_brief(draws))
+
+
+def sample_goal_pair_fixed(P, ctx2, ctxg, k):
+    """fixed base: J2 (move scene) and G (still scene) at the START base pose, the base locked; per draw (sampling.base_draws, as the locked base solve) J2 then G from J2's
+    arms, sampling.tries_per_base tries each.  -> (J2, G, info) or (None, None, info)."""
+    S = P["sampling"]
+    bq = base_q(P["start_base_pose"])
+    draws = []
+    for b in range(int(S["base_draws"])):
+        j2, i2 = sample_junction(P, ctx2, "J2", 10_000 + b, bq=bq, tries=int(S["tries_per_base"]))
+        rec = dict(draw=b, J2=i2)
+        if j2 is not None:
+            g, ig = sample_junction(P, ctxg, "G", 20_000 + b, bq=bq, tries=int(S["tries_per_base"]), guess_q=j2)
+            rec["G"] = ig
+            if g is not None:
+                draws.append(rec)
+                return j2, g, dict(base_solve="fixed", base_pose=[float(v) for v in P["start_base_pose"]], draw=b, n_draws=b + 1, draws=_brief(draws))
+        draws.append(rec)
+    return None, None, dict(base_solve="fixed", n_draws=len(draws), draws=_brief(draws))
 
 
 def sample_goal_pair_free(P, ctx2, ctxg, k):
@@ -447,6 +473,63 @@ def sample_path(path, step):
     lo, hi = prange(path)
     n = max(2, int(np.ceil((hi - lo) / step)) + 1)
     return np.array([np.array(path.eval(t)[0]) for t in np.linspace(lo, hi, n)])
+
+
+JUMP_FACTOR = 10.0     # ASSUMED (USER 2026-12-10 carry-path fixes): consecutive waypoints further apart than this x the median spacing are a jump.  Basis: the 2 cached solutions of 2026-12-10 (6 parts each) have max / median <= 1.4 on every continuous part, 341 on the P2 that left the closed chain
+MAX_SPLIT = 6          # ASSUMED: a jumping pair is split at the midpoint of the path parameter at most this many times (spacing / 64) before the path counts as discontinuous
+
+
+def align_quaternions(Q):
+    """flip the sign of the crate quaternion (the last 4 entries of a ctx q with a free crate) where it differs from the previous row's: q and -q are one orientation, and the waypoints are
+    differenced and interpolated linearly.  In place on the list of rows."""
+    for i in range(1, len(Q)):
+        if float(np.dot(Q[i][-4:], Q[i - 1][-4:])) < 0.0:
+            Q[i][-4:] *= -1.0
+
+
+def sample_path_checked(path, step, name, crate_free):
+    """sample_path, plus the continuity check on the HPP metric: the largest joint change between consecutive samples vs the median spacing (JUMP_FACTOR).  A jumping pair is
+    resampled (midpoints of the path parameter, MAX_SPLIT rounds); a pair that still jumps means the path is not continuous at the validation resolution (a projected edge that
+    flipped its branch): the linear interpolation between such waypoints leaves the closed chain, so the part is refused (Refused("discontinuous_path")).
+    crate_free: the ctx q ends with the crate pose (the crate is not locked), whose quaternion signs are made consistent first (align_quaternions).  -> (Q, info)."""
+    lo, hi = prange(path)
+    n = max(2, int(np.ceil((hi - lo) / step)) + 1)
+    ts = list(np.linspace(lo, hi, n))
+    Q = [np.array(path.eval(t)[0]) for t in ts]
+
+    def spacing():
+        if crate_free:
+            align_quaternions(Q)
+        return np.array([float(np.abs(Q[i + 1] - Q[i]).max()) for i in range(len(Q) - 1)])
+    d = spacing()
+    pos = d[d > 1e-9]
+    med = float(np.median(pos)) if len(pos) else 0.0
+    thr = JUMP_FACTOR * med
+    n_ins = 0
+    for _ in range(MAX_SPLIT):
+        bad = [i for i in range(len(d)) if d[i] > thr > 0.0]
+        if not bad:
+            break
+        for i in reversed(bad):
+            tm = 0.5 * (ts[i] + ts[i + 1])
+            ts.insert(i + 1, tm)
+            Q.insert(i + 1, np.array(path.eval(tm)[0]))
+            n_ins += 1
+        d = spacing()
+    jumps = [i for i in range(len(d)) if d[i] > thr > 0.0]
+    info = dict(median_spacing=med, max_spacing=float(d.max()) if len(d) else 0.0, jump_factor=JUMP_FACTOR, n_inserted=n_ins, n_jumps=len(jumps),
+                tag="JUMP_FACTOR, MAX_SPLIT ASSUMED (USER 2026-12-10 carry-path fixes)")
+    if jumps:
+        raise Refused("discontinuous_path", name, f"{len(jumps)} consecutive waypoint pairs jump (max joint change {d[jumps[0]]:.3f} vs median spacing {med:.4f}, x{JUMP_FACTOR} limit) "
+                                                 f"after {MAX_SPLIT} midpoint splits: the interpolation between them leaves the closed chain")
+    return np.array(Q), info
+
+
+def crate_tilt_deg(Q):
+    """tilt [deg] of the crate z axis vs the world z over ctx q rows whose last 7 entries are the crate pose (x y z qx qy qz qw)."""
+    q = np.asarray(Q, float)[:, -4:]
+    q = q / np.linalg.norm(q, axis=1, keepdims=True)
+    return np.degrees(np.arccos(np.clip(1.0 - 2.0 * (q[:, 0] ** 2 + q[:, 1] ** 2), -1.0, 1.0)))
 
 
 class Stats:
@@ -614,7 +697,12 @@ def plan_part(P, name, ctx, qi, qg, k, extra_need=None):
         path2 = path                                      # the raw planner path passed the 5 mm validation: it is the final path
         out["length_short"] = out["length_raw"]
         out["validated"] = True
-    Q = sample_path(path2, ctx.step)
+    Q, out["continuity"] = sample_path_checked(path2, ctx.step, name, crate_free=ctx.crate_lock is None)
+    if ctx.graph == "both" and ctx.crate_lock is None and P.get("crate_tilt_max_deg") is not None:      # the carry parts: the planned crate tilt vs the task's U limit (server.crate_tilt_deg)
+        tl = crate_tilt_deg(Q)
+        out["crate_tilt_max_deg"] = float(tl.max())
+        if tl.max() >= float(P["crate_tilt_max_deg"]):
+            raise Refused("tilt_violation", name, f"planned crate tilt {tl.max():.1f} deg >= the limit {float(P['crate_tilt_max_deg']):.1f} deg (sample {int(tl.argmax())} of {len(tl)})")
     out["n_waypoints"] = int(len(Q))
     out["waypoints"] = [ctx.full(q).tolist() for q in Q]              # FULL q; Q (ctx q) is what the stats read
     st = Stats(ctx)
@@ -786,8 +874,12 @@ def sample_grasp(P, ctx2, cpp, k):
     rng = np.random.default_rng(int(P["seed"]) * 1000 + 9000 + k)
     # the hold-solver seeds first (USER 2026-11-28 "yes to 1": each cell's base pose with its hold as the guess), then the random draws
     free = P.get("base_solve") == "free"
+    fixed = bool(P.get("fixed_base"))
     cand = [(c["base_pose"], c["seed_q"], "hold", c["offset"]) for c in G.get("hold_seeds", [])]
-    if free:                                                           # backward solve (USER 2026-11-29): each guess starts a base + arm projection
+    if fixed:                                                          # the base does not move: the only base is the start pose
+        free = False
+        cand = [([float(v) for v in P["start_base_pose"]], None, "fixed", None) for _ in range(int(S["base_draws"]))]     # the start pose, base_draws times: each draw a new JG
+    elif free:                                                           # backward solve (USER 2026-11-29): each guess starts a base + arm projection
         cand += [([float(v) for v in g_], None, "guess", None) for g_ in G["base_guesses"]]
     else:
         for off in draw_offsets(G["base_region"], int(S["base_draws"]), rng):
@@ -936,7 +1028,7 @@ def main():
                     sol["junctions"][kind] = dict(from_file=jfile)
                     if kind == "J2" and "G" in given:
                         J["G"] = np.array(given["G"], float)
-                elif kind == "J2" and (region is not None or P.get("base_solve") == "free"):
+                elif kind == "J2" and (region is not None or P.get("base_solve") == "free" or P.get("fixed_base")):
                     ctxg = Ctx(P, "still", None, "goal", "P3g")
                     q, g, info = sample_goal_pair(P, ctx2, ctxg, k)
                     sol["junctions"]["J2"] = info
@@ -961,7 +1053,7 @@ def main():
             need_reach = dict(tab_other=float(P["margins"]["still"]), tab_own=own)
             if "G0" in parts:
                 c0 = Ctx(P, "move", None, None, "G0", graph="free", crate_lock=P["crate_pose"], crate_swept=sw_move, keep_claw_crate=True)
-                if float(np.abs(start_q - GJ["JB"]).max()) < 1e-9:          # B = the start pose: the robot does not drive
+                if P.get("fixed_base") or float(np.abs(start_q - GJ["JB"]).max()) < 1e-9:          # B = the start pose: the robot does not drive
                     mv = float(P["margins"]["move"])
                     sol["parts"]["G0"] = leg_part(P, "G0", c0, [start_q, start_q], dict(grown=mv, real=0.0, floor=0.0, robot_crate=0.0, self=0.0,
                                                                                          crate_grown=mv, tab_own=0.0, tab_other=0.0))
@@ -992,7 +1084,9 @@ def main():
         for name, env, lock, rest, k in order:
             if name not in parts:
                 continue
-            ctx = ctx2 if name == "P2" else Ctx(P, env, lock, rest, name)
+            if name == "P2" and P.get("fixed_base"):
+                lock = bs                                                    # fixed base: P2 plans with the base anchored (ctx2 stays the sampling scene)
+            ctx = ctx2 if (name == "P2" and lock is None) else Ctx(P, env, lock, rest, name)
             if name == "P1":
                 qi, qg = start_q, J["J1"]
             elif name == "P2":

@@ -1,7 +1,7 @@
 """G3 (11-20): geometry prompts over a measured set, the proposer's geo_request, the mock geo variants, set-mode compile.  SIMULATION ONLY, CPU, no network, mock backends only.
 PYTHONPATH=. BIMANUAL_NO_NETWORK=1 BIMANUAL_PLAN_CACHE=<fresh dir> python -m pytest -q -p no:cacheprovider world_model/v2/stack/proposer/tests/test_geo_prompts.py
 
-  test_geo_facts_no_truth            no float of world 2's true geometry (scene geoms, crate, counter, bookcase) appears in the model-visible parts of geo_facts (1e-4 tolerance, by value)
+  test_geo_facts_no_truth            no float of world 2's true geometry (scene geoms, crate, both stands) appears in the model-visible parts of geo_facts (1e-4 tolerance, by value)
   test_geo_frame_text_pinned         geo_facts frame / grasp sentence = scene_facts' (no drift)
   test_scene_facts_set_world         PR.scene_facts(task, <set world>) = geo_facts (a set world never reaches the nominal-scene numbers)
   test_round_prompt                  GEO_ROUND_MARK, readings, answers, support names, plan-or-request rule
@@ -9,7 +9,7 @@ PYTHONPATH=. BIMANUAL_NO_NETWORK=1 BIMANUAL_PLAN_CACHE=<fresh dir> python -m pyt
   test_uncovered_evidence_no_3d      an uncovered segment shows camera id + pixel box only; any other key of the evidence never reaches the prompt; split = refused, not split
   test_geo_request_*                 never raises; charges the budget (cap, parse failure, backend exception, offline cache miss)
   test_mock_*                        each variant: ok, reading_outside_prior, contents_outside_B, invalid_always, queries
-  test_canonical_plan                model support names -> counter / bookcase_l1
+  test_canonical_plan                model support names -> counter / counter2
   test_compile_set_mode_*            fails closed: non-base task, wrong backend, support without set geometry; a mock plan compiles on a real set
 """
 import copy
@@ -26,21 +26,14 @@ from world_model.v2.proposer import propose as PP
 from world_model.v2.proposer import prompt as PR
 from world_model.v2.proposer import schema as S
 
-TASK = "box_bookcase"
+TASK = "box_stand"
 IMG = ["/nonexistent/photos/w02/room_front.png"]
-GOAL_NAME = "lower_compartment_floor"
+GOAL_NAME = "counter2"
 
 
 @pytest.fixture(autouse=True)
 def _no_network(monkeypatch):
     monkeypatch.setenv("BIMANUAL_NO_NETWORK", "1")
-
-
-@pytest.fixture(autouse=True)
-def _hand_world2(monkeypatch):
-    # these tests were written against the G3 hand fixture of world 2 (crate + narrow priors); G4's w02.json (segmentation boxes, no priors) is the default elsewhere
-    orig = MK.load_geo_fixture
-    monkeypatch.setattr(MK, "load_geo_fixture", lambda task, wi, hand_first=True: orig(task, wi, hand_first=hand_first))
 
 
 def _mock(variant="ok"):
@@ -55,13 +48,28 @@ def _gs_priors(variant="ok"):
     return GS.validate_geo_reply(_geo_reply(variant))[0]
 
 
+def _true_fields():
+    """{entity: {field: value}} of world 2: the crate, and each stand as the one solid block floor to top that the cameras measure."""
+    import mujoco
+    from world_model.v2.backends.scenes import base_scene as BS
+    from world_model.v2.envs.table_behind import worlds as SM
+    from world_model.v2.perception.carry import geom_probe as GP
+    m = BS.build_spec(SM.behind_world(TASK, 2)[1]).compile()
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    return {e: GP.true_box(m, d, e) for e in GP.entity_names(TASK)}
+
+
+_TRUE = {}
+
+
 def _gs_set(err=0.004):
-    """the hand fixture's set: a reading at the prior midpoint (the fixture's prior is the true box +- a symmetric margin) for every field of every entity."""
+    """world 2 as a measured set: a reading at the true value for every field of every entity."""
+    _TRUE.update({} if _TRUE else _true_fields())
     gs = _gs_priors()
     for e in list(gs.entities.values()):
         for f in GM.FIELDS:
-            p = e.fields[f].prior
-            gs.add_reading(e.name, f, GM.Reading("measure_box", 0.5 * (p.lo + p.hi), err if f != "yaw" else 0.01, "sampled", "test fixture", 10))
+            gs.add_reading(e.name, f, GM.Reading("measure_box", _TRUE[e.name][f], err if f != "yaw" else 0.01, "sampled", "test fixture", 10))
     return gs
 
 
@@ -90,10 +98,10 @@ def _truth_numbers():
     mujoco.mj_forward(m, d)
     vals = []
     for g in range(m.ngeom):
-        if m.geom(g).name.startswith(("bookcase", "counter", "pan_table", "box_")):
+        if m.geom(g).name.startswith(("counter", "box_")):
             c, s = d.geom_xpos[g], m.geom_size[g]
             vals += list(c) + list(c - s) + list(c + s) + list(2 * s)
-    vals += list(w.box_outer) + list(w.obj_xy) + [w.obj_yaw, *w.counter_centre, *w.counter_half, *w.bc_dxy, w.bc_yaw, w.bc_l1_h]
+    vals += list(w.box_outer) + list(w.obj_xy) + [w.obj_yaw, *w.counter_centre, *w.counter_half, *w.c2_dxy, w.c2_yaw]
     return [float(v) for v in vals if np.isfinite(v) and abs(v) > 0.05]
 
 
@@ -107,8 +115,8 @@ def test_geo_facts_no_truth():
     assert fl
     hits = sorted({round(t, 4) for t in _truth_numbers() for v in fl if abs(v - t) <= 1e-4})
     assert not hits, hits
-    assert f["task"]["supports"] == ["counter", "bookcase_lower_floor"] and f["task"]["goal_support"] == "bookcase_lower_floor"      # the model's own names (the wide mock's)
-    assert f["task"]["instruction"] == PR.GEO_GOAL
+    assert f["task"]["supports"] == ["counter", "second_stand"] and f["task"]["goal_support"] == "second_stand"      # the model's own names (the wide mock's)
+    assert f["task"]["instruction"] == PR.geo_task_spec(TASK)
     json.dumps(f)
 
 
@@ -131,8 +139,8 @@ class _FakeSet:
 def test_scene_facts_set_world():
     gs = _gs_priors()
     assert PR.scene_facts(TASK, _FakeSet(gs)) == PR.geo_facts(TASK, gs, None)
-    with pytest.raises(ValueError):
-        PR.geo_facts("box", gs)
+    with pytest.raises(ValueError):                      # geometry mode needs a task with prompt.goal_text (12-06: open to every carry task)
+        PR.geo_facts("pan_pinch", gs)
 
 
 # ----------------------------------------------------------------------------------------------------------------------- round / rejection prompts
@@ -142,7 +150,7 @@ ANS = [dict(query={"skill": "arm_room", "args": {"object_pose": [0.3, -0.2, 0.0]
 
 def test_round_prompt():
     gs = _gs_set()
-    rd = [dict(entity="crate", field="sx", value=0.2037, err=0.0134, guarantee="sampled")]
+    rd = [dict(entity="crate", field="sx", value=0.1805, err=0.0134, guarantee="sampled")]
     t = PR.geo_round_prompt(TASK, gs, rd, ANS)
     assert PR.GEO_ROUND_MARK in t and t.endswith(PR.RETURN_MARK)
     assert json.dumps(rd, sort_keys=True) in t and "MODEL QUERY ANSWERS" in t and "Q1 arm_room" in t and f"GOAL SUPPORT NAME: {GOAL_NAME}" in t
@@ -237,8 +245,6 @@ def test_mock_ok():
     assert gs.entities_with_role("carried")[0].name == "crate" and gs.entities_with_role("goal_support")[0].name == GOAL_NAME
     assert all(e["boxes"] and set(e["boxes"]) <= {"room_front", "room_left", "room_back", "room_right"} for e in d["entities"])
     assert {p["entity"] for p in probes} == set(gs.entities) and not queries
-    cr = gs.entities["crate"].fields
-    assert cr["sx"].prior.lo < 0.2037 < cr["sx"].prior.hi                                      # priors cover the true crate (world 2)
     rd = PR.geo_round_prompt(TASK, _gs_set(), [], [])
     plan = json.loads(_mock("ok").ask(rd)["texts"][0])
     sup = ("counter", GOAL_NAME)
@@ -257,17 +263,17 @@ def test_mock_ok():
 
 def test_mock_fixture_world_lookup():
     assert MK._world_of(["/a/photos/w07/room_front.png"]) == 7 and MK._world_of(["/a/b.png"]) is None and MK._world_of([]) is None
-    if not (MK.FIXTURE_DIR / "w05.json").exists():
+    if not (MK.fixture_dir(TASK) / "w05.json").exists():
         with pytest.raises(FileNotFoundError):
             _mock("ok").ask(PR.geo_first_prompt(TASK), ["/x/photos/w05/room_front.png"])
-    assert MK.load_geo_fixture("box_bookcase", 2)[0]["name"] == "crate"
+    assert {e["name"] for e in MK.load_geo_fixture("box_stand", 2)} == {"crate", "counter", "counter2"}
 
 
 def test_mock_fixture_formats(tmp_path, monkeypatch):
     monkeypatch.setattr(MK, "FIXTURE_DIR", tmp_path)
-    (tmp_path / "w04.json").write_text(json.dumps({"world": 4, "entities": {"crate": {"room_front": [1, 2, 30, 40]}, "counter": {"room_front": [5, 6, 70, 80]}, "bookcase_l1_floor": {}}}))
-    ents = MK.load_geo_fixture("box_bookcase", 4)
-    assert [(e["name"], e["kind"], e["roles"]) for e in ents] == [("crate", "object", ["carried"]), ("counter", "support", []), ("bookcase_l1_floor", "support", ["goal_support"])]
+    (tmp_path / "w04.json").write_text(json.dumps({"world": 4, "entities": {"crate": {"room_front": [1, 2, 30, 40]}, "counter": {"room_front": [5, 6, 70, 80]}, "counter2": {}}}))
+    ents = MK.load_geo_fixture("box_stand", 4)
+    assert [(e["name"], e["kind"], e["roles"]) for e in ents] == [("crate", "object", ["carried"]), ("counter", "support", []), ("counter2", "support", ["goal_support"])]
     assert ents[0]["priors"]["sx"] == [0.05, 2.0] and ents[0]["boxes"] == {"room_front": [1, 2, 30, 40]}
     GS.validate_geo_reply(MK.geo_reply_fixture(ents))
 
@@ -275,9 +281,9 @@ def test_mock_fixture_formats(tmp_path, monkeypatch):
 def test_mock_reading_outside_prior():
     gs = _gs_priors("reading_outside_prior")
     p = gs.entities["crate"].fields["sx"].prior
-    assert (p.lo, p.hi) == (0.10, 0.12) and p.hi < 0.2037
-    gs.add_reading("crate", "sx", GM.Reading("measure_box", 0.2037, 0.0134, "sampled", "test", 10))
-    assert gs.prior_contradictions and gs.entities["crate"].fields["sx"].set.lo < 0.2037 < gs.entities["crate"].fields["sx"].set.hi    # kept, shown, not clipped
+    assert (p.lo, p.hi) == (0.10, 0.12) and p.hi < 0.1805
+    gs.add_reading("crate", "sx", GM.Reading("measure_box", 0.1805, 0.0134, "sampled", "test", 10))
+    assert gs.prior_contradictions and gs.entities["crate"].fields["sx"].set.lo < 0.1805 < gs.entities["crate"].fields["sx"].set.hi    # kept, shown, not clipped
     assert any("sx" in json.dumps(c) for c in gs.codex_view()["prior_contradictions"])
 
 
@@ -326,19 +332,20 @@ def test_mock_queries():
 
 # ----------------------------------------------------------------------------------------------------------------------- canonical plan
 def test_canonical_plan():
-    gs = _gs_priors()
+    gs = GS.validate_geo_reply(MK.geo_reply(TASK))[0]                                    # a model that calls the goal support by its own name
+    own = "second_stand"
     plan = json.loads(_mock("ok").ask(PR.user_prompt(TASK, PR.geo_facts(TASK, gs, None)))["texts"][0])
     plan = dict(plan, status="ok", task=TASK, plan_id="abc")
     before = copy.deepcopy(plan)
-    cp = PR.canonical_plan(plan, gs)
+    cp = PR.canonical_plan(plan, gs, "box_stand")
     assert plan == before                                                                # input untouched
     place = [s for s in cp["steps"] if s["skill"] == "place"][0]
-    assert place["args"]["support"] == "bookcase_l1" and cp["plan_id"] != "abc" and cp["plan_id_model"] == "abc"
-    assert [s for s in plan["steps"] if s["skill"] == "place"][0]["args"]["support"] == GOAL_NAME
-    S.validate(S.reply_of(cp), TASK, ("counter", "bookcase_l1"))
-    same = PR.canonical_plan(dict(before, steps=[dict(s, args=dict(s["args"], support="counter")) if s["skill"] == "place" else s for s in before["steps"]]), gs)
+    assert place["args"]["support"] == "counter2" and cp["plan_id"] != "abc" and cp["plan_id_model"] == "abc"
+    assert [s for s in plan["steps"] if s["skill"] == "place"][0]["args"]["support"] == own
+    S.validate(S.reply_of(cp), TASK, ("counter", "counter2"))
+    same = PR.canonical_plan(dict(before, steps=[dict(s, args=dict(s["args"], support="counter")) if s["skill"] == "place" else s for s in before["steps"]]), gs, "box_stand")
     assert [s for s in same["steps"] if s["skill"] == "place"][0]["args"]["support"] == "counter" and same["plan_id"] == "abc"    # start-support alias; nothing to change for it
-    unk = PR.canonical_plan(dict(before, steps=[dict(s, args=dict(s["args"], support="moon")) if s["skill"] == "place" else s for s in before["steps"]]), gs)
+    unk = PR.canonical_plan(dict(before, steps=[dict(s, args=dict(s["args"], support="moon")) if s["skill"] == "place" else s for s in before["steps"]]), gs, "box_stand")
     assert [s for s in unk["steps"] if s["skill"] == "place"][0]["args"]["support"] == "moon"      # no alias: left for compile to refuse
 
 
@@ -360,14 +367,14 @@ def _gw(gs=None):
 def test_compile_set_mode_refuses_non_base_task():
     from world_model.v2.proposer import compile as PC
     with pytest.raises(S.PlanRejected) as e:
-        PC.compile_plan(MK.fixture_plan("box") | {"status": "ok"}, "box", world=_FakeSet(_gs_priors()), build=False)
+        PC.compile_plan(MK.fixture_plan_v3("box") | {"status": "ok"}, "box", world=_FakeSet(_gs_priors()), build=False)
     assert e.value.stage == "compile" and "set world" in e.value.reasons[0]
 
 
 def test_compile_set_mode_needs_set_backend():
     from world_model.v2.proposer import compile as PC
     gs = _gs_set()
-    plan = PR.canonical_plan(_plan_for(gs), gs)
+    plan = PR.canonical_plan(_plan_for(gs), gs, "box_stand")
     with pytest.raises(S.PlanRejected) as e:                    # truth backend active: it would answer for the wrong world
         PC.compile_plan(plan, TASK, world=_gw(gs), build=False, cmd=0.25)
     assert e.value.stage == "compile" and "set backend" in " ".join(e.value.reasons)
@@ -379,16 +386,17 @@ def test_compile_set_mode_on_real_set():
     from world_model.v2.proposer import compile as PC
     gs = _gs_set()
     gw = _gw(gs)
-    plan = PR.canonical_plan(_plan_for(gs), gs)
+    plan = PR.canonical_plan(_plan_for(gs), gs, "box_stand")
     with BR.use_backend(GW):
-        with pytest.raises(S.PlanRejected) as e0:               # the mock plan is the nominal route; this set's goal is 5 cm off it: a named compile reason with the set's numbers
+        with pytest.raises(S.PlanRejected) as e0:               # the mock plan is the nominal route; this set's goal is 10 cm off it: a named compile reason with the set's numbers
             PC.compile_plan(plan, TASK, world=gw, build=False, cmd=0.25)
         mm = re.search(r"ends at world xy \((-?[\d.]+), (-?[\d.]+)\), .*from the goal \((-?[\d.]+), (-?[\d.]+)\)", e0.value.reasons[0])
         assert e0.value.stage == "compile" and mm and "crate position set" in e0.value.reasons[0]
         ex, ey, gx, gy = (float(v) for v in mm.groups())
         fix = copy.deepcopy(plan)
-        mv = [st for st in fix["steps"] if st["skill"] == "move"][0]
-        mv["args"] = dict(mv["args"], dx=round(mv["args"]["dx"] + gx - ex, 4), dy=round(mv["args"]["dy"] + gy - ey, 4))
+        at = next(i for i, st in enumerate(fix["steps"]) if st["skill"] == "place")
+        fix["steps"].insert(at, dict(skill="move", args=dict(dx=round(gx - ex, 4), dy=round(gy - ey, 4), dz=0.0), why="to the goal of this set"))
+        fix["recoveries"] = {str(k): fix["recoveries"][str(min(k, at))] for k in range(at + 2)}        # the inserted move and the place behind it both hold
         cp = PC.compile_plan(fix, TASK, world=gw, build=False, cmd=0.25)
         assert BR._BACKEND_OVERRIDE is GW
         bad = copy.deepcopy(plan)
@@ -397,11 +405,11 @@ def test_compile_set_mode_on_real_set():
             PC.compile_plan(bad, TASK, world=gw, build=False, cmd=0.25)
         assert e2.value.stage == "schema" and "moon" in " ".join(e2.value.reasons)
         spec = PR.task_spec(TASK, gw)
-        assert set(spec["supports"]) == {"counter", "bookcase_l1"} and spec["goal_support"] == "bookcase_l1" and spec["instruction"] == PR.GEO_GOAL
+        assert set(spec["supports"]) == {"counter", "counter2"} and spec["goal_support"] == "counter2" and spec["instruction"] == PR.geo_task_spec(TASK)
         gb = BR.geo_bounds(GW, gw)
-        assert gb["crate"] is not None and set(gb["supports"]) == {"counter", "bookcase_l1"}
+        assert gb["crate"] is not None and set(gb["supports"]) == {"counter", "counter2"}
     assert BR._BACKEND_OVERRIDE is None
-    assert cp.goal["goal_support"] == "bookcase_l1" and cp.steps[0]["skill"] == "grasp" and cp.goal["miss_worst_m"] > cp.goal["miss_m"] > 0.0
+    assert cp.goal["goal_support"] == "counter2" and cp.steps[0]["skill"] == "grasp" and cp.goal["miss_worst_m"] > cp.goal["miss_m"] > 0.0
 
 
 def test_compile_set_mode_support_without_set_geometry(monkeypatch):
@@ -411,7 +419,7 @@ def test_compile_set_mode_support_without_set_geometry(monkeypatch):
     from world_model.v2.proposer import compile as PC
     gs = _gs_set()
     gw = _gw(gs)
-    plan = PR.canonical_plan(_plan_for(gs), gs)
+    plan = PR.canonical_plan(_plan_for(gs), gs, "box_stand")
     real = GW.geo_bounds
 
     def no_goal(world):

@@ -1,0 +1,178 @@
+{
+ "task": "box_behind",
+ "world": 6,
+ "size": [
+  2208,
+  1242
+ ],
+ "segmentation": "privileged sim segmentation (ASSUMED stand-in)",
+ "photos": [
+  "room_front",
+  "room_left",
+  "room_back",
+  "room_right"
+ ],
+ "entities": [
+  {
+   "name": "counter",
+   "kind": "support",
+   "roles": [
+    "start_support"
+   ],
+   "boxes": {
+    "room_front": [
+     997,
+     747,
+     1195,
+     894
+    ],
+    "room_left": [
+     620,
+     530,
+     862,
+     684
+    ],
+    "room_back": [
+     1053,
+     459,
+     1163,
+     550
+    ],
+    "room_right": [
+     1348,
+     539,
+     1602,
+     692
+    ]
+   }
+  },
+  {
+   "name": "counter2",
+   "kind": "support",
+   "roles": [
+    "goal_support"
+   ],
+   "boxes": {
+    "room_front": [
+     1065,
+     491,
+     1150,
+     550
+    ],
+    "room_left": [
+     1348,
+     581,
+     1570,
+     692
+    ],
+    "room_back": [
+     1024,
+     747,
+     1172,
+     894
+    ],
+    "room_right": [
+     642,
+     574,
+     862,
+     684
+    ]
+   }
+  },
+  {
+   "name": "crate",
+   "kind": "object",
+   "roles": [
+    "carried"
+   ],
+   "boxes": {
+    "room_front": [
+     997,
+     748,
+     1195,
+     883
+    ],
+    "room_left": [
+     620,
+     530,
+     786,
+     676
+    ],
+    "room_back": [
+     1053,
+     459,
+     1163,
+     517
+    ],
+    "room_right": [
+     1418,
+     539,
+     1602,
+     688
+    ]
+   }
+  },
+  {
+   "name": "pan_table",
+   "kind": "obstacle",
+   "roles": [],
+   "boxes": {
+    "room_front": [
+     854,
+     789,
+     1352,
+     1022
+    ],
+    "room_left": [
+     455,
+     524,
+     860,
+     812
+    ],
+    "room_back": [
+     981,
+     481,
+     1228,
+     549
+    ],
+    "room_right": [
+     1348,
+     525,
+     1754,
+     814
+    ]
+   }
+  },
+  {
+   "name": "table2_top",
+   "kind": "obstacle",
+   "roles": [],
+   "boxes": {
+    "room_front": [
+     981,
+     481,
+     1228,
+     549
+    ],
+    "room_left": [
+     1348,
+     525,
+     1754,
+     814
+    ],
+    "room_back": [
+     854,
+     789,
+     1352,
+     1022
+    ],
+    "room_right": [
+     455,
+     524,
+     860,
+     812
+    ]
+   }
+  }
+ ]
+}

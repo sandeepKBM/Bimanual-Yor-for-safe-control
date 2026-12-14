@@ -32,6 +32,8 @@ class ArmCtl(P1.Ctl):
         self.q_hold = (np.array(C.info["hold_q"]["left"]), np.array(C.info["hold_q"]["right"]))
         # opt-in speed path (env BIMANUAL_TELEOP_FAST=1; default off = the old code path, bit-identical): see fastpath.py
         self.fast = FP.fast_enabled()
+        if self.fast and self.pairs_fn is not None:
+            raise NotImplementedError("BIMANUAL_TELEOP_FAST: the numba barrier kernel is Piper-only (arms != piper)")
         self._barriers = FP.fast_all_pair_barriers() if self.fast else None     # None = look sim_common's up at call time (old behaviour)
         self.supports_split = type(self).tau is ArmCtl.tau     # tau() honours skip_refresh (set by fastpath.begin when mj_step1 already refreshed d); subclasses with their own tau (FFArmCtl) opt out
         self.skip_refresh = False
@@ -42,6 +44,8 @@ class ArmCtl(P1.Ctl):
 
     def set_zono(self, zonos, names=None, **kw):
         """constrain both arms (and the held tray) against perceived zonotopes through FLMPC.step(table_rows=...).  zonos = ZonoSet or [(c, G)]."""
+        if self.pairs_fn is not None:
+            raise NotImplementedError("set_zono: the zonotope rows use the Piper keypoints (arms != piper)")
         from world_model.v2.controllers.house.zono_rows.arm_rows import ArmZonoRows
         self.zono = ArmZonoRows(self, zonos, names, **kw)
         return self.zono
@@ -60,7 +64,7 @@ class ArmCtl(P1.Ctl):
                 FP.refresh_dynamics(self.m, d)
             else:
                 mujoco.mj_forward(self.m, d)
-        pairs = (self._barriers or self.sc.all_pair_barriers)(self.m, d, self.ld, self.rd)
+        pairs = (self._barriers or self.pairs_fn or self.sc.all_pair_barriers)(self.m, d, self.ld, self.rd)
         kw = dict(left_ee_body=self.lee, tilt_max_rad=TILT_MAX, cup_cone_facets=CONE_FACETS) if self.tilt else {}
         if self.zono is None:
             te, ti, ok = self.fl.step(self.m, d, self.lq, self.ld, self.rq, self.rd,
@@ -118,7 +122,9 @@ class ObjectFrame:
         self.G0p = np.array(C.info["tray_local"], float)      # tray in base frame at hold
         self.dp = np.zeros(3)                                 # G position offset from hold (base frame)
         self.dR = np.eye(3)                                   # G orientation offset from hold
-        rng = lambda s: np.array([C.m.jnt_range[C.m.joint(f"{s}_arm_joint{i}").id] for i in range(1, 7)])
+        arm = getattr(C, "arm", None)
+        jn = (lambda s: [f"{s}_arm_joint{i}" for i in range(1, 7)]) if arm is None else arm.joints
+        rng = lambda s: np.array([C.m.jnt_range[C.m.joint(n).id] for n in jn(s)])
         self.jlo = [rng("left")[:, 0] + 0.03, rng("right")[:, 0] + 0.03]
         self.jhi = [rng("left")[:, 1] - 0.03, rng("right")[:, 1] - 0.03]
         self.nominal = {k: np.array(v) for k, v in C.info["weld_nominal"].items()}

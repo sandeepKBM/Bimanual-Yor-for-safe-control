@@ -91,7 +91,7 @@ class Ctx:
     mass: tuple | None = None           # (lo, hi) kg of the payload; None = not modelled
     a_cup_max: float = 0.0
     r_cup: np.ndarray = field(default_factory=lambda: np.zeros(2))
-    fp: dict = field(default_factory=lambda: dict(GM.FP))
+    fp: dict = field(default_factory=lambda: dict(GM.fixed_fp()))
     a_hw: np.ndarray = field(default_factory=lambda: np.zeros(3))
     v_cap: np.ndarray = field(default_factory=lambda: np.zeros(3))
     d_wall: float = 0.10
@@ -844,7 +844,7 @@ def run_demo(out_dir="/data/local/ss5772/molmospaces/gatekeeper/library_demo", s
                    added=lib.n_added, dominated=lib.n_dominated, merged=lib.n_merged, rejected=lib.n_rejected)
 
     cfg = SH.ShieldCfg()
-    base = build_belief(sim0, cfg, gk, fp=GM.FP, docks=[wp["cafe_counter_pick"][:2]])
+    base = build_belief(sim0, cfg, gk, fp=GM.fixed_fp(), docks=[wp["cafe_counter_pick"][:2]])
     R = np.asarray(route, float)
     pts, i_seg = [], 0
     for i in range(len(R) - 1):

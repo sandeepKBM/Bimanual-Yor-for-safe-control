@@ -158,15 +158,15 @@ def _png_bytes(img):
     return b.getvalue()
 
 
-def render_world(world, mode, size=SIZE, info=None):
+def render_world(world, mode, size=SIZE, info=None, task=None):
     """-> [(camera label, HxWx3 uint8)] for a world object (a task world of nero/contents/scenes), from its initial settled state.  CPU or EGL per MUJOCO_GL.
-    info (room4): a dict that receives cameras and work_area_xy."""
+    info (room4): a dict that receives cameras and work_area_xy.  task: the task whose scene and base the world is built in (backends/scenes/base_scene.build_kw); None = the swerve table-behind scene of the world's flag."""
     import mujoco
     from world_model.v2.backends.scenes import base_scene as BS
     from world_model.v2.backends.scenes import contents as SC
     if mode == "none":
         return []
-    spec = BS.build_spec(world)
+    spec = BS.build_spec(world, **({} if task is None else BS.build_kw(task)))
     m = spec.compile()
     d = mujoco.MjData(m)
     SC.settle(m, d, SETTLE_S)
@@ -225,14 +225,11 @@ def render_views(task, i, mode, out_dir, size=None):
         raise ValueError(f"plan images mode {mode!r} not in {MODES}")
     if mode == "none":
         return PlanImages(mode="none", task=task, i=i)
-    from world_model.v2.core import tasks as TK
-    if mode == "room4" and str(task) not in TK.FIXED_OF:
-        raise ValueError("room4 is for base tasks (11-19)")
     size = (room_size() if mode == "room4" else SIZE) if size is None else size
     from world_model.v2.core import registry as RG
     _, world = RG.get("world_lists", "table_behind")(task, i)      # envs/table_behind/worlds.behind_world
     info = {}
-    views = render_world(world, mode, size, info=info)
+    views = render_world(world, mode, size, info=info, task=task)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     paths, cams = [], []

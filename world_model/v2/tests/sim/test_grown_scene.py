@@ -37,7 +37,7 @@ def _overlapping_model():
     import importlib
     from world_model.v2.backends.scenes import base_scene as BS
     W = importlib.import_module("world_model.v2.envs.table_behind.worlds")
-    w = W.behind_world("box_bookcase", 1)[1]
+    w = W.behind_world("box_stand", 1)[1]
     spec = BS.build_spec(w)
     g = next(g for g in spec.worldbody.geoms if g.name == "counter")
     g.pos = [g.pos[0] - 0.15, g.pos[1], g.pos[2]]

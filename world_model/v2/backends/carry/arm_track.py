@@ -134,7 +134,7 @@ class ArmTrackMonitor:
         self.geoms = arm_geoms(m)
         self.pts = {g: hull_points(m, g) for s in self.geoms for g in self.geoms[s]}
         self.scratch = mujoco.MjData(m)
-        self.world = world_geoms(m, m.body(ep.obj).name) if with_clearance else []     # tables / counters / shelves / bookcase geoms (nero.clearance.classify; the floor plane is not in it)
+        self.world = world_geoms(m, m.body(ep.obj).name) if with_clearance else []     # tables / counters / shelves (nero.clearance.classify; the floor plane is not in it)
         self.arm_set = {g for s in self.geoms for g in self.geoms[s]}
         self.n = 0
         self.t0 = float(ep.d.time)

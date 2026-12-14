@@ -1,10 +1,10 @@
-"""runs/hpp_wb_smoke.py -- H5 smoke: an HPP grasp-mode solution of a box_bookcase world, timed by planners/hpp_plan, run in the sim through the
+"""runs/hpp_wb_smoke.py -- H5 smoke: an HPP grasp-mode solution of a box_stand world, timed by planners/hpp_plan, run in the sim through the
 executor's ("wb_track", refs, T) phases (the base follows its SE2 reference while both arms track their joint references).  SIMULATION ONLY.
 
     PYTHONPATH=<worktree root> python -m world_model.v2.runs.hpp_wb_smoke --world 3 --solution-dir <dir with problem.json + workers/*/solution.json>
         [--cmd X] [--a-plan 1.0] [--out result.json]
 
-The episode starts as HPP planned it: arms at approach.TUCKED_Q, claws at the hold opening carry.HOLD_FINGER (the opening the HPP claws are frozen
+The episode starts as HPP planned it: arms at travel_pose.TUCKED_Q, claws at the hold opening carry.HOLD_FINGER (the opening the HPP claws are frozen
 at, backends/hpp_export.py), crate on the counter, welds off.  At the weld-on segment the grasp closes at the planned grasp arms (ep.set_hold).
 Prints per part: duration, base tracking error (p50 / p95 / max over the steps), arm tracking error (commanded vs measured joints, max), the first
 violation of the episode, and in_R at the end.  A smoke: one world, no pass rule.
@@ -58,9 +58,9 @@ def _probe(ep, a, w, seed, parts, segs):
     from world_model.v2.backends import hpp_static as HS
     from world_model.v2.backends.carry import carry as CR
     from world_model.v2.backends.carry import probe as PR
-    from world_model.v2.core import tasks as TK
     from world_model.v2.planners import hpp_plan as HP
-    task = "box_bookcase"
+    task = "box_stand"
+    from world_model.v2.core import tasks as TK
     bt = TK.fixed_task(task)
     cal = PR.load_calib(PR.default_calib(PR.PROBE_METHOD), PR.PROBE_METHOD)["eps"]
     eps_lo, eps_free = float(cal["EPS_LO"]), float(cal["EPS_FREE"])
@@ -92,7 +92,7 @@ def _probe(ep, a, w, seed, parts, segs):
     print(f"probe: {why}, Theta {out['Theta']} kg (true {out['M_true']:.3f}), c_admit_max {cm}, admission {out['admission']}", flush=True)
     if st is None or st["a_admit"] is None:
         pr._ramp(0.0, 0.5)
-        ep.run_phases([("hold", 0.3), ("weld", False), ("retreat", CR.RETREAT, 0.8), ("hold", 0.5)])   # the plain let-go retreat: ep.retreat_phase() asks closed_chain
+        ep.run_phases([("hold", 0.3), ("weld", False), ("retreat", CR.RETREAT, 0.8), ("hold", 0.5)])   # the plain let-go retreat
         out.update(decision="refuse", segs=None)
         return out
     ep.set_belief(0.5 * (c_lo + c_hi))
@@ -174,10 +174,11 @@ def main(argv=None):
     ap.add_argument("--recheck", type=int, default=1, help="1: the timed path's coal recheck (USER 2026-11-29 'yes to 1'); its verdict is printed, the sim runs anyway")
     a = ap.parse_args(argv)
     from world_model.v2.backends.carry import carry as CR
+    from world_model.v2.core import tasks as TK
     from world_model.v2.envs.table_behind.worlds import behind_world
-    from world_model.v2.planners import approach as AP
+    from world_model.v2.robots.nero_arm import travel_pose as TP
     from world_model.v2.planners import hpp_plan as HP
-    seed, w = behind_world("box_bookcase", a.world, nominal=bool(a.nominal))
+    seed, w = behind_world("box_stand", a.world, nominal=bool(a.nominal))
     if a.contents_kg is not None:
         from dataclasses import replace
         w = replace(w, contents_kg=float(a.contents_kg))
@@ -199,7 +200,7 @@ def main(argv=None):
             rc = dict(ok=False, reason=e.info.get("reason"), detail=str(e)[:600])
         print(f"recheck {rc}", flush=True)
     kw = dict(m_hat=0.0) if a.probe else {}
-    ep = CR.CarryEpisode(w, base="swerve", goal_support="bookcase_l1", start="free", hold_q=AP.tucked_q(), claw_open=CR.HOLD_FINGER, **kw)
+    ep = CR.CarryEpisode(w, base="swerve", goal_support="counter2", start="free", hold_q=TP.tucked_q(), claw_open=CR.HOLD_FINGER, **kw)
     out = dict(world=a.world, solution=src, base_cmd=a.cmd, a_plan=a.a_plan, parts={}, recheck=rc, contents_kg=float(w.contents_kg))
     vid = _video_recorder(ep, a) if a.video else None
     p0 = ep.sb.pose()

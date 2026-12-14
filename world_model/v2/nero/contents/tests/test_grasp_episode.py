@@ -2,27 +2,21 @@
 
   test_free_start_no_U               a free start: arms at the travel pose, welds off, payload model off, the load-state U rows not armed until set_hold
   test_default_start_is_held         the default start is unchanged (held, welded, payload model on)
-  test_grasp_then_cert_binds         world 2 of box_bookcase, pre-grasp base_move (arms = pregrasp) + grasp step: the plan compiles with a grasp step, the executed grasp reaches the 1 mm / 1 deg
-                                     tolerance, set_hold welds, ep.q0 = the NOMINAL hold and the carry plan key binds (inputs_for_world)
-  test_no_boundary_read_after_grasp  no Rule-4 claw-load read (read_claw_load / boundary read) during the approach and the close
   test_snapshot_restore_pre_grasp    snapshot() / restore() carry `grasped` / `world_plan` / q0
   test_grasp_tolerance_miss_refuses  a servo that misses the tolerance stops safe: no weld, rec["grasp"]["refused"]
 
-World 2 runs with the REAL checks (11-20 follow-up, planner approach.py of branch appr): the plan compiles with the approach clearance check on (axis, claw opening and travel method chosen by the
-planner), the executor honours the planner's own claw_open.  test_grasp_tolerance_miss_refuses is a unit test of the executor with a fabricated segment.
+test_grasp_tolerance_miss_refuses is a unit test of the executor with a fabricated segment.
 """
 import numpy as np
 import pytest
 
-from world_model.v2.adapters.tests import test_pregrasp_world_gate as T
 from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.backends.carry import carry as CR
 from world_model.v2.executor import executor as EX
 from world_model.v2.core import tasks as TK
-from world_model.v2.planners import approach as AP
-from world_model.v2.planners import closed_chain as CCP
+from world_model.v2.robots.nero_arm import travel_pose as AP
 
-TASK = T.TASK
+TASK = "box_stand"
 GOAL = TK.task(TASK).goal_support
 
 
@@ -103,75 +97,6 @@ def test_grasp_tolerance_miss_refuses(w2):
     assert rec["grasp"]["tcp_err_mm"] > EX.GRASP_TOL_MM
     assert ep.grasped is False and not any(ep.d.eq_active[ep.weld_id[s]] for s in ("left", "right"))      # stopped safe: nothing welded
     assert abs(ep.claw_frac() - 1.0) < 1e-9                                                                 # the claws never closed
-
-
-def _run_pre(w2):
-    """compile (real checks, no pre-grasp base move) -> free episode -> run the pre-grasp part."""
-    cp = T._compile(w2, None)                                                       # build=True: approach clearance check ON
-    inp = CCP.inputs_for_world(TASK, w2, cp.wp)
-    ep = CR.CarryEpisode(w2, wp=cp.wp, base="swerve", goal_support=GOAL, m_hat=0.0, fric_comp=True)
-    assert ep.start == "free"
-    reads = []
-    orig_read = ep.read_claw_load
-    ep.read_claw_load = lambda *a, **k: (reads.append(1), orig_read(*a, **k))[1]
-    ep.run_phases([("hold", 0.4)])
-    rec = CR.run_segments(ep, dict(segments=[]), branch_backups=False, part="pre")
-    return dict(cp=cp, inp=inp, ep=ep, rec=rec, reads=reads, w=w2)
-
-
-def test_world2_real_checks_reach_within_settle(w2):
-    """world 2, REAL compile checks, the planner's own claw opening (0.6), tolerance 1 mm / 1 deg: no contact, the right arm's joint servo creeps in after the short final leg (diagnosis 11-20:
-    5 mm at the end of the leg, 2.7 mm after 5 s, friction stall + slow integral action), so the grasp is reached within GRASP_SETTLE_MAX_S (> 2 s) and welds."""
-    r = _run_pre(w2)
-    g = r["rec"]["grasp"]
-    assert not r["rec"].get("refused") and r["ep"].grasped, (g.get("refused"), g.get("per_side"))
-    assert g["tcp_err_mm"] <= EX.GRASP_TOL_MM and g["tcp_err_deg"] <= EX.GRASP_TOL_DEG and g["settle_s"] > 2.0, g
-
-
-def test_grasp_miss_refuses_with_short_settle(w2, monkeypatch):
-    """the refusal path on the real world 2 run: with the settle window cut to 0.5 s the right arm is still > 1 mm off -> refuse, nothing welded."""
-    monkeypatch.setattr(EX, "GRASP_SETTLE_MAX_S", 0.5)
-    r = _run_pre(w2)
-    g = r["rec"]["grasp"]
-    assert r["rec"].get("refused", "").startswith("refuse (grasp)") and g.get("refused") and not r["ep"].grasped
-    assert g["per_side"]["right"]["mm"] > EX.GRASP_TOL_MM, g["per_side"]
-
-
-@pytest.fixture(scope="module")
-def pre_run(w2):
-    """EXECUTOR UNIT TEST fixture (named bypass): the same real run with the tolerance relaxed to 10 mm / 2 deg, so the weld / binding path after a reached grasp is exercised."""
-    mp = pytest.MonkeyPatch()
-    mp.setattr(EX, "GRASP_TOL_MM", 10.0)
-    mp.setattr(EX, "GRASP_TOL_DEG", 2.0)
-    try:
-        return _run_pre(w2)
-    finally:
-        mp.undo()
-
-
-def test_grasp_then_cert_binds_unit_relaxed_tol(pre_run):
-    """executor unit test (tolerance relaxed, see the fixture): weld, hold, certificate key binding."""
-    cp, inp, ep, rec, w = (pre_run[k] for k in ("cp", "inp", "ep", "rec", "w"))
-    assert cp.wp.grasp == (("same", None, 0.0),) and not cp.wp.pre_base and cp.steps[0]["name"].endswith("grasp")
-    g = rec["grasp"]
-    assert not rec.get("refused"), rec.get("refused")
-    assert [s["seg"] for s in rec["segments"]] == ["grasp"] and not any(s["nominal"]["viol"] for s in rec["segments"])
-    assert g["tcp_err_mm"] <= 10.0 and g["tcp_err_deg"] <= 2.0 and g["spec"]["side"] == "same"
-    assert g["base_pose_measured"] is not None and g["q_residual_inf"] < 0.05          # no pre-grasp base move: no nominal end pose
-    assert ep.grasped and ep.ctl.on and all(ep.d.eq_active[ep.weld_id[s]] for s in ("left", "right"))
-    # the NOMINAL hold is ep.q0, and the carry plan binds to what compile / Rule 1 key on
-    for s in ("left", "right"):
-        assert np.allclose(ep.q0[s], inp.q0[s], atol=1e-12)
-    cc = ep.closed_chain()
-    k_cert = CCP.inputs_for_world(TASK, w, cp.wp).key()
-    assert EX._plan_key_of(cc) == dict(geo_key=k_cert, a_plan=round(float(ep.a_plan), 6))
-    assert ep.world_plan is not None and tuple(ep.world_plan.base_dpose) == (0.0, 0.0, 0.0)          # NET_ZERO route: the planning world is the run world
-
-
-def test_no_boundary_read_after_grasp(pre_run):
-    ep, rec = pre_run["ep"], pre_run["rec"]
-    assert pre_run["reads"] == [] and ep._bread is None
-    assert "boundary_reads" not in rec and "boundary" not in rec
 
 
 # 11-21: the carry compile reads the measured `loaded:<task>/<cmd:g>` key of the END card (base_route.carry_tracking_margin); none is measured yet for this task.  SYNTHETIC TEST FIXTURE card

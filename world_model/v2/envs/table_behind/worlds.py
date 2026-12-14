@@ -1,4 +1,4 @@
-"""envs/table_behind/worlds.py -- the world list of the table-behind tasks (tray6_behind, box_behind, box_bookcase): the ONE list
+"""envs/table_behind/worlds.py -- the world list of the table-behind tasks (tray6_behind, box_behind, box_stand): the ONE list
 both methods run (same_worlds ours + theirs); two named single-world variants, `light` and `taskdef_default`.  SIMULATION ONLY.
 """
 from __future__ import annotations
@@ -39,16 +39,19 @@ def named_world(variant, task, *a, **kw):
 
 
 def behind_world(task, i, nominal=False):
-    """THE world list of the table-behind tasks, for BOTH methods (same_worlds ours + theirs): (seed, world) of world i of `task` (tray6_behind | box_behind | box_bookcase) =
-    probe._seed("e2e", base task, i) and task_world(base task, seed) (full prior box; box_behind: shelf=False), with the scene GEOMETRY drawn from
+    """THE world list of the carry tasks, for BOTH methods (same_worlds ours + theirs): (seed, world) of world i of `task` (a table-behind task or a fixed-base one) =
+    probe._seed("e2e", base task, i) and probe._world(base task, seed) (full prior box) with the task's world_kw (box_behind / box_stand: shelf=False), with the scene GEOMETRY drawn from
     geom_prior.GEOM_PRIOR (own rng: the contents draw is the same as nominal).  nominal=True = the fixed scene (test fixture): the geometry fields at their defaults."""
     from dataclasses import replace
     from world_model.v2.core import tasks as TK
     from world_model.v2.nero.base import geom_prior as GP
     bt = TK.fixed_task(task)
     seed = PR._seed("e2e", bt, i)
-    w = task_world(bt, seed)
-    w = replace(w, **dict(TK.task(task).world_kw)) if task in TK.TASKS else w
+    w = PR._world(bt, seed)
+    kw = dict(TK.task(task).world_kw) if task in TK.TASKS else {}
+    if "box_outer" in kw:                                           # the task fixes the box size: the drawn contents position is scaled into that box
+        kw["contents_xy"] = GP.fit_contents(w, kw["box_outer"])
+    w = replace(w, **kw)
     return seed, (w if nominal else GP.apply(w, GP.draw(task, i)))
 
 

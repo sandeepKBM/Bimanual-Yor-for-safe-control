@@ -18,7 +18,7 @@ CASES = [(p, g, 10.0) for p in ("none", "near_handle", "far_centre", "far_left",
 
 
 def one_v2(kw):
-    from world_model.v2.nero.pan import handle_grasp as H
+    from world_model.v2.backends.pan import handle_grasp as H
     tag = f"{kw['placement']}_L{round(kw['grasp_frac'] * 100)}" + (f"_R{kw['second_grip']}{round(kw['second_frac'] * 100)}" if "second_frac" in kw else "")
     out = Path(sys.argv[1]) / f"{'v3' if 'v3' in sys.argv else 'v2'}_{tag}.json"
     try:
@@ -30,7 +30,7 @@ def one_v2(kw):
 
 
 def one(case):
-    from world_model.v2.nero.pan import handle_grasp as H
+    from world_model.v2.backends.pan import handle_grasp as H
     p, g, f = case
     out = Path(sys.argv[1]) / f"{p}_{g}{'' if g == 'servo' else int(f * 10)}.json"
     try:

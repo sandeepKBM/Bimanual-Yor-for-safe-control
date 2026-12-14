@@ -13,7 +13,9 @@ Call order (every REQUEST charges the planning budget, RequestBudget(plan_budget
   6 set world        GeomWorld(gs, task, nominal, entity_geom=binding.entity_geom); compose(strict=True): a field without a reading -> geometry re-ask (charged)
   7 rounds           prompt.geo_round_prompt (charged): the reply is a plan, or "more" (probes / queries, at most MAX_GEO_ROUNDS such rounds)
   8 plan             the round's plan reply is the first plan; every rejection (schema / compile on the set / pre-grasp rows) is re-asked (propose.reask_rejected, charged)
-  9 run              probe_select.run_world with check_world = the set and closures built on the SET (static_cell_set, base command on the set, plan compile on the set)
+  9 run              runs/carry/hpp_carry.run_world (USER 2026-12-09 "HPP only"): the plan of step 8 was planned by HPP on the set's planning point world (proposer/compile.build_hpp); base-card rows, the static rows on
+                     the HPP samples (backends/hpp_static), the timed recheck, the recovery programs (planners/hpp_recovery), then the plan runs through executor.run_segments.  probe_select.run_world (Rule 1 / 2 / 4,
+                     escalation) is NOT on this path: hpp_static.ROWS_NOT_COVERED lists the rows that have no HPP counterpart yet.  The weigh probe IS on it (hpp_carry step 2b).
  10 record           outcome + refused_by + rows + requests + queries + call-backs; scoring is NOT here (run3_geo.py writes it after the world)
 The backend override (BR.use_backend(adapters.geom_world)) is entered once for steps 5-9 and restored in `finally`.
 
@@ -24,7 +26,6 @@ from __future__ import annotations
 
 import world_model.v2.core.base_box as BX
 import contextlib
-import dataclasses
 import hashlib
 import importlib
 import json
@@ -37,34 +38,43 @@ import numpy as np
 
 SCHEMA = "run3_geo/1"
 PHASES = ("pre", "geometry", "binding", "probes", "queries", "set_world", "rounds", "plan", "run")
-REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "err_table_missing", "missing_card", "request_cap", "proposer_error", "oracle_refused", "planner_refused", "grasp_unreachable", "facts_error", "compile", "planner", "pre_grasp_rows", "static",
-                 "base_cmd", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "grown_scene_inconsistent", "search_exhausted", "error")
+REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "geometry_degenerate", "err_table_missing", "missing_card", "request_cap", "proposer_error", "oracle_refused", "planner_refused", "grasp_unreachable", "facts_error", "compile", "planner", "pre_grasp_rows", "static",
+                 "base_cmd", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "grown_scene_inconsistent", "search_exhausted", "error",
+                 "hpp_timed_clearance", "hpp_error", "hpp_recovery_not_covered", "hpp_closed_chain", "hpp_obj_tilt", "hpp_joint_limit", "hpp_planned_path")
 MAX_PLAN_NOW = 1          # ASSUMED: a "more" reply after MAX_GEO_ROUNDS rounds is answered once with "reply with the plan now" (charged); another "more" refuses the world (proposer_error)
-ERR_DIR = Path(__file__).resolve().parents[2] / "nero" / "results" / "geom_noise_2026-11-19" / "fill_1120b"      # MEASURED error tables (n = 160 per field)
 NOISES = ("clean", "zed2i_lab")
 SOURCE = "measured"
 EXACT_TRUTH = None        # TEST-ONLY hook for GeoCfg.exact_readings: (m, d, sim entity name) -> {cx,cy,cz,sx,sy,sz,yaw} of the true scene; None in every real run (the loop source never reads the truth)
 
 
-def err_table_path(noise):
-    return ERR_DIR / f"halfwidth_{noise}.json"
+def scene_kind(task):
+    from world_model.v2.backends import geom_probe_run as GPR
+    return GPR.scene_kind(task)
+
+
+def err_table_path(noise, kind):
+    """the MEASURED error table of a scene kind (geom_probe_run.scene_kind): the furniture scene has its own study, the tray / pot / box scenes share one."""
+    from world_model.v2.core import results as R
+    return Path(R.GEOM_NOISE_STAND if kind == "stand" else R.GEOM_NOISE_SCENES) / f"halfwidth_{noise}.json"
 
 
 @dataclass
 class GeoCfg:
     spec: str                                 # "mock:geo" | "mock:geo:<variant>" | "claude:claude-sonnet-5-5:high"
     cache_dir: Path | str
+    task: str                                 # a registered carry task (core/tasks.TASKS); no default
     offline: bool = False
     noise: str = "clean"                      # "clean" | "zed2i_lab"
     noise_seed: int = 0                       # Run 3: base 1000 + world (ASSUMED: disjoint from the study seeds 0..3)
-    err_table: Path | str | None = None       # None -> err_table_path(noise)
+    err_table: Path | str | None = None       # None -> err_table_path(noise, scene kind)
     plan_budget: int = 8                      # USER 11-20
     callback_budget: int = 4                  # USER 11-20 (= propose.CALLBACK_BUDGET_MAX)
     callback_timeout_s: float = 300.0
     request_timeout_s: float | None = None    # per live request (None = the backend's default)
     out_dir: Path | str = "."
-    task: str = "box_bookcase"
     review_base_clearance_m: float | None = None   # DIAGNOSTIC ONLY (USER 11-23 "Search + review the 5 mm"): the base-move sweep clearance in place of CLEARANCE_MIN (5 mm ASSUMED); recorded
+    hpp_dir: Path | str | None = None         # where the HPP problems and their solution cache go (None -> <out_dir>/hpp); one folder per world: <hpp_dir>/<task>_w<ii>_<noise>.  The cache key is the problem's content, so a rerun on the same worlds is a cache hit
+    hpp_timeout_s: float | None = None        # override of the HPP solve timeout (None = planners/hpp_planner.run's own: the sum of the part budgets + the shortcut caps + 600 s)
     exact_readings: bool = False              # TEST-ONLY (never an env var, not a run3_geo flag): every Reading = the TRUE value, half-width 0, so the measured set is a point at the truth
 
 
@@ -73,6 +83,17 @@ class _Refuse(Exception):
         super().__init__(why)
         assert code in REFUSAL_CODES, code
         self.code, self.why, self.phase, self.extra = code, str(why), phase, extra
+
+
+def _last_rejection(rej, ref, reason, code, why, **extra):
+    """the refusal of a plan loop that ended on a rejected plan: it carries the cause of the LAST rejection.  A planner / grasp refusal (ref) or a checker reason that is a refusal code of its own
+    (reason=missing_card ...) gives the code; else `code`, with the rejection's text after `why`."""
+    if ref is not None:
+        return _Refuse(ref[0], ref[1], "plan", kind=ref[0], planner_reason=reason, **extra)
+    text = "; ".join(str(r) for r in rej["reasons"] if not str(r).startswith("reason="))
+    if reason in REFUSAL_CODES:
+        return _Refuse(reason, text, "plan", planner_reason=reason, **extra)
+    return _Refuse(code, f"{why}; the last rejection ({rej['stage']}): {text}", "plan", planner_reason=reason, **extra)
 
 
 def _sha(path):
@@ -89,8 +110,8 @@ def _grt(g):
 
 
 def _jsonable(x):
-    from world_model.v2.runs.carry import probe_select as PS
-    return PS.clean(x)
+    from world_model.v2.core.results import clean
+    return clean(x)
 
 
 def _num(v, nd=4):
@@ -115,6 +136,7 @@ class _Run:
         self.rng = np.random.default_rng(int(g.noise_seed))
         self.clouds = None
         self.probed = set()
+        self.err_missing = {}                     # (entity, field) -> dict(entity, field, target, reason="err_table_missing", table): a measured field whose target has no error-table entry (never a reading)
         self.rounds_used = 0
         self.nominal = CS.build_world(task)
         self.pre_cache = {}
@@ -139,25 +161,24 @@ class _Run:
     def start(self):
         from world_model.v2.backends import geom_probe_run as GPR
         from world_model.v2.backends import geom_bind as GB
-        from world_model.v2.runs.carry import probe_select as PS
         from world_model.v2.perception.carry import plan_images as PI
         from world_model.v2.runs.carry import box_score as BSC
         g, task, i = self.g, self.task, self.i
-        path = Path(g.err_table) if g.err_table else err_table_path(g.noise)
+        kind = GPR.scene_kind(task)
+        path = Path(g.err_table) if g.err_table else err_table_path(g.noise, kind)
         if not path.exists():
-            raise _Refuse("err_table_missing", f"error table {path} does not exist (noise {g.noise})", "pre")
-        self.errs, self.ns = GPR.err_table_from_study(path)
-        self.rec["geometry"]["err_table"] = dict(path=str(path), sha256=_sha(path), tag="MEASURED nero/results/geom_noise_2026-11-19 (worlds 0..49: IN-SAMPLE for Run 3)")
-        self.m, self.d = BSC._settled(self.world)                              # the TRUE scene, exactly as the photos show it (sim only: photos, segmentation, point clouds)
+            raise _Refuse("err_table_missing", f"error table {path} does not exist (noise {g.noise}, kind {kind})", "pre")
+        self.errs, self.ns = GPR.scene_tables(*GPR.err_table_from_study(path), kind)
+        self.rec["geometry"]["err_table"] = dict(path=str(path), sha256=_sha(path), kind=kind, tag="MEASURED runs/geom_noise_study (worlds 0..49: IN-SAMPLE)")
+        self.m, self.d = BSC._settled(self.world, task)                              # the TRUE scene, exactly as the photos show it (sim only: photos, segmentation, point clouds)
         pi = PI.render_views(task, i, "room4", Path(g.out_dir) / "photos" / f"w{i:02d}")
         self.paths, self.cams = list(pi.paths), list(pi.cameras)
         if len(self.paths) != 4 or not all(Path(p).exists() for p in self.paths):
             raise _Refuse("error", f"photos: {len(self.paths)} paths, cameras {self.cams}", "pre")
         self.rec["geometry"]["photos"] = dict(cameras=self.cams, paths=self.paths, size=list(pi.size), assumptions=_jsonable(pi.assumptions))
         self.views = GB.segmentation_views(self.m, self.d, self.world)
-        self.geom_ent = GB.sim_geom_map(self.m)
+        self.geom_ent = GB.sim_geom_map(self.m, task)
         self.be = self.PP.make_backend(g.spec, Path(g.cache_dir), g.offline, g.request_timeout_s)
-        self.PS = PS
 
     def geometry_phase(self):
         """steps 2-6: -> sets self.gs / binding / reply / gw (compose(strict) passed)."""
@@ -168,6 +189,7 @@ class _Run:
         self.phase = "geometry"
         prompt0 = PR.geo_first_prompt(task)
         prompt, kind = prompt0, "geometry"
+        prev_sig = None                                                # (missing pairs, measured pairs) of the previous geometry_missing round
         while True:
             self.phase = "geometry"
             res = self.ask(kind, prompt, self.paths)
@@ -196,6 +218,7 @@ class _Run:
             self.phase = "probes"
             self.run_probes(probes)
             self.build_gw()
+            self.check_degenerate()
             self.phase = "queries"
             self.answer_queries(queries)
             self.phase = "set_world"
@@ -215,6 +238,13 @@ class _Run:
                 self.rec["geometry"].setdefault("geometry_missing", []).append(dict(i=self.plan_bud.used, fields=miss, why=str(e)[:200]))
                 if not miss:                        # an uncovered scene box: the message names sim geoms, which never go to the model: refuse
                     raise _Refuse("geometry_missing", f"compose(strict): {e}", "set_world", model_visible=False)
+                sig = (frozenset(miss), frozenset(self.measured_pairs()))
+                if sig == prev_sig:                 # the re-ask added no reading and the missing set is unchanged: the probes re-run on the same stored clouds cannot give these fields, so another re-ask only burns the budget
+                    self.note_table_gaps(miss)
+                    named = self.missing_named(miss)
+                    raise _Refuse("geometry_missing", f"{len(miss)} (entity, field) pairs have no reading and the previous round (a re-ask) added none: {named}"[:560], "set_world",
+                                  model_visible=True, missing=[list(m) for m in miss], err_table_missing=[dict(v) for v in self.err_missing.values()], rounds=self.plan_bud.used)
+                prev_sig = sig
                 prompt, kind = PR.geo_rejection_prompt("geometry_missing", miss, prompt=prompt0, reply=text), "geometry_missing"
                 continue
             return
@@ -222,6 +252,40 @@ class _Run:
     def missing_pairs(self):
         from world_model.v2.core.geometry import FIELDS
         return [(n, f) for n, e in self.gs.entities.items() for f in FIELDS if e.fields[f].status != "ok"]
+
+    def measured_pairs(self):
+        from world_model.v2.core.geometry import FIELDS
+        return [(n, f) for n, e in self.gs.entities.items() for f in FIELDS if e.fields[f].status == "ok"]
+
+    def note_table_gaps(self, miss):
+        """a missing pair of a BOUND entity whose target has no error-table entry for that field can never get a reading (no half-width is invented), whether or not the probe derives a value for it
+        (the pot's crate cylinder: no cx / cy / sx / sy derived, none in its table): recorded as err_table_missing like a probe-time drop (note_err_missing)."""
+        items = []
+        for n, f in miss:
+            t = self.binding.targets.get(n)
+            if t is not None and f not in (self.errs.get(t) or {}):
+                items.append(dict(entity=n, field=f, target=t, reason="err_table_missing"))
+        self.note_err_missing(items)
+
+    def missing_named(self, miss):
+        """'entity.field' of each missing pair; a field the error table has no entry for says so (reason err_table_missing, the table)."""
+        out = []
+        for n, f in miss:
+            em = self.err_missing.get((n, f))
+            out.append(f"{n}.{f}" + (f" (err_table_missing: target {em['target']!r} not in {em['table']})" if em else ""))
+        return out
+
+    def check_degenerate(self):
+        """a carried-crate size whose interval reaches 0 refuses the world BY NAME (geometry_degenerate), before any query or spec builds the crate of the lower size (geom_world.require_positive_sizes).
+        A missing field is the geometry_missing path's business (re-ask)."""
+        from world_model.v2.backends import geom_world as GW
+        from world_model.v2.core import geometry as GM
+        try:
+            GW.require_positive_sizes(self.gw)
+        except GM.GeometryDegenerate as e:
+            raise _Refuse("geometry_degenerate", str(e), "probes", model_visible=True, fields=[[n, f, round(lo, 6), round(hi, 6)] for n, f, lo, hi in e.items])
+        except GM.GeometryMissing:
+            pass
 
     def build_gw(self):
         from world_model.v2.backends import geom_world as GW
@@ -256,7 +320,9 @@ class _Run:
             if self.g.exact_readings:
                 out = self._exact_scene(mapping, ent)
             else:
-                out = GPR.run_scene(self.m, self.d, self.world, self.gs, self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent)
+                nomiss = []
+                out = GPR.run_scene(self.m, self.d, self.world, self.gs, self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent, task=self.task, missing=nomiss)
+                self.note_err_missing(nomiss)
             self.probed.add(ent)
             parts = self.binding.report.get("parts", {})
             self.probed.update(next(([n] + ls for n, ls in parts.items() if ent == n or ent in ls), [ent]))   # the parts of a multi-part entity are measured by the same probe
@@ -267,6 +333,17 @@ class _Run:
         self.rec["geometry"]["readings"] = list(self.readings)
         return new
 
+    def note_err_missing(self, items):
+        """record (entity, field) readings the probe could not make for want of an error-table entry (backends/geom_probe_run.run_scene `missing`): in the record and, on a refusal, named in it."""
+        g = self.rec["geometry"]
+        tabs = [g["err_table"]["path"]] if "err_table" in g else []
+        for it in items:
+            key = (it["entity"], it["field"])
+            if key not in self.err_missing:
+                self.err_missing[key] = dict(it, table=tabs[0] if tabs else None, tables=tabs)
+        if self.err_missing:                                          # the key exists only when a field had no entry (records without a gap are byte-identical to the old ones)
+            g["err_table_missing"] = [dict(v) for v in self.err_missing.values()]
+
     def _exact_scene(self, mapping, ent):
         """TEST-ONLY (GeoCfg.exact_readings): run_scene on a scratch copy of the set (which fields / entities a probe would give), then write the TRUE value of each (entity, field) with half-width 0 into the real set."""
         import copy
@@ -274,11 +351,13 @@ class _Run:
         from world_model.v2.core import geometry as G
         if EXACT_TRUTH is None:
             raise RuntimeError("exact_readings needs geom_loop.EXACT_TRUTH (a TEST-ONLY hook (m, d, sim_name) -> dict of the 7 true fields) set by the caller; the loop source never reads the truth")
-        scratch = GPR.run_scene(self.m, self.d, self.world, copy.deepcopy(self.gs), self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent)
+        nomiss = []
+        scratch = GPR.run_scene(self.m, self.d, self.world, copy.deepcopy(self.gs), self.errs, noise=self.g.noise, rng=self.rng, mapping=mapping, n_table=self.ns, clouds=self.clouds, probe_entity=ent, task=self.task, missing=nomiss)
+        self.note_err_missing(nomiss)
         out = []
         for e, f, r0 in scratch:
             tb = EXACT_TRUTH(self.m, self.d, mapping[e])
-            t = float(tb[f])
+            t = float(tb["cz"]) + float(tb["sz"]) / 2 if f == G.TOP else float(tb[f])
             if f == "yaw":
                 t = (t + np.pi / 4) % (np.pi / 2) - np.pi / 4
             r = G.Reading(probe="exact_truth", value=t, err=0.0, guarantee="proof", noise_model="none (TEST-ONLY exact readings: the true value)", n=None, source="MODEL",
@@ -357,24 +436,26 @@ class _Run:
 
     # ------------------------------------------------------------------------------------------------------------------------------ step 8
     def geo_check(self, plan):
-        """compile on the SET (the backend override must be active) + the pre-grasp rows; raises schema.PlanRejected.  -> CompiledPlan.  The plan carries the MODEL's support names (canonical_plan maps them)."""
-        from world_model.v2.backends import grasp_rows as GR
+        """compile on the SET (the backend override must be active; HPP plans it, proposer/compile.build_hpp); raises schema.PlanRejected.  -> CompiledPlan.  The plan carries the MODEL's support names (canonical_plan maps them)."""
         from world_model.v2.core import geometry as GM
         from world_model.v2.proposer import schema as S
         from world_model.v2.proposer import prompt as PR
         from world_model.v2.proposer import compile as PC
-        from world_model.v2.runs.carry import behind_job as BJ
         try:
-            cp = PC.compile_plan(PR.canonical_plan(plan, self.gs), self.task, world=self.gw, cmd=BJ.CHECK_CMD)
+            cp = PC.compile_plan(PR.canonical_plan(plan, self.gs, self.task), self.task, world=self.gw, cmd=BX.ROUTE_CMD, hpp=self.hpp_opts())
         except GM.GeometryMissing:
             raise S.PlanRejected("compile", ["the geometry set lacks a field the checker needs for this plan (fields with status 'missing' or 'contradiction' in GEOMETRY STRUCTURE are unusable)"])
-        key = json.dumps(cp.wp.key_data(level=True), default=str)
-        if key not in self.pre_cache:
-            self.pre_cache[key] = GR.pre_records(self.gw, cp.wp, task=self.task)
-        bad = [r for r in self.pre_cache[key] if not r.get("admitted")]
-        if bad:
-            raise S.PlanRejected("pre_grasp_rows", [str(r.get("refusal"))[:400] for r in bad])
+        if cp.hpp is None:                       # a plan HPP did not plan has no run path (set-mode compile always sets it)
+            raise S.PlanRejected("planner", ["the compiled plan carries no HPP plan (a set-world compile plans with HPP: proposer/compile.build_hpp)", "reason=hpp_error"])
         return cp
+
+    def hpp_opts(self):
+        """options of the HPP solve of this world: its own folder under the HPP dir (problem.json + the solution cache keyed by the problem's content), the optional timeout override."""
+        base = Path(self.g.hpp_dir) if self.g.hpp_dir else Path(self.g.out_dir) / "hpp"
+        d = dict(out_dir=str(base / f"{self.task}_w{self.i:02d}_{self.g.noise}"))
+        if self.g.hpp_timeout_s is not None:
+            d["timeout_s"] = float(self.g.hpp_timeout_s)
+        return d
 
     def plan_phase(self, first, first_prompt):
         """the first plan = the round's reply; every rejection re-asked with propose.reask_rejected (charged, no cap but the budget).  -> (plan dict (model names), CompiledPlan, facts)."""
@@ -387,12 +468,12 @@ class _Run:
         system = PR.system(self.task)
         rejected, hist = [], []
         n = 0
-        last_ref = None
+        last_ref, last_reason = None, None
         d, prec = PP._finish("plan", self.task, self.g.spec, self.be, first.get("request_hash"), dict(cached=first.get("cached"), wall_s=first.get("wall_s")), first.get("wall_s") or 0.0, system,
                              first_prompt, None, first.get("text") or "", supports) if first.get("text") is not None else (dict(status="plan_rejected", stage="schema", reasons=[first.get("why")]), dict(reply_text=""))
         while True:
             n += 1
-            accepted, rej, last_ref = None, None, None
+            accepted, rej, last_ref, last_reason = None, None, None, None
             if d.get("status") != "ok":
                 rej = dict(stage=d.get("stage"), reasons=list(d.get("reasons") or []))
             else:
@@ -401,6 +482,7 @@ class _Run:
                 except S.PlanRejected as e:
                     rej = dict(stage=e.stage, reasons=list(e.reasons))
                     last_ref = PP._refusal_of(e)               # (kind, reason) when the planner refused (a PlanRefused in the cause chain), else None
+                    last_reason = _planner_reason(e.reasons)   # the planner's own name for it (reason=hpp_no_path | hpp_error | missing_card | hpp_unsupported_scene ...), kept in the refusal record
             if rej is None:
                 self.rec["plan"].update(reasks=len(rejected), rejected_attempts=_jsonable(hist))
                 return d, accepted, facts
@@ -411,24 +493,20 @@ class _Run:
             rejected.append(dict(plan=d, reply=prec.get("reply_text"), **rej))
             if sum(r["reply"] == prec.get("reply_text") for r in rejected) >= PP.MAX_IDENTICAL_REJECTED:
                 self.rec["plan"].update(reasks=len(rejected), rejected_attempts=_jsonable(hist))
-                if last_ref is not None:                       # USER 11-28: the last rejection was a planner / grasp refusal, so it is not a proposer error
-                    raise _Refuse(last_ref[0], last_ref[1], "plan", kind=last_ref[0])
-                raise _Refuse("proposer_error", f"the model returned an identical rejected reply {PP.MAX_IDENTICAL_REJECTED} times", "plan")
+                raise _last_rejection(rej, last_ref, last_reason, "proposer_error", f"the model returned an identical rejected reply {PP.MAX_IDENTICAL_REJECTED} times")
             t0 = time.time()
             try:
                 d, prec = PP.reask_rejected(self.task, rejected, facts, self.g.spec, str(self.g.cache_dir), self.g.offline, budget=self.plan_bud)
             except PP.RequestCapReached as e:
                 self.log.append(dict(i=self.plan_bud.used, kind="reask_rejected", wall_s=None, ok=False, why=str(e)[:200]))
                 self.rec["plan"].update(reasks=len(rejected), rejected_attempts=_jsonable(hist))
-                if last_ref is not None:                       # the cap ended a loop whose last rejection was a planner / grasp refusal: that refusal is the end
-                    raise _Refuse(last_ref[0], last_ref[1], "plan", kind=last_ref[0], which="plan")
-                raise _Refuse("request_cap", str(e), "plan", which="plan")
+                raise _last_rejection(rej, last_ref, last_reason, "request_cap", str(e), which="plan")
             except Exception as e:
                 self.log.append(dict(i=self.plan_bud.used, kind="reask_rejected", wall_s=round(time.time() - t0, 2), ok=False, why=f"{type(e).__name__}: {e}"[:300]))
                 self.rec["plan"].update(reasks=len(rejected), rejected_attempts=_jsonable(hist))
                 from world_model.v2.core.types import PlanRefused
                 if isinstance(e, PlanRefused):                 # oracle_refused: the mock oracle's own truth planner found no plan (not a model failure)
-                    raise _Refuse("oracle_refused", f"{type(e).__name__}: {e}", "plan", kind=PP.failure_kind(e))
+                    raise _Refuse("oracle_refused", f"{type(e).__name__}: {e}", "plan", kind=PP.failure_kind(e), planner_reason=e.info.get("reason"))
                 raise _Refuse("proposer_error", f"{type(e).__name__}: {e}", "plan")
             self.log.append(dict(i=self.plan_bud.used, kind="reask_rejected", wall_s=prec.get("wall_s"), ok=d.get("status") == "ok", request_hash=prec.get("request_hash"), cached=prec.get("cached")))
 
@@ -442,17 +520,17 @@ class _Run:
         goal = next((st.get("args", {}).get("support") for st in first.get("steps", []) if st.get("skill") == "place"), None)
         tried = []
         self.rec["plan"]["search"] = dict(grid=dict(premove=[list(p) if not isinstance(p, str) else p for p in MK.SEARCH_PREMOVE], lift_extra_m=list(MK.SEARCH_LIFT_EXTRA_M),
-                                                    stop_m=list(MK.SEARCH_STOP_M), max_checks=MK.SEARCH_MAX, tag="ASSUMED search grids"), goal_support=goal, tried=tried)
+                                                    max_checks=MK.SEARCH_MAX, tag="ASSUMED search grids"), goal_support=goal, tried=tried)
         for pm in MK.SEARCH_PREMOVE:
-            for lift, stop in MK.search_variants():
-                if pm == "table" and lift == MK.ORACLE_LIFT_EXTRA_M and stop == 0.0:
+            for lift in MK.search_variants():
+                if pm == "table" and lift == MK.ORACLE_LIFT_EXTRA_M:
                     continue                                                       # = the oracle's own plan, rejected above
                 if len(tried) >= MK.SEARCH_MAX:
                     raise _Refuse("search_exhausted", f"no admitted plan in {len(tried)} checks (SEARCH_MAX, ASSUMED); last: {tried[-1]['stage']}: {tried[-1]['why'][:200]}", "plan")
                 t0 = time.time()
-                knobs = dict(premove=pm if isinstance(pm, str) else list(pm), lift_extra_m=lift, stop_m=stop)
+                knobs = dict(premove=pm if isinstance(pm, str) else list(pm), lift_extra_m=lift)
                 try:
-                    text = json.dumps(MK.oracle_plan(self.task, self.i, goal, premove=pm, lift_extra=lift, stop_m=stop))
+                    text = json.dumps(MK.oracle_plan(self.task, self.i, goal, premove=pm, lift_extra=lift))
                     d = S.validate_reply(text, self.task, supports).to_dict()
                     d.update(task=self.task, plan_id=S.plan_id(d), proposer=dict(spec=self.g.spec, model="mock", reasoning=None, search=knobs))
                 except Exception as e:                                             # the truth planner cannot aim this offset (e.g. GraspUnreachable): drop the offset
@@ -464,78 +542,26 @@ class _Run:
                     why = "; ".join(str(r) for r in e.reasons)[:300]
                     tried.append(dict(knobs, stage=e.stage, why=why, wall_s=round(time.time() - t0, 2)))
                     if e.stage == "pre_grasp_rows" or "hold pose" in why:
-                        break                                                      # the grasp itself fails: no lift / stop change fixes it
+                        break                                                      # the grasp itself fails: no lift change fixes it
                     continue
                 tried.append(dict(knobs, stage="admitted", why="", wall_s=round(time.time() - t0, 2)))
                 self.rec["plan"]["search"]["admitted"] = knobs
                 return d, cp, facts
         raise _Refuse("search_exhausted", f"no admitted plan in the searched family ({len(tried)} checks)" + (f"; last: {tried[-1]['stage']}: {tried[-1]['why'][:200]}" if tried else ""), "plan")
 
-    def contexts(self, plan_pd, cp, facts):
-        """probe_select.Ctx with every closure built on the SET."""
-        from world_model.v2.backends import grasp_rows as GR
-        from world_model.v2.backends import contents_specs as CS
-        from world_model.v2.backends import base_envelope as BE
-        from world_model.v2.runs.carry import probe_select as PS
-        from world_model.v2.backends.carry import probe as P
-        from world_model.v2.backends.carry import carry_cert as CC
-        from world_model.v2.backends.carry import carry as CR
-        from world_model.v2.runs.carry import behind_job as BJ
-        from world_model.v2.runs.carry import same_worlds as SW
+    def run_hpp(self, plan_pd, cp):
+        """step 9: the HPP carry of this world (runs/carry/hpp_carry.run_world).  -> the run record `_map_run` reads."""
         from world_model.v2.core import tasks as TK
-        from world_model.v2.proposer import prompt as PR
-        from world_model.v2.proposer import escalate as ES
-        from world_model.v2.proposer import compile as PC
-        SW._init_worker()                                              # strict_claw=True on every CarryEpisode, as the same_worlds runs
-        task, gw, g = self.task, self.gw, self.g
-        bt = BJ.base_task(task)
-        wp0 = cp.wp
-        seed = P._seed("e2e", bt, self.i)
-        method = P.PROBE_METHOD
-        cal = P.load_calib(P.default_calib(method), method)["eps"]
-        eps_lo, eps_free = float(cal["EPS_LO"]), float(cal["EPS_FREE"])
-        ep = CR.CarryEpisode(self.world, m_hat=0.0, fric_comp=True, weld_solref=CC.WELD_STIFF, wp=wp0, base="swerve", goal_support=TK.task(task).goal_support)
-        ep.mark_contents("start")
-        slog = self.static_log
+        from world_model.v2.runs.carry import hpp_carry as HC
+        return HC.run_world(self.task, self.i, self.world, self.gw, cp, td=TK.task(self.task), static_log=self.static_log, plan_probes=HC.probe_ids(plan_pd))
 
-        def static(lo, hi, wp):
-            st = CC.static_cell(task, PS.round_out(lo, hi), gw, spec=CS.upper_spec(task, lo, hi, gw), wp=wp)
-            slog.append(st)
-            return st
 
-        def cmax(wp, tol=0.01):
-            lo, hi = P.prior_contents(bt)
-            refuse = lambda c: CC.static_cell(task, PS.round_out(c, c), gw, spec=CS.upper_spec(task, c, c, gw), wp=wp)["action"].startswith("refuse")
-            if refuse(lo):
-                return None
-            if not refuse(hi):
-                return hi
-            a, b = lo, hi
-            while b - a > tol:
-                c = 0.5 * (a + b)
-                a, b = (a, c) if refuse(c) else (c, b)
-            return a
-
-        def check(pl):
-            return self.geo_check(pl)
-
-        def at_cmd(pd, cmd):
-            return PC.compile_plan(PR.canonical_plan(pd, self.gs), task, world=gw, build=False, cmd=cmd).wp
-
-        def pre_rows(world, wp, t):
-            key = json.dumps(wp.key_data(level=True), default=str)
-            return self.pre_cache[key] if key in self.pre_cache else GR.pre_records(world, wp, task=t)
-
-        ch = ES.Channel(task, g.spec, str(g.cache_dir), bool(g.offline), budget=self.cb_bud, timeout_s=float(g.callback_timeout_s), facts=facts)
-        self.channel = ch
-        plan = cp.job_plan("refuse")
-        plan["plan_dict"] = plan_pd                                    # the MODEL's form (its own support names); compile paths canonicalise
-        plan["proposer"] = dict(spec=g.spec, cache=str(g.cache_dir), offline=bool(g.offline), budget=self.plan_bud, scene_facts=facts, callback=ch)
-        ctx = PS.Ctx(task=task, pt=bt, i=self.i, seed=seed, ep=ep, world=self.world, plan=plan, eps_lo=eps_lo, eps_free=eps_free, static=static, cmax=cmax, check=check, method=method, adaptive=True,
-                     behind=True, cmd=lambda lo, hi: BE.pick_command(task, CS.upper_spec(task, lo, hi, gw), None, SOURCE, world=gw),
-                     cmd_wp=lambda lo, hi, wp_: BE.pick_command(task, CS.upper_spec(task, lo, hi, gw), None, SOURCE, wp=wp_, world=gw),
-                     at_cmd=at_cmd, rows_json=BJ._rows_json, pre_rows=pre_rows, check_world=gw)
-        return ctx, ep
+def _planner_reason(reasons):
+    """the `reason=<name>` a compile rejection of stage "planner" carries (proposer/compile: f"reason={e.info.get('reason')}"); None when it has none."""
+    for r in reasons or ():
+        if str(r).startswith("reason="):
+            return str(r)[len("reason="):]
+    return None
 
 
 def _binding_summary(b):
@@ -582,7 +608,7 @@ def _rows_of(run, pre_cache, static_log):
 
 
 def _map_run(rec, run, ctx_plan_bud):
-    """probe_select's record -> outcome / refused_by / refusal."""
+    """the run record (runs/carry/hpp_carry.py) -> outcome / refused_by / refusal."""
     carried = "carry" in run
     res = run.get("result") or {}
     v2 = run.get("v2") or {}
@@ -610,7 +636,7 @@ def _map_run(rec, run, ctx_plan_bud):
     else:
         code = "error" if rb is None else str(rb)
     rec["outcome"] = "refused"
-    why = (run.get("decision") or {}).get("action") or run.get("refused") or run.get("reason") or run.get("outcome")
+    why = run.get("refused") or (run.get("decision") or {}).get("action") or run.get("reason") or run.get("outcome")
     rec["refusal"] = dict(code=code, why=str(why)[:400], phase="run", run_refused_by=rb)
     rec["refused_by"] = code
 
@@ -678,6 +704,8 @@ def run_world_geo(task, i, world_truth, gcfg: GeoCfg) -> dict:
                     rec["callbacks"] = [dict(error=repr(ex)[:200])]
             run = rec.get("run")
             rec["rows"] = _rows_of(run if isinstance(run, dict) else {}, r.pre_cache, r.static_log)
+            if isinstance(run, dict) and run.get("hpp"):
+                rec["hpp"] = _jsonable(run["hpp"])
         rec["wall_s"] = round(time.time() - t0, 1)
     return rec
 
@@ -701,26 +729,24 @@ def _go(r: _Run, rec):
         t0 = time.time()
         pd, cp, facts = r.plan_phase(first, first_prompt)
         t["plan_s"] = round(time.time() - t0, 1)
-        rec["plan"].update(final=_jsonable(pd), plan_key=getattr(cp, "plan_id", None), compiled_wp=_jsonable(cp.wp.key_data(level=True)))
+        rec["plan"].update(final=_jsonable(pd), plan_key=getattr(cp, "plan_id", None), compiled_wp=_jsonable(cp.wp.key_data(level=True)), planner=_jsonable(cp.planner))
         t0 = time.time()
         r.phase = "run"
-        ctx, ep = r.contexts(pd, cp, facts)
-        from world_model.v2.runs.carry import probe_select as PS
-        run = PS.run_world(ctx)
+        run = r.run_hpp(pd, cp)
         t["run_s"] = round(time.time() - t0, 1)
     rec["phases"] = t
     rec["run"] = _jsonable(run)
     n_log = len(rec["requests"]["plan"]["log"])
     extra = r.plan_bud.used - n_log
     if extra > 0:
-        rec["requests"]["plan"]["log"].append(dict(i=r.plan_bud.used, kind="run_reasks", n=extra, ok=True, note="Rule 2 / T2 / T4 re-asks made inside probe_select (detail in run.v2.reasks)"))
+        rec["requests"]["plan"]["log"].append(dict(i=r.plan_bud.used, kind="run_reasks", n=extra, ok=True, note="re-asks made after the plan loop"))
     _map_run(rec, run, r.plan_bud)
 
 
 def assumptions_list():
     from world_model.v2.backends import geom_bind as GB
     from world_model.v2.proposer import geo_schema as GSC
-    return ["geometry set under noise 'clean' (GeoCfg default) is a NEAR-POINT: half-width values 5.4e-6..7.0e-3 m, median 5.7e-5 m over the 85 field statistics of fill_1120b/halfwidth_clean.json (MEASURED); a pass there does not test an uncertain world (ASSUMED zero sensing noise)",
+    return ["geometry set under noise 'clean' (GeoCfg default) is a NEAR-POINT; a pass there does not test an uncertain world (ASSUMED zero sensing noise)",
             f"BIND_FRAC={GB.BIND_FRAC} ASSUMED", f"FULL_FRAC={GB.FULL_FRAC} ASSUMED", f"MIN_VIS_PX={GB.MIN_VIS_PX} ASSUMED",
             f"MAX_QUERIES_PER_ROUND={GSC.MAX_QUERIES_PER_ROUND} ASSUMED", f"MAX_GEO_ROUNDS={GSC.MAX_GEO_ROUNDS} ASSUMED", f"MAX_PLAN_NOW={MAX_PLAN_NOW} ASSUMED",
             "segmentation = privileged sim segmentation (ASSUMED stand-in for the robot's segmenter)",

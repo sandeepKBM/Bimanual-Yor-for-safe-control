@@ -1,4 +1,4 @@
-"""route-1126 audit items: required_end_pose frame, insert_m one source, path_clear = the plan's clearance rule, MIN_LINE_M one binding."""
+"""route-1126 audit items: required_end_pose frame, path_clear = the plan's clearance rule, MIN_LINE_M one binding."""
 import math
 import types
 
@@ -19,7 +19,7 @@ def _patch(monkeypatch, start, goal):
 
 
 def _ce(monkeypatch, start_yaw, off):
-    _patch(monkeypatch, (1.0, 2.0, start_yaw), dict(heading=start_yaw + math.pi, pre_xy=(-1.0, 0.5)))
+    _patch(monkeypatch, (1.0, 2.0, start_yaw), dict(heading=start_yaw + math.pi, goal_xy=(-1.0, 0.5)))
     w = types.SimpleNamespace(obj_xy=(1.3, 2.1))
     return np.array(BSW.required_end_pose(w, off)[:2])
 
@@ -49,14 +49,6 @@ def test_required_end_pose_off_xy_base_frame_docstring(monkeypatch):
     assert np.allclose(c, -R @ (R0 @ np.array([0.1, 0.0])))
 
 
-@pytest.mark.parametrize("name", ["box_bookcase", "box_bookcase_v2"])
-def test_insert_m_one_source(name):
-    t = TK.task(name)
-    kw = dict(t.world_kw)
-    w = types.SimpleNamespace(bc_dims=kw.get("bc_dims", ()))
-    assert CS.bc_dim(w, "insert_m") == t.insert_m
-    assert t.insert_m == (0.05 if name == "box_bookcase" else 0.0)
-
 
 def test_min_line_m_single_definition():
     import inspect
@@ -78,9 +70,9 @@ def test_path_clear_uses_plan_rule(monkeypatch):
     monkeypatch.setattr(BR, "query_tracking_margin", lambda task, cmds, card_path=None: (0.030, "MEASURED (test stand-in)", "test", 0.25))
     be = _BE(0.020)
     q = dict(skill="path_clear", args=dict(waypoints=[[0, 0, 0], [0.5, 0, 0]], carrying=True))
-    a = MQ.answer(q, "box_bookcase", be, "w")
+    a = MQ.answer(q, "box_stand", be, "w")
     assert a["status"] == "limit", a                                                           # 20 mm < 5 mm + card margin
     thr, _ = BR.sweep_threshold(be, a["rule"]["tracking_margin_m"])
     assert be.thr == thr == a["clearance_min_m"] and thr > 0.020 and a["rule"]["name"].startswith("base_route.check")
-    ok = MQ.answer(q, "box_bookcase", _BE(thr + 1e-4), "w")
+    ok = MQ.answer(q, "box_stand", _BE(thr + 1e-4), "w")
     assert ok["status"] == "ok"

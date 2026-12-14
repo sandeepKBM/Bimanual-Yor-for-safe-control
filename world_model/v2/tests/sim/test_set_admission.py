@@ -6,19 +6,16 @@ PYTHONPATH=. python -m pytest -q -p no:cacheprovider world_model/v2/adapters/tes
   * interval_spec raises on a set world
   * COM corners: the worst over the 8 corners is <= every corner AND <= every random point of the box (affine => proof under MODEL), for the tip row (synthetic masses) and the payload torque row
   * sweep(load_rides=False) honours load_margin for robot-vs-load pairs; load_margin = 0 is bit-identical
-  * grasp_capture: worst over members; None on the truth backend; grasp_rows routes hold_report through a set backend
 Data for the set-world tests: the scene-study records (test_geom_probe_fill_gate), skipped when absent.
 """
 import dataclasses
 import math
-import types
 
 import numpy as np
 import pytest
 
 from world_model.v2.backends import base_sweep as BSW
 from world_model.v2.backends import contents_specs as CS
-from world_model.v2.backends import grasp_rows as GRR
 from world_model.v2.backends import static_admission as SA
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.carry import probe as PR
@@ -144,7 +141,7 @@ def test_worst_row_never_passes_where_a_member_fails():
 
 # ------------------------------------------------------------------------------------------------------------------------------ static_cell_set (stubbed member admissions)
 def _member_dict(label, action, a_admit, ok=True, sm=0.01):
-    return dict(task="box_bookcase", cell=[0.5, 4.0], contents_m=[0.5, 4.0], action=action, a_admit=a_admit, a_open=9.0, u_nom=0.5, worst_nom={}, u_one_nom=0.5, worst_one={}, T_cap=None,
+    return dict(task="box_stand", cell=[0.5, 4.0], contents_m=[0.5, 4.0], action=action, a_admit=a_admit, a_open=9.0, u_nom=0.5, worst_nom={}, u_one_nom=0.5, worst_one={}, T_cap=None,
                 rows={"carry": {"torque_payload": dict(ok=ok, guarantee="proof under MODEL")}, "release": {"support_dest": dict(ok=True, margin_m=sm, guarantee="proof under MODEL")}})
 
 
@@ -159,16 +156,16 @@ def test_static_cell_set_takes_the_worst_member(monkeypatch):
     monkeypatch.setattr(SA, "_admit_one", lambda task, cell, gw, sp, path, planner, wp=None, pw=None: _member_dict(sp, *verdicts[sp[5:]]))
     monkeypatch.setattr(BR, "default_backend", lambda: GW)
     spec = OB.boxed(0.5, 4.0)
-    out = SA.static_cell_set("box_bookcase", (0.5, 4.0), object(), spec, None, "closed_chain")
+    out = SA.static_cell_set("box_stand", (0.5, 4.0), object(), spec, None, "hpp")
     assert out["a_admit"] == 0.4 and out["set"]["worst_member"] == "v2" and out["set"]["guarantee"] == "sampled" and out["set"]["n_members"] == 4
     assert "sampled" in out["rows"]["carry"]["torque_payload"]["guarantee"] and "worst member v2" in out["rows"]["carry"]["torque_payload"]["guarantee"]
     # one member refuses -> the set refuses
     verdicts["v1"] = ("refuse", None)
-    assert SA.static_cell_set("box_bookcase", (0.5, 4.0), object(), spec, None, "closed_chain")["action"] == "refuse"
+    assert SA.static_cell_set("box_stand", (0.5, 4.0), object(), spec, None, "hpp")["action"] == "refuse"
     # one member's row fails while another has the lowest a_admit -> the failing member is the worst
     verdicts.update(v1=("two arms", 1.0))
     monkeypatch.setattr(SA, "_admit_one", lambda task, cell, gw, sp, path, planner, wp=None, pw=None: _member_dict(sp, *verdicts[sp[5:]], ok=(sp != "spec_v3")))
-    o = SA.static_cell_set("box_bookcase", (0.5, 4.0), object(), spec, None, "closed_chain")
+    o = SA.static_cell_set("box_stand", (0.5, 4.0), object(), spec, None, "hpp")
     assert o["set"]["worst_member"] == "v3" and o["rows"]["carry"]["torque_payload"]["ok"] is False
 
 
@@ -177,22 +174,19 @@ def test_admit_static_routes_by_world_kind(monkeypatch):
     monkeypatch.setattr(SA, "static_cell_set", lambda *a, **k: called.append("set") or {"set": 1})
     monkeypatch.setattr(SA, "_admit_one", lambda *a, **k: called.append("one") or {"one": 1})
     monkeypatch.setattr(CS, "is_set_world", lambda w: w == "SET")
-    assert SA.admit_static("t", (0, 1), "SET", None, None, "closed_chain") == {"set": 1}
-    assert SA.admit_static("t", (0, 1), "TRUTH", None, None, "closed_chain") == {"one": 1} and called == ["set", "one"]
+    assert SA.admit_static("t", (0, 1), "SET", None, None, "hpp") == {"set": 1}
+    assert SA.admit_static("t", (0, 1), "TRUTH", None, None, "hpp") == {"one": 1} and called == ["set", "one"]
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ set worlds (the scene study)
-try:
-    from world_model.v2.adapters.tests import test_geom_probe_fill_gate as FG
-    _REC = next((r for r in FG.RECS if r["noise"] == "zed2i_lab" and r["seed"] == 0 and r["world"] == 2), None) if FG.STUDY is not None else None
-except Exception:      # pragma: no cover
-    FG, _REC = None, None
+from world_model.v2.tests.fast import stand_study as ST  # noqa: E402
+_REC = next((r for r in ST.RECS if r["noise"] == "zed2i_lab" and r["seed"] == 0 and r["world"] == 2), None)
 needs_study = pytest.mark.skipif(_REC is None, reason="scene-study runs/ not found")
 
 
 @pytest.fixture(scope="module")
 def gw():
-    return FG.GW.GeomWorld(FG._set_from(_REC), FG.TASK)
+    return ST.gw(_REC)
 
 
 @needs_study
@@ -204,7 +198,7 @@ def test_interval_spec_raises_on_a_set_world(gw):
 
 @needs_study
 def test_com_offset_hw_and_vertex_specs_of_a_set(gw):
-    c = FG.GW.geo_bounds(gw)["crate"]
+    c = ST.GW.geo_bounds(gw)["crate"]
     r = 0.5 * math.hypot(c["size_hi"][0], c["size_hi"][1])
     hw = CS.com_offset_hw(gw)
     assert np.allclose(hw, (c["pos_hw"][0] + r * c["yaw_hw"], c["pos_hw"][1] + r * c["yaw_hw"], c["z_hw"]))
@@ -220,9 +214,9 @@ def test_com_offset_hw_and_vertex_specs_of_a_set(gw):
     for lab, _, sp, sh in mem:
         assert np.allclose(sp.empty_com - base[lab.split("|")[0]].empty_com, sh) and sp.com_offset_hw == (0.0, 0.0, 0.0)      # the corner is applied to the vertex spec
     up = CS.upper_spec("box", 0.5, 4.0, gw)
-    assert up.com_offset_hw == hw and abs(up.empty_com[2] - FG.GW.grown_world(gw).box_outer[2] / 2) < 1e-12
+    assert up.com_offset_hw == hw and abs(up.empty_com[2] - ST.GW.grown_world(gw).box_outer[2] / 2) < 1e-12
     with pytest.raises(ValueError):
-        CS.vertex_specs("box", 0.5, 4.0, FG.GW.point_world(gw))                # a sim world is not a set
+        CS.vertex_specs("box", 0.5, 4.0, ST.GW.point_world(gw))                # a sim world is not a set
 
 
 @needs_study
@@ -260,31 +254,3 @@ def test_sweep_load_margin_static_load(tray_world):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ grasp rows (stubbed backend)
-def test_hold_report_routes_through_a_set_backend():
-    calls = []
-    NH = types.SimpleNamespace(hold_report=lambda w, grasp=None, base_pose=None: calls.append("NH") or dict(ok=True))
-    set_be = types.SimpleNamespace(hold_report=lambda w, grasp=None, base_pose=None: calls.append("set") or dict(ok=False))
-    assert GRR._hold_report(set_be, NH, "w", None, (0, 0, 0)) == dict(ok=False)
-    assert GRR._hold_report(types.SimpleNamespace(), NH, "w", None, (0, 0, 0)) == dict(ok=True) and calls == ["set", "NH"]
-
-
-def test_grasp_capture_is_none_on_the_truth_backend():
-    assert GRR.grasp_capture(BSW, "wpl", None) is None
-
-
-def test_grasp_capture_worst_member(monkeypatch):
-    dists = [0.020, 0.012, 0.0031, 0.018]
-    be = types.SimpleNamespace(members=lambda w: list(range(len(dists))), hold_q=lambda w, g: {"left": np.zeros(7), "right": np.zeros(7)})
-    seen = []
-    monkeypatch.setattr(BSW, "start_pose", lambda mw: (0.0, 0.0, 0.0))
-
-    def fake_sweep(mw, poses, **kw):
-        seen.append(kw)
-        return dict(min_dist=dists[mw], worst=dict(pair=["claw", "tab"]))
-    monkeypatch.setattr(BSW, "sweep", fake_sweep)
-    row = GRR.grasp_capture(be, "wpl", None)
-    assert row["name"] == "grasp_capture" and row["ok"] is False and row["guarantee"] == "sampled" and row["n"] == 4
-    assert row["margin"] == pytest.approx(0.0031 - GRR.CAPTURE_MARGIN_M) and row["worst"]["member"] == 2
-    assert all(k["load_rides"] is False and k["claw_frac"] == 1.0 and k["skip_pair"] is not None for k in seen)
-    dists[:] = [0.020, 0.012, 0.0081, 0.018]
-    assert GRR.grasp_capture(be, "wpl", None)["ok"] is True

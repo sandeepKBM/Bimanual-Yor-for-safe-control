@@ -2,9 +2,9 @@
 Moved unchanged from pan/tests/test_cert_runtime.py except the skipif markers (is_nyu() no longer exists); not collected (archive/conftest.py)."""
 import pytest
 
-from world_model.v2.nero.pan import segments as S
-from world_model.v2.nero.pan.cert import backups as BK
-from world_model.v2.nero.pan.cert import runtime as RT
+from world_model.v2.backends.pan import segments as S
+from world_model.v2.backends.pan.cert import backups as BK
+from world_model.v2.runs.pan.cert import runtime as RT
 
 NOMINAL = dict(placement="none", hidden_mass=None, perturb=dict(dx=0.0, dy=0.0, yaw_deg=0.0, mu_scale=1.0))
 

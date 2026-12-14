@@ -54,7 +54,7 @@ echo "ready $(date -Is)"; nvidia-smi --query-gpu=index,memory.used --format=csv,
 cd $REPO
 for PV in $PROMPTS; do
   SUF=$([ $PV = v1 ] && echo "" || echo "_$PV")
-  PYTHONPATH=$REPO $PY -m world_model.v2.vlm.contents_eval ask --endpoint http://127.0.0.1:$PORT/v1 --model $MID \
+  PYTHONPATH=$REPO $PY -m world_model.v2.proposer.vlm.contents_eval ask --endpoint http://127.0.0.1:$PORT/v1 --model $MID \
     --records $REC --out $OUT/answers_$NAME$SUF.jsonl --thinking $THINK --max-tokens $MAXTOK --prompt $PV
   echo "ask $PV exit $? $(date -Is)"
 done

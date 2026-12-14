@@ -1,5 +1,5 @@
 """adapters/model_query.py (11-20, task C1): the model-query skills answer from the checker's own model; never raise; the truth backend is blocked in geometry mode.
-Truth backend = adapters/base_sweep on box_bookcase worlds 0-9 (CPU, several minutes: one IK solve per world).  Set-backend logic uses a tiny fake set backend with a stubbed hold."""
+Truth backend = adapters/base_sweep on box_stand worlds 0-9 (CPU, several minutes: one IK solve per world).  Set-backend logic uses a tiny fake set backend with a stubbed hold."""
 import pytest
 
 from world_model.v2.backends import model_query as MQ
@@ -10,7 +10,7 @@ from world_model.v2.core.geometry import GeometryMissing
 
 from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_module  # noqa: E402,F401
 
-TASK = "box_bookcase"
+TASK = "box_stand"
 _W = {}
 
 
@@ -108,12 +108,12 @@ def test_missing_field_is_missing(monkeypatch):
             return dict(xy=[0.0, 0.0])
 
         def sweep(self, *a, **k):
-            raise GeometryMissing("bookcase_l1_floor.cz has no reading")
+            raise GeometryMissing("counter2.cz has no reading")
 
     a = MQ.answer({"query": "reach_room", "object_pose": [0.3, 0.0, 0.0]}, TASK, NoField([]), "set", geometry_mode=True)
     assert a["status"] == "missing" and "sx" in a["why"]
     a = MQ.answer({"query": "path_clear", "waypoints": [[0, 0, 0], [0.1, 0, 0]], "carrying": True}, TASK, NoField([]), "set", geometry_mode=True)
-    assert a["status"] == "missing" and "bookcase_l1_floor" in a["why"]
+    assert a["status"] == "missing" and "counter2" in a["why"]
 
 
 def test_truth_backend_blocked_in_geometry_mode():

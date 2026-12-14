@@ -28,7 +28,7 @@ _kind_task = TK.of_kind          # a TaskDef of this CarryEpisode.task kind ("tr
 
 def _tops(world, goal_support=""):
     out = {k: float(getattr(world, f"{k}_top")) for k in ("counter", "shelf") if hasattr(world, f"{k}_top")}
-    if goal_support in ("counter2", "bookcase_l1"):      # table-behind (11-09): counter2 = same height as the counter; bookcase_l1 floor top = counter top (MODEL, nero/base/scene.support_tops_behind)
+    if goal_support == "counter2":      # table-behind (11-09): counter2 = same height as the counter (MODEL, nero/base/scene.support_tops_behind)
         from world_model.v2.backends.scenes import base_scene as BS
         out[goal_support] = float(BS.support_tops_behind(world)[goal_support]["top"])
     return out

@@ -8,7 +8,7 @@ Conventions (same as the MolmoSpaces houses so build/lift/nav/phase* code runs u
     visual geoms group 0/1, contype=conaffinity=0.  nav.build_occupancy-style rays use groups 3+4.
   * floor = one infinite plane at z=0 (group 4, like the house) + per-room coloured visual slabs.
   * ceiling-free; walls 2.8 m.  World frame: lab SW corner = (0, 0); +x runs lab -> corridor -> cafeteria.
-  * THOR objects come from the local pack (office/thor.py): textures stripped, collision = the pack's primitive colliders.
+  * THOR objects come from the local pack (backends/scenes/molmo_asset.py): textures stripped, collision = the pack's primitive colliders.
 Layout (interior, free space):  LAB x[0,8] y[0,6] | door1 x[8,8.2] y-centre 3.0 | CORRIDOR x[8.2,17.8] y[2,4] | door2 x[17.8,18]
 y-centre 3.0 | CAFETERIA x[18,28] y[-1,7].  Doorways are 1.10 m clear (hold footprint 0.774 m + 2x0.10 -> 0.974 m).
 """
@@ -21,7 +21,7 @@ from functools import lru_cache
 import numpy as np
 import mujoco
 
-from world_model.v2.backends.house.office import thor as T
+from world_model.v2.backends.scenes import molmo_asset as T
 from world_model.v2.backends.house.nav import DEFAULT_FP
 
 # --------------------------------------------------------------------------------------------------------- layout constants

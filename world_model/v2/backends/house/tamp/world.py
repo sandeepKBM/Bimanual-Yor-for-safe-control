@@ -154,7 +154,7 @@ def world_from_sim(sim, gk: GKConfig | None = None, shield_cfg=None, mass_frac: 
     pose = sim.pose() if robot_pose is None else robot_pose
     q0 = Conf("q_start", float(pose[0]), float(pose[1]), float(pose[2]), surface=None)
     docks = [(s.dock.x, s.dock.y) for s in surfaces.values()]
-    bel = build_belief(sim, shield_cfg, gk, fp=GM.FP, docks=docks)
+    bel = build_belief(sim, shield_cfg, gk, fp=GM.fixed_fp(), docks=docks)
     bel0 = bel.with_(people=(), people_vel=(), people_e_p=(), people_e_v=(), people_stale=())
     routes = [("out_route", tuple(tuple(map(float, p)) for p in sc.out_route))]
     if sc.back_route is not None:

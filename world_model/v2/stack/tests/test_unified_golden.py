@@ -1,5 +1,5 @@
 """golden equivalence (admit / support / payload / monitors / recoverable / check_goal) against stack/tests/golden/*.json.
-The fixture is written by a parallel agent (golden/make_golden.py); until admission.json etc. exist this test skips."""
+The fixture is frozen (golden/README.md); without admission.json etc. this test skips."""
 import pathlib
 
 import pytest

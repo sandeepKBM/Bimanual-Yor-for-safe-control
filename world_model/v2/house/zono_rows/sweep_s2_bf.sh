@@ -16,7 +16,7 @@ run() {  # run <mr> <lvl:0|1> <trk:0|1> <bf:0|1> <relax:uniform|selective>
   [ "$lvl" = 1 ] && args="$args --level"
   [ "$trk" = 1 ] && args="$args --track"
   [ "$bf" = 1 ] && args="$args --base-filter"
-  $PY -m world_model.v2.house.zono_rows.smoke_s2 run $args > $OUT/logs/${tag}.log 2>&1
+  $PY -m world_model.v2.runs.house.zono_rows.smoke_s2 run $args > $OUT/logs/${tag}.log 2>&1
   echo "done $tag rc=$?"
 }
 export -f run; export PY OUT

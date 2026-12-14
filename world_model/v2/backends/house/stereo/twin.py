@@ -2,8 +2,9 @@
 
 The teleop model has flat colours (no textures), so block matching has nothing to match.  The twin is the SAME model (same bodies, joints, mocap, equalities:
 state layout asserted equal to the sim's) compiled from a spec whose visual geoms carry a procedural speckle texture, plus the two ZED cameras.  It is built by
-running teleop.scene.build_rig unchanged with one hook: sim_common._patch_real_collision_geoms (called by build_rig on the FULL spec right before
-compile) is temporarily wrapped to texturise the spec and add the cameras.  No file of teleop/ or zed_demo/ is edited.
+running teleop.scene.build_rig unchanged with one hook: backends/house/arms.patch_collision (called by build_rig on the FULL spec right before compile, for
+BOTH arm kinds: Piper -> sim_common._patch_real_collision_geoms, NERO -> nero.adapters.patch_collision) is temporarily wrapped to texturise the spec and add
+the cameras.  (Hooking sim_common's function alone left the NERO twin untextured and without ZED cameras: the NERO build never calls it.)  No file of teleop/ or zed_demo/ is edited.
 
 tex modes
   'speckle'  every visual geom textured (the best case; what zed_demo / the flagship perception twin do)
@@ -81,17 +82,19 @@ def add_stereo_cams(spec: mujoco.MjSpec, cfg: StereoCfg):
 
 def build_twin_model(sim, cfg: StereoCfg | None = None) -> mujoco.MjModel:
     """compile the perception twin of a running TeleopSim (same rig arguments), assert the state layout equals the sim's."""
-    import sim_common
+    from world_model.v2.backends.house import arms as AR
     from world_model.v2.backends.house.teleop import scene as SC
     cfg = cfg or StereoCfg()
     tex_dir = OUT / "tex" / f"p{os.getpid()}"
     tex_dir.mkdir(parents=True, exist_ok=True)
-    orig = sim_common._patch_real_collision_geoms
+    orig = AR.patch_collision
+    calls = []
 
-    def hooked(spec):
-        orig(spec)
+    def hooked(arm, spec):
+        orig(arm, spec)
         texturize(spec, cfg.tex, tex_dir)
         add_stereo_cams(spec, cfg)
+        calls.append(arm.kind)
 
     m0 = sim.m
     has = lambda n: mujoco.mj_name2id(m0, mujoco.mjtObj.mjOBJ_BODY, n) >= 0
@@ -103,12 +106,13 @@ def build_twin_model(sim, cfg: StereoCfg | None = None) -> mujoco.MjModel:
         counter_at = wp["cafe_counter_pick"]
     if has("tp_desk"):
         desk_at = wp["lab_desk_place"]
-    sim_common._patch_real_collision_geoms = hooked
+    AR.patch_collision = hooked
     try:
         rig = SC.build_rig(sim.scene, info["spawn"][:2], info["yaw"], dt=info["dt"], with_people=sim.with_people, counter_at=counter_at, desk_at=desk_at,
                            cup=info["has_cup"], dynamic_base=info["dynamic_base"], finger_contact=info["finger_contact"])
     finally:
-        sim_common._patch_real_collision_geoms = orig
+        AR.patch_collision = orig
+    assert calls == [AR.desc_of(m0).kind], (calls, "the twin hook did not run exactly once for the arm kind of the sim: no textures / ZED cameras")
     m = rig.m
     for k in ("nq", "nv", "nmocap", "neq", "nbody", "ngeom"):
         assert getattr(m, k) == getattr(m0, k), (k, getattr(m, k), getattr(m0, k))

@@ -5,6 +5,8 @@ import types
 import numpy as np
 import pytest
 
+from world_model.v2.backends.carry import carry_cert as CC
+from world_model.v2.runs.probe_run import _rest_at_hold
 from world_model.v2.backends.carry import probe as PR
 
 
@@ -133,15 +135,17 @@ def test_claw_guard_equals_static_row_at_worst_com_and_is_below_it_elsewhere(tas
     """On the model's own lever split, the per-claw payload utilisation at any COM in P is <= the worst-COM row rung_torque_u, with equality at the worst
     COM (payload row binding).  So reading the per-claw loads can only admit what the row would admit at the TRUE COM; it is not weaker as long as the read
     is within EPS_CLAW + noise of the true claw load."""
-    env = PR._rest_envelope(task)
-    cap = PR.claw_cap_kg(task)
-    for L in (1.5, 2.5, 3.2):
-        c = L - PR.empty_mass(task)
-        u_row = PR.rung_torque_u(task, L)
-        vals = []
-        for pi in PR.OB.Contents(c, c, PR.interval_spec(task, *PR.prior_contents(task)).contents.P).pi_vertices():
-            u, det = env.u("p0", pi, np.zeros(3), "two_lever")
-            uc = max(PR.claw_u({s: v / PR.G for s, v in det["Fz"].items()}, cap), PR.rung_tau_u(task, L))
-            assert uc <= u_row + 1e-3
-            vals.append(uc)
-        assert max(vals) == pytest.approx(u_row, abs=1e-3)
+    w = CC.sample_world(task, (1.0, 1.0001), np.random.default_rng(3))
+    with _rest_at_hold(task, w, PR._episode(w)):
+        env = PR._rest_envelope(task)
+        cap = PR.claw_cap_kg(task)
+        for L in (1.5, 2.5, 3.2):
+            c = L - PR.empty_mass(task)
+            u_row = PR.rung_torque_u(task, L)
+            vals = []
+            for pi in PR.OB.Contents(c, c, PR.interval_spec(task, *PR.prior_contents(task)).contents.P).pi_vertices():
+                u, det = env.u("p0", pi, np.zeros(3), "two_lever")
+                uc = max(PR.claw_u({s: v / PR.G for s, v in det["Fz"].items()}, cap), PR.rung_tau_u(task, L))
+                assert uc <= u_row + 1e-3
+                vals.append(uc)
+            assert max(vals) == pytest.approx(u_row, abs=1e-3)

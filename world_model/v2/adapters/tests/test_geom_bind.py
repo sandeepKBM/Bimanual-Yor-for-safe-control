@@ -1,5 +1,5 @@
 """G4 (11-20): adapters/geom_bind.py -- the binder of the proposer's 2D boxes to the sim entities.  Synthetic segmentation views (no simulation) for the rules; one fresh render of a
-fixture world (stack/proposer/fixtures/geo_boxes/w04.json, subprocess, MUJOCO_GL osmesa unless set) for the real path.  No network."""
+fixture world (proposer/fixtures/geo_boxes_box_stand/w04.json, subprocess, MUJOCO_GL osmesa unless set) for the real path.  No network."""
 import json
 import os
 import subprocess
@@ -12,7 +12,7 @@ from world_model.v2.backends import geom_bind as GB
 from world_model.v2.backends import geom_probe_run as GPR
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
-GM = {0: "crate", 1: "counter", 2: "bookcase_mid", 3: "bookcase_top"}
+GM = {0: "crate", 1: "counter", 2: "board_low", 3: "board_high"}
 
 
 def _views(rects, labels=("a", "b")):
@@ -45,7 +45,7 @@ def _ok_reply():
 def test_bind_ok_and_scene_geom():
     b = GB.bind_from_views(_ok_reply(), _views(R), GM)
     assert b.refusal is None, b.refusal
-    assert b.targets == {"box": "crate", "table": "counter", "shelf": "bookcase_mid", "lid": "bookcase_top"}
+    assert b.targets == {"box": "crate", "table": "counter", "shelf": "board_low", "lid": "board_high"}
     assert "box" not in b.entity_geom and b.entity_geom["table"] == "counter"          # the carried crate has no scene geom entry
     assert GB.SCENE_GEOM["pan_table"] == "pan_table_top"
 
@@ -78,8 +78,7 @@ def test_split_one_entity_covers_two_objects():
     rep = _ok_reply()
     rep["entities"][2] = _ent("shelves", _both((150, 10, 280, 90)), ["goal_support"])            # one box over both boards
     rep["entities"].pop(3)
-    own = {s: s for s in GM.values()}                                                              # each sim entity its own assembly (the pre-11-22 rule); USER 11-22 default: mid + top are one bookcase
-    b = GB.bind_from_views(rep, _views(R), GM, assembly=own)
+    b = GB.bind_from_views(rep, _views(R), GM)
     assert b.refusal and b.refusal["kind"] == "split"
     assert b.refusal["items"][0] == dict(kind="split", entity="shelves", n_objects=2)
 
@@ -97,7 +96,7 @@ def test_uncovered_shows_photo_label_and_pixel_box_only():
     assert set(it) == {"kind", "photo", "box"} and it["photo"] in ("a", "b") and it["box"] == [200, 60, 280, 90]
     flat = json.dumps(b.refusal)
     assert not _has_float(b.refusal)                                                               # integers only: no metre
-    assert "bookcase_top" not in flat and "counter" not in flat                                    # no sim name
+    assert "board_high" not in flat and "counter" not in flat                                    # no sim name
 
 
 def test_role_entity_must_bind_and_carried_must_be_crate():
@@ -119,7 +118,7 @@ def test_not_seen_below_min_vis_is_not_uncovered():
     rep = _ok_reply()
     rep["entities"].pop(3)
     b = GB.bind_from_views(rep, _views(r), GM)
-    assert b.refusal is None and "bookcase_top" not in b.report["bound"] and b.report["visible_px"]["bookcase_top"]["a"] == 160
+    assert b.refusal is None and "board_high" not in b.report["bound"] and b.report["visible_px"]["board_high"]["a"] == 160
 
 
 def test_invalid_boxes_and_assumed_values():
@@ -133,7 +132,6 @@ def test_invalid_boxes_and_assumed_values():
 
 
 def test_probe_group_restricts_to_the_assembly():
-    assert set(GPR.probe_group("bookcase_mid")) == set(GPR.BOOK_ALL) and "counter" not in GPR.probe_group("bookcase_top")
     assert GPR.probe_group("crate") == ("crate", "counter") == GPR.probe_group("counter")
     assert GPR.probe_group("pan_table") == ("pan_table",)
     from world_model.v2.core import geometry as G
@@ -144,11 +142,15 @@ def test_probe_group_restricts_to_the_assembly():
 
 
 _LIVE = """
-import json, os, sys, importlib
-from world_model.v2.adapters import geom_bind as GB
-S = importlib.import_module("world_model.v2.nero.results.geom_noise_2026-11-19.study")
+import json, sys, mujoco
+from world_model.v2.backends import geom_bind as GB
+from world_model.v2.backends.scenes import base_scene as BS
+from world_model.v2.envs.table_behind import worlds as SM
 fx = json.load(open(sys.argv[1]))
-w, m, d = S._scene("box_bookcase", fx["world"])
+w = SM.behind_world("box_stand", fx["world"])[1]
+m = BS.build_spec(w).compile()
+d = mujoco.MjData(m)
+mujoco.mj_forward(m, d)
 b = GB.bind_entities(dict(entities=fx["entities"]), m, d, w)
 print("RESULT " + json.dumps(dict(refusal=b.refusal, targets=b.targets, entity_geom=b.entity_geom)))
 """
@@ -156,13 +158,10 @@ print("RESULT " + json.dumps(dict(refusal=b.refusal, targets=b.targets, entity_g
 
 @pytest.mark.skipif(os.environ.get("G4_SKIP_LIVE") == "1", reason="live render skipped")
 def test_bind_fixture_world4_live():
-    fx = os.path.join(ROOT, "world_model", "v2", "stack", "proposer", "fixtures", "geo_boxes", "w04.json")
-    if not os.path.exists(fx):
-        pytest.skip("fixture w04.json not generated")
+    fx = os.path.join(ROOT, "world_model", "v2", "proposer", "fixtures", "geo_boxes_box_stand", "w04.json")
     env = dict(os.environ, MUJOCO_GL=os.environ.get("MUJOCO_GL", "osmesa"), PYTHONPATH=ROOT, BIMANUAL_NO_NETWORK="1", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", NUMBA_NUM_THREADS="1")
     r = subprocess.run([sys.executable, "-c", _LIVE, fx], env=env, capture_output=True, text=True, timeout=900, cwd=ROOT)
     assert r.returncode == 0, r.stderr[-2000:]
     res = json.loads(next(l for l in r.stdout.splitlines() if l.startswith("RESULT "))[7:])
     assert res["refusal"] is None
-    assert res["targets"]["crate"] == "crate" and res["targets"]["counter"] == "counter" and "crate" not in res["entity_geom"]
-    assert res["entity_geom"]["pan_table"] == "pan_table_top" and len(res["targets"]) == 11
+    assert res["targets"] == {"crate": "crate", "counter": "counter", "counter2": "counter2"} and "crate" not in res["entity_geom"]

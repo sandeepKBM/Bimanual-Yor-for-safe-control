@@ -90,7 +90,7 @@ def _cyl(body, name, xy, r, z0, h, rgba, shape="cylinder"):
 def add_clutter(spec: mujoco.MjSpec, top: float):
     """extra desk_1 clutter (static): a bottle, a mug, a book, a pen cup, a box.  Returns {name: dict(kind, centre, half)} (GT, EVAL ONLY)."""
     from world_model.v2.backends.house.office import scene as S
-    from world_model.v2.backends.house.office import thor as T
+    from world_model.v2.backends.scenes import molmo_asset as T
     W = spec.worldbody
     gt = {}
     # tall bottle straight on the naive centre line of the delivery desk (the naive tray target (4.2, 5.36) lands on it)

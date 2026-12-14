@@ -1,15 +1,11 @@
-"""runtime fallbacks are never silent (B3-B9): make_backend auto -> mock, approach._top_height, carry planner dispatch, web capture, demo_runner.load_records, run3_geo.truth_in_set.
+"""runtime fallbacks are never silent (B3-B9): make_backend auto -> mock, approach._top_height, carry planner dispatch, web capture, run3_geo.truth_in_set.
 Synthetic inputs, no episodes."""
 import json
-import sys
 import types
 
 import pytest
 
 from world_model.v2.proposer.house.lang import backend as BK
-from world_model.v2.planners import approach as AP
-from world_model.v2.core.types import PlanRefused
-from world_model.v2.eval import demo_runner as DR
 
 
 # ---- B3
@@ -52,51 +48,17 @@ def test_mock_kind_has_no_marker():
 
 
 # ---- B4
-class _BE:
-    def __init__(self, sup=None, ob=None, sup_exc=False, ob_exc=False):
-        self.sup, self.ob, self.sup_exc, self.ob_exc = sup, ob, sup_exc, ob_exc
-
-    def supports(self, w):
-        if self.sup_exc:
-            raise KeyError("x")
-        return self.sup
-
-    def object_box(self, w):
-        if self.ob_exc:
-            raise KeyError("y")
-        return self.ob
-
-
-def test_top_height_ok():
-    be = _BE({"counter": dict(x=(0, 1), y=(0, 1), top=0.8)}, dict(half=[0.1, 0.1, 0.05]))
-    z, what = AP._top_height(be, None, [(0.5, 0.5)])
-    assert z == pytest.approx(0.9) and what == "object"
-
-
-@pytest.mark.parametrize("kw", [dict(sup_exc=True, sup={}, ob={"half": [0, 0, 0]}), dict(sup={}, ob_exc=True), dict(sup={}, ob_exc=True, sup_exc=False)])
-def test_top_height_refuses(kw):
-    with pytest.raises(PlanRefused) as ei:
-        AP._top_height(_BE(**kw), None, [(0.0, 0.0)])
-    assert ei.value.info["reason"] == "approach_geometry"
-
-
 # ---- B5/B6
 def test_carry_planner_dispatch_explicit():
+    """hpp (the only carry planner, USER 2026-12-09): the plain let-go retreat; the per-segment phase / backup tables do not exist for an HPP plan (its Segments carry them);
+    run_segments needs ep.hpp_plan."""
     from world_model.v2.backends.carry import carry as C
     ep = types.SimpleNamespace(planner="hpp", task="t", a_plan=None)
-    for fn in (C.CarryEpisode.retreat_phase, lambda e: C.CarryEpisode.segment_phases(e, "carry"), lambda e: C.CarryEpisode.backup_phases(e, "carry")):
-        with pytest.raises(ValueError):
-            fn(ep)
+    assert C.CarryEpisode.retreat_phase(ep)[0] == "retreat"
     with pytest.raises(ValueError):
-        C.run_segments(types.SimpleNamespace(), {})
-    with pytest.raises(ValueError):
+        C.CarryEpisode.segment_phases(ep, "carry")
+    with pytest.raises(RuntimeError, match="no plan on the episode"):
         C.run_segments(types.SimpleNamespace(planner="hpp"), {})
-
-
-def test_scripted_retreat_and_record():
-    from world_model.v2.backends.carry import carry as C
-    ph = C.CarryEpisode.retreat_phase(types.SimpleNamespace(planner="scripted"))
-    assert ph[0] == "retreat"
 
 
 # ---- B7
@@ -112,28 +74,18 @@ def test_web_capture_fallback(tmp_path, monkeypatch):
         obj._capture(object())
 
 
-# ---- B8
-def test_load_records_counts_corrupt(tmp_path, capsys):
-    (tmp_path / "trials_shard0.jsonl").write_text('{"a": 1}\n{"a": 2\n\n{"a": 3}\nnot json\n')
-    c = {}
-    recs = DR.load_records(tmp_path, c)
-    assert [r["a"] for r in recs] == [1, 3] and c["n_corrupt"] == 2 and c["corrupt"] == ["trials_shard0.jsonl:2", "trials_shard0.jsonl:5"]
-    assert "corrupt" in capsys.readouterr().out
-    assert len(DR.load_records(tmp_path)) == 2
-
-
 # ---- B9
 def test_truth_in_set_unmatched(monkeypatch):
     from world_model.v2.runs.carry import run3_geo as R3
     from world_model.v2.runs.carry import box_score as BSC
     from world_model.v2.perception.carry import geom_probe as GP
-    monkeypatch.setattr(BSC, "_settled", lambda w: (None, None))
+    monkeypatch.setattr(BSC, "_settled", lambda w, task=None: (None, None))
     monkeypatch.setattr(GP, "true_box", lambda m, d, sim: {"x": 0.5} if sim == "a" else (_ for _ in ()).throw(KeyError(sim)))
     rec = dict(geometry=dict(binding=dict(targets={"A": "a", "C": "c"}), set=dict(entities=[
         dict(name="A", fields={"x": dict(set=[0, 1])}),
         dict(name="B", fields={"x": dict(set=[0, 1])}),
-        dict(name="C", fields={"x": dict(set=[0, 1])})])), world=0)
-    t = R3.truth_in_set(rec, None)
+        dict(name="C", fields={"x": dict(set=[0, 1])})])), world=0, task="box_stand")
+    t = R3.truth_in_set(rec, None, "box_stand")
     assert t["A.x"] is True and t["B.x"] is None and t["C.x"] is None
     assert t["_n_unmatched"] == 2 and t["_unmatched"] == ["B", "C"]
     sc = R3.add_scoring(rec, None)["scoring"]

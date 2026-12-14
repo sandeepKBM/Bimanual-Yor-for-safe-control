@@ -1,4 +1,4 @@
-"""adapters/exact_torque.py -- exact inverse-dynamics torque row of a planned ClosedChainPlan (checker step K10).  SIMULATION ONLY.
+"""backends/exact_torque.py -- exact inverse-dynamics torque row of a planned two-arm path (checker step K10).  SIMULATION ONLY.
 
 OPT-IN: nothing registers or calls this module (decisions D5 torque model / split and D8 object rotation are open with the user).  The legacy
 quasi-static row stays checks/payload.torque_row over nero/contents/envelope.Envelope.
@@ -266,7 +266,7 @@ def _grip_mass(m):
 # ----------------------------------------------------------------------------------------------------------------------- public API
 def exact_torque_row(plan, contents_box, pieces=None, split="legacy", *, empty_mass=None, empty_com=None, empty_inertia=None, rot=None, o_ref=None,
                      tau_limit=None, name=NAME) -> Row:
-    """exact-ID torque row over every sample of every piece of a closed_chain plan (module docstring: model, split, contents outer box).
+    """exact-ID torque row over every sample of every piece of a plan (module docstring: model, split, contents outer box).
     contents_box: ObjectSpec (preferred) or Contents (+ empty_mass=, empty_com=).  empty_inertia: 3x3 inertia of the EMPTY object about o, object frame
     (GUESS: default zeros, ObjectSpec has none; only matters when rot is given).  rot: {piece: (R (n,3,3), omega (n,3), alpha (n,3))} object rotation per
     sample (default: the plan holds the tool orientation, so R = I, omega = alpha = 0 -- D8).  -> Row(name, ok iff u <= payload.U_ADMIT, margin = U_ADMIT - u)."""

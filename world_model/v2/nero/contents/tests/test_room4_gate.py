@@ -1,13 +1,13 @@
 """Owner gate (11-19): the four lab cameras of the room (`room4` mode of nero/contents/plan_images.py; USER 11-19: lab-fixed sensors allowed,
-Codex gets their RGB photos, no scene numbers; design note docs/status/geometry_probe_design_2026-11-19.md §3).  Task = box_bookcase (USER 11-19:
+Codex gets their RGB photos, no scene numbers; design note docs/status/geometry_probe_design_2026-11-19.md §3).  Task = box_stand (USER 11-19:
 the fixed-base box scene is dropped).  SIMULATION ONLY, no network.
 PYTHONPATH=. MUJOCO_GL=osmesa python -m pytest -q world_model/v2/nero/contents/tests/test_room4_gate.py   (or MUJOCO_GL=egl on a free GPU)
 
 Checks, built independently of the module's renderer:
   1. work area = xy box of the static scene (world-body geoms, no planes), computed here; room = that box + ROOM_MARGIN_M on every side;
      four labels in order, each camera at the middle of its own wall at ROOM_CAM_H_M, all aimed at the work-area centre at counter height;
-  2. render_views(box_bookcase, 2, room4): four distinct images of ROOM_SIZE, deterministic, the room4 note, ASSUMED tags, no ZED mount claimed;
-  3. what each camera sees (segmentation pass, own camera construction from pos / look_at): the crate is visible in every photo, the bookcase in
+  2. render_views(box_stand, 2, room4): four distinct images of ROOM_SIZE, deterministic, the room4 note, ASSUMED tags, no ZED mount claimed;
+  3. what each camera sees (segmentation pass, own camera construction from pos / look_at): the crate is visible in every photo, the goal stand in
      every photo; the hidden contents in none (no hidden truth in the images);
   4. room4 refuses a fixed-base task.
 Owner check 11-19 (not a test: renderer-dependent hashes): the zed / zed+look / zed+wrist images are byte-identical to the pre-edit module (CPU osmesa)."""
@@ -27,7 +27,7 @@ from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.perception.carry import plan_images as PI
 from world_model.v2.backends.scenes import contents as SC
 
-TASK, I = "box_bookcase", 2
+TASK, I = "box_stand", 2
 LABELS = ["room_front", "room_left", "room_back", "room_right"]
 MIN_PX = 100                # ASSUMED (this gate): "visible" = at least 100 pixels of the body at ROOM_SIZE
 
@@ -61,7 +61,7 @@ def _work_area(m, d):
 def test_layout(scene):
     w, m, d = scene
     lo, hi = _work_area(m, d)
-    assert lo == pytest.approx([-2.45, -0.77], abs=0.02) and hi == pytest.approx([0.80, 0.37], abs=0.02), (lo, hi)   # the bookcase scene, world 2
+    assert lo == pytest.approx([-1.576, -0.728], abs=0.005) and hi == pytest.approx([0.576, 0.309], abs=0.005), (lo, hi)   # the two-stand scene, nominal
     cams = PI.room4_cameras(m, d, w)
     assert [c["label"] for c in cams] == LABELS
     cx, cy = 0.5 * (lo + hi)
@@ -106,7 +106,7 @@ def test_seen_and_hidden(scene):
     m.vis.global_.fovy = PI.ROOM_FOVY_DEG
     body = lambda name: {g for g in range(m.ngeom) if m.body(int(m.geom_bodyid[g])).name == name}
     crate, hidden = body("obj"), body("contents")
-    shelf = {g for g in range(m.ngeom) if m.geom(g).name.startswith("bookcase")}
+    shelf = {g for g in range(m.ngeom) if m.geom(g).name.startswith("counter2")}
     assert crate and hidden and shelf
     m.vis.quality.offsamples = 0     # segmentation ids must not be blended: with the default 4x MSAA, EGL averages id colours at edges (11-19: 1 'contents' px on room_back; 81/81 sub-pixel ray casts hit tab_left)
     r = mujoco.Renderer(m, H, W)
@@ -126,15 +126,15 @@ def test_seen_and_hidden(scene):
             seg = r.render()
             ids, isgeom = seg[..., 0], seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM)
             n = lambda S: int((np.isin(ids, list(S)) & isgeom).sum())
-            counts[c["label"]] = dict(crate=n(crate), bookcase=n(shelf), contents=n(hidden))
+            counts[c["label"]] = dict(crate=n(crate), stand=n(shelf), contents=n(hidden))
     finally:
         r.close()
     for lab in LABELS:
         c = counts[lab]
         assert c["contents"] == 0, (lab, counts)
-        assert c["crate"] >= MIN_PX and c["bookcase"] >= MIN_PX, (lab, counts)
+        assert c["crate"] >= MIN_PX and c["stand"] >= MIN_PX, (lab, counts)
 
 
-def test_room4_refuses_fixed_task(tmp_path):
-    with pytest.raises(ValueError):
-        PI.render_views("box", 0, "room4", tmp_path)
+def test_room4_refuses_a_task_without_a_drawn_scene(tmp_path):
+    with pytest.raises((KeyError, ValueError)):
+        PI.render_views("pan_pinch", 0, "room4", tmp_path)

@@ -7,7 +7,7 @@ OUT=$B/runs4
 until [ -f $B/runs3/_SWEEP3_DONE ]; do sleep 10; done
 run() { name=$1; shift
   [ -f $OUT/$name/_DONE ] && return
-  $PY -m world_model.v2.tray_rep.wrongpoint.run_cell --cell $name --n-eps 600 --workers 12 --out $OUT "$@" && touch $OUT/$name/_DONE; }
+  $PY -m world_model.v2.runs.tray_rep.wrongpoint.run_cell --cell $name --n-eps 600 --workers 12 --out $OUT "$@" && touch $OUT/$name/_DONE; }
 LOW="--mu-range 5e-4,1.5e-3"
 run lowJ_e0.25_wr3-4        --I 0.99 --eps-scale 0.25 --wrong 3,4 $LOW
 run lowK_e0.25_wr2-3_a0.5   --I 0.99 --eps-scale 0.25 --wrong 2,3 --auth 0.5 $LOW

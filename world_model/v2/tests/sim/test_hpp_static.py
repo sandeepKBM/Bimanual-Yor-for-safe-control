@@ -6,47 +6,33 @@
   samples   path_samples on a 3-part synthetic plan at the hold arms: shared boundary keys, offsets 0 (the arms do not move), disp = the crate move
 """
 import numpy as np
+import pytest
 
 from world_model.v2.backends import base_sweep as BSW
 from world_model.v2.backends import hpp_static as HS
 from world_model.v2.backends.carry import probe as PR
-from world_model.v2.core.worlds import objects as OB
 from world_model.v2.envs.table_behind.worlds import behind_world
 
 BT = "box"
-TOL_U = 1e-4      # MODEL: the same envelope math on the same joint angles; the old rest pose's offsets come from the planned path (11-30: 1e-5)
-
-
 def _hold18(w):
     hq = BSW.hold_q(w)
     return np.r_[0.0, 0.0, 0.0, 0.0, hq["left"], hq["right"]]
 
 
-def test_rest_envelope_equals_closed_chain():
-    _, w = behind_world("box_bookcase", 0, nominal=True)
-    old = PR._rest_envelope(BT, world=w)
-    new = HS.rest_envelope(w, _hold18(w), np.eye(3), PR.interval_spec(BT, *PR.prior_contents(BT)))
-    P = PR.interval_spec(BT, *PR.prior_contents(BT)).contents.P
-    for M in (0.75, 2.0, 3.5, 5.25):
-        c = M - PR.empty_mass(BT)
-        uo, _ = old.worst(OB.Contents(c, c, P), ["p0"], 0.0, "two_lever")
-        un, _ = new.worst(OB.Contents(c, c, P), ["p0"], 0.0, "two_lever")
-        assert abs(uo - un) <= TOL_U, (M, uo, un)
-
-
 def test_rest_pose_override():
-    _, w = behind_world("box_bookcase", 0, nominal=True)
+    _, w = behind_world("box_stand", 0, nominal=True)
     env = HS.rest_envelope(w, _hold18(w), HS.rz(0.5), PR.interval_spec(BT, *PR.prior_contents(BT)))
-    u0 = PR.rung_torque_u(BT, 3.0, w)
+    with pytest.raises(ValueError, match="rest_envelope"):          # the HPP planner has no default rest pose (fail closed, USER 2026-12-09)
+        PR._rest_envelope(BT, world=w)
     with PR.rest_pose(env, "test"):
         assert PR._rest_envelope(BT, world=w) is env
-        PR.rung_torque_u(BT, 3.0, w)
-    assert PR._rest_envelope(BT, world=w) is not env
-    assert PR.rung_torque_u(BT, 3.0, w) == u0
+        assert PR.rung_torque_u(BT, 3.0, w) > 0
+    with pytest.raises(ValueError, match="rest_envelope"):          # the override is gone after the block
+        PR._rest_envelope(BT, world=w)
 
 
 def test_path_samples_structure():
-    _, w = behind_world("box_bookcase", 0, nominal=True)
+    _, w = behind_world("box_stand", 0, nominal=True)
     q = _hold18(w)
     parts = {n: np.tile(q, (k, 1)) for n, k in (("P1", 5), ("P2", 30), ("P3", 4))}
     rest = np.r_[0.38, -0.22, 0.82, 0.0, 0.0, 0.0, 1.0]

@@ -7,9 +7,9 @@ The proposer's geometry reply names entities and gives, per entity and per room 
     >= FULL_FRAC of them (G4 refinement, see FULL_FRAC);
   * across photos the sim entity's winning model entity must be the same one (else refusal "ambiguous");
   * a model entity that wins sim entities of more than one rigid ASSEMBLY is refused ("split"): the model must re-ask with one entity per object (USER 11-20: no auto-split).
-    USER 11-22 (option c): one model entity may cover several sim parts of ONE assembly (e.g. the stacked lower-board boxes of the bookcase); it then binds to all of them
-    (Binding.members; Binding.targets keeps one representative sim entity per model entity).  Assembly = see assembly_ids / static_family;
-  * a role entity (carried / goal_support / start_support) must bind >= 1 sim entity; the carried one exactly "crate", and "crate" is bound only by the carried one;
+    USER 11-22 (option c): one model entity may cover several sim parts of ONE assembly; it then binds to all of them
+    (Binding.members; Binding.targets keeps one representative sim entity per model entity).  Assembly = see assembly_ids;
+  * a role entity (carried / goal_support / start_support) must bind >= 1 sim entity; the carried one exactly CARRIED (the sim entity of the carried object), and CARRIED is bound only by the carried one;
   * a visible sim entity (>= MIN_VIS_PX in some photo) that no box claims: refusal "uncovered".  The re-ask shows the photo label and the segment's pixel box ONLY
     (USER 11-20); no sim name, no metre.
 The binder gives no 3-D number to the model.  The refusal's `evidence` text and `items` carry the model's own entity names, photo labels and integer pixels only.
@@ -24,25 +24,22 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from world_model.v2.core.worlds import base_scene as _BSC
+from world_model.v2.perception.carry import geom_probe as _GP
+
 BIND_FRAC = 0.6   # ASSUMED: a sim entity binds to a model box when >= 60 % of its visible pixels in that photo lie inside the box
-FULL_FRAC = 0.9   # ASSUMED (G4 deviation from the 11-20 design "smallest qualifying box wins", raised to the owner): a box holding >= 90 % of the entity's visible pixels is "full"; when any full box exists the smallest FULL box wins, else the smallest qualifying box (>= BIND_FRAC).  Why: a support mostly hidden behind the object it carries (box_bookcase w04 room_front: counter 78 % inside the crate's box) would otherwise go to the smaller crate box
+FULL_FRAC = 0.9   # ASSUMED (G4 deviation from the 11-20 design "smallest qualifying box wins", raised to the owner): a box holding >= 90 % of the entity's visible pixels is "full"; when any full box exists the smallest FULL box wins, else the smallest qualifying box (>= BIND_FRAC).  Why: a support mostly hidden behind the object it carries (MEASURED on a room_front photo: a counter 78 % inside the crate's box) would otherwise go to the smaller crate box
 MIN_VIS_PX = 200  # ASSUMED: a sim entity with fewer visible pixels in every photo is "not seen" (not an uncovered-collidable refusal); at the 2208x1242 room photos
-SUPPORT_FIRST = ("bookcase_l1_floor",)   # MODEL: representative sim entity of a multi-part model entity = the first of these it owns (the goal-support board: its top is the counter top, nero/base/scene.py _add_bookcase), else the first by name
+CARRIED = _BSC.CARRIED
+SUPPORT_FIRST = tuple(_BSC.GOAL_GEOMS.values())   # MODEL: representative sim entity of a multi-part model entity = the first of these it owns (the goal-support geom of the scene), else the first by name
 ROLE_NAMES = ("carried", "goal_support", "start_support")
 SCENE_GEOM = {"pan_table": "pan_table_top"}   # sim entity -> scene geom name (geom_world.entity_geom); other entities keep their name
 REFUSAL_PRIORITY = ("invalid_boxes", "ambiguous", "split", "role_entity", "uncovered")
 
 
-def static_family(name):
-    """assembly key of a STATIC sim entity (all are geoms of the MuJoCo world body, so the body tree alone cannot tell them apart): the bookcase boards are one object
-    (nero/base/scene.py _add_bookcase builds all 8 boxes as one piece of furniture, pairwise touching); counter and pan_table are separate scene objects (probe_group SLABS), though
-    they touch.  MODEL (scene builders); tests check it against the compiled model."""
-    return "bookcase" if name.startswith("bookcase_") else name
-
-
 def assembly_ids(m, geom_ent=None):
     """-> {sim entity: assembly id} from the COMPILED model.  Entity on a body with its own DOF chain (crate = body obj, free joint): id 'body:<weld root name>' (geoms on bodies rigidly connected
-    through no joint share the MuJoCo weld root, body_weldid).  Entity on the world body (weld root 0): static_family.  An entity whose geoms sit on different weld roots is its own id (never merged).  MODEL."""
+    through no joint share the MuJoCo weld root, body_weldid).  Entity on the world body (weld root 0): its own id (every static support is a separate piece of furniture).  An entity whose geoms sit on different weld roots is its own id (never merged).  MODEL."""
     geom_ent = geom_ent if geom_ent is not None else sim_geom_map(m)
     roots = {}
     for g, n in geom_ent.items():
@@ -53,7 +50,7 @@ def assembly_ids(m, geom_ent=None):
             out[n] = f"multi:{n}"
         else:
             r = next(iter(rs))
-            out[n] = f"static:{static_family(n)}" if r == 0 else f"body:{m.body(r).name}"
+            out[n] = f"static:{n}" if r == 0 else f"body:{m.body(r).name}"
     return out
 
 
@@ -68,15 +65,14 @@ class Binding:
 
 def segmentation_views(m, d, world, size=None):
     """-> [dict(label, gimg)] for the four room cameras: see nero.contents.geom_probe.segmentation_views."""
-    from world_model.v2.perception.carry import geom_probe as GP
-    return GP.segmentation_views(m, d, world, size=size)
+    return _GP.segmentation_views(m, d, world, size=size)
 
 
-def sim_geom_map(m):
-    """-> {geom_id: sim entity name} over geom_probe.ENTITY_NAMES present in the model."""
-    from world_model.v2.perception.carry import geom_probe as GP
+def sim_geom_map(m, task=None):
+    """-> {geom_id: sim entity name} over the sim entity names present in the model: geom_probe.entity_names(task) (the task's scene; None = every scene's)."""
+    GP = _GP
     out = {}
-    for n in GP.ENTITY_NAMES:
+    for n in GP.entity_names(task):
         try:
             ids = GP.entity_geoms(m, n)
         except ValueError:
@@ -153,7 +149,7 @@ def _pbox(ys, xs):
 
 def bind_from_views(reply, views, geom_ent, assembly=None):
     """the binding rule on given segmentation views (geom_ent = {geom id: sim entity}).  -> Binding.  No simulation needed.
-    assembly = {sim entity: assembly id} (assembly_ids(m)); None = static_family / own name (same answer for the scene entities)."""
+    assembly = {sim entity: assembly id} (assembly_ids(m)); None = its own name (same answer for the scene entities)."""
     labels = [v["label"] for v in views]
     ents, bad = _parse_reply(reply, labels)
     if bad:
@@ -199,7 +195,7 @@ def bind_from_views(reply, views, geom_ent, assembly=None):
     parts = {}
     for s, n in bound.items():
         parts.setdefault(n, []).append(s)
-    asm = dict(assembly) if assembly is not None else {s: f"static:{static_family(s)}" for s in sims}
+    asm = dict(assembly) if assembly is not None else {s: f"static:{s}" for s in sims}
     for n in sorted(parts):
         n_asm = len({asm.get(s, s) for s in parts[n]})
         if n_asm > 1:                                  # USER 11-22: several parts of ONE assembly are fine; different assemblies = split
@@ -210,12 +206,12 @@ def bind_from_views(reply, views, geom_ent, assembly=None):
         ss = sorted(s for s, mn in bound.items() if mn == n)
         for r in role_of[n]:
             if r == "carried":
-                if ss != ["crate"]:
+                if ss != [CARRIED]:
                     items.append(dict(kind="role_entity", entity=n, role=r, why="the carried entity must be exactly one object, the crate" if ss else "no box of this entity covers an object"))
             elif not ss:
                 items.append(dict(kind="role_entity", entity=n, role=r, why="no box of this entity covers an object"))
     for s, n in bound.items():
-        if s == "crate" and "carried" not in role_of[n]:
+        if s == CARRIED and "carried" not in role_of[n]:
             items.append(dict(kind="role_entity", entity=n, role="carried", why="this entity covers the crate but does not have the role carried"))
     for s in sims:
         if vis[s] and max(vis[s].values()) >= MIN_VIS_PX and s not in bound and not won[s] and not amb_tie[s]:
@@ -229,7 +225,7 @@ def bind_from_views(reply, views, geom_ent, assembly=None):
         rep = next((x for x in SUPPORT_FIRST if x in ss), ss[0])
         b.members[n] = sorted(ss)
         b.targets[n] = rep
-        if rep != "crate":
+        if rep != CARRIED:
             b.entity_geom[n] = SCENE_GEOM.get(rep, rep)
     return b
 
@@ -257,11 +253,11 @@ def expand_parts(b, gs):
 
 def exact_bind(b, names, assembly=None):
     """True when the binding is EXACT for the fixture entities `names` (each named like its sim entity): every entity binds exactly its own sim entity, OR (USER 11-22) it binds all the sim parts of the one
-    assembly that its own sim entity belongs to (members[n] == the true parts, per `assembly` or static_family)."""
+    assembly that its own sim entity belongs to (members[n] == the true parts, per `assembly`)."""
     if b.refusal is not None or set(b.targets) != set(names):
         return False
     sims = {s for ss in b.members.values() for s in ss}
-    asm = dict(assembly) if assembly is not None else {s: f"static:{static_family(s)}" for s in sims}
+    asm = dict(assembly) if assembly is not None else {s: f"static:{s}" for s in sims}
     for n, ss in b.members.items():
         if ss == [n]:
             continue
@@ -291,7 +287,8 @@ def _refuse(b, items):
     return b
 
 
-def bind_entities(reply, m, d, world, size=None):
-    """bind the reply's entity boxes to the sim entities of the TRUE scene (m, d): renders the four room segmentation views at `size` (default 2208x1242) -> Binding."""
-    gm = sim_geom_map(m)
+def bind_entities(reply, m, d, world, size=None, task=None):
+    """bind the reply's entity boxes to the sim entities of the TRUE scene (m, d): renders the four room segmentation views at `size` (default 2208x1242) -> Binding.  task: the task whose scene
+    names the sim entities (None = every scene's)."""
+    gm = sim_geom_map(m, task)
     return bind_from_views(reply, segmentation_views(m, d, world, size=size), gm, assembly=assembly_ids(m, gm))

@@ -1,5 +1,4 @@
 """certificate-side substitutions are refused or recorded, never silent (F11-F22).  Offline, tiny MuJoCo models only."""
-import math
 import types
 
 import mujoco
@@ -12,7 +11,6 @@ from world_model.v2.backends import collision_rows as COLR
 from world_model.v2.checks import support as SUP
 from world_model.v2.checks.row import Row
 from world_model.v2.core import ir
-from world_model.v2.planners import z3_oracle_contents as Z3
 
 
 # ---- F11
@@ -40,13 +38,6 @@ def test_review_clearance_restores():
 
 
 # ---- F13
-def test_min_margin_counts_nan():
-    m, nan = Z3._min_margin([dict(margin=0.3), dict(margin=float("nan")), dict(margin=0.1), dict(margin=None), dict(margin=math.inf)])
-    assert m == 0.1 and nan == 1
-    assert Z3._min_margin([]) == (None, 0)
-    assert "1 NaN" in Z3._nan_note(1) and Z3._nan_note(0) == ""
-
-
 # ---- F14
 class _C:
     def pi_vertices(self):
