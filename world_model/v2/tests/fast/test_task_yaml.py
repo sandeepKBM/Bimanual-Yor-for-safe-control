@@ -1,5 +1,5 @@
 """the 9 carry tasks are defined in YAML (envs/<task>/task.yaml, envs/carry_defaults.yaml) and loaded by core/task_load.py: they equal the TaskDefs
-of commit 523f1ba (data/carry_taskdefs_523f1ba.json) exactly, and the loader is strict.  Pure data; no physics."""
+of commit 523f1ba (data/carry_taskdefs_523f1ba.json; the file paths in its source labels are the current ones) exactly, and the loader is strict.  Pure data; no physics."""
 import dataclasses
 import json
 import math

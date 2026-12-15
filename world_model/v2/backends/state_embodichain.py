@@ -1,4 +1,4 @@
-"""adapters/state_embodichain.py -- AgentChord-sim `check_detail()` dict (agentchord_probe/coffee_tray/env.py) -> stack.state.EndState.
+"""backends/state_embodichain.py -- AgentChord-sim `check_detail()` dict (agentchord_probe/coffee_tray/env.py) -> stack.state.EndState.
 Positions (obj_x/y, capsule) are the record's 4-decimal rounded values (the old check used the unrounded; <= 5e-5 m); the goal xy_err is the unrounded tray_xy_err.  Positions are relative to the tray's start (goal_frame "start").  The record carries only the boolean `tray_level` (tilt < 10 deg), not the angle:
 without `tray_tilt_deg` the tilt is 0.0 when level and +inf when not (meta['tilt_exact'] = False; the tilt margin is then not meaningful).
 No U monitors exist in that sim.  Pure dict reader: no sim import."""

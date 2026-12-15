@@ -105,7 +105,7 @@ class Ctx:
         self.bid = m.body("base").id
         self.p0, self.q0 = m.body_pos[self.bid].copy(), m.body_quat[self.bid].copy()
         from world_model.v2.backends.scenes import base_scene as BS
-        self.c = np.asarray(BS.base_geometry()[0], float)           # rotation centre (xy) of the swerve base (MODEL, nero/base/scene.py)
+        self.c = np.asarray(BS.base_geometry()[0], float)           # rotation centre (xy) of the swerve base (MODEL, backends/scenes/base_scene.py)
         self.base_geoms = NH._base_geoms(m)
         self.set_base((0.0, 0.0, 0.0))
 

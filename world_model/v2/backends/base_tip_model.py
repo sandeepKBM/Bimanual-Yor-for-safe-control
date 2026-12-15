@@ -1,4 +1,4 @@
-"""adapters/base_tip_model.py -- inputs of checks/base_tip for the table-behind tasks, read from the compiled swerve scene.  SIMULATION ONLY.
+"""backends/base_tip_model.py -- inputs of checks/base_tip for the table-behind tasks, read from the compiled swerve scene.  SIMULATION ONLY.
 
   mass_model(task)        MODEL: robot bodies (the base's free-joint tree, arms at the hold pose) as point masses at their COMs + the EMPTY
                           object from the ObjectSpec (empty_mass, empty_com), all in the base frame B (rotation centre on the floor, x forward).
@@ -10,8 +10,10 @@
 """
 from __future__ import annotations
 
+import dataclasses
 import functools
 import json
+import types
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +50,48 @@ def _episode(world, q=None):
         return CA.CarryEpisode(world) if q is None else CA.CarryEpisode(world, hold_q=q, start="free")
 
 
+@dataclasses.dataclass(frozen=True)
+class HeldPose:
+    """one configuration of a plan while the base carries the object (backends/hpp_static.held_poses).  key: its name in the rows; q {side: (7,)} the planned arm joints;
+    R (3, 3) the object's axes relative to the base (= its world axes when the base stands at the XML pose, heading 0)."""
+    key: str
+    q: dict
+    R: np.ndarray
+
+
+def held_scenes(world, poses):
+    """[(key, scene)] the swerve scene of the sim world `world` at each HeldPose; scene has .m and .d like an episode.  The base stays at the XML pose (the rows use base-frame quantities only), the arms are
+    at pose.q and the object hangs in the claws: its reference point is the midpoint of the two claw TCPs minus the tab height world.grasp_z along the object's z axis (MODEL: rigid weld, symmetric tabs).
+    No hold solve: the object need not be reachable from the XML base pose.  Raises ValueError when the world moves the base off the XML pose (base_dpose): the rows take the XML base frame."""
+    if np.any(np.asarray(getattr(world, "base_dpose", None) or (0.0, 0.0, 0.0), float)):
+        raise ValueError(f"held_scenes: the world's base is off the XML pose (base_dpose {world.base_dpose}): the base frame of the rows would be wrong")
+    from world_model.v2.nero import adapters as A
+    sides = ("left", "right")
+    with BS.use_swerve_scene(second_table=True, base="swerve"):
+        ep = CA.CarryEpisode(world, hold_q=poses[0].q, start="free", claw_open=CA.HOLD_FINGER)
+    m, out = ep.m, []
+    ob = m.body("obj").id
+    j = int(m.body_jntadr[ob])
+    if m.jnt_type[j] != mujoco.mjtJoint.mjJNT_FREE:
+        raise ValueError("held_scenes: the object has no free joint")
+    a = int(m.jnt_qposadr[j])
+    for p in poses:
+        d = mujoco.MjData(m)
+        d.qpos[:] = ep.d.qpos
+        for s in sides:
+            d.qpos[A.arm_addrs(m, s)[0]] = np.asarray(p.q[s], float)
+        mujoco.mj_kinematics(m, d)
+        R = np.asarray(p.R, float)
+        mid = 0.5 * sum(d.site_xpos[m.site(f"{s}_arm_ee_grasp").id] for s in sides)
+        quat = np.zeros(4)
+        mujoco.mju_mat2Quat(quat, R.ravel())
+        d.qpos[a:a + 3] = mid - R @ np.array([0.0, 0.0, float(world.grasp_z)])
+        d.qpos[a + 3:a + 7] = quat
+        mujoco.mj_forward(m, d)
+        out.append((p.key, types.SimpleNamespace(m=m, d=d)))
+    return out
+
+
 def _frame(m, d):
     """(R0 world->B rotation (B axes in world), origin in world) of the base frame at the XML pose; and the SwerveBase."""
     sb = SW.SwerveBase(m, d)
@@ -57,9 +101,10 @@ def _frame(m, d):
     return R0, np.array([c[0], c[1], fz]), sb
 
 
-def _build(task: str, world, q=None, with_object=True):
+def _build(task: str, world, q=None, with_object=True, scene=None):
+    """scene: one of held_scenes(world, poses) (a planned configuration); None = the hold pose of the world, or the arms at q."""
     w = CS.build_world(task) if world is None else world
-    ep = _episode(w, q)
+    ep = _episode(w, q) if scene is None else scene
     m, d = ep.m, ep.d
     mujoco.mj_forward(m, d)
     R0, o, sb = _frame(m, d)
@@ -75,7 +120,7 @@ def _build(task: str, world, q=None, with_object=True):
     if with_object:
         ms.append(float(spec.empty_mass))
         ps.append(Ro @ np.asarray(spec.empty_com, float) + po)
-        labels = dict(mass_model=f"MODEL: {len(bodies)} robot bodies of the base tree at the hold pose (scene of task {task}) + the empty object from the "
+        labels = dict(mass_model=f"MODEL: {len(bodies)} robot bodies of the base tree at {'the hold pose' if scene is None else 'a planned carry configuration'} (scene of task {task}) + the empty object from the "
                                  f"ObjectSpec ({spec.empty_mass} kg); contents per vertex", robot_mass=round(sum(ms[:-1]), 3))
     else:                                                          # 11-20 B5: the unloaded travel before the grasp: the object stands on counter 1, it is not on the robot
         labels = dict(mass_model=f"MODEL: {len(bodies)} robot bodies of the base tree at the arm pose {'given' if q is not None else 'of the hold'} (scene of task {task}); no object (it stays on counter 1)",
@@ -88,12 +133,15 @@ def _model_cached(task: str):
     return _build(task, None)
 
 
-def mass_model(task: str, world=None, q=None, with_object=True) -> MassModel:
+def mass_model(task: str, world=None, q=None, with_object=True, scene=None) -> MassModel:
     """task: a table-behind task (tray6_behind | box_behind) or its fixed-base twin; world None = the task's default world.
     q (11-20 B5, default None): {side: q (7,)} the arm pose of the model (None = the hold pose of the world).  with_object=False: the UNLOADED travel (the pre-grasp drive: the object stays on its
-    support) = the robot bodies only; the model has no object mass, `MassModel.obj_*` is still the object frame (unused by a zero contents)."""
+    support) = the robot bodies only; the model has no object mass, `MassModel.obj_*` is still the object frame (unused by a zero contents).
+    scene: one of held_scenes(world, poses): the robot and the object at a planned carry configuration."""
     if CS.is_set_world(world):
         raise ValueError("mass_model of a set world: use mass_models(task, world) (one MassModel per crate-size vertex, M4)")
+    if scene is not None:
+        return _build(task, world, scene=scene)[0]
     if q is None and with_object:
         return _model_cached(task)[0] if world is None else _build(task, world)[0]
     return _build(task, world, q, with_object)[0]

@@ -1,4 +1,4 @@
-"""adapters/base_envelope vs the compiled swerve scene (SIMULATION ONLY, CPU)."""
+"""backends/base_envelope vs the compiled swerve scene (SIMULATION ONLY, CPU)."""
 import mujoco
 import numpy as np
 import pytest

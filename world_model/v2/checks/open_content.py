@@ -1,6 +1,6 @@
-"""checks/open_content.py -- static limits of open contents (spill of a liquid in a cup, a loose lid) + the contents-set builders (ObjectSpec: adapters/contents_specs.py).  SIMULATION ONLY.
+"""checks/open_content.py -- static limits of open contents (spill of a liquid in a cup, a loose lid) + the contents-set builders (ObjectSpec: backends/contents_specs.py).  SIMULATION ONLY.
 
-ONE spill formula for the static admission (a_max) and the ratio form below.  NOTE: the runtime spill monitor (nero/contents/carry.py:581-584, mug frame,
+ONE spill formula for the static admission (a_max) and the ratio form below.  NOTE: the runtime spill monitor (backends/carry/carry.py:581-584, mug frame,
 filtered acceleration) still computes its own ratio; switching it to `spill_ratio` here is migration step 2, not done yet.
   quasi-static liquid surface tilts by atan(a_h / (g + a_z)); it reaches the lip when (D/2) tan(phi) = freeboard = H - h
   static limit      a_max   = g * 2 (H - h) / D                 (a_z = 0)
@@ -13,7 +13,7 @@ import numpy as np
 
 from world_model.v2.checks.row import Row
 
-G = 9.81         # MODEL, nero/contents/objects.py G
+G = 9.81         # MODEL, core/worlds/objects.py G
 
 
 def spill_limit(D, H, fill_h):

@@ -1,4 +1,4 @@
-"""grasp_approach margin = CLEARANCE_MIN + the MEASURED arm path deviation (nero/arm_track_card): read per leg from the card; a missing / malformed card -> missing_card (11-21)."""
+"""grasp_approach margin = CLEARANCE_MIN + the MEASURED arm path deviation (robots/nero_arm/arm_track_card): read per leg from the card; a missing / malformed card -> missing_card (11-21)."""
 import json
 
 import pytest

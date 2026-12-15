@@ -1,6 +1,6 @@
-"""Owner gate (11-17): the Numba GJK (nero/gjk_numba.py, default) = the distance between two convex hulls, checked against an INDEPENDENT
+"""Owner gate (11-17): the Numba GJK (robots/nero_arm/gjk_numba.py, default) = the distance between two convex hulls, checked against an INDEPENDENT
 minimiser (SLSQP over the two simplices, tight tolerance) and against a scipy-nnls Gilbert implementation kept here as a test oracle.  Pure, no physics.
-PYTHONPATH=. python -m pytest -q world_model/v2/nero/tests/test_gjk_numba_gate.py"""
+PYTHONPATH=. python -m pytest -q world_model/v2/tests/sim/test_gjk_numba_gate.py"""
 import numpy as np
 import pytest
 from scipy.optimize import minimize

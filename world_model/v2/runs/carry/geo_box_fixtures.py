@@ -1,4 +1,4 @@
-"""nero/contents/geo_box_fixtures.py -- generate the mock proposer's 2D-box fixtures for box_stand worlds from the sim segmentation.  SIMULATION ONLY, no network.
+"""runs/carry/geo_box_fixtures.py -- generate the mock proposer's 2D-box fixtures for box_stand worlds from the sim segmentation.  SIMULATION ONLY, no network.
 
     MUJOCO_GL=egl CUDA_VISIBLE_DEVICES=<free gpu> PYTHONPATH=. python -m world_model.v2.runs.carry.geo_box_fixtures --worlds 0-9
     (MUJOCO_GL=osmesa works too: CPU, slower)

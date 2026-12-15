@@ -1,6 +1,6 @@
 """Owner gate (11-19, plan Phases 4-5): the geometry-mode first prompt carries NO scene numbers; the probe runner fails closed.
 SIMULATION ONLY, CPU, no network, no proposer backend (mock only).
-PYTHONPATH=. python -m pytest -q world_model/v2/adapters/tests/test_geo_prompt_gate.py
+PYTHONPATH=. python -m pytest -q world_model/v2/tests/sim/test_geo_prompt_gate.py
 
 Checks:
   1. geo_first_prompt(box_stand): no number taken from the scene (support tops and extents, every stand geom's world extents read from the

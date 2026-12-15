@@ -1,10 +1,10 @@
-"""stack/proposer/geo_schema.py -- the geometry reply of the proposer, with its model-query requests (USER 11-20, task C2).  PURE: no physics, no adapters import.
+"""proposer/geo_schema.py -- the geometry reply of the proposer, with its model-query requests (USER 11-20, task C2).  PURE: no physics, no adapters import.
 
 validate_geo_reply(d) -> (GeometrySet, probes, queries)
-    d = the geometry reply (dict or JSON string): the entities as stack/geometry.parse_priors reads them, plus
+    d = the geometry reply (dict or JSON string): the entities as core/geometry.parse_priors reads them, plus
       "probes":  [{"probe": <probe card id>, "entity": <an entity name of the reply>, ...}]          (as GEO_REPLY_FORMAT)
       "queries": [{"skill": "arm_room"|"reach_room"|"grasp_room"|"path_clear", "args": {...}}]       (optional; {"query": name, ...} is read as the same thing)
-    Structure and types only; the ranges of the arguments are checked by adapters/model_query.answer (status "invalid" with the reason).  ValueError names the first bad item.
+    Structure and types only; the ranges of the arguments are checked by backends/model_query.answer (status "invalid" with the reason).  ValueError names the first bad item.
 check_caps(round_i, queries, budget) -> (ok, reason)
 query_answers_block(answers) -> str        the text appended to the next prompt: numbers and statuses of model_query.answer dicts, no advice.
 

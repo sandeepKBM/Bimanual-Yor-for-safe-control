@@ -1,4 +1,4 @@
-"""stack/eval/harness.py -- enumerate a universe's worlds, run the per-world job in a spawn Pool, write one schema record per world.  SIMULATION ONLY.
+"""runs/eval/harness.py -- enumerate a universe's worlds, run the per-world job in a spawn Pool, write one schema record per world.  SIMULATION ONLY.
 
     python -m world_model.v2.runs.eval.harness --universe contents --set cert --tasks tray2 --n 1 --out DIR --procs N [--max-worlds K]
 

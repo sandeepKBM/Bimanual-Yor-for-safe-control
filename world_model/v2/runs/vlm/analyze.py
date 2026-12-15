@@ -1,4 +1,4 @@
-"""vlm/analyze.py -- bake-off analysis: python -m world_model.v2.runs.vlm.analyze <model_key> [<model_key> ...]
+"""runs/vlm/analyze.py -- bake-off analysis: python -m world_model.v2.runs.vlm.analyze <model_key> [<model_key> ...]
 reads out/bake_<model>.jsonl + scenes/meta.json; prints tables and writes results/<model>.json (observations only)."""
 import json, sys
 from collections import defaultdict

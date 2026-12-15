@@ -1,17 +1,17 @@
-"""stack/tasks.py -- the ONE table of per-task facts (11-09 plan).  SIMULATION ONLY.
+"""core/tasks.py -- the ONE table of per-task facts (11-09 plan).  SIMULATION ONLY.
 
 Every other unified module (goal, state, outcome, checks/*) reads a task only through `task(name)`; there is no `if task == ...` outside this file.
 PURE DATA: no import of nero / agentchord / house / vlm / flmpc (11-09 dependency rule).  Dimensions, masses and radii are literals whose src points at
-the file that defines them; object builders are import STRINGS resolved by the adapter layer.  world_model/v2/adapters/tests/test_tasks_match_nero.py
+the file that defines them; object builders are import STRINGS resolved by the adapter layer.  world_model/v2/tests/sim/test_tasks_match_nero.py
 loads the nero values and asserts this table equals them, so drift is caught there.
 Values are today's numbers, moved unchanged; each is a `stack.types.Bound` carrying its tag (MEASURED / MODEL / ASSUMED) and src.
 Convention for a Bound used as a limit: inside iff lo <= v <= hi; an upper limit has lo = -inf, a lower limit has hi = +inf.  A `Lim` with
 strict=True is inside iff lo < v < hi: it reproduces the OLD code's comparator exactly (e.g. carry tau violates at ratio >= 1 - 1e-6, pan tilt
 violates at margin <= 0), so admission / U / R decide the same at equality.
 
-Where the numbers come from (checked by world_model/v2/adapters/tests/test_tasks_match_nero.py and stack/tests/test_unified_core.py):
-  carry U / R      nero/contents/carry.py U_TILT_OBJ, U_TILT_CUP, R_TILT_OBJ, R_TILT_CUP, LID_*, R_SPEED, the drop test in CarryEpisode._check
-  pan U / R        nero/pan/segments.py U, R
+Where the numbers come from (checked by world_model/v2/tests/sim/test_tasks_match_nero.py and tests/fast/test_unified_core.py):
+  carry U / R      backends/carry/carry.py U_TILT_OBJ, U_TILT_CUP, R_TILT_OBJ, R_TILT_CUP, LID_*, R_SPEED, the drop test in CarryEpisode._check
+  pan U / R        backends/pan/segments.py U, R
   goal             GOAL_DXY (xy offset), the carry tasks' goal terms = AgentChord ac_success (USER 11-09); pan success(seg); coffee_tray/env.py
   contents prior   prior_box() is the one reader
 """
@@ -115,8 +115,8 @@ _CT_TILT = ("obj_tilt_deg", ub(10.0, _ASM, f"{_CT_SRC}: tray_level, tilt < 10 de
 _CT_COMMON = dict(kind="coffee_tray", backend="embodichain", goal_frame="start", obj="tray")
 
 
-# coffee tray in the NERO contents sim (nero/contents/coffee.py, task "tray0" = a tray with no mugs): the capsule must end inside OUR tray's inner footprint
-_T0_SRC = "nero/contents/coffee.py (port of agentchord_probe/coffee_tray/env.py coffee_tray_check to our tray, objects.TRAY 0.22 x 0.33, rim_t 0.008)"
+# coffee tray in the NERO contents sim (envs/coffee/coffee.py, task "tray0" = a tray with no mugs): the capsule must end inside OUR tray's inner footprint
+_T0_SRC = "envs/coffee/coffee.py (port of agentchord_probe/coffee_tray/env.py coffee_tray_check to our tray, objects.TRAY 0.22 x 0.33, rim_t 0.008)"
 _T0_IX, _T0_IY = 0.22 / 2 - 0.008, 0.33 / 2 - 0.008
 _T0_CAPSULE = (("abs(cap_rel_x)", ub(_T0_IX, _ASM, f"{_T0_SRC}: capsule inside the tray's inner footprint (lx/2 - rim_t)", "m")),
                ("abs(cap_rel_y)", ub(_T0_IY, _ASM, f"{_T0_SRC}: (ly/2 - rim_t)", "m")),
@@ -166,7 +166,7 @@ TASKS: dict[str, TaskDef] = {t.name: t for t in (
 TASKS.update({n: _LOADED[n] for n in ("tray6_behind", "box_behind", "box_stand")})
 
 # Names other modules import, derived from the loaded TaskDefs (not task data of their own):
-_BEHIND_DXY = TASKS["box_behind"].goal_dxy                    # NOMINAL world only (documentation / tests): readers take the world's goal from adapters/base_sweep.goal
+_BEHIND_DXY = TASKS["box_behind"].goal_dxy                    # NOMINAL world only (documentation / tests): readers take the world's goal from backends/base_sweep.goal
 
 # goal xy offset by kind: the ONE copy.  Fixed-base tasks only (the table-behind rows have their own goal_dxy).
 GOAL_DXY = {t.kind: t.goal_dxy for t in TASKS.values() if t.backend == "carry" and not t.base}
@@ -242,7 +242,7 @@ def names(backend: str | None = None):
 
 def empty_props(t: TaskDef):
     """(mass kg, COM in the object frame) of the empty object.  The pot's (MODEL, from the scene geometry: scenes.pot_empty_props) is not stored here:
-    the adapter layer supplies it (adapters/contents_specs.empty_props)."""
+    the adapter layer supplies it (backends/contents_specs.empty_props)."""
     if t.empty_mass is None:
         raise ValueError(f"{t.name}: empty mass comes from the scene; use adapters.contents_specs.empty_props")
     return float(t.empty_mass), tuple(t.empty_com)

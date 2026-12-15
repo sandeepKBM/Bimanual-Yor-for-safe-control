@@ -1,4 +1,4 @@
-"""nero/base/end_error_card.py, pure parts (no physics): error definition, accel filter, stop formulas, random routes, aggregation, coverage.  SIMULATION ONLY, CPU."""
+"""runs/end_error_card.py, pure parts (no physics): error definition, accel filter, stop formulas, random routes, aggregation, coverage.  SIMULATION ONLY, CPU."""
 import math
 
 import numpy as np

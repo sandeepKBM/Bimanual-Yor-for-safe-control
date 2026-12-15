@@ -1,4 +1,4 @@
-"""vlm/service.py -- westeros-side client of the long-lived VLM daemon (vlm/daemon.py on ilab3). stdlib only; file queue on NFS.
+"""vlm_service/vlm/service.py -- westeros-side client of the long-lived VLM daemon (vlm_service/vlm/daemon.py on ilab3). stdlib only; file queue on NFS.
 
     from world_model.v2.vlm import service as VS
     VS.status()                      # heartbeat dict + 'age_s' + 'up'

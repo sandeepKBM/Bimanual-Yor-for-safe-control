@@ -1,4 +1,4 @@
-"""nero/contents/thresholds.py -- action thresholds v2 (11-02): claw twist cap + admission margin + heavier loads.  SIMULATION ONLY.
+"""backends/carry/thresholds.py -- action thresholds v2 (11-02): claw twist cap + admission margin + heavier loads.  SIMULATION ONLY.
 
 User-approved 11-02 (relayed: "approved for those go"):
   * claw twist cap T_cap = 1.30 Nm per claw (ASSUMED; REMOVED 11-19 with envelope.T_CAP, no claw rows since 11-02 pm);

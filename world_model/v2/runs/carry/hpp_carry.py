@@ -4,7 +4,7 @@
 run_world(task, i, world_truth, gw, cp, ...) -> the run record dict geom_loop._map_run reads (never raises for a refusal: refused_by names it).
 Input: cp = proposer/compile.CompiledPlan of a SET world with cp.hpp (the HPP plan: planners/hpp_goal_planner via planners/select, planned on the set's planning point world).
 Steps, in order (the first failing one ends the run; with no probe nothing has moved before the execution step, with the probe the crate is welded and the refusal lets go in place):
-  1 base_cmd        backends/base_envelope.pick_command at the plan's base command (the MEASURED base card rows: base_tip, base_torque, claw_dynamic, base_open_content for trays) on the PRIOR contents
+  1 base_cmd        backends/base_envelope.pick_command_held at the plan's base command and its own carry configurations (the MEASURED base card rows: base_tip, base_torque, claw_dynamic, base_open_content for trays) on the PRIOR contents
   2 static          backends/hpp_static.admit_plan: the arm-side rows on the HPP samples over the PRIOR contents interval
                     + the planned-path rows (hpp_static.planned_path_rows, contents-independent, before anything moves): closed chain of the timed arm references (EPS_CC_POS / EPS_CC_ROT) -> "hpp_closed_chain", planned crate tilt vs U obj_tilt_deg -> "hpp_obj_tilt"; every timed arm sample inside the MJCF joint ranges -> "hpp_joint_limit"; run again on the timing at a_plan (step 3)
   2b probe          (USER 2026-12-10 "Always probe when needed": whether or not the plan lists it) when step 1 or 2 refuses the prior: the free parts G0 G1 G2 and the weld-on run (payload guess 0), then the contents probe (backends/carry/probe.make_probe,
@@ -101,6 +101,44 @@ def _ease_off(ep, pr=None):
     ep.run_phases([("hold", 0.3), ("weld", False), ("retreat", CR.RETREAT, 0.8), ("hold", 0.5)])
 
 
+def base_tracks(ep):
+    """the base tracking error of every whole-body piece this episode ran, in order (a record, never a decision input): pos_err_m / yaw_err_deg = p50 / p95 / max over the piece; end_err_* = the base
+    pose minus the planned end at the moment the piece's clock ended (the drive has no settle phase: the next piece starts there)."""
+    out = []
+    for r in getattr(ep, "base_log", None) or []:
+        if r.get("kind") != "wb_track":
+            continue
+        e = np.asarray(r["end"], float)[:3] - np.asarray(r["end_ref"], float)[:3]
+        out.append(dict({k: r[k] for k in ("n", "moves", "pos_err_m", "yaw_err_deg", "gate_min", "clock_r_min")}, end_err_m=float(np.hypot(e[0], e[1])),
+                        end_err_deg=float(np.degrees(np.arctan2(np.sin(e[2]), np.cos(e[2]))))))
+    return out
+
+
+def close_grasp(ep, q_hold, run):
+    """the weld of an HPP carry, behind the executor's SERVO CHECK (executor.wait_for_grasp; USER 2026-12-14 "yes add the grip check"): reached -> the claws close, ep.set_hold(q_hold), None; missed -> nothing is
+    welded, the arms keep their command, returns the refusal text.  run["hpp"]["grasp"] = the arms' error at the weld; true_claw_tab_mm = claw TCP to tab centre read from the sim (a record only,
+    never a decision input: it holds the base's parking error and the measuring error too)."""
+    from world_model.v2.executor import executor as XE
+    from world_model.v2.robots.nero_arm import gripper as G
+    ok, e, waited = XE.wait_for_grasp(ep, q_hold)                          # the claws are still open here
+    g = run["hpp"]["grasp"] = dict({k: float(e[k]) for k in ("tcp_err_mm", "tcp_err_deg", "q_residual_inf")}, reached=ok, settle_s=round(waited, 3), settle_max_s=XE.GRASP_SETTLE_MAX_S,
+                                   tol=dict(mm=XE.GRASP_TOL_MM, deg=XE.GRASP_TOL_DEG, tag="ASSUMED (user-accepted 11-20)"), true_claw_tab_mm=claw_tab_mm(ep))
+    if not ok:
+        g["refused"] = XE.grasp_missed(e, waited)
+        return g["refused"]
+    ep.run_phases([("claw", 0.0, None)])                                   # close on the handles (the handle stops the jaws), then attach
+    e = ep.tcp_error(q_hold)
+    g["closed"] = dict(tcp_err_mm=float(e["tcp_err_mm"]), tcp_err_deg=float(e["tcp_err_deg"]), opening_frac={s: round(float(G.opening_frac(ep.m, ep.d, s)), 4) for s in ("left", "right")}, true_claw_tab_mm=claw_tab_mm(ep))
+    ep.set_hold(q_hold)
+    return None
+
+
+def claw_tab_mm(ep):
+    """{side: distance [mm] of the claw TCP from the centre of its tab} in the sim (sim truth).  The planned value is nyu_hold.SHIFT_M = 55 mm, not 0."""
+    p = lambda n: ep.d.site_xpos[ep.m.site(n).id]
+    return {s: round(1e3 * float(np.linalg.norm(p(f"{s}_arm_ee_grasp") - p(f"obj_grasp_{s}"))), 2) for s in ("left", "right")}
+
+
 def probe_ids(plan_pd):
     """the probe skill ids of a plan dict (v2 / v3 reply forms: ["weigh"] or [{"skill": "weigh"}])."""
     return tuple(q["skill"] if isinstance(q, dict) else q for q in (plan_pd or {}).get("probes", []))
@@ -142,8 +180,8 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
                hpp=dict(rows_covered=list(HS.ROWS_COVERED), rows_not_covered=list(HS.ROWS_NOT_COVERED), assumptions=assumptions(), prior_contents=[float(lo), float(hi)], plan_probes=list(plan_probes)), v2=dict(attempts=[]))
 
     def base_rows(c_lo, c_hi, tag):
-        """the base command rows (planner independent: the MEASURED base card, set world) on the contents interval [c_lo, c_hi]; -> the picked command or None; the rows go in run["base_rows"][tag]."""
-        best, rows = BE.pick_command(task, CS.upper_spec(task, c_lo, c_hi, gw), (cmd,), "measured", world=gw)
+        """the base command rows (the MEASURED base card, set world) at the plan's own carry configurations on the contents interval [c_lo, c_hi]; -> the picked command or None; the rows go in run["base_rows"][tag]."""
+        best, rows = BE.pick_command_held(task, CS.upper_spec(task, c_lo, c_hi, gw), poses, (cmd,), "measured", world=gw)
         run["base_rows"] = {str(cmd): {k: dataclasses.asdict(r) for k, r in rows[cmd].items()}}          # the latest evaluation (geom_loop._rows_of reads this key); the prior's is kept apart
         if tag == "prior":
             run["base_rows_prior"] = run["base_rows"]
@@ -168,6 +206,10 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
     def base_refusal(bad, c_lo, c_hi):
         return refusal("base_cmd", f"no base row set passes at the plan's base command {cmd} on the contents [{c_lo:.4g}, {c_hi:.4g}] kg: {json.dumps({k: str(v)[:160] for k, v in bad.items()})}")
 
+    try:
+        poses = HS.held_poses(plan.segments)
+    except ValueError as e:
+        return dict(run, **refusal("hpp_planned_path", str(e)[:400]))
     # 1 base command rows on the PRIOR contents; with no probe to run a refusal ends the world here, nothing has moved
     best, bad = base_rows(lo, hi, "prior")
     if best is None and not want_probe:
@@ -205,14 +247,16 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
                 return dict(run, **refusal(code, why))
             run["hpp"]["recheck_g"] = g_parts
             strict_claw()
-            ep = CR.CarryEpisode(world_truth, base=td.base, goal_support=td.goal_support, start="free", hold_q=tucked_q(), claw_open=CR.HOLD_FINGER, m_hat=0.0)     # payload guess 0, as the probe's calibration runs
+            ep = CR.CarryEpisode(world_truth, base=td.base, goal_support=td.goal_support, start="free", hold_q=tucked_q(), claw_open=1.0, m_hat=0.0)     # payload guess 0, as the probe's calibration runs
             ep.hpp_plan = plan
             jg = parts["G2"]["q"][-1]
             for sg in segs0:
                 if sg.meta["part"] in ("G0", "G1", "G2"):
                     ep.run_phases(sg.meta["phases"])
                 elif sg.meta["part"] == "weld_on":
-                    ep.set_hold({"left": jg[4:11], "right": jg[11:18]})
+                    missed = close_grasp(ep, {"left": jg[4:11], "right": jg[11:18]}, run)
+                    if missed:
+                        return dict(run, **refusal("grasp_not_reached", missed))
                     break
             cal = P.load_calib(P.default_calib(P.PROBE_METHOD), P.PROBE_METHOD)["eps"]
             eps_lo, eps_free = float(cal["EPS_LO"]), float(cal["EPS_FREE"])
@@ -297,7 +341,7 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
         jg = parts["G2"]["q"][-1]
         if ep is None:
             strict_claw()                                              # strict_claw=True on every CarryEpisode
-            ep = CR.CarryEpisode(world_truth, base=td.base, goal_support=td.goal_support, start="free", hold_q=tucked_q(), claw_open=CR.HOLD_FINGER)
+            ep = CR.CarryEpisode(world_truth, base=td.base, goal_support=td.goal_support, start="free", hold_q=tucked_q(), claw_open=1.0)
             ep.hpp_plan = plan
         for sg in segs_run:
             part = sg.meta["part"]
@@ -307,9 +351,12 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
                 ep.run_phases(sg.meta["phases"])
             elif part == "weld_on":
                 q_hold = {"left": jg[4:11], "right": jg[11:18]}
-                run["hpp"]["grasp"] = {k: (float(v) if np.isscalar(v) else None) for k, v in ep.tcp_error(q_hold).items() if k in ("tcp_err_mm", "tcp_err_deg", "q_residual_inf")}
-                if not held:
-                    ep.set_hold(q_hold)
+                if held:                                                   # welded before the weighing (close_grasp there); the arms now carry the load
+                    run["hpp"]["after_weighing"] = {k: float(v) for k, v in ep.tcp_error(q_hold).items() if k in ("tcp_err_mm", "tcp_err_deg", "q_residual_inf")}
+                else:
+                    missed = close_grasp(ep, q_hold, run)
+                    if missed:
+                        return dict(run, **refusal("grasp_not_reached", missed))
                 break
         if held:                                                           # payload feedforward = the interval centre: the probe's ramp (runs/hpp_wb_smoke)
             ep.set_belief(0.5 * (c_lo + c_hi))
@@ -327,7 +374,7 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
         carry = EX.run_segments(ep, cplan, rec, branch_backups=False, t0=t0, family=False)
         any_U = bool(ep.track["viol"] or any(s["nominal"]["viol"] for s in carry.get("segments", [])) or carry.get("pre_hold_viol") or pre_viol)
         carried = bool(carry.get("segments"))
-        run.update(carry=carry, any_U=any_U, pre_grasp_viol=pre_viol)
+        run.update(carry=carry, any_U=any_U, pre_grasp_viol=pre_viol, base_tracks=base_tracks(ep))
         run.update(OCC.measure(ep, task, carried, any_U, carry.get("pre_hold_viol"), refused=not carried, reason="hpp", end_in_R=tuple(carry["end_in_R"])))
         run["outcome"] = "carried" if (carry["end_in_R"][0] and not any_U) else "carry_failed"
         run["wall_s"] = round(time.time() - t0, 1)

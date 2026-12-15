@@ -1,7 +1,7 @@
-"""Gate of adapters/robot_facts.py (plan series A1, 11-20): every number the proposer's robot / skill cards state is read from its source, and its tag is written in the source.
+"""Gate of proposer/robot_facts.py (plan series A1, 11-20): every number the proposer's robot / skill cards state is read from its source, and its tag is written in the source.
 
   test_values_equal_source     each fact's value equals a fresh, independent read of its source (constants re-imported by name; MJCF ranges re-read from the file)
-  test_tag_word_on_source_line the tag word (MEASURED / MODEL / ASSUMED; DATASHEET = the word OFFICIAL, nero/config.py MANUAL) is on the source line of the constant, or in the
+  test_tag_word_on_source_line the tag word (MEASURED / MODEL / ASSUMED; DATASHEET = the word OFFICIAL, robots/nero_arm/config.py MANUAL) is on the source line of the constant, or in the
                                contiguous block of at most 4 non-blank lines directly above it; MJCF joint ranges are MODEL (compiled model); a JSON card is MEASURED and has the key.
 """
 import importlib

@@ -1,17 +1,17 @@
-"""executor/executor.py -- LegacyCarryExecutor: runs a BimanualPlan on a nero/contents/carry.CarryEpisode.
+"""executor/executor.py -- LegacyCarryExecutor: runs a BimanualPlan on a backends/carry/carry.CarryEpisode.
 SIMULATION ONLY.  Extracted 2026-11-03 from CarryEpisode.run_phases and carry.run_segments (step 1 of the stack plan); the loops below are the
 ONLY copy of that logic; CarryEpisode.run_phases / carry.run_segments delegate here.  Stepping, controller, monitors, snapshot/restore stay
 on the episode (CarryEpisode._step / _check / snapshot / restore / _add_path).
 
 11-17 (USER rulings, executor phase):
-  * ("program", spec)   a Rule 1 recovery program as plain JSON (adapters/rule1_contents.Ctx.program_spec): fixed (the stored backup) or read_then_retrace (stop, hold + read the claw
+  * ("program", spec)   a Rule 1 recovery program as plain JSON (backends/rule1_contents.Ctx.program_spec): fixed (the stored backup) or read_then_retrace (stop, hold + read the claw
                         load, pick the verified bin, retrace / advance at the bin's acceleration, the stored backup's tail).
   * ("transfer", rec)   a Rule 4 transfer (stop, hold, retrace, set-down tail) from an accepted rule4 admission record.
   * Rule 3 at run time  cover(theta_new, admission, t_branch): continue / switch (re-arm) / fallback (run now); a contradiction with no certified recovery goes to Rule 4 (injected
                         handles["rule4"], offline mock proposer) and then to the UNCERTIFIED cascade (retrace at A_MIN, the stored backup at A_BACKUP, hold) -- every such run is
                         certified False and counted (rec["rule3"]["n_uncertified"]).
   * certificates        run_segments(certs={step index: Rule 1 record}) binds each step's program to the plan (plan_key) and arms it as the family / interrupt recovery.
-  * path stop           a stop during a closed_chain piece follows the planned path (arc speed falls linearly to 0 over T), not the Hermite curve in joint space.
+  * path stop           a stop during a planned-path piece follows the planned path (arc speed falls linearly to 0 over T), not the Hermite curve in joint space.
 Layering: this module imports no adapters and no new nero.contents module; physics reads go through episode methods (read_claw_load, landed_safe), Rule 4 through handles["rule4"].
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ from world_model.v2.core.types import SIDES, BimanualPlan
 
 
 # ---- 11-20 series B4: the grasp as an executed step
-PRE_GRASP_MODES = ("approach", "grasp")   # plan segments of the pre-grasp base move and the grasp (planners/closed_chain._pre_base_segment / _grasp_segment)
+PRE_GRASP_MODES = ("approach", "grasp")   # plan segments of the pre-grasp base move and the grasp (planners/hpp_plan.segments)
 GRASP_TOL_MM = 1.0        # ASSUMED (user-accepted 11-20; replaces GRASP_Q_TOL_RAD): the grasp counts as reached when each claw TCP is within this distance of its hold pose ...
 GRASP_TOL_DEG = 1.0       # ASSUMED (user-accepted 11-20): ... and this angle
 CLAW_CLOSE_T_S = 1.0      # ASSUMED (user-accepted 11-20) [s]: claw close time (default of a ("claw", frac, None) phase; the planner writes the same value, approach.CLOSE_T_S)
@@ -52,7 +52,7 @@ def _tups(phs):
 
 # ------------------------------------------------------------------------------------------------------------------------------ path stop (11-17, R8)
 def _path_stop(ep, t, dur):
-    """a stop while a closed_chain piece (track / retrace / advance) is being tracked follows the PLANNED PATH: the object's arc speed falls linearly from v0 to 0 over dur
+    """a stop while a planned-path piece (track / retrace / advance) is being tracked follows the PLANNED PATH: the object's arc speed falls linearly from v0 to 0 over dur
     (s = s0 + v0 tau - v0 tau^2 / 2 dur), the joint reference is the piece's own q at that arc (linear interpolation).  It ends at s0 + 0.5 v0 dur, which is inside Rule 1's checked span.
     v0 = Rule 1's formula (norm of np.gradient(pc.p, DT) at round(t / DT)).  -> True if handled (no active piece, a joint-only piece, or rest: False)."""
     ap = getattr(ep, "_active_piece", None)
@@ -251,13 +251,13 @@ def run_phases(ep, phases, branch=None):
             if int(round(dur / DT)) >= 1:
                 _wb_piece(ep, refs, dur, branch)
             continue
-        elif ph[0] == "track":                                  # closed_chain plan: the planned joint trajectory of segment ph[1] (no continuation IK)
+        elif ph[0] == "track":                                  # the planned joint trajectory of segment ph[1] (no continuation IK)
             pc = ep.cc.segment(ph[1])
             dur = pc.n * DT
             for s in SIDES:
                 ep._add_joint_path(s, t, t + dur, pc.q[s], margin=ep.cc.seg_margin_min(ph[1]), err=ep.cc.seg_fk_max(ph[1]))
             ep._active_piece = (pc, t)
-        elif ph[0] in ("retrace", "advance"):                   # closed_chain backup: the planned joint path reversed (retrace) / forward (advance), rest to rest per segment
+        elif ph[0] in ("retrace", "advance"):                   # backup: the planned joint path reversed (retrace) / forward (advance), rest to rest per segment
             a_ = float(ph[2]) if len(ph) > 2 and ph[2] is not None else CR.A_BACKUP      # 11-17: optional 3rd element = the piece acceleration (default A_BACKUP: identical to before)
             q_now = {s: ep._cmd(s, t) for s in SIDES}
             pieces = (ep.cc.retrace if ph[0] == "retrace" else ep.cc.advance)(q_now, ph[1], a_)
@@ -271,7 +271,7 @@ def run_phases(ep, phases, branch=None):
                 for i in range(pc.n):
                     ep._step()
             continue
-        elif ph[0] == "jretreat":                               # closed_chain release retreat: planned claw translation (weld already off)
+        elif ph[0] == "jretreat":                               # release retreat: planned claw translation (weld already off)
             rt_ = ep.cc.retreat(ph[1])
             dur = rt_["T"]
             for s in SIDES:
@@ -347,7 +347,7 @@ def _event(rt, **kw):
 
 
 def _rest_index(ep, rt):
-    """geometry sample index (closed_chain) nearest the arms' commanded pose: where a stop + read hold ended (rest).  None if there is no plan to ask."""
+    """geometry sample index nearest the arms' commanded pose: where a stop + read hold ended (rest).  None if there is no plan to ask."""
     sg = rt.get("sg")
     if sg is not None and "hpp" in sg.meta:                               # HPP: the stop's (part, tau_end) from the path-clock stop; no nearest search
         w = getattr(ep, "_wb_rest", None)
@@ -531,7 +531,7 @@ def _run_marked(ep, phases, log, branch=None):
 
 
 def _run_transfer(ep, rec, branch=None):
-    """("transfer", rec): a Rule 4 transfer from an accepted rule4 admission record (adapters/rule4_contents.make_check: transfer_phases, plan_key, state).  Fail closed: a plan key, segment,
+    """("transfer", rec): a Rule 4 transfer from an accepted rule4 admission record (backends/rule4_contents.make_check: transfer_phases, plan_key, state).  Fail closed: a plan key, segment,
     branch time or rest-state mismatch raises ValueError (the caller falls to the uncertified cascade); nothing is run."""
     rt = _rt(ep)
     sg = rt.get("sg")
@@ -647,12 +647,12 @@ def _check_certs(plan, certs, lo=0, hi=None):
             continue
         cc = sg.meta.get("cc")
         pk = rc.get("plan_key")
-        want = sg.meta.get("plan_key")                                 # an HPP segment carries its plan key itself (planners/hpp_recovery); closed_chain: derived from cc
+        want = sg.meta.get("plan_key")                                 # an HPP segment carries its plan key itself (planners/hpp_recovery)
         if want is None:
             want = _plan_key_of(cc)
         if want is None:
             if spec["kind"] != "fixed" or pk is not None:
-                bad.append(f"step {pix} ({sg.mode}): a reading program / a plan_key needs a plan key (a closed_chain or HPP plan)")
+                bad.append(f"step {pix} ({sg.mode}): a reading program / a plan_key needs a plan key (an HPP plan)")
         elif pk != want:
             bad.append(f"step {pix} ({sg.mode}): plan_key {pk} != the episode's plan {want}")
     return bad
@@ -790,11 +790,11 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
     After that segment's nominal run + counterfactual family, the stored backup of the latest branch point <= t (11-17; was the nearest) is run FOR REAL from the branch snapshot;
     rec["interrupt"] records the landing.  resume=False stops there; resume=True (base segment + base_stop landing at rest only) drives a continuation route from the landed
     base pose to the nominal end pose and runs the remaining plan segments.
-    certs (11-17, default None = the planner's stored backups, no Rule 3 / 4): {step index: the Rule 1 step record of adapters/rule1_contents.run_cell}.  Each step's admitted program
+    certs (11-17, default None = the planner's stored backups, no Rule 3 / 4): {step index: the Rule 1 step record of backends/rule1_contents.run_cell}.  Each step's admitted program
     (stored backup or read_then_retrace) is armed as the family / interrupt recovery; a missing / mismatched certificate refuses the run before it starts (rec['refused']).
     family (default True): False keeps the branch snapshots (the interrupt needs them) and skips the counterfactual families (HPP: P2 alone has 59 branch points, each recovery 15-30 s of sim).
     handles: dict(rule4=callable(seg, t_branch, theta_new, rest_at=None) -> dict(accepted, record, target, wall_s)) for Rule 4 at run time (None = Rule 4 missing).
-    handles["escalate"] (D4, 11-20, default None = nothing below happens and the record is unchanged): the run-time call-back hook (nero/contents/runtime_rules.escalation_hook).
+    handles["escalate"] (D4, 11-20, default None = nothing below happens and the record is unchanged): the run-time call-back hook (runs/carry/runtime_rules.escalation_hook).
       go_safe_due(pix): a call-back was sent for the future-uncovered step pix -> at THAT boundary the step's certified recovery runs to a safe landing even if the boundary decision is
       `continue` (event go_safe, rec["go_safe"]).  Any safe landing of the carry (go_safe, or a boundary contradiction's recovery) is a REST: esc.at_rest(t_sim, ep) adopts a ready reply
       (new segments + certs from the landed state, the queue is replaced, the step index restarts), waits at rest (event at_rest_wait) up to CALLBACK_TIMEOUT_S after the send, or the run
@@ -891,7 +891,7 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
         branches = [(0.0, sn0)]
         bfun = (lambda e, tr: branches.append((tr, e.snapshot()))) if branch_backups and seg != "release" else None
         if "cc" in sg.meta:
-            ep.cc = sg.meta["cc"]                              # 11-05: closed_chain plan (planned joint references), opt-in
+            ep.cc = sg.meta["cc"]                              # the planned joint references
         if "hpp" in sg.meta:
             ep.hpp = sg.meta["hpp"]                            # build step 4: the HPP plan (planners/hpp_recovery.HppPlan) the wb_recover phase asks
         if seg != "release":
@@ -961,6 +961,24 @@ def run_segments(ep, plan: BimanualPlan, rec, branch_backups=True, t0=None, inte
     return rec
 
 
+def wait_for_grasp(ep, q_hold):
+    """the SERVO CHECK before a weld (USER 11-20): hold until each claw TCP is within GRASP_TOL_MM / GRASP_TOL_DEG of the TCP pose of q_hold at the same base pose, for at most GRASP_SETTLE_MAX_S.
+    It measures the arms against their own target; the base's parking error and the object's pose are not in it.  -> (reached, ep.tcp_error(q_hold) at the end, waited [s])."""
+    reached = lambda e_: e_["tcp_err_mm"] <= GRASP_TOL_MM and e_["tcp_err_deg"] <= GRASP_TOL_DEG
+    waited, e = 0.0, ep.tcp_error(q_hold)
+    while not reached(e) and waited < GRASP_SETTLE_MAX_S - 1e-9:
+        ep.run_phases([("hold", GRASP_POLL_S)])
+        waited += GRASP_POLL_S
+        e = ep.tcp_error(q_hold)
+    return bool(reached(e)), e, waited
+
+
+def grasp_missed(e, waited):
+    """the refusal text of a grasp that wait_for_grasp did not reach."""
+    return (f"grasp not reached: TCP error {e['tcp_err_mm']:.2f} mm / {e['tcp_err_deg']:.2f} deg after {waited:.2f} s "
+            f"(tolerance {GRASP_TOL_MM} mm / {GRASP_TOL_DEG} deg, ASSUMED); stopped safe, nothing welded")
+
+
 def _run_grasp(ep, sg, rec):
     """11-20 B4 / USER 11-20: run a grasp segment.  Phases up to the claw close (the approach legs), then the SERVO CHECK: each claw TCP must be within GRASP_TOL_MM / GRASP_TOL_DEG of the TCP pose of
     the nominal hold q at the same base pose (polled up to GRASP_SETTLE_MAX_S).  Reached -> claws close, ep.set_hold(nominal hold) welds at the current pose, sets ep.q0 to the NOMINAL hold (the
@@ -977,12 +995,7 @@ def _run_grasp(ep, sg, rec):
         ep.run_phases(ph)
         return True
     ep.run_phases(ph[:k])
-    waited, e = 0.0, ep.tcp_error(q_hold)
-    reached = lambda e_: e_["tcp_err_mm"] <= GRASP_TOL_MM and e_["tcp_err_deg"] <= GRASP_TOL_DEG
-    while not reached(e) and waited < GRASP_SETTLE_MAX_S - 1e-9:
-        ep.run_phases([("hold", GRASP_POLL_S)])
-        waited += GRASP_POLL_S
-        e = ep.tcp_error(q_hold)
+    reached, e, waited = wait_for_grasp(ep, q_hold)
     p0 = getattr(ep, "_obj_p0", None)
     info = dict(spec=spec, tcp_err_mm=float(e["tcp_err_mm"]), tcp_err_deg=float(e["tcp_err_deg"]), q_residual_inf=float(e["q_residual_inf"]), per_side=e["per_side"],
                 tol=dict(mm=GRASP_TOL_MM, deg=GRASP_TOL_DEG, tag="ASSUMED (user-accepted 11-20)"), settle_s=round(waited, 4), settle_max_s=GRASP_SETTLE_MAX_S,
@@ -990,9 +1003,8 @@ def _run_grasp(ep, sg, rec):
                 base_pose_measured=(ep.sb.pose().tolist() if getattr(ep, "base", "") == "swerve" else None),
                 obj_shift_mm=(None if p0 is None else 1e3 * float(np.linalg.norm(ep.d.xpos[ep.obj] - p0))), claw_close_s=None)
     rec["grasp"] = info
-    if not reached(e):
-        info["refused"] = (f"grasp not reached: TCP error {e['tcp_err_mm']:.2f} mm / {e['tcp_err_deg']:.2f} deg after {waited:.2f} s "
-                           f"(tolerance {GRASP_TOL_MM} mm / {GRASP_TOL_DEG} deg, ASSUMED); stopped safe, nothing welded")
+    if not reached:
+        info["refused"] = grasp_missed(e, waited)
         rec["refused"] = "refuse (grasp): " + info["refused"]
         return False
     info["claw_close_s"] = float(ph[k][2]) if len(ph[k]) > 2 and ph[k][2] is not None else CLAW_CLOSE_T_S

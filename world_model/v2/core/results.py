@@ -13,7 +13,8 @@ BASE_UNLOADED_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_
 BASE_STOP_CARD = None
 BASE_END_ERROR_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_2026-12-03/CARD_end_error.json"
 # the loaded keys of the furniture task (loaded:box_stand/<cmd:g>), same protocol, PREREG.md there; read through backends/base_route.END_CARDS_EXTRA.
-BASE_END_ERROR_STAND_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_stand_2026-12-14/CARD_end_error.json"
+# Measured with the segment limit and settle wait of robots/yor_base/swerve.py today (code 2945e08d: SEG_TIMEOUT_S 6 s, SETTLE_MAX_S 4 s).
+BASE_END_ERROR_STAND_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_stand_t6s4_2026-12-14/CARD_end_error.json"
 
 # the restructure golden store runs/goldens.py checks against by default (OSMesa; README.txt there names the commit, and per smoke the cause and ruling of each change).
 GOLDEN_STORE = "/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-12-05_optc"
@@ -27,11 +28,6 @@ GEOM_NOISE_STAND = "/common/users/ss5772/bimanual_data/results/geom_noise_stand_
 # the stored HPP solution of the nominal box_stand world, seed 0, all six parts (problem.json + solution.json, read-only): tests/fast/test_hpp_registered.py, tests/sim/test_hpp_recovery_sim.py
 HPP_SOLUTION_STAND = "/common/users/ss5772/bimanual_data/results/hpp_box_stand_2026-12-14/nominal_s0"
 PROBE_CALIB_CLAW_GUARD = "/common/users/ss5772/bimanual_data/results/probe_calib_claw_guard_2026-12-03/CALIB.json"   # MEASURED n=20/task, every probe task (USER 2026-12-03); README next to it
-
-# MEASURED in sim (runs/house/pick/track_card.py, FoundationPose after a pick scan, GPU, README.md next to it): the tracker's error vs sim truth over n frames; perception/house/foundation/obj_tracker.py
-# carries its p95 as TRACK_ERR_XY_M / TRACK_ERR_Z_M and tests/fast/test_obj_tracker.py checks the constants against it when the file exists.
-OBJTRACK_CARD = "/common/users/ss5772/bimanual_data/results/objtrack_card_2026-12-10/CARD.json"
-VLM_SIZE = "/common/users/ss5772/bimanual_data/results/vlm_size_2026-12-10"
 
 
 # ----------------------------------------------------------------------------------------------------------------------- result folders

@@ -17,7 +17,7 @@ Arms hold their joint references during it (ASSUMED A4); the carried object is w
             here as info (post-base margin).  TODO: the end-error box corners (MEASURED base card not wired).
         (c) object underside above counter 2 during the advance >= CLEAR_M[kind]   (the planner's existing ASSUMED clearance)
 Labels: A7 sweep sampling (ASSUMED), MAX_SEGMENTS 4 / MAX_LINE_M 1.0 / MAX_TURN_DEG 180 (ASSUMED outer ranges, design section 8 A3), GAP_S 0.5 (ASSUMED, smoke gap),
-clearance 5 mm = nero/clearance.CLEARANCE_MIN (ASSUMED, read from the backend), tracking margin: pre-grasp = MEASURED path_dev.dev_max_m of the end-error card key arms/<cmd> (missing -> refuse, reason missing_card); carry / continuation = the same card, key loaded:<task>/<cmd>, valid and covering the route (missing -> refuse missing_card / ok False); all in info.
+clearance 5 mm = robots/nero_arm/clearance.CLEARANCE_MIN (ASSUMED, read from the backend), tracking margin: pre-grasp = MEASURED path_dev.dev_max_m of the end-error card key arms/<cmd> (missing -> refuse, reason missing_card); carry / continuation = the same card, key loaded:<task>/<cmd>, valid and covering the route (missing -> refuse missing_card / ok False); all in info.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ END_CARDS_EXTRA = (RES.BASE_END_ERROR_STAND_CARD,)      # further cards the LOAD
 END_CARD = RES.BASE_END_ERROR_CARD     # MEASURED (sim, runs/end_error_card.py; core/results.py): path_dev per key "arms/<cmd:g>" and "loaded:<task>/<cmd:g>"; None = no card measured (the margins are missing_card); relative paths are read from world_model/v2 (read as JSON: no physics import)
 
 
-_BACKEND_OVERRIDE = None       # use_backend(): a module with base_sweep's calls (the measured-set backend adapters/geom_world); None = the truth backend
+_BACKEND_OVERRIDE = None       # use_backend(): a module with base_sweep's calls (the measured-set backend backends/geom_world); None = the truth backend
 REVIEW_BASE_CLEARANCE_M = None # DIAGNOSTIC ONLY (USER 11-23 "Search + review the 5 mm"): set ONLY through review_clearance(); None = the backend CLEARANCE_MIN (ASSUMED 5 mm)
 
 
@@ -86,7 +86,7 @@ def query_tracking_margin(task, cmds, card_path=None):
 
 
 def default_backend():
-    """the MuJoCo backend.  Resolved by a lazy import string, as stack/registry.py does for its components (the stack core must not import adapters).  use_backend() overrides it
+    """the MuJoCo backend.  Resolved by a lazy import string, as core/registry.py does for its components (the stack core must not import adapters).  use_backend() overrides it
     (M2/M3: one switch for the planner, the compile checks and Rule 1's rows)."""
     if _BACKEND_OVERRIDE is not None:
         return _BACKEND_OVERRIDE
@@ -186,7 +186,7 @@ def outside_family_reason(why):
 
 def covers(covered, route):
     """"" when `route` is inside the measured family `covered` (n_segments_max, line_m_max, turn_deg_max), else the reason.  Same rule as runs/end_error_card.covers
-    (stack/tests/test_base_route_margin.py keeps the copies equal)."""
+    (tests/fast/test_base_route_margin.py keeps the copies equal)."""
     try:
         if len(route) > int(covered["n_segments_max"]):
             return f"{len(route)} segments > measured max {covered['n_segments_max']}"
@@ -300,11 +300,11 @@ def check_ranges(route):
 from world_model.v2.checks import base_stop as _BS          # pure (no physics): the stop rows own SHIFT_YAW_SCRUB_RAD (one definition) and the mirrored PRE_STEER_MAX_S
 
 SHIFT_YAW_SCRUB_RAD = _BS.SHIFT_YAW_SCRUB_RAD       # MEASURED scratchpad/swerve_shift/b.py, n=4, max over n (not a bound); see base_stop.py
-SEG_TIMEOUT_S = _BS.SEG_TIMEOUT_S       # ASSUMED USER 11-22 (one definition in base_stop; = nero/base/swerve.SEG_TIMEOUT_S, checked in tests/sim/test_base_constants.py)
-PRE_STEER_MAX_S = 1.0       # ASSUMED s: the driver's pre-steer phase before a shift = the base STANDS STILL while the steer modules turn (= nero/base/drive.PRE_STEER_MAX_S; the stack core cannot import nero: keep equal)
+SEG_TIMEOUT_S = _BS.SEG_TIMEOUT_S       # USER 2026-12-14 (one definition in base_stop; = robots/yor_base/swerve.SEG_TIMEOUT_S, checked in tests/sim/test_base_constants.py)
+PRE_STEER_MAX_S = 1.0       # ASSUMED s: the driver's pre-steer phase before a shift = the base STANDS STILL while the steer modules turn (= robots/yor_base/drive.PRE_STEER_MAX_S; the stack core cannot import nero: keep equal)
 
 
-assert PRE_STEER_MAX_S == _BS.PRE_STEER_MAX_S, "PRE_STEER_MAX_S must be equal in base_route and base_stop (and nero/base/drive)"
+assert PRE_STEER_MAX_S == _BS.PRE_STEER_MAX_S, "PRE_STEER_MAX_S must be equal in base_route and base_stop (and robots/yor_base/drive)"
 
 
 def route_horizon(route, box, gap=GAP_S):

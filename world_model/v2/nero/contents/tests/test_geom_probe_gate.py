@@ -1,4 +1,4 @@
-"""Owner gate (11-19, plan Phase 2): the depth box fit on the four lab cameras (nero/contents/geom_probe.py), box_stand, CLEAN sim depth.
+"""Owner gate (11-19, plan Phase 2): the depth box fit on the four lab cameras (perception/carry/geom_probe.py), box_stand, CLEAN sim depth.
 SIMULATION ONLY, CPU (osmesa), no network.  Heavy (10 worlds x 4 cameras at 2K): run on ilab cores.
 PYTHONPATH=. MUJOCO_GL=osmesa python -m pytest -q world_model/v2/nero/contents/tests/test_geom_probe_gate.py
 

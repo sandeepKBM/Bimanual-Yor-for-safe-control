@@ -1,8 +1,8 @@
-"""nero/contents/probe_trace.py -- probe-ladder traces on the VLM test worlds (11-03).  SIMULATION ONLY.
+"""runs/carry/probe_trace.py -- probe-ladder traces on the VLM test worlds (11-03).  SIMULATION ONLY.
 
-For each world of a vlm/contents_eval records file (same task + seed -> same world), run the soft-to-strong ladder from the FULL
+For each world of a proposer/vlm/contents_eval records file (same task + seed -> same world), run the soft-to-strong ladder from the FULL
 prior with no stop rule (until free or the next rung is not admissible), torque noise on (seeded), and store every rung's reading
-and the sound probe bound [P_lo, P_hi] after it.  vlm/contents_feedback.py replays these traces against a VLM's belief: the
+and the sound probe bound [P_lo, P_hi] after it.  runs/vlm/contents_feedback.py replays these traces against a VLM's belief: the
 ladder does not depend on the VLM (it always starts from the full prior), so one trace serves every model.
 
     python -m world_model.v2.runs.carry.probe_trace --records REC --calib CALIB.json --procs 3 --out DIR

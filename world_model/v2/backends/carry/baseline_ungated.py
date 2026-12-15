@@ -1,4 +1,4 @@
-"""nero/contents/baseline_ungated.py -- AgentChord-style decision layer on the hidden-contents tasks.  SIMULATION ONLY.
+"""backends/carry/baseline_ungated.py -- AgentChord-style decision layer on the hidden-contents tasks.  SIMULATION ONLY.
 
 NOT AgentChord itself (their planner needs GPT + their DexSim; not re-run here).  Their MECHANISMS, verified in their code (10-27/28,
 memory agentchord-probe-setup): no force / payload / grasp check before acting; monitors are single-step POSE checks (object moved

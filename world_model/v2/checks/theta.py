@@ -22,7 +22,7 @@ from world_model.v2.core.types import Source, ThetaBox
 TOL = 1e-12                      # ASSUMED numerical tolerance: box sides below this are measure-zero slivers and are dropped
 SOURCES = ("prior", "vlm_B", "probe", "vlm_outside_B")
 NOISE_TAGS = ("MEASURED", "MODEL", "ASSUMED")
-_TRUTH_NAMES = ("truth", str(Source.TRUTH.value).lower())   # stack/producers.py names its sim-truth producer "truth"; Source.TRUTH = "truth"
+_TRUTH_NAMES = ("truth", str(Source.TRUTH.value).lower())   # envs/producers.py names its sim-truth producer "truth"; Source.TRUTH = "truth"
 
 
 # ----------------------------------------------------------------------------------------------------------------------- cell

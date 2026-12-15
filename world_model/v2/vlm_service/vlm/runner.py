@@ -1,4 +1,4 @@
-"""vlm/runner.py -- batch VLM runner (runs INSIDE a Slurm job on ilab3, `vlm` conda env). No server, no network at inference.
+"""vlm_service/vlm/runner.py -- batch VLM runner (runs INSIDE a Slurm job on ilab3, `vlm` conda env). No server, no network at inference.
 
 Request JSONL (one object per line):
   {"id": str, "images": [path,...], "text": str, "system": str|null, "max_new_tokens": 512, "temperature": 0.0, "n": 1,

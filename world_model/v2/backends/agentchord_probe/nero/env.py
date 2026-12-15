@@ -1,4 +1,4 @@
-"""agentchord_probe/nero/env.py -- the fake `env` their monitors/atoms talk to, backed by one nero.contents.carry.CarryEpisode.  SIMULATION ONLY.
+"""backends/agentchord_probe/nero/env.py -- the fake `env` their monitors/atoms talk to, backed by one nero.contents.carry.CarryEpisode.  SIMULATION ONLY.
 
 Surface used (what THEIR monitor_functions / monitor_utils read): env.sim.get_rigid_object_uid_list(), env.sim.get_rigid_object(n).get_local_pose
 (to_matrix=True) -> torch (1,4,4); env.obj_info[n]["pose"] (refreshed by update_obj_info() every monitor sample); env.get_current_qpos(name=

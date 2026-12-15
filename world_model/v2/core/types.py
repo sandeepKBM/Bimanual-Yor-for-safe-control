@@ -26,15 +26,15 @@ SIDES = ("left", "right")
 # ASSUMED-value sweep import this module and it imports no nero code.  Read AT CALL TIME as `TY.STOP_T_S` (never a default argument / import-time copy) so a patch takes effect.
 STOP_T_S = 0.3  # ASSUMED: duration of a backup's stop phase (Hermite stop, constant deceleration v / T)
 
-DT = 0.005      # control period [s] of the carry stack (= nero/contents/carry.DT, the planners' sample period)
+DT = 0.005      # control period [s] of the carry stack (= backends/carry/carry.DT, the planners' sample period)
 
 
 @dataclass
 class Reading:
-    """what a probe skill reports (stack/probing.ProbeSkill.run): the theta fields it bounds and how."""
+    """what a probe skill reports (proposer/probing.ProbeSkill.run): the theta fields it bounds and how."""
     skill: str
     fields: dict                  # {theta field: (lo, hi)}; one-sided: (lo, inf) or (-inf, hi)
-    output: str = "interval"      # one of stack/probing.OUTPUTS
+    output: str = "interval"      # one of proposer/probing.OUTPUTS
     detail: dict = field(default_factory=dict)
 
 
@@ -239,7 +239,7 @@ class Target:
     or an id a tool returned (support, region, viewpoint, step).  No numbers."""
     kind: TargetKind
     obj: str | None = None          # holding / on / in / released / observed(entity) : role or entity id
-    support: str | None = None      # on: support role or id;  in: compartment id
+    support: str | None = None      # on: support role or id;  in: support id
     region: str | None = None       # on / in / base_at: a region id from a `placements` / `regions` answer
     entity: str | None = None       # base_facing / observed
     view: str | None = None         # observed: a viewpoint id from a `viewpoints` answer
@@ -275,7 +275,7 @@ class GoalSpec:
     raises PlanRefused with the reason instead (grounding is a check)."""
     target: Target
     obj_region: PoseRegion | None = None    # holding: the hold pose region of the object (None = where it stands); on/in: goal region
-    support_id: str | None = None           # resolved support / compartment entity id
+    support_id: str | None = None           # resolved support entity id
     support_top: float | None = None        # its surface height on the measured set [m]
     base_region: PoseRegion | None = None   # None = the planner chooses the base
     viewpoint: dict | None = None           # observed: {"base": PoseRegion, "lift": float, "camera": str}

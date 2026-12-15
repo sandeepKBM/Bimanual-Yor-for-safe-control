@@ -1,4 +1,4 @@
-"""adapters/base_tip_model vs the compiled swerve scene (SIMULATION ONLY, CPU)."""
+"""backends/base_tip_model vs the compiled swerve scene (SIMULATION ONLY, CPU)."""
 import numpy as np
 import pytest
 

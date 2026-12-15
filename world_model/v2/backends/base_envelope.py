@@ -1,11 +1,11 @@
-"""adapters/base_envelope.py -- MuJoCo backend of checks/base_motion (rows base_torque, base_open_content).  SIMULATION ONLY.
+"""backends/base_envelope.py -- MuJoCo backend of checks/base_motion (rows base_torque, base_open_content).  SIMULATION ONLY.
 
-BaseEnvelope(task, world)  (protocol base_motion.BaseLoads)
-  hold pose = the compiled swerve scene at the episode start (as adapters/base_tip_model); arms hold their joints.
+BaseEnvelope(task, world, scene)  (protocol base_motion.BaseLoads)
+  pose      scene = a planned carry configuration (base_tip_model.held_scenes); None = the compiled swerve scene at the episode start (hold pose).  Arms hold their joints.
   arm ID    mujoco.mj_rne (M qacc + C(q, qd), gravity inside) with the base free joint given the twist / acceleration of a rigid motion about the rotation
-            centre c (a_c = R0 [a_bx, a_by, 0], alpha z, w) and the arm qd = qdd = 0; gravcomp zeroed (the motors carry the arm, as nero/contents/envelope.Arms).
+            centre c (a_c = R0 [a_bx, a_by, 0], alpha z, w) and the arm qd = qdd = 0; gravcomp zeroed (the motors carry the arm, as backends/carry/envelope.Arms).
   object    point masses: the empty object (ObjectSpec empty_mass / empty_com) + the contents vertex (m, c), a_i = a_c + alpha z x r_i - w^2 r_i;
-            F = sum m_i (a_i - g), T_o = sum m_i (p_i - o) x (a_i - g); the lever split is nero/contents/envelope.lever_split (uniform acc = F / M)
+            F = sum m_i (a_i - g), T_o = sum m_i (p_i - o) x (a_i - g); the lever split is backends/carry/envelope.lever_split (uniform acc = F / M)
             plus the inertial moment T_o - S x acc split equally (the lever rule's own twist split).
   spread    bound on the bodies' spread about their lumped points: |dT| <= (alpha + w^2) (m_c rho_c^2 + m_e rho_e^2), rho_c = diameter of the contents COM
             polytope, rho_e = diameter of the object's geoms (MODEL, conservative); per claw dT / 2, mapped to a joint by |J_ang column|.
@@ -14,6 +14,8 @@ Helpers: torque_row / open_row / mug_geom for one task, command and acceleration
 """
 from __future__ import annotations
 
+import copy
+import dataclasses
 import functools
 
 import mujoco
@@ -40,10 +42,10 @@ SIDES = ("left", "right")
 
 
 class BaseEnvelope:
-    def __init__(self, task: str, world=None):
+    def __init__(self, task: str, world=None, scene=None):
         self.task = task
         w = CS.build_world(task) if world is None else world
-        ep = BT._episode(w)
+        ep = BT._episode(w) if scene is None else scene
         self.m, self.d = ep.m, ep.d
         m, d = self.m, self.d
         mujoco.mj_forward(m, d)
@@ -73,6 +75,16 @@ class BaseEnvelope:
         self.grip = float(PE.caps()["pot"]["gripper_mass"])
         self.F_cap = (C.MANUAL["payload_kg"] - self.grip) * G
         self._id_cache = {}
+
+    def com_shifted(self, shift):
+        """this envelope with the EMPTY object's COM moved by `shift` (object frame), as base_tip_model.shift_mass_model: the object sits `shift` from where the claws expect it.  The arms, the claw points
+        and the arm inverse dynamics (and its cache) are shared."""
+        shift = np.asarray(shift, float).reshape(3)
+        if not np.any(shift):
+            return self
+        e = copy.copy(self)
+        e.p_e = self.p_e + self.Ro @ shift
+        return e
 
     def _obj_diameter(self, ob):
         pts = []
@@ -231,9 +243,9 @@ def mug_geom(task: str) -> BM.MugGeom:
                                            zc="MODEL: solid cylinder COM H/2, fill on the inner bottom; max over the fill interval")))
 
 
-def mug_corners(task: str, footprint: str = "tray", world=None):
-    """mug positions [m] from the rotation centre, in B: the tray footprint corners (ASSUMED A10; 'cups' = the cup-centre rectangle, smaller)."""
-    mm = BT.mass_model(task, world)
+def mug_corners(task: str, footprint: str = "tray", world=None, mm=None):
+    """mug positions [m] from the rotation centre, in B: the tray footprint corners (ASSUMED A10; 'cups' = the cup-centre rectangle, smaller).  mm: the mass model to read the object frame from."""
+    mm = BT.mass_model(task, world) if mm is None else mm
     if footprint == "tray":
         hx, hy = OB.TRAY["lx"] / 2, OB.TRAY["ly"] / 2
     else:
@@ -258,6 +270,54 @@ def plan_lift_note(wp):
     dz = float(sum(float(d[2]) for d in wp.deltas[:ib]))
     return dict(pose="hold pose (episode start)", plan_lift_dz_m=round(dz, 4), steps_before_base_move=list(wp.names[:ib]),
                 modelled=False, tag="ASSUMED: plan lift not modelled (object and arm masses evaluated at the hold pose, not at the carry pose)")
+
+
+PLAN_POSES_TAG = "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered"
+
+
+def _worst_pose(rows, keys):
+    """ONE row over the planned carry configurations: ok = every one ok, margin = the smallest; the configuration is named in worst["plan_pose"] and assumptions["plan_poses"]."""
+    r = CS.worst_row(rows, keys)
+    ass, worst = dict(r.assumptions or {}), r.worst
+    sv = ass.pop("size_vertices", None)
+    if isinstance(worst, dict) and "size_vertex" in worst:
+        worst = dict(worst)
+        worst["plan_pose"] = worst.pop("size_vertex")
+    ass["plan_poses"] = dict(tag=PLAN_POSES_TAG, keys=list(keys), worst=(sv or {}).get("worst_vertex", ass.pop("size_vertex", keys[0])), n=len(keys))
+    return dataclasses.replace(r, assumptions=ass, worst=worst)
+
+
+def pick_command_held(task: str, spec, poses, cmds, source: str = "measured", world=None):
+    """pick_command on the PLAN's own carry configurations: every base row at every HeldPose of `poses` (the configurations of the parts that drive the base) x the crate-size vertices of a set world; the
+    tip, torque and claw rows also x the crate-pose COM corners (the object sits off the measured pose); the tip minus the set allowance, as base_tip_model.pick_command.  Same acceleration boxes, limits and row functions as pick_command; only the pose differs.
+    -> (cmd | None, {cmd: {row name: Row}})."""
+    if not poses:
+        raise ValueError("pick_command_held: no planned carry configuration")
+    cmds = tuple(cmds)
+    is_set = CS.is_set_world(world)
+    sv = CS.size_vertices(world) if is_set else [("nominal", CS.build_world(task) if world is None else world)]
+    shifts = OB.com_shifts(CS.com_offset_hw(world)) if is_set else [("c0", np.zeros(3))]
+    accs, poly, tray = {x: BT.accels(x, source) for x in cmds}, BT.polygons(task), TK.task(task).kind == "tray"
+    keys = [p.key for p in poses]
+    per, labs = {x: {} for x in cmds}, {}
+    for lab, w in sv:
+        c0 = CS.contents_at(spec.contents, w) if is_set else spec.contents
+        sc = [(BaseEnvelope(task, w, s), BT.mass_model(task, w, scene=s)) for _, s in BT.held_scenes(w, poses)]
+        for cl, sh in shifts:
+            cont = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels))
+            for x in cmds:
+                a = accs[x]
+                fs = {"base_tip": lambda e, mm: BTIP.tip_row(BT.shift_mass_model(mm, sh), cont, poly, a), "base_torque": lambda e, mm: BM.torque_row(e.com_shifted(sh), cont, a),
+                      "claw_dynamic": lambda e, mm: BM.claw_dynamic_row(e.com_shifted(sh), cont, a)}
+                if tray and cl == shifts[0][0]:                         # the mug corners are the footprint's: no COM enters this row
+                    fs["base_open_content"] = lambda e, mm: BM.open_content_base_row(mug_geom(task), mug_corners(task, "tray", w, mm), a)
+                for k, f in fs.items():
+                    per[x].setdefault(k, []).append(_worst_pose([_no_box(k, x) if a is None else f(e, mm) for e, mm in sc], keys))
+                    if x == cmds[0]:
+                        labs.setdefault(k, []).append(lab if len(shifts) == 1 else f"{lab}|{cl}")
+    rows = {x: {k: (BT.set_tip_row(v, labs[k]) if k == "base_tip" and is_set else CS.worst_row(v, labs[k])) for k, v in per[x].items()} for x in cmds}
+    ok = [x for x in cmds if all(r.ok for r in rows[x].values())]
+    return (max(ok) if ok else None), rows
 
 
 def pick_command(task: str, spec, cmds=None, source: str = "measured", wp=None, world=None):

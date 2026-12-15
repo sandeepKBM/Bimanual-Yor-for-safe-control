@@ -1,11 +1,11 @@
 """checks/rule1.py -- Rule 1: admit a step only if ONE recovery program is viable for EVERY theta in Theta_t from EVERY branch point of the step
 (checker design 2026-11-05 section 4.3; user rulings 2026-11-16: exists-b-for-all-theta, D4 programs first, D2 R = R_K, D1 F = Theta_0 recorded only).
-SIMULATION ONLY.  PURE: no physics.  The two physics callables are passed in (adapters/rule1_contents.py builds them for the contents carry):
+SIMULATION ONLY.  PURE: no physics.  The two physics callables are passed in (backends/rule1_contents.py builds them for the contents carry):
 
   check_motion(plan_ref, theta_subset, t_branch) -> Row    a static (proof under MODEL) and/or sampled verdict for that motion on that set from that branch
   landing_ok(landing, theta_subset)              -> Row    the landing is in S (rest set) and in R_K (planner witness within depth K, node cap NODE_CAP)
 
-A program (stack/theta.RecoveryProgram; a fixed plan is the one-bin program) is viable on Theta_t iff
+A program (checks/theta.RecoveryProgram; a fixed plan is the one-bin program) is viable on Theta_t iff
   (i)   covers_readings(program, Theta_t): every reading any theta can produce falls in some bin        (one coverage row)
   (ii)  the prefix passes on ALL of Theta_t, from every branch point                                    (one row per branch time)
   (iii) for each bin j its plan passes on Theta_j (theta.bin_sets) from every branch point               (one row per bin and branch time)
@@ -180,7 +180,7 @@ def admit_step(step: int, theta_t: TH.ThetaSet, programs, branch_times, check_mo
         guarantee = "sampled"                      # the branch times are a 0.25 s grid (ASSUMED): between grid points nothing is checked, so never "proof"
     ass = [_assumption("K", K, "ASSUMED", "R_K depth (to be raised to the user)"),
            _assumption("NODE_CAP", NODE_CAP, "ASSUMED", "R_K node cap (to be raised to the user)"),
-           _assumption("branch_dt", BRANCH_DT, "ASSUMED", "branch grid = the executor's snapshot period (stack/executor.py run_segments, 0.25 s); a trigger between grid points is not checked: the step guarantee is capped at sampled"),
+           _assumption("branch_dt", BRANCH_DT, "ASSUMED", "branch grid = the executor's snapshot period (executor/executor.py run_segments, 0.25 s); a trigger between grid points is not checked: the step guarantee is capped at sampled"),
            _assumption("U_ADMIT", PAY.U_ADMIT, "MODEL", "checks/payload.U_ADMIT (rated limits, USER 11-09)"),
            _assumption("guarantee", guarantee, "MODEL", f"row.combine over {len(per[win.name])} rows of program {win.name!r} (weakest row), capped at sampled (0.25 s branch grid)"),
            _assumption("fallback_F", "prior box Theta_0 (recorded, not required)", "ASSUMED", "user ruling 11-16 D1")]

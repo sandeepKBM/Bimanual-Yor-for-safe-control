@@ -1,4 +1,4 @@
-"""adapters/coffee_proposer.py -- (moved from stack/proposer/coffee.py 11-09: it reads the coffee scene, which stack engine may not import) the proposer for the coffee-tray task "tray0" (nero/contents/coffee.py).  SIMULATION ONLY.   (USER 11-09)
+"""proposer/coffee_proposer.py -- (moved from proposer/coffee_proposer.py 11-09: it reads the coffee scene, which stack engine may not import) the proposer for the coffee-tray task "tray0" (envs/coffee/coffee.py).  SIMULATION ONLY.   (USER 11-09)
 
 The plan is written by the proposer model (propose -> schema validation -> compile), ONE model spec for both methods (default codex:gpt-5.6-sol:high).
 Extension of the skill vocabulary, nothing else of schema.py / prompt.py / compile.py is edited (this module patches them per process, `install()`):

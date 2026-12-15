@@ -1,9 +1,9 @@
-"""nero/contents/runtime_rules.py -- the glue between the checkers (adapters/) and the executor (stack/executor.py) for Rules 3 and 4 at run time.  SIMULATION ONLY, offline.
-stack/executor.py may import no adapters and no new nero.contents module, so what it needs from them is handed in as data / callables built here:
+"""runs/carry/runtime_rules.py -- the glue between the checkers (adapters/) and the executor (executor/executor.py) for Rules 3 and 4 at run time.  SIMULATION ONLY, offline.
+executor/executor.py may import no adapters and no new nero.contents module, so what it needs from them is handed in as data / callables built here:
 
-  certs_from_rule1(recs)          {step index: Rule 1 step record} for run_segments(certs=...) (adapters/rule1_contents.run_cell records)
+  certs_from_rule1(recs)          {step index: Rule 1 step record} for run_segments(certs=...) (backends/rule1_contents.run_cell records)
   rule4_hook(task, wp, a, tilt=)  handles["rule4"](seg, t_branch, theta_new, rest_at=None) -> dict(accepted, record, target, wall_s, n_rounds): the Rule 4 propose-check loop with the
-                                  OFFLINE mock target proposer (stack/proposer/mock.MockTargetProposer; no VLM / LLM / network is ever called) on a CarryState at that branch time
+                                  OFFLINE mock target proposer (proposer/mock.MockTargetProposer; no VLM / LLM / network is ever called) on a CarryState at that branch time
   theta_new_from_read(...)        Theta_0 ∩ {theta : h(theta) in [y - nu, y + nu]} (D1) = what a contradicting reading leaves
 
 Wiring (probe_select / behind_job):
@@ -36,7 +36,7 @@ def theta_new_from_read(y: float, nb: float, spec: TH.ReadingSpec, theta_t: TH.T
 
 
 def rule4_hook(task: str, wp=None, a: "float | None" = None, planner: str = "closed_chain", allow_set_down: bool = True, tilt=None, world=None):
-    """the Rule 4 callable for stack/executor.py.  Offline mock target proposer only.  The sim is paused while this computes (latency 0 in sim time, ASSUMED; wall_s recorded).
+    """the Rule 4 callable for executor/executor.py.  Offline mock target proposer only.  The sim is paused while this computes (latency 0 in sim time, ASSUMED; wall_s recorded).
     tilt (11-17): the per-plan load tilt measurement (collision_rows.TiltSpec) of the plan being run; it is set on the Rule 1 context EXPLICITLY at every call (the cached Ctx is
     shared).  None = Rule 4 refuses: MISSING, no target is checked."""
     def hook(seg, t_branch, theta_new, rest_at=None):
@@ -68,7 +68,7 @@ def rule4_hook(task: str, wp=None, a: "float | None" = None, planner: str = "clo
 """User rule 11-20: "given current state if it is stable then no issues keep going; if reaching a place where, or gonna reach soon to, an uncertified wild west then we need to get to
 safety so that the robot can call sonnet for modified instructions".  SIMULATION ONLY, offline (a mock / replay channel in every test; this module never builds a backend).
 
-  hook = escalation_hook(c, channel, run_state, replan)    -> handles["escalate"] of stack/executor.run_segments; replan = probe_select.replan_from_rest bound to the run
+  hook = escalation_hook(c, channel, run_state, replan)    -> handles["escalate"] of executor/executor.run_segments; replan = probe_select.replan_from_rest bound to the run
   hook.notify(kind, t_sim, ctx)         kind "future_uncovered" (the look-ahead, ctx step / theta / why) | "contradiction" (a boundary contradiction landed at rest): send ONE call-back
                                         (the channel's own budget, 4 per world) unless one is outstanding; the run KEEPS RUNNING the covered steps.  Never from a family run.
   hook.go_safe_due(pix)                 -> dict | None: the boundary before the uncovered step: the executor runs that boundary's certified recovery to a safe landing (event go_safe)
@@ -76,7 +76,7 @@ safety so that the robot can call sonnet for modified instructions".  SIMULATION
                                         ready yet -> state "wait" (the executor advances the sim at rest up to timeout_s after the send); timeout / refusal / cap / error / late / a reply
                                         that fails Rule 1 -> None, state "end" (the run stays at rest: rec["escalation"]["end"] = "refused").  D5b (mid-carry suffix adoption) is NOT built.
   hook.finish(rec)                      rec["callbacks"], rec["budget_at_carry_start"], rec["escalation"]
-Landed at the goal (support and tolerance, stack/goal.check_goal) -> end "done", no call.
+Landed at the goal (support and tolerance, backends/goal.check_goal) -> end "done", no call.
 """
 import dataclasses  # noqa: E402
 
@@ -90,7 +90,7 @@ STATUSES = ("adopted", "refused", "late", "unused", "cap", "error", "timeout")
 
 def landed_state(ep) -> dict:
     """the object's state at rest, read from the episode (truth of the sim: the robot has a lab camera for this in the real setup, ASSUMED): obj_xy, the support name it touches, the goal check
-    row (stack/goal.check_goal on the task's goal), the base pose (table-behind)."""
+    row (backends/goal.check_goal on the task's goal), the base pose (table-behind)."""
     import mujoco
     from world_model.v2.backends import state_carry as SCY
     from world_model.v2.backends import goal as GL

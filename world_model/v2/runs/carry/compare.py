@@ -1,4 +1,4 @@
-"""nero/contents/compare.py -- ours (per-cell certificate) vs AgentChord-style (execute, pose monitors) on the same worlds.
+"""runs/carry/compare.py -- ours (per-cell certificate) vs AgentChord-style (execute, pose monitors) on the same worlds.
 
 Machine-written table from:
   cert  = carry_cert run dir (STATIC.json + trials.jsonl): our admission per cell + sampled trials of the admitted cells

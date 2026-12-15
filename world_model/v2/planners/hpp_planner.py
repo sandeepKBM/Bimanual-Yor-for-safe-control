@@ -2,12 +2,15 @@
 (backends/hpp_problem.build_problem) and returns the three parts as MuJoCo-order arrays.  SIMULATION ONLY.  Imports only core + stdlib + numpy
 (planners/ may not import backends/ or envs/); the HPP q -> MuJoCo order table comes from the problem.json ("mapping"), not from backends.
 
-run(problem_json, timeout_s=None, cache_dir=None, parts=None, workers=1) -> {"P1": part, "P2": part, "P3": part,
+run(problem_json, timeout_s=None, cache_dir=None, parts=None, workers=1, tries=SEED_TRIES) -> {"P1": part, "P2": part, "P3": part,
     "_meta": dict(key, cached, total_s, seed, workers=[outcome per process])}
 workers (USER 2026-11-28 default 1 = one server process, today's behaviour): N > 1 starts N server processes on the same problem with seeds
 problem.seed + 0 .. N - 1 (worker 0 = the problem's own seed), each OMP_NUM_THREADS=1, each in <problem dir>/workers/w<i>/; the first whose solution
 is complete and validated wins, the others are killed by PID; the cache stores the winner.  An outcome = dict(worker, seed, solved, refused, part,
 solve_s (the P2 solve time, or the time to the refusal), wall_s, killed).
+tries (workers = 1): a NO_PATH refusal is tried again with the next seed, one after the other, at most `tries` seeds in all (problem.seed + 0 .. tries - 1); the first
+validated solution wins.  Every try passes the server's own final checks; a server error is not tried again.  _meta["workers"] lists every try, _meta["seed"] is the winner's.
+A cached refusal made with fewer tries is not final: the search goes on at the next seed.
 part = dict(q (n, 18) float array: base x, y, yaw, lift, 14 arm joints (left 1..7, right 1..7), margin_m, margin_tag, grow_m, wall_s, solve_s, nodes,
             seed, length_raw, length_short, n_waypoints, validated, stats (the server's sampled clearances and closed-chain residual), hpp_q (n, nq)).
 Raises core.types.PlanRefused(reason="hpp_no_path" | "hpp_error" | "missing_card", part=..., detail=...).
@@ -35,7 +38,8 @@ from world_model.v2.core.types import BimanualPlan, PlanRefused, SkillCall
 from world_model.v2.planners.hpp import HPP_PYTHON
 
 SERVER = pathlib.Path(__file__).resolve().parent / "hpp" / "server.py"
-NO_PATH = ("no_path", "no_junction", "invalid_path", "stats_violation", "discontinuous_path", "tilt_violation")   # server refusal reasons -> hpp_no_path
+NO_PATH = ("no_path", "no_junction", "invalid_path", "stats_violation", "discontinuous_path", "tilt_violation", "release_blocked")   # server refusal reasons -> hpp_no_path
+SEED_TRIES = 4      # USER 2026-12-14 ("approved for all 3"): the problem's own seed and up to 3 more before a scene is refused
 
 
 def content_key(problem_json, parts=None):
@@ -74,13 +78,13 @@ def _env():
     return env
 
 
-def _solution(problem_json, P, timeout_s, hpp_python, parts=None):
+def _solution(problem_json, P, timeout_s, hpp_python, parts=None, seed=None):
     work = pathlib.Path(problem_json).resolve().parent
     sol_path = work / "solution.json"
     if sol_path.exists():
         sol_path.unlink()
     try:
-        cmd = [hpp_python, str(SERVER), str(problem_json), str(sol_path)] + (["--parts", ",".join(parts)] if parts else [])
+        cmd = [hpp_python, str(SERVER), str(problem_json), str(sol_path)] + (["--seed", str(int(seed))] if seed is not None else []) + (["--parts", ",".join(parts)] if parts else [])
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s, env=_env())
     except subprocess.TimeoutExpired:
         raise PlanRefused(f"hpp: server timeout after {timeout_s} s", reason="hpp_no_path", part="", detail=f"timeout {timeout_s} s")
@@ -209,7 +213,7 @@ def recheck(problem_json, solution_json, timed, out_json, timeout_s=600.0, hpp_p
     return res
 
 
-def run(problem_json, timeout_s=None, cache_dir=None, hpp_python=HPP_PYTHON, parts=None, workers=1):
+def run(problem_json, timeout_s=None, cache_dir=None, hpp_python=HPP_PYTHON, parts=None, workers=1, tries=SEED_TRIES):
     t0 = time.time()
     problem_json = pathlib.Path(problem_json).resolve()
     P = json.loads(problem_json.read_text())
@@ -218,14 +222,19 @@ def run(problem_json, timeout_s=None, cache_dir=None, hpp_python=HPP_PYTHON, par
     key = content_key(problem_json, parts)
     cdir = pathlib.Path(cache_dir) if cache_dir else problem_json.parent / "cache"
     cfile = cdir / f"{key}.json"
-    cached = cfile.exists()
-    if cached:
-        sol = json.loads(cfile.read_text())
-    else:
+    sol = json.loads(cfile.read_text()) if cfile.exists() else None
+    done = list((sol or {}).get("workers") or [])
+    cached = sol is not None and not (workers <= 1 and sol.get("refused") in NO_PATH and len(done) < tries)
+    if not cached:
         timeout = timeout_s if timeout_s is not None else sum(P["budget_s"].values()) + 3 * P["shortcut_s"] + 600.0
         if workers <= 1:
-            sol, _ = _solution(problem_json, P, timeout, hpp_python, parts)
-            sol["workers"] = [_outcome(0, int(P["seed"]), sol, sol.get("total_s"), False)]
+            for k in range(len(done), max(1, int(tries))):
+                seed = int(P["seed"]) + k
+                sol, _ = _solution(problem_json, P, timeout, hpp_python, parts, seed)
+                done.append(_outcome(k, seed, sol, sol.get("total_s"), False))
+                if sol.get("refused") not in NO_PATH:
+                    break
+            sol["workers"] = done
         else:
             sol, outs, sols = run_workers(problem_json, timeout, hpp_python, parts, workers)
             if sol is None:
@@ -250,7 +259,8 @@ def run(problem_json, timeout_s=None, cache_dir=None, hpp_python=HPP_PYTHON, par
     for name, part in sol["parts"].items():
         hq = np.asarray(part["waypoints"], float)
         out[name] = {**{k: v for k, v in part.items() if k != "waypoints"}, "q": _to_mujoco_order(hq, P["mapping"]), "hpp_q": hq}
-    out["_meta"] = dict(key=key, cached=cached, seed=P["seed"], total_s=time.time() - t0, server_total_s=sol.get("total_s"),
+    won = next((w["seed"] for w in reversed(sol.get("workers") or []) if w.get("solved")), P["seed"])
+    out["_meta"] = dict(key=key, cached=cached, seed=won, total_s=time.time() - t0, server_total_s=sol.get("total_s"),
                         workers=sol.get("workers"))
     return out
 

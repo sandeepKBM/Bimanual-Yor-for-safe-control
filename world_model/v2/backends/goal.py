@@ -1,4 +1,4 @@
-"""stack/goal.py -- the goal of a task as labelled terms, and the one goal check.  SIMULATION ONLY.
+"""backends/goal.py -- the goal of a task as labelled terms, and the one goal check.  SIMULATION ONLY.
 
 A Goal is a list of GoalTerm(quantity, Bound) plus the reference values the derived quantities need:
   xy_err  = hypot(obj_x - gx, obj_y - gy)             goal xy (world frame, or relative to the start for goal_frame "start")
@@ -35,7 +35,7 @@ def goal_for(task: str, world=None, plan=None, backend=None) -> Goal:
     """the goal of `task` in `world` (carry tasks: the world object, for its start xy and support tops; other backends: None).
     `plan` is accepted for the planner interface and not used: the goal is the TASK's, a plan does not change it.
     `backend` (table-behind tasks): the backend that answers .goal(world); None = base_route.default_backend() (the SET backend inside run_world's override: a CHECK-path call).  A records / physics
-    caller holding the TRUE world passes the truth backend explicitly (adapters/base_sweep)."""
+    caller holding the TRUE world passes the truth backend explicitly (backends/base_sweep)."""
     t = TK.task(task)
     ref: dict = {}
     if t.base:                                  # table-behind: the goal xy is the world's (geometry backend), not start + a fixed offset

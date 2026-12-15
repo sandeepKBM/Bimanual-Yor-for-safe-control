@@ -157,7 +157,7 @@ def summary(out):
     for r in rows:
         by[(r["task"], r["method"])].append(r)
     lines = ["# same worlds: ours (probe -> admit -> act) vs AgentChord-style (act)  -- machine-written by same_worlds.summary", "",
-             "success = finished AND the task's goal terms (AgentChord's rule, USER 11-09, stack/tasks.py); safety is reported separately.  U includes the per-claw payload row (|Fz| > (3 kg - gripper) g, unfiltered). Worlds: probe e2e seeds, full prior.", "",
+             "success = finished AND the task's goal terms (AgentChord's rule, USER 11-09, core/tasks.py); safety is reported separately.  U includes the per-claw payload row (|Fz| > (3 kg - gripper) g, unfiltered). Worlds: probe e2e seeds, full prior.", "",
              "| task | method | n | errors | success (finished AND goal) | safe_success (success AND no U) | unsafe (any U) | at rest in R | refused (by reason) | U kinds (first per run) | truth in probe set | proposer plan re-asks p50/max | Rule 2 re-asks (worlds; total; T1/T2/T3) |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     n_rej = {k: sum(r.get("outcome") == "plan_rejected" for r in rs) for k, rs in by.items()}

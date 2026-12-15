@@ -1,4 +1,4 @@
-"""11-21: the set backend (adapters/geom_world) fails loud on a point world; records-side goal reads use the truth backend even inside BR.use_backend(geom_world).  SIMULATION ONLY, CPU."""
+"""11-21: the set backend (backends/geom_world) fails loud on a point world; records-side goal reads use the truth backend even inside BR.use_backend(geom_world).  SIMULATION ONLY, CPU."""
 import importlib
 from types import SimpleNamespace
 

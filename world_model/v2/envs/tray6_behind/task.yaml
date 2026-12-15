@@ -1,8 +1,8 @@
-# table-behind (USER 11-09: the base moves the object to the table BEHIND the robot; docs/status/table_behind_design_2026-11-09.md).  Scene: nero/base/scene.py (swerve base;
+# table-behind (USER 11-09: the base moves the object to the table BEHIND the robot; docs/status/table_behind_design_2026-11-09.md).  Scene: backends/scenes/base_scene.py (swerve base;
 # counter2 = the 180-deg mirror of the counter about the mid-point of route R1 -> SAME height).
-# goal_dxy = scene.place_pose_xy(world) - world.obj_xy (MODEL; adapters/tests/test_tasks_match_nero.py recomputes it from the scene).  NOMINAL world only (documentation / tests):
-# readers take the world's goal from the geometry backend (adapters/base_sweep.goal); no stack reader uses it.
-# route R1 ASSUMED (nero/base/scene.py RETREAT_M / ADVANCE_M, smoke route).  rows = tray6 rows + base_tip (checks/base_tip.py).
+# goal_dxy = scene.place_pose_xy(world) - world.obj_xy (MODEL; tests/sim/test_tasks_match_nero.py recomputes it from the scene).  NOMINAL world only (documentation / tests):
+# readers take the world's goal from the geometry backend (backends/base_sweep.goal); no stack reader uses it.
+# route R1 ASSUMED (backends/scenes/base_scene.py RETREAT_M / ADVANCE_M, smoke route).  rows = tray6 rows + base_tip (checks/base_tip.py).
 extends: tray6
 goal_support: "counter2"
 goal_dxy: [-1.76, 0.0209]

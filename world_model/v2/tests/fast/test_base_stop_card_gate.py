@@ -1,6 +1,6 @@
 """Owner gate (11-17): the MEASURED base-stop card is read only when it is valid for the command (USER 11-17: MISSING unless the command matches;
 the card is a property of the base per command, no plan match).  No physics run.
-PYTHONPATH=. python -m pytest -q world_model/v2/adapters/tests/test_base_stop_card_gate.py"""
+PYTHONPATH=. python -m pytest -q world_model/v2/tests/fast/test_base_stop_card_gate.py"""
 import json
 
 import pytest

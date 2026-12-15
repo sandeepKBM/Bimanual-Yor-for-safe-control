@@ -19,13 +19,14 @@ Frames and joints
             height h = s1 + s2, 0..0.416 m).  The URDF has no coupling (pinocchio 3.9 / 4.0 ignore <mimic>): the HPP side locks lift_1 = lift_2
             (H2).
   arms      2 x 7 revolute joints, limits = the MJCF ranges; export() raises unless they equal robots/nero_arm/config.URDF_LIMITS (the one source).
-  claws     nut + both jaws of each claw FROZEN as fixed joints at the carry hold opening nyu_hold.hold_finger_frac()
+  claws     nut + both jaws of each claw FROZEN as fixed joints, one export per claw state: claw="open" fully open (the parts that do not hold
+            the object), claw="closed" at the carry hold opening nyu_hold.hold_finger_frac()
             (backends/carry/nyu_hold.py:122; the value carry.HOLD_FINGER, carry.py:66, takes), applied with robots/nero_arm/gripper.set_opening.
             The nut body has no geometry: not exported.
   geometry  collision = every robot geom with contype or conaffinity != 0 (group-3 collision geoms; visual geoms are 0/0 and dropped).  Types
             present: box (-> <box>) and mesh.  MuJoCo collides the CONVEX HULL of a mesh, capped at 64 vertices (mesh_graph): that hull is written
             as an ASCII STL in <out_dir>/meshes/ and referenced by absolute path (hull="full": the hull of all mesh_vert, conservative, what
-            nero/clearance.py uses).  sphere -> <sphere>, cylinder -> <cylinder>, capsule -> <cylinder> + two <sphere> at +-half-length (URDF has no
+            robots/nero_arm/clearance.py uses).  sphere -> <sphere>, cylinder -> <cylinder>, capsule -> <cylinder> + two <sphere> at +-half-length (URDF has no
             capsule); these three are not in the robot and not exercised.  visual = the same elements as collision.
   inertial  mass / inertia of each MuJoCo body, floor 1e-3 kg (ASSUMED; HPP needs a positive mass; not used by planning).
 SRDF
@@ -251,11 +252,12 @@ def check_limits(m):
                 raise AssertionError(f"{n}: MJCF range ({lo}, {hi}) != config.URDF_LIMITS {C.URDF_LIMITS[i].tolist()}")
 
 
-def export(out_dir, world, hull="mujoco"):
+def export(out_dir, world, hull="mujoco", claw="closed"):
     """write <out_dir>/robot.urdf, robot.srdf, meshes/*.stl.  -> dict(urdf, srdf, joints, q_map, geoms, links, enabled_pairs, mj_to_hpp,
     hpp_to_mj, base_frame, hold_frac).
     hull: "mujoco" (default) = the hull MuJoCo collides with (mesh_graph, <= 64 vertices); "full" = the hull of all mesh vertices (conservative;
-    what nero/clearance.py uses).
+    what robots/nero_arm/clearance.py uses).
+    claw: "closed" = both claws at the hold opening (nyu_hold.hold_finger_frac) | "open" = fully open (opening 1.0): the two states of the binary claw (USER 2026-12-14).
     joints: movable joint names in HPP q order after the planar root (q = [x, y, cos, sin, *joints]); q_map = {joint: index in q} (+ 'root':
     slice(0, 4), 'nq')."""
     from world_model.v2.backends.carry import nyu_hold as NH
@@ -264,7 +266,9 @@ def export(out_dir, world, hull="mujoco"):
     m = compile_model(world)
     check_limits(m)
     d = mujoco.MjData(m)
-    hold = float(NH.hold_finger_frac())
+    if claw not in ("closed", "open"):
+        raise ValueError(f"hpp_export.export: claw {claw!r} is not closed | open")
+    hold = float(NH.hold_finger_frac()) if claw == "closed" else 1.0
     for s in SIDES:
         G.set_opening(m, d, s, hold)                       # qpos0 otherwise: arms 0, lift 0, wheels 0, base at its XML pose
     mujoco.mj_forward(m, d)

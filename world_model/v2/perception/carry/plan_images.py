@@ -1,4 +1,4 @@
-"""nero/contents/plan_images.py -- the images the proposer model may be sent with its plan request (opt-in, default OFF).  SIMULATION ONLY.   (11-12)
+"""perception/carry/plan_images.py -- the images the proposer model may be sent with its plan request (opt-in, default OFF).  SIMULATION ONLY.   (11-12)
 
     render_views(task, i, mode, out_dir)  -> PlanImages(paths, note, cameras, ...)    mode "none" | "zed" | "zed+wrist"
     PlanImages.proposer_cfg()             -> dict(images=[paths], image_note=str)      merged into plan["proposer"] (Rule 2 / rejection re-asks attach the SAME initial images)
@@ -7,7 +7,7 @@ Rendered from the world's INITIAL state (arms at their reset pose, base at rest,
 beyond what a camera sees (the box lid is closed; the mugs' fill is not visible).  Only cameras the real robot has:
   zed    the torso ZED (left imager).  Mount = perception/cameras.py ZED_HEAD (rides the lift; position and pitch PROPOSED, not hardware-documented; confirm on hardware), fovy 70 (ZED
          nominal vertical FOV, datasheet default).  Intrinsics, depth and the right imager are NOT modelled (left RGB only; no noise, no lens model).
-  wrist  left_arm_wrist_rgb: the RealSense D435i RGB of the left NYU gripper (nero/nyu_gripper.d435i_body_xml; mount/tilt ASSUMED, see nyu_gripper CAM_*).
+  wrist  left_arm_wrist_rgb: the RealSense D435i RGB of the left NYU gripper (robots/nero_arm/nyu_gripper.d435i_body_xml; mount/tilt ASSUMED, see nyu_gripper CAM_*).
 Image: 640x360 PNG (ZED HD720 is 1280x720; this is a 2x downscale in size, not a re-render of the real image pipeline).  Files: <out_dir>/<sha256[:16] of the PNG bytes>.png, so a
 changed render is a new file and the CachedVLM key (which hashes the file bytes) changes with it.  Rendering is CPU (MUJOCO_GL=osmesa) or EGL; it is deterministic for a world.
 """
@@ -159,7 +159,7 @@ def _png_bytes(img):
 
 
 def render_world(world, mode, size=SIZE, info=None, task=None):
-    """-> [(camera label, HxWx3 uint8)] for a world object (a task world of nero/contents/scenes), from its initial settled state.  CPU or EGL per MUJOCO_GL.
+    """-> [(camera label, HxWx3 uint8)] for a world object (a task world of backends/scenes/contents), from its initial settled state.  CPU or EGL per MUJOCO_GL.
     info (room4): a dict that receives cameras and work_area_xy.  task: the task whose scene and base the world is built in (backends/scenes/base_scene.build_kw); None = the swerve table-behind scene of the world's flag."""
     import mujoco
     from world_model.v2.backends.scenes import base_scene as BS

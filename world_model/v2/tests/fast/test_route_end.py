@@ -131,7 +131,7 @@ class FakeEp:
 
 
 def test_constants_are_yor_and_tagged():
-    assert SW.POS_TOL_M == 0.02 and SW.THETA_TOL_RAD == 0.03 and SW.SEG_TIMEOUT_S == 2.0
+    assert SW.POS_TOL_M == 0.02 and SW.THETA_TOL_RAD == 0.03 and SW.SEG_TIMEOUT_S == 6.0
     assert SW.SEG_TIMEOUT_S == BS.SEG_TIMEOUT_S == BR.SEG_TIMEOUT_S
     src = open(SW.__file__).read()
     assert "YOR/robot/base.py:228-229" in src and "ASSUMED USER 11-22" in src

@@ -301,7 +301,7 @@ def lab_clouds(m, d, world, noise="clean", rng=None, size=None):
 
 def segmentation_views(m, d, world, size=None):
     """-> [dict(label, gimg (h, w) int)], one per room4 camera (same cameras, order, fovy and size as lab_clouds): gimg = the MuJoCo geom id seen at each pixel, -1 where no geom
-    (sky) -- the photo's own pixels, no noise, no robot filter, no depth.  Sibling of lab_clouds; the binder (adapters/geom_bind.py) reads which pixels each entity covers.
+    (sky) -- the photo's own pixels, no noise, no robot filter, no depth.  Sibling of lab_clouds; the binder (backends/geom_bind.py) reads which pixels each entity covers.
     SEGMENTATION = privileged sim segmentation (ASSUMED stand-in).  size default = plan_images.room_size()."""
     mj = _mj()
     from world_model.v2.perception.carry import plan_images as PI

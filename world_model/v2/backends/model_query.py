@@ -1,8 +1,8 @@
-"""adapters/model_query.py -- the model-query skills of the proposer (USER 11-20), answered LOCALLY by the checker's own model.  SIMULATION ONLY, no network, no LLM.
+"""backends/model_query.py -- the model-query skills of the proposer (USER 11-20), answered LOCALLY by the checker's own model.  SIMULATION ONLY, no network, no LLM.
 
     answer(query, task, backend, world, geometry_mode=False) -> dict(query, status, ..., guarantee, set_guarantee, why)      NEVER raises.
 
-Query format (both spellings are read):  {"query": "<name>", <args...>}  (stack/skills/catalog.geometry_cards)  or  {"skill": "<name>", "args": {...}}  (stack/proposer/geo_schema).
+Query format (both spellings are read):  {"query": "<name>", <args...>}  (proposer/skills/catalog.geometry_cards)  or  {"skill": "<name>", "args": {...}}  (proposer/geo_schema).
 
   arm_room(object_pose, base_pose=None, grasp=None)    both claws hold the object at object_pose from base_pose: per-joint margin, min clearance + pair  (nyu_hold.report_at)
   reach_room(object_pose, base_pose=None)              same with the solver's default grasp

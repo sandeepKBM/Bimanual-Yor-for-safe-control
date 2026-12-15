@@ -1,5 +1,5 @@
 """D1 + D3 gate (11-20): look-ahead record in the executor and the call-back channel.  SIMULATION ONLY, CPU, no model, no network, no subprocess.
-   PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_escalation_gate.py
+   PYTHONPATH=. python -m pytest -q world_model/v2/tests/fast/test_escalation_gate.py
 The executor block is tested through `_lookahead_record` with a fake episode (the full run_segments needs physics); see the report for what is not covered."""
 import copy
 import json

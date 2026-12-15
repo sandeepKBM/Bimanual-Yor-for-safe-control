@@ -88,7 +88,8 @@ def _run_stubs(monkeypatch, pick=(0.1, None), admit=None):
         name: str = "base_tip"
         ok: bool = True
         why: str = ""
-    monkeypatch.setattr(BE, "pick_command", lambda task, spec, cmds, src, world=None: (pick[0] if pick[1] is None else None, {cmds[0]: {"base_tip": R(ok=pick[1] is None, why="stub")}}))
+    monkeypatch.setattr(BE, "pick_command_held", lambda task, spec, poses, cmds, src, world=None: (pick[0] if pick[1] is None else None, {cmds[0]: {"base_tip": R(ok=pick[1] is None, why="stub")}}))
+    monkeypatch.setattr(HS, "held_poses", lambda segs: ["POSE"])
     monkeypatch.setattr(CS, "upper_spec", lambda *a, **k: "SPEC")
     monkeypatch.setattr(GW, "point_world", lambda gw: "POINT")
     monkeypatch.setattr(P, "prior_contents", lambda t: (0.5, 5.0))
@@ -220,3 +221,6 @@ def test_planned_path_rows_refuse_a_timed_sample_outside_the_mjcf_joint_limits()
     L3 = L.copy()
     L3[10, 6] = C.URDF_LIMITS[6, 1]                           # exactly on the limit: inside (no inset invented)
     assert HS.planned_path_rows("box_stand", _timed_segs(L3, R))["joint_limits"].ok
+    for over, ok in ((4e-4, True), (6e-4, False)):             # USER 2026-12-14: 3 decimals -- an overshoot that rounds to 0.000 rad passes, one that rounds to 0.001 rad is refused
+        L3[10, 6] = C.URDF_LIMITS[6, 1] + over
+        assert HS.planned_path_rows("box_stand", _timed_segs(L3, R))["joint_limits"].ok is ok

@@ -1,7 +1,7 @@
-"""vlm/contents_feedback.py -- does a VLM do better once a probe proves its mass belief wrong? (11-03)  SIMULATION ONLY.
+"""runs/vlm/contents_feedback.py -- does a VLM do better once a probe proves its mass belief wrong? (11-03)  SIMULATION ONLY.
 
 Inputs: contents_eval records (image + facts + truth), one model's first answers (contents_eval ask), and probe traces for the same
-worlds (nero/contents/probe_trace.py: the soft-to-strong ladder from the FULL prior, VLM-independent; every rung's reading and the
+worlds (runs/carry/probe_trace.py: the soft-to-strong ladder from the FULL prior, VLM-independent; every rung's reading and the
 sound probe bound P_k = [lo_k, hi_k] on the total carried mass).
 
 Replay per record: walk the rungs; the current belief V is FALSIFIED at rung k when P_k and V do not overlap.  Then the same model is

@@ -1,9 +1,9 @@
-"""stack/skills/robot_card.py -- the robot card: what the robot is and what limits it, from first principles, for the proposer's prompt.  SIMULATION ONLY.   (11-20, plan series A1b)
+"""proposer/skills/robot_card.py -- the robot card: what the robot is and what limits it, from first principles, for the proposer's prompt.  SIMULATION ONLY.   (11-20, plan series A1b)
 
-    render(facts) -> dict(id, kind, mechanism, inputs, changes, limits, cannot)       the same five fields as every skill card (stack/skills/catalog.py SkillCard)
-    load_facts()  -> {name: dict(value, unit, tag, src)}                              from adapters/robot_facts.py by a lazy import string
+    render(facts) -> dict(id, kind, mechanism, inputs, changes, limits, cannot)       the same five fields as every skill card (proposer/skills/catalog.py SkillCard)
+    load_facts()  -> {name: dict(value, unit, tag, src)}                              from proposer/robot_facts.py by a lazy import string
 
-The stack core imports no physics: the facts come from the adapter (the same lazy-import pattern as stack/planners/base_route.py default_backend()).  Every number in the card is a
+The stack core imports no physics: the facts come from the adapter (the same lazy-import pattern as backends/base_route.py default_backend()).  Every number in the card is a
 {placeholder} filled from `facts` or a limit entry read from `facts`; there is no number in this file.  USER 11-20: mechanism, inputs, what it changes in the robot's own state,
 physical limits with their tag, what it cannot do; no examples, no advice.
 
@@ -15,7 +15,7 @@ import json
 
 
 def load_facts():
-    """the facts of adapters/robot_facts.py (each value read from its source now), resolved by name through core/registry FACTS: stack/ never imports adapters."""
+    """the facts of proposer/robot_facts.py (each value read from its source now), resolved by name through core/registry FACTS: stack/ never imports adapters."""
     from world_model.v2.core import registry as RG
     return RG.get("facts", "robot")()
 

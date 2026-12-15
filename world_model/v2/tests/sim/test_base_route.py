@@ -1,5 +1,5 @@
-"""D1 (table-behind, 11-09): base_move skill (schema / compile / prompt / mock) and stack/planners/base_route.py.  SIMULATION ONLY.
-Pure tests first; the MuJoCo ones (adapters/base_sweep) build the two-table swerve scene (a few seconds each)."""
+"""D1 (table-behind, 11-09): base_move skill (schema / compile / prompt / mock) and backends/base_route.py.  SIMULATION ONLY.
+Pure tests first; the MuJoCo ones (backends/base_sweep) build the two-table swerve scene (a few seconds each)."""
 import copy
 import math
 

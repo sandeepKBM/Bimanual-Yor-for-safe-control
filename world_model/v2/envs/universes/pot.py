@@ -1,4 +1,4 @@
-"""stack/universes/pot.py -- PotUniverse: the pot (two side handles) / pan (one handle) on the stove, YOR-NERO + NYU grippers.  SIMULATION ONLY.
+"""envs/universes/pot.py -- PotUniverse: the pot (two side handles) / pan (one handle) on the stove, YOR-NERO + NYU grippers.  SIMULATION ONLY.
 
 Parameter box (theta_box): pan/theta.py THETA, copied with its labels (user-approved values, NOT changed here).  Worlds are points of the box ->
 theta.world_from_theta -> the pan Episode's world dict -> pan/covered.build_spec (pot = handle2_len > 0; pan = 0).

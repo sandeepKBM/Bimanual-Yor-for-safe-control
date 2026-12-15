@@ -1,4 +1,4 @@
-"""Owner gate (11-19): the four lab cameras of the room (`room4` mode of nero/contents/plan_images.py; USER 11-19: lab-fixed sensors allowed,
+"""Owner gate (11-19): the four lab cameras of the room (`room4` mode of perception/carry/plan_images.py; USER 11-19: lab-fixed sensors allowed,
 Codex gets their RGB photos, no scene numbers; design note docs/status/geometry_probe_design_2026-11-19.md §3).  Task = box_stand (USER 11-19:
 the fixed-base box scene is dropped).  SIMULATION ONLY, no network.
 PYTHONPATH=. MUJOCO_GL=osmesa python -m pytest -q world_model/v2/nero/contents/tests/test_room4_gate.py   (or MUJOCO_GL=egl on a free GPU)

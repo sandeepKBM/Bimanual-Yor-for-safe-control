@@ -6,7 +6,7 @@
 #   counter_half MODEL (asset file).  counter_centre z = floor (0.00715, MODEL: the swerve base's lowest wheel point) + stand height - top half thickness (MODEL).
 #   counter_centre x 0.40 ASSUMED: the robot base stands clear of the stand (48 mm with the stand at x 0.38, 8 mm at 0.34; MODEL, nominal base pose).
 # grasp_z 0.10 ASSUMED: the tabs sit 10 cm above the box's base, so the arms stay above a wide flat top (at 0.0355 the gripper enters the stand by 10 mm; MODEL, nyu_hold.solve).
-# goal_dxy MODEL, NOMINAL world only: the 180-deg mirror of the start pose about the route's mid-point (as box_behind); readers use adapters/base_sweep.goal(world).
+# goal_dxy MODEL, NOMINAL world only: the 180-deg mirror of the start pose about the route's mid-point (as box_behind); readers use backends/base_sweep.goal(world).
 extends: box_behind
 world_kw:
   - shelf: false

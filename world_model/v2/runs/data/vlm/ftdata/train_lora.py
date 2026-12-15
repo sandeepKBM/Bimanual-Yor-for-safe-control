@@ -2,7 +2,7 @@
 
 TEMPLATE PARITY (the point of this file): the training input is
     [exact inference prompt token ids]  +  [answer ids + <|im_end|>]
-where the prefix is produced by the SAME recipe as vlm/runner.py:run_one (system as a text-part list, user = one
+where the prefix is produced by the SAME recipe as vlm_service/vlm/runner.py:run_one (system as a text-part list, user = one
 {"type":"image"} placeholder per image + the text, apply_chat_template(add_generation_prompt=True, tokenize=False,
 enable_thinking=False), then proc(text=[prompt], images=imgs)).  The answer is tokenized SEPARATELY and appended, so
 the prefix is bit-identical to what the model sees at inference by construction (no BPE merge across the boundary).

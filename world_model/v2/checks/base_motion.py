@@ -16,7 +16,7 @@ over both arms; margin = U_ADMIT - u (the payload u definition, unchanged).  The
 belongs on the base card), joint friction, contact between segments.
 
 Row `claw_dynamic` (USER 11-22; the per-claw payload row evaluated ON THE BASE MOTION; refuses a load BEFORE the drive).  base_torque's claw term (u_Fz) is the LEVER split of the force, so its Fz does not
-move with the base acceleration (measured: u_Fz identical at L1, L2, L3); this row adds the one acceleration term that moves Fz, the overturning moment of the crate about the claw axis.  Geometry (backend):
+move with the base acceleration (measured: u_Fz identical at the commands 0.25, 0.5 and 1.0); this row adds the one acceleration term that moves Fz, the overturning moment of the crate about the claw axis.  Geometry (backend):
 claws at q +- g_y u (q = claw midpoint, u = unit claw axis, g_y = half span, both claws at one height), n = u x z (horizontal, perpendicular to u), crate = point masses m_i at p_i (empty crate + contents vertex),
 a_i = a_b + alpha z x r_i - w^2 r_i (r_i from the rotation centre; flat floor, a_z = 0).  The claws carry F_z = sum m_i (a_iz + g) = M g and the moment T_q = sum m_i (p_i - q) x (a_i + g z); every
 horizontal force is at the claw height or off it by h_i = p_iz - q_z, and only the component of T_q about n is carried by an Fz couple:
@@ -53,7 +53,7 @@ GUARANTEE_OPEN = ("proof under MODEL, quasi-static: specific force at the listed
 
 
 class BaseLoads(Protocol):
-    """physics backend of the torque row (adapters/base_envelope.BaseEnvelope)."""
+    """physics backend of the torque row (backends/base_envelope.BaseEnvelope)."""
     arms: tuple
     tau_lim: np.ndarray                 # (7,) per joint [Nm]
     F_cap: float                        # per-claw vertical load cap [N]
@@ -63,7 +63,7 @@ class BaseLoads(Protocol):
 
 
 class ClawLoads(Protocol):
-    """physics backend of the claw_dynamic row (adapters/base_envelope.BaseEnvelope)."""
+    """physics backend of the claw_dynamic row (backends/base_envelope.BaseEnvelope)."""
     F_cap: float                        # per-claw vertical load cap [N]
 
     def claw_fz(self, vertex, a_b, alpha, w2) -> dict: ...       # {arm: signed Fz (couple model, no spread term)}

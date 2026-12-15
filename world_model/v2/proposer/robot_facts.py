@@ -1,13 +1,13 @@
-"""adapters/robot_facts.py -- every robot number the proposer's robot and skill cards state, read from its source at call time.  SIMULATION ONLY.   (11-20, plan series A1)
+"""proposer/robot_facts.py -- every robot number the proposer's robot and skill cards state, read from its source at call time.  SIMULATION ONLY.   (11-20, plan series A1)
 
     FACTS = [(name, getter, unit, tag, "file:NAME"), ...]      file = path relative to world_model/v2, NAME = the constant (or function / MJCF joint) the getter reads
     facts() -> {name: dict(value, unit, tag, src)}
 
 Why this module exists (USER 11-20): the prompt's robot and skill text is written from first principles and never carries a hand-copied number.  Each getter below reads the
 module constant (or compiles the MJCF) when facts() is called, so a changed source value shows up in the prompt and a changed value without its tag is caught by the gate
-(adapters/tests/test_robot_facts_gate.py).  The stack core (stack/skills/robot_card.py) imports no physics: it reaches this adapter by a lazy import string.
+(tests/fast/test_robot_facts_gate.py).  The stack core (proposer/skills/robot_card.py) imports no physics: it reaches this adapter by a lazy import string.
 
-Tags (AGENTS.md bounds rule): MEASURED / MODEL / ASSUMED as written in the source next to each constant.  DATASHEET = the NERO manual's own table (nero/config.py MANUAL,
+Tags (AGENTS.md bounds rule): MEASURED / MODEL / ASSUMED as written in the source next to each constant.  DATASHEET = the NERO manual's own table (robots/nero_arm/config.py MANUAL,
 marked OFFICIAL there; "test results in a controlled test environment"; not our measurement).  Arm joint ranges are MODEL: read from the compiled MJCF.
 """
 from __future__ import annotations
@@ -168,7 +168,7 @@ FACTS = [
     ("recovery_stop_time_s", lambda: _types().STOP_T_S, "s", "ASSUMED", "core/types.py:STOP_T_S"),
     ("recovery_object_accel_m_s2", lambda: _carry().A_BACKUP, "m/s^2", "ASSUMED", "backends/carry/carry.py:A_BACKUP"),
     ("release_retreat_m", lambda: _carry().RETREAT, "m", "ASSUMED", "backends/carry/carry.py:RETREAT"),
-    # ---- weigh probe (claw_guard; nero/contents/probe.py)
+    # ---- weigh probe (claw_guard; backends/carry/probe.py)
     ("probe_torque_noise_Nm", lambda: _probe().TAU_NOISE, "Nm", "ASSUMED", "backends/carry/probe.py:TAU_NOISE"),
     ("probe_height_step_m", lambda: _probe().DZ, "m", "ASSUMED", "backends/carry/probe.py:DZ"),
     ("probe_height_cap_m", lambda: _probe().Z_MAX, "m", "ASSUMED", "backends/carry/probe.py:Z_MAX"),

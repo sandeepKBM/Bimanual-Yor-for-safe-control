@@ -1,6 +1,6 @@
 """pot task (11-05): scene, weld at rest, closed_chain plan, one carry segment + stored backup, one probe rung.  SIMULATION ONLY, CPU.
-    PYTHONPATH=. python -m pytest -q world_model/v2/nero/contents/tests/test_pot.py
-The first closed_chain plan of the pot is computed (~40 s) and cached in stack/planners/plan_cache/."""
+    PYTHONPATH=. python -m pytest -q world_model/v2/tests/sim/test_pot.py
+The first plan of the pot is computed and cached in the plan cache."""
 import mujoco
 import numpy as np
 import pytest

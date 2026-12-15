@@ -3,7 +3,7 @@
 Two cards come out of the same runs (design: scratchpad/design/E1_measure.md; owner amendments 11-20 listed below):
   END card       core/results.BASE_END_ERROR_CARD   one box per (arms, cmd): the base end pose after the pre-grasp drive minus the COMMANDED end pose.
   UNLOADED card  core/results.BASE_UNLOADED_CARD   per arms, per cmd: achieved peak a_lin / alpha of the unloaded base (route and stop peaks) and the stop fields
-                 (same names as the loaded stop card, so rule1_contents.base_stop_card validates a per-arms sub-card).  Read by adapters/base_tip_model.accels_unloaded / unloaded_stop_card.
+                 (same names as the loaded stop card, so rule1_contents.base_stop_card validates a per-arms sub-card).  Read by backends/base_tip_model.accels_unloaded / unloaded_stop_card.
 
 Error definition (both cards): err = end pose - BR.route_end(base_sweep.start_pose(run world), route); the end pose is read after drive.run returns (last rest gap + END_SETTLE_S);
 dyaw wrapped to [-180, 180) deg; world frame.  The drive is the executor's own (`_pre_base_segment` phases: base_move at the command box), no finish
@@ -553,7 +553,7 @@ def _contents_spec(world):
 def admission(world, zc=None, cmd=None) -> dict | None:
     """the admission FILTER of a loaded variant (owner 11-21: the claw payload row; USER 11-22: plus the same row on the base motion of command `cmd`).  1) claw_payload: MODEL static two-claw lever split of the held crate
     (claws at +-world.grasp_y on the y axis): per-claw Fz = M g (gy +- yc) / (2 gy), M = box_mass + contents_kg, yc = contents_kg * contents_y / M; refused iff max Fz > F_cap = (E.PAYLOAD_KG - gripper subtree mass) g
-    (the cap carry.py's strict_claw U uses).  2) cmd not None: claw_dynamic (adapters/base_envelope.claw_row = checks/base_motion.claw_dynamic_row, the row pick_command checks in production) on the variant as a
+    (the cap carry.py's strict_claw U uses).  2) cmd not None: claw_dynamic (backends/base_envelope.claw_row = checks/base_motion.claw_dynamic_row, the row pick_command checks in production) on the variant as a
     point (c, c), the SAME MEASURED base-card acceleration boxes as base_tip at `cmd`; refused iff max per-claw |Fz| over the box > F_cap.
     This is NOT the planner's static_cell torque_payload row: that row needs a planned carry path, and the planner refuses every compiled start pose for the carry (arm vs counter at the start pose), so it cannot be evaluated here; the arm-torque part of it is not checked.  The base tip rows are NOT part of this filter (tip_info records them).  zc is unused
     (kept for the call signature).  -> None when admitted, else dict(row="claw_payload" | "claw_dynamic", margin [N], why)."""

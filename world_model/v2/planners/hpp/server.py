@@ -37,7 +37,7 @@ base_solve "free" (USER 2026-11-29): the guesses grasp.base_guesses (guess 0 = t
 base with the arms (B = JG's base); "locked": draws in grasp.base_region around the start pose, held.  Per candidate JG, the leg, JB and J1 (at B,
 base locked) must exist.
 The crate start pose is first projected onto its contact surface (the free state's placement; CONTACT_LIFT_M of hpp_scene): it moves by ~1 mm.
-Pair rules of G1 / G2 (as planners/approach.py): robot vs the crate body >= m_still (grown copy), claw vs its own tab >= min(grasp.own_tab_min_m,
+Pair rules of G1 / G2: robot vs the crate body >= m_still (grown copy), claw vs its own tab >= min(grasp.own_tab_min_m,
 the gap at JG), every other robot geom vs a tab >= m_still; the planner checks tabs at 0 margin and the sampled stats judge the rest.
 Fixed base (problem "fixed_base": true; tasks with no base move): the base is LOCKED at the start pose in every part (P2 too: its base is anchored; J1, J2, G and the grasp
 junction JG are projected at the start base pose with the base locked, sampling.base_draws draws of sampling.tries_per_base tries each); there is no base region, guess or drive (G0 is the zero-length leg).
@@ -119,6 +119,8 @@ class Ctx:
         the claw vs crate pairs are checked (the grasp parts; otherwise removed, the weld).  anchor=False: a locked base is held by equal joint
         bounds and the q stays full (equiv_check only: it judges fixed configs and never samples)."""
         F = P["files"]
+        rb = "robot_open" if keep_claw_crate else "robot"               # the claw is binary (USER 2026-12-14): open in every part that does not hold the crate, closed (the hold opening) in the parts that do
+        r_urdf, r_srdf = F[f"{rb}_urdf"], F[f"{rb}_srdf"]
         self.spec = dict(env=env, lock_base=None if lock_base is None else [float(v) for v in lock_base], rest_support=rest_support, part=part,
                          graph=graph, crate_lock=None if crate_lock is None else [float(v) for v in crate_lock],
                          crate_swept={k: float(v) for k, v in (crate_swept or {}).items()}, keep_claw_crate=bool(keep_claw_crate), anchor=bool(anchor))
@@ -132,10 +134,10 @@ class Ctx:
             bounds_lock, self.lock_base = self.lock_base, None
         self.crate_lock = None if crate_lock is None else [float(v) for v in crate_lock]
         if self.lock_base is None:
-            loadModel(d, 0, "robot", "planar", F["robot_urdf"], F["robot_srdf"], I)
+            loadModel(d, 0, "robot", "planar", r_urdf, r_srdf, I)
         else:
             x, y, c, s_ = self.lock_base
-            loadModel(d, 0, "robot", "anchor", F["robot_urdf"], F["robot_srdf"],
+            loadModel(d, 0, "robot", "anchor", r_urdf, r_srdf,
                       pinocchio.SE3(pinocchio.utils.rpyToMatrix(0.0, 0.0, float(np.arctan2(s_, c))), np.array([x, y, 0.0])))
         if self.crate_lock is None:
             loadModel(d, 0, "crate", "freeflyer", F["crate_urdf"], F["crate_srdf"], I)
@@ -632,6 +634,19 @@ def judge(out, name, cl, need, ctx=None):
         raise Refused("stats_violation", name, f"sampled coal clearance below its need (tol {STATS_TOL_M} m): {bad}", solve_s=out.get("solve_s"))
 
 
+def release_open(P, base, q):
+    """the claws open at the placed pose (USER 2026-12-14: the claw is binary): the open claws at the full q of the end of P3, the crate on the goal.  Refused(release_blocked) when a claw
+    would touch the crate, a tab or the goal support (grown by the still margin).  One configuration, sampled: the jaw motion between closed and open is not swept."""
+    q = np.asarray(q, float)
+    ctx = Ctx(P, "still", base, None, "release", graph="free", crate_lock=[float(v) for v in q[-7:]], keep_claw_crate=True)
+    cl = Stats(ctx).clearance([ctx.cq(q)])
+    need = dict(grown=float(P["margins"]["still"]), real=0.0, floor=0.0, robot_crate=0.0, tab_own=0.0, tab_other=0.0)
+    bad = {c: cl[c][:2] for c, m in need.items() if cl[c][1] is not None and cl[c][0] < m - STATS_TOL_M}
+    if bad:
+        raise Refused("release_blocked", "P3", f"the claws cannot open at the placed pose: {bad}")
+    return {c: cl[c][0] for c in need if cl[c][1] is not None}
+
+
 def stats_block(st, cl, Q):
     tr, rot = st.residual(Q) if st.ctx.graph == "both" else (None, None)          # Q: ctx q
     return dict(n_samples=int(len(Q)), prune_cap_m=PRUNE_M,
@@ -1101,6 +1116,8 @@ def main():
                 qi, qg = J["J2"], G
             sol["parts"][name] = plan_part(P, name, ctx, qi, qg, k)
             _write_sol(sol, outp)
+            if name == "P3" and grasp_mode:
+                sol["release_open"] = release_open(P, bg, qg)
         sol["total_s"] = time.time() - t_start
     except Refused as e:
         sol.update(refused=e.reason, part=e.part, detail=e.detail, refused_info=e.info, total_s=time.time() - t_start)

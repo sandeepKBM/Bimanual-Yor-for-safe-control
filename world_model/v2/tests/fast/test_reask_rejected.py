@@ -1,4 +1,4 @@
-"""Re-ask on a REJECTED plan (USER 11-09, no cap): fake proposer, no network, no model.   PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_reask_rejected.py"""
+"""Re-ask on a REJECTED plan (USER 11-09, no cap): fake proposer, no network, no model.   PYTHONPATH=. python -m pytest -q world_model/v2/tests/fast/test_reask_rejected.py"""
 import json
 
 import pytest

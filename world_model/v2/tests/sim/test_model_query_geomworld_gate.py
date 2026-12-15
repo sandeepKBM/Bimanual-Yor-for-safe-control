@@ -1,4 +1,4 @@
-"""Owner gate (11-20): model_query against the REAL set backend adapters/geom_world (M1), on a record of the measuring-error study of box_stand."""
+"""Owner gate (11-20): model_query against the REAL set backend backends/geom_world (M1), on a record of the measuring-error study of box_stand."""
 import pytest
 
 from world_model.v2.backends import model_query as MQ

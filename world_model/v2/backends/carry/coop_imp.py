@@ -1,4 +1,4 @@
-"""nero/contents/coop_imp.py -- cooperative OBJECT-LEVEL impedance carry controller ("coopimp"), SIMULATION ONLY.
+"""backends/carry/coop_imp.py -- cooperative OBJECT-LEVEL impedance carry controller ("coopimp"), SIMULATION ONLY.
 
 Opt-in variant (CarryEpisode(..., ctl="coopimp")); LeverCtl + FL-MPC stay the default.  After Caccavale, Chiacchio, Marino, Villani,
 "Six-DOF Impedance Control of Dual-Arm Cooperative Manipulators", IEEE/ASME T-Mech 13(5), 2008.  NOTE: the PDF could not be fetched

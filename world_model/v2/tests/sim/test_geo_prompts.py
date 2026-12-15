@@ -1,5 +1,5 @@
 """G3 (11-20): geometry prompts over a measured set, the proposer's geo_request, the mock geo variants, set-mode compile.  SIMULATION ONLY, CPU, no network, mock backends only.
-PYTHONPATH=. BIMANUAL_NO_NETWORK=1 BIMANUAL_PLAN_CACHE=<fresh dir> python -m pytest -q -p no:cacheprovider world_model/v2/stack/proposer/tests/test_geo_prompts.py
+PYTHONPATH=. BIMANUAL_NO_NETWORK=1 BIMANUAL_PLAN_CACHE=<fresh dir> python -m pytest -q -p no:cacheprovider world_model/v2/tests/sim/test_geo_prompts.py
 
   test_geo_facts_no_truth            no float of world 2's true geometry (scene geoms, crate, both stands) appears in the model-visible parts of geo_facts (1e-4 tolerance, by value)
   test_geo_frame_text_pinned         geo_facts frame / grasp sentence = scene_facts' (no drift)

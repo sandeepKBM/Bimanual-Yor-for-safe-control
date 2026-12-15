@@ -91,12 +91,11 @@ class ShieldCfg:
     squeeze_s: float | None = None     # social yield also fires when the predictive rows (pred_taus) demand intrusion (b<0) but cannot be met for this long
     blk_near: float = 0.25             # m, a person within this keep-out margin h counts as 'blocking'
     # ---- live footprint / doorway buffer (default "fixed" / off -> bit-identical to before) -------------------------------------------------
-    footprint: str = "fixed"           # "fixed" = geom.fixed_fp() (FP = the Piper phase-1 hold-pose AABB, conservative; NERO_FP for NERO) | "live" = base-frame xy box of the robot's CURRENT geoms (arms, tray, cup) + live_pad
+    footprint: str = "fixed"           # "fixed" = geom.FP (phase-1 hold-pose AABB, conservative) | "live" = base-frame xy box of the robot's CURRENT geoms (arms, tray, cup) + live_pad
     live_pad: float = 0.02             # m, pad added on every side of the live box (hull is of the collision geoms; pad covers the <= 5 ms kinematics lag + tracking error)
     doorways: tuple = ()               # [(x, y)] map-frame doorway centres: within door_radius the wall buffer is d_wall_door (opt-in; needs d_wall_door)
     d_wall_door: float | None = None   # m, wall buffer inside a doorway (None = off: d_wall everywhere)
     door_radius: float = 0.5           # m, distance from the footprint rectangle to the doorway centre under which d_wall_door applies
-    fp_wall: dict | None = None        # OPT-IN (task=pick): footprint box {x: [lo, hi], y: [lo, hi]} used by the WALL rows only (people / cup rows keep fp_now); None = the same footprint as the other rows
 
     @property
     def ratio(self):
@@ -108,43 +107,6 @@ class ShieldCfg:
 
 
 PEOPLE_V2 = dict(pred_taus=(0.5, 1.0, 1.5, 2.0), relax_tier=True, deadlock_s=3.0, squeeze_s=0.4)        # ShieldCfg overrides: the people-safety v2 shield
-
-
-
-def _cone_vertices(R):
-    """rows r_i for the constraints r_i . u >= 0 (b = 0): the same feasible set from fewer rows.  The set depends on cone(r_i) only, and a row inside the cone spanned by others adds
-    nothing.  When the rows lie in an open half-space (a vector a with r_i . a > 0 for all i: the usual case, every overlapped cell wants the arm out of the same side) the cone has
-    finitely many extreme rays; they are the vertices of the 2-D convex hull of the rows projected on the plane r . a = 1.  Otherwise (rows pointing both ways: the only feasible u is a
-    line or 0) every distinct row is kept."""
-    R = np.asarray(R, float)
-    R = R[np.linalg.norm(R, axis=1) > 1e-12]
-    if len(R) <= 4:
-        return R
-    N = R / np.linalg.norm(R, axis=1)[:, None]
-    N = np.unique(np.round(N, 9), axis=0)
-    if len(N) <= 4:
-        return N
-    a = N.mean(axis=0)
-    for _ in range(100):                                                      # perceptron search for a separating a (all N . a > 0)
-        if np.linalg.norm(a) < 1e-9:
-            return N
-        a = a / np.linalg.norm(a)
-        z = N @ a
-        if z.min() > 1e-6:
-            break
-        a = a + N[int(np.argmin(z))]
-    else:
-        return N
-    P = N / (N @ a)[:, None]                                                  # on the plane r . a = 1
-    u = np.cross(a, [1.0, 0.0, 0.0] if abs(a[0]) < 0.9 else [0.0, 1.0, 0.0]); u /= np.linalg.norm(u)
-    w = np.cross(a, u)
-    xy = np.stack([P @ u, P @ w], 1)
-    try:
-        from scipy.spatial import ConvexHull
-        return N[ConvexHull(xy).vertices]
-    except Exception:                                                        # collinear projection (all in one plane through a): its two extreme points
-        k = np.argsort(xy[:, 0] if np.ptp(xy[:, 0]) >= np.ptp(xy[:, 1]) else xy[:, 1])
-        return N[[k[0], k[-1]]]
 
 
 def _poly_normals(n, offset=0.5):
@@ -174,7 +136,7 @@ class IRMonitor:
         if not sim.people_state:
             return np.inf
         pose = sim.pose()
-        fp = GM.fixed_fp() if fp is None else fp
+        fp = GM.FP if fp is None else fp
         half = np.array([(fp["x"][1] - fp["x"][0]) / 2, (fp["y"][1] - fp["y"][0]) / 2, 0.5])
         cen_local = np.array([(fp["x"][1] + fp["x"][0]) / 2, (fp["y"][1] + fp["y"][0]) / 2, 0.5])
         R3 = np.eye(3); R3[:2, :2] = GM.rot(pose[2])
@@ -192,10 +154,9 @@ ShieldCfg.theta_tray_ir = 0.10     # IR upright bound = FL-MPC tilt cone
 
 
 class Shield:
-    def __init__(self, cfg: ShieldCfg | None = None, occ=None, a_hw=BS.A_HW, lang=None, reach=None):
+    def __init__(self, cfg: ShieldCfg | None = None, occ=None, a_hw=BS.A_HW, lang=None):
         self.cfg = cfg or ShieldCfg()
         self.occ = occ
-        self.reach = reach                 # OPT-IN (task=pick, with cfg.fp_wall): teleop.reach_over.ReachOver; adds full-footprint wall rows against the grid minus the cells the arms reach over
         self.a_hw = np.asarray(a_hw)
         self._mu0 = (self.cfg.mu_lo, self.cfg.mu_hi)          # hard-coded mu set (restored by set_lang(None))
         self.ir_mon = IRMonitor(self.cfg)
@@ -207,7 +168,6 @@ class Shield:
         self.n_veto = 0
         self.n_calls = 0
         self._pts = GM.boundary_pts(step=0.05)
-        self._pts_wall = GM.boundary_pts(self.cfg.fp_wall, step=0.05) if self.cfg.fp_wall is not None else None
         self._cup_N = _poly_normals(16)
         self._jerk_N = _poly_normals(12)
         self.last = {}
@@ -219,7 +179,7 @@ class Shield:
         self.n_squeeze = 0
         self._live = None                  # geom.LiveFootprint (built lazily for cfg.footprint == "live")
         self._live_m = None
-        self.fp_now = GM.fixed_fp()                # footprint used by the current tick's rows (dict x/y)
+        self.fp_now = GM.FP                # footprint used by the current tick's rows (dict x/y)
         self.fp_ms = [0.0, 0]              # [sum ms, n] cost of the live footprint
         self.docks = []                    # [(x, y)] stand-off poses: the manipulation phase needs to get within `standoff_clear` (0.07 m) of the counter
         if lang is not None:
@@ -290,9 +250,9 @@ class Shield:
         return cfg.loc_margin + (cfg.loc_margin_k * loc.sigma_xy if (loc is not None and cfg.loc_margin_k) else 0.0)
 
     def footprint_of(self, sim):
-        """footprint rectangle (robot frame) the rows of THIS tick use: geom.fixed_fp() (FP for Piper, NERO_FP for NERO; "fixed", default) or the live box of the current configuration ("live")."""
+        """footprint rectangle (robot frame) the rows of THIS tick use: geom.FP ("fixed", default) or the live box of the current configuration ("live")."""
         if self.cfg.footprint != "live":
-            return getattr(sim, "fp", None) or GM.fixed_fp()      # sim.fp = the fixed box of the robot the model actually holds
+            return GM.FP
         import time as _t
         if self._live is None or self._live_m is not sim.m:          # one-time precompute of the hull point sets (not counted in fp_ms)
             self._live, self._live_m = GM.LiveFootprint(sim.m, pad=self.cfg.live_pad), sim.m
@@ -315,24 +275,10 @@ class Shield:
         R = GM.rot(pose[2])
         a_b = cfg.a_brk_frac * cfg.a_lim_flat
         pts = self._pts if cfg.footprint != "live" else GM.boundary_pts(self.fp_now, step=0.05)
-        wall_sets = [(pts, self.occ, None)]
-        arm_sets = []
-        if self._pts_wall is not None:
-            wall_sets = [(self._pts_wall, self.occ, None)]                 # chassis box vs the whole grid
-            if self.reach is not None:                                      # + each arm's xy hull, live, vs the grid without the cells THAT ARM is above (its live lowest point, teleop/reach_over.py)
-                for arm in self.reach.arms(sim):                            # Not the live box: in pick mode it spans the stowed tray, which is not on the robot
-                    g = self.reach.grid_z(arm.z_low)
-                    wall_sets.append((arm.pts, g, arm))
-                    arm_sets.append((arm, g))
-        for pts, occ, arm in wall_sets:
-            if occ is None:
-                continue
+        if self.occ is not None:
             w = pts @ R.T + pose[:2]
-            d, gx, gy = GM.grid_lookup_grad(occ, w[:, 0], w[:, 1])
+            d, gx, gy = GM.grid_lookup_grad(self.occ, w[:, 0], w[:, 1])
             h = d - d_wall
-            if arm is not None:                                             # points already inside an obstacle cell of this arm (in the grid): no-deeper rows below, never a push
-                ing = (w[:, 0] >= occ.x0) & (w[:, 0] < occ.x0 + occ.occ.shape[1] * occ.res) & (w[:, 1] >= occ.y0) & (w[:, 1] < occ.y0 + occ.occ.shape[0] * occ.res)
-                h = np.where((d <= 0.0) & ing, np.inf, h)
             idx = np.argsort(h)[:cfg.n_keep]
             idx = idx[h[idx] < 1.3]
             for i in idx:
@@ -345,13 +291,6 @@ class Shield:
                 hi = float(h[i])
                 beta = min(cfg.gamma * hi, math.sqrt(2 * a_b * hi)) if hi >= 0 else max(cfg.gamma * hi, -0.3)
                 rows.append(-row); b.append(beta); tags.append("wall")
-        for arm, g in arm_sets:                                              # no-deeper rows: e . v_q >= 0 for every obstacle cell the arm hull already covers (b = 0: stop or back out, no push)
-            q, e = self.reach.overlap(arm, g, pose)
-            if not len(q):
-                continue
-            ov = np.stack([e[:, 0], e[:, 1], q[:, 0] * e[:, 1] - q[:, 1] * e[:, 0]], 1)
-            for r in _cone_vertices(ov):
-                rows.append(-r); b.append(0.0); tags.append("arm_overlap")
         pr, pb, pt = self._person_rows(sim, relax)
         rows += pr; b += pb; tags += pt
         return (np.array(rows).reshape(-1, 3), np.array(b), tags)
@@ -482,7 +421,7 @@ class Shield:
 
     def filter_base(self, sim, u_op):
         cfg = self.cfg
-        self.fp_now = self.footprint_of(sim)               # one footprint for all rows of this tick (geom.fixed_fp() unless cfg.footprint == "live")
+        self.fp_now = self.footprint_of(sim)               # one footprint for all rows of this tick (GM.FP unless cfg.footprint == "live")
         d = sim.d
         v = sim.base.v.copy()
         c = d.xmat[sim.tray].reshape(3, 3)[:, 2].copy()

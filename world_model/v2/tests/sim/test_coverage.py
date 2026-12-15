@@ -1,5 +1,5 @@
 """checks/coverage.py (probe-selection build step 5) + the v2 Rule 2 prompt / mock re-ask (step 6, stack part).  SIMULATION ONLY, CPU, no network.
-PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_coverage.py"""
+PYTHONPATH=. python -m pytest -q world_model/v2/tests/sim/test_coverage.py"""
 import itertools
 import json
 import types

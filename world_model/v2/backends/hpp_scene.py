@@ -537,6 +537,7 @@ def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="e
     out.mkdir(parents=True, exist_ok=True)
     cm = scene_model if crate_model is None else crate_model
     ex = HE.export(out / "robot", robot_world)
+    ex_open = HE.export(out / "robot_open", robot_world, claw="open")              # the parts that do not hold the crate (USER 2026-12-14: the claw is binary)
     x, y, yaw = BSW.start_pose(robot_world)
     q = np.zeros(ex["q_map"]["nq"])
     q[:4] = (x, y, np.cos(yaw), np.sin(yaw))
@@ -564,13 +565,13 @@ def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="e
     env = dict(urdf=env_urdf, srdf=str(pathlib.Path(env_urdf).with_name("env.srdf")),
                contacts=list(dict.fromkeys([f"{START_GEOM}_top", f"{goal_geom_name(scene_model, task)}_top"])))
     sup = dict(start=START_GEOM, goal=goal_geom_name(scene_model, task))
-    prob = dict(robot_urdf=ex["urdf"], robot_srdf=ex["srdf"], env_urdf=env["urdf"], env_srdf=env["srdf"], crate_urdf=crate["urdf"],
+    prob = dict(robot_urdf=ex["urdf"], robot_srdf=ex["srdf"], robot_open_urdf=ex_open["urdf"], robot_open_srdf=ex_open["srdf"], env_urdf=env["urdf"], env_srdf=env["srdf"], crate_urdf=crate["urdf"],
             crate_srdf=crate["srdf"],
                 q_robot=start["q_hpp"], crate_pose=start["crate_pose"], goal_crate_pose=goal["crate_pose"], lift_idx=[ex["q_map"]["lift_1"],
                         ex["q_map"]["lift_2"]],
                 env_contacts=env["contacts"], grow_m=float(grow_m), grow_mode=grow_mode)
     (out / "problem.json").write_text(json.dumps(prob, indent=1))
-    return dict(robot=ex, env=env, envs=envs, crate=crate, start=start, goal=goal, problem_json=str(out / "problem.json"), grow_m=float(grow_m),
+    return dict(robot=ex, robot_open=ex_open, env=env, envs=envs, crate=crate, start=start, goal=goal, problem_json=str(out / "problem.json"), grow_m=float(grow_m),
                 supports=sup, claw_geoms=_grip_geoms(ex), crate_geoms=[f"crate/obj_{i}" for i in range(len(crate["geoms"]))],
                 crate_geom_names={f"crate/obj_{i}": n for i, n in enumerate(crate["geoms"])},
                 crate_tabs={s_: f"crate/obj_{crate['geoms'].index(n)}" for s_, n in crate["tab_geoms"].items()})

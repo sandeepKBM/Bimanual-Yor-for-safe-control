@@ -1,4 +1,4 @@
-"""K1 gate (owner-written, 11-16): randomized soundness of stack/theta.py.  SIMULATION ONLY (pure math).
+"""K1 gate (owner-written, 11-16): randomized soundness of checks/theta.py.  SIMULATION ONLY (pure math).
 
 Checks the properties the checker relies on, against a Monte-Carlo point oracle (points drawn uniformly, so boundaries have measure 0):
   minus      p in A\\B  <=>  p in A and p not in B

@@ -4,8 +4,8 @@ executor's ("wb_track", refs, T) phases (the base follows its SE2 reference whil
     PYTHONPATH=<worktree root> python -m world_model.v2.runs.hpp_wb_smoke --world 3 --solution-dir <dir with problem.json + workers/*/solution.json>
         [--cmd X] [--a-plan 1.0] [--out result.json]
 
-The episode starts as HPP planned it: arms at travel_pose.TUCKED_Q, claws at the hold opening carry.HOLD_FINGER (the opening the HPP claws are frozen
-at, backends/hpp_export.py), crate on the counter, welds off.  At the weld-on segment the grasp closes at the planned grasp arms (ep.set_hold).
+The episode starts as HPP planned it: arms at travel_pose.TUCKED_Q, claws fully open (the claw state of the HPP approach parts,
+backends/hpp_export.py), crate on the counter, welds off.  At the weld-on segment the claws close and the weld goes on at the planned grasp arms (ep.set_hold).
 Prints per part: duration, base tracking error (p50 / p95 / max over the steps), arm tracking error (commanded vs measured joints, max), the first
 violation of the episode, and in_R at the end.  A smoke: one world, no pass rule.
 
@@ -200,7 +200,7 @@ def main(argv=None):
             rc = dict(ok=False, reason=e.info.get("reason"), detail=str(e)[:600])
         print(f"recheck {rc}", flush=True)
     kw = dict(m_hat=0.0) if a.probe else {}
-    ep = CR.CarryEpisode(w, base="swerve", goal_support="counter2", start="free", hold_q=TP.tucked_q(), claw_open=CR.HOLD_FINGER, **kw)
+    ep = CR.CarryEpisode(w, base="swerve", goal_support="counter2", start="free", hold_q=TP.tucked_q(), claw_open=1.0, **kw)
     out = dict(world=a.world, solution=src, base_cmd=a.cmd, a_plan=a.a_plan, parts={}, recheck=rc, contents_kg=float(w.contents_kg))
     vid = _video_recorder(ep, a) if a.video else None
     p0 = ep.sb.pose()
@@ -212,6 +212,7 @@ def main(argv=None):
         part = sg.meta["part"]
         if part == "weld_on":
             jg = parts["G2"]["q"][-1]
+            ep.run_phases([("claw", 0.0, None)])
             ep.set_hold({"left": jg[4:11], "right": jg[11:18]})
             print("weld on", flush=True)
             if a.probe:

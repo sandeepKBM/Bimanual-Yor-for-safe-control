@@ -1,4 +1,4 @@
-"""nero/contents/probe.py -- soft-to-strong lift probe ("probe ladder"), user 11-02/03.  SIMULATION ONLY.
+"""backends/carry/probe.py -- soft-to-strong lift probe ("probe ladder"), user 11-02/03.  SIMULATION ONLY.
 
 USER 11-02: "given any bound it should start conservatively ... poke softly and see and then learn and keep strengthening the bound".
 

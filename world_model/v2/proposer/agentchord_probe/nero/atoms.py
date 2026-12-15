@@ -1,4 +1,4 @@
-"""agentchord_probe/nero/atoms.py -- the action namespace + `drive` that THEIR graph runtime (agent_graph.AgentTaskGraph) calls, mapped onto the
+"""proposer/agentchord_probe/nero/atoms.py -- the action namespace + `drive` that THEIR graph runtime (agent_graph.AgentTaskGraph) calls, mapped onto the
 coupled two-claw carry of nero.contents.carry.CarryEpisode.  SIMULATION ONLY.
 
 Their atoms return joint-space trajectories that drive() plays through env.step.  Ours return a small Cmd (what the planner asked for); drive()

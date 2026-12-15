@@ -1,4 +1,4 @@
-"""adapters/state_pan.py -- pan segments.Episode (nero/pan/segments.py) -> stack.state.EndState.  U 'worst' = the instantaneous values except
+"""backends/state_pan.py -- pan segments.Episode (backends/pan/segments.py) -> stack.state.EndState.  U 'worst' = the instantaneous values except
 tau_ratio (running max) and the backend's own first violation."""
 from __future__ import annotations
 

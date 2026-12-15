@@ -1,4 +1,4 @@
-"""adapters/collision_rows.py -- the swept collision row (checks/collision.py) built from a planned ClosedChainPlan (physics: MuJoCo kinematics only, no stepping).
+"""backends/collision_rows.py -- the swept collision row (checks/collision.py) built from a planned ClosedChainPlan (physics: MuJoCo kinematics only, no stepping).
 
 Per plan piece (a rest-to-rest segment at the control period core/types.DT): set the carry-scene model to the sample (arm q per side, object by the grasp), mj_forward, and take
 the min distance per pair class

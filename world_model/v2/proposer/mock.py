@@ -1,4 +1,4 @@
-"""stack/proposer/mock.py -- scripted proposer replies for tests and dry runs (NOT a model).  SIMULATION ONLY.   (11-05)
+"""proposer/mock.py -- scripted proposer replies for tests and dry runs (NOT a model).  SIMULATION ONLY.   (11-05)
 
 Schema v3 (USER 11-22): every plan reply the MockProposer / MockCallback sends is the v3 form (failure_modes mapped one-to-one from the v2 phenomena, to_v3); fixture_plan / fixture_plan_v2 stay v2
 (other callers read their `phenomena` as a plan dict), fixture_plan_v3 is the v3 form.  Probe choices are unchanged.
@@ -293,7 +293,12 @@ def geo_reply_fixture(ents, variant="ok"):
 
 
 _ORACLE_MEMO = {}
-_ORACLE_STATE = {"world": None}
+_ORACLE_STATE = {"world": None, "nominal": False}
+
+
+def oracle_scene(nominal):
+    """which truth the oracle aims at: the fixed scene of the task (run3_geo --nominal) or the drawn world.  The run sets it before every world."""
+    _ORACLE_STATE["nominal"] = bool(nominal)
 
 
 def task_lift_extra(task):
@@ -313,7 +318,7 @@ def _oracle_clearance():
 def oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=None):
     """memoised per (task, world, goal support, knobs): the truth planning costs seconds.  The defaults = the mock:geo:oracle plan."""
     lift_extra = task_lift_extra(task) if lift_extra is None else lift_extra
-    k = (task, int(world_i), goal_support, None if premove is None else (premove if isinstance(premove, str) else tuple(premove)), float(lift_extra), _oracle_clearance())
+    k = (task, int(world_i), goal_support, None if premove is None else (premove if isinstance(premove, str) else tuple(premove)), float(lift_extra), _oracle_clearance(), _ORACLE_STATE["nominal"])
     if k not in _ORACLE_MEMO:
         _ORACLE_MEMO[k] = json.dumps(_oracle_plan(task, world_i, goal_support, premove=premove, lift_extra=lift_extra))
     return json.loads(_ORACLE_MEMO[k])
@@ -351,7 +356,7 @@ def _oracle_plan(task, world_i, goal_support=None, premove="table", lift_extra=N
     lift_extra = task_lift_extra(task) if lift_extra is None else lift_extra
     be = importlib.import_module("world_model.v2.backends.base_sweep")
     smoke = importlib.import_module("world_model.v2.envs.table_behind.worlds")
-    w0 = smoke.behind_world(task, int(world_i))[1]
+    w0 = smoke.behind_world(task, int(world_i), nominal=_ORACLE_STATE["nominal"])[1]
     off = oracle_premove(task).get(int(world_i)) if premove == "table" else (None if premove is None or not any(abs(float(v)) > 1e-12 for v in premove) else tuple(premove))
     wp = dataclasses.replace(w0, base_dpose=tuple(float(v) for v in off)) if off else w0
     d = fixture_plan_v2(task, "fixture", goal_support)
@@ -474,7 +479,7 @@ class MockCallback(Backend):
         return dict(texts=[reply] * n, seconds=self.latency_s, wall_s=self.latency_s, cached=False, backend=self.name)
 
 
-# --- Rule 4 target proposals (the trap of adapters/rule4_contents.run_trap and nero/contents/runtime_rules)
+# --- Rule 4 target proposals (the trap of backends/rule4_contents.run_trap and runs/carry/runtime_rules)
 # the proposer's recovery skill (schema.RECOVERY_SKILLS) -> the Rule 4 target kind it is read as (rule4_contents.make_target)
 SKILL_TARGET = {"set_down": "set_down_start", "retrace": "hold_lower", "hold": "hold_here", "let_go": "let_go"}
 

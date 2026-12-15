@@ -1,6 +1,6 @@
-"""adapters/geom_world.py -- the SET backend of the base-route planner: base_sweep's calls, answered from a measured GeometrySet.  SIMULATION ONLY.  (M1, 11-20)
+"""backends/geom_world.py -- the SET backend of the base-route planner: base_sweep's calls, answered from a measured GeometrySet.  SIMULATION ONLY.  (M1, 11-20)
 
-Same call signatures as adapters/base_sweep.py (supports, goal, object_box, required_end_pose, support_geo, start_pose, levels, hold_q, compose, sweep, obstacles,
+Same call signatures as backends/base_sweep.py (supports, goal, object_box, required_end_pose, support_geo, start_pose, levels, hold_q, compose, sweep, obstacles,
 place_pose_xy), but the scene geometry comes from a `stack.geometry.GeometrySet` (one Interval per field per entity), never from the sim world.
 
 `world` = a `GeomWorld`:
@@ -19,13 +19,13 @@ Values:
   POINT (planning)  the interval MIDPOINT of every field (ASSUMED planning point, USER default 11-20).  supports / goal / object_box / required_end_pose / support_geo /
                     hold_q / place_pose_xy answer at the point world.
   BOUNDS (rows)     the interval ends: *_bounds accessors; grown_boxes (outer, for collision rows), inner_boxes (shrunk, for support-landing rows).
-  GROWN SCENE       compose(world) = the scene builders of nero/base/scene.py run on the point world with the crate at its UPPER size, then every board / counter geom is
+  GROWN SCENE       compose(world) = the scene builders of backends/scenes/base_scene.py run on the point world with the crate at its UPPER size, then every board / counter geom is
                     replaced by ONE box that contains every member of its set: centre +- half-width, upper size, the yaw interval swept (the hull of the rotated boxes, in the
                     frame of the midpoint yaw).  If the robot clears the grown box by d it clears every member by at least d (MODEL; the set itself is `sampled` over the noise
                     study, max over n).  sweep() = base_sweep.sweep on that scene (its episode is registered in base_sweep._EP under the grown world).
 Fail closed: a field without a reading (or with contradicting readings) raises stack.geometry.GeometryMissing; a prior is never used.  Strict compose (default) also
 raises GeometryMissing when a collidable static box of the scene (counters, tables) has no entity in the set.  The robot's own start pose = the robot
-model (MODEL: nero/base/scene.base_geometry + SwerveBase._yaw0), not the set.  No safety factor on the set half-width (USER default 11-20).
+model (MODEL: backends/scenes/base_scene.base_geometry + SwerveBase._yaw0), not the set.  No safety factor on the set half-width (USER default 11-20).
 """
 from __future__ import annotations
 
@@ -138,7 +138,7 @@ def _role(gw, role):
 
 
 def _guard(f):
-    """fail loud (11-21): every public backend call takes the GeomWorld (check path); a point world / BoxWorld here is a records/physics call that must use the truth backend (adapters/base_sweep)."""
+    """fail loud (11-21): every public backend call takes the GeomWorld (check path); a point world / BoxWorld here is a records/physics call that must use the truth backend (backends/base_sweep)."""
     import functools
 
     @functools.wraps(f)

@@ -1,4 +1,4 @@
-"""stack/proposer/schema.py -- the JSON the proposer model must return, its skill vocabulary and a STRICT validator.  SIMULATION ONLY.   (11-05)
+"""proposer/schema.py -- the JSON the proposer model must return, its skill vocabulary and a STRICT validator.  SIMULATION ONLY.   (11-05)
 
 SCHEMA v3 (USER 11-22; default): the reply is {failure_modes, probes, steps, recoveries, fallback}; each failure mode has a fixed `kind` (checks/kinds.py KINDS or "no_row"), `depends_on` (PH ids
 of skills/catalog.PHENOMENA, geometry fields or "none") and one handle {probe | choice | recovery | accept}; phenomena_of() gives the v2 `phenomena` list from it (kept in the plan dict). v1/v2 replies: validate_v2 at commit 523f1ba.
@@ -13,7 +13,7 @@ USER 11-05: "The plan to be done when running should be authored by the codex gp
   fallback    [{skill, args}]                 what to do when no plan segment is admitted (nothing has moved yet)
 Anything that does not validate is `plan_rejected` with the reason(s) (PlanRejected).  A reply is NEVER repaired: no clipping, no defaults, no dropped keys.
 
-Skill vocabulary = what the low-level planner (planners/waypoint_plan.py WaypointPlan + nero/contents/carry.py backups) can execute today.  Object-level,
+Skill vocabulary = what the low-level planner (planners/waypoint_plan.py WaypointPlan + backends/carry/carry.py backups) can execute today.  Object-level,
 the object stays level (both claws are welded to it, ASSUMED rigid grasp), straight-line translations in the world frame:
   lift(dz)            object up by dz              dz in [0.02, 0.20] m
   move(dx, dy, dz)    object translation           |dx|, |dy| <= 0.30 m, |dz| <= 0.20 m
@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from world_model.v2.core.types import SkillCall
 from world_model.v2.core.reply_json import CUT, last_json_or_reason
 from world_model.v2.core import tasks as _TK
-from world_model.v2.core.tasks import BASE_TASKS, GRASP_TASKS  # noqa: F401  (S.BASE_TASKS / S.GRASP_TASKS; per-task facts live in stack/tasks.py)
+from world_model.v2.core.tasks import BASE_TASKS, GRASP_TASKS  # noqa: F401  (S.BASE_TASKS / S.GRASP_TASKS; per-task facts live in core/tasks.py)
 
 V3_KEYS = ("failure_modes", "probes", "steps", "recoveries", "fallback")        # schema v3 (USER 11-22): the model names failure modes (fixed kinds); the PH ids are `depends_on` values
 
@@ -164,7 +164,7 @@ def params(task):
 
 
 def probe_offset(task):
-    """contents-mass interval of the probe (total contents mass c, nero/contents/probe.py) -> value of the probed belief parameter: (param name, offset subtracted)."""
+    """contents-mass interval of the probe (total contents mass c, backends/carry/probe.py) -> value of the probed belief parameter: (param name, offset subtracted)."""
     from world_model.v2.core.worlds import objects as OB
     task = _fixed(task)
     if task == "box":
@@ -326,7 +326,7 @@ HANDLE_KEYS = ("probe", "choice", "recovery", "accept")
 
 
 def _geometry_field(v):
-    """a geometry field name (stack/geometry.py FIELDS: cx cy cz sx sy sz yaw), bare or as "<entity>.<field>"."""
+    """a geometry field name (core/geometry.py FIELDS: cx cy cz sx sy sz yaw), bare or as "<entity>.<field>"."""
     from world_model.v2.core import geometry as GM
     return isinstance(v, str) and v.split(".")[-1] in GM.FIELDS and (v in GM.FIELDS or (v.count(".") == 1 and bool(v.split(".")[0])))
 

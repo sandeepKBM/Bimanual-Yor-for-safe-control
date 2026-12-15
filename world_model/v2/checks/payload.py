@@ -1,6 +1,6 @@
 """checks/payload.py -- arm-side torque + per-claw payload utilisation u on a path (static, proof under MODEL).  SIMULATION ONLY.
 
-The physics backend is PASSED IN (protocol `EnvelopeLike`; the adapter adapters/payload_envelope.py builds nero/contents/envelope.Envelope):
+The physics backend is PASSED IN (protocol `EnvelopeLike`; the adapter backends/payload_envelope.py builds backends/carry/envelope.Envelope):
 u(wp, pi, a) = max over joints of the gravity + inertia torque / torque limit and the arm vertical load vs (payload - gripper mass), for the COMMANDED
 lever split ("two_lever"); worst over the contents set (exact vertex check) x the acceleration box.
 Row margin = U_ADMIT - u  (> 0 inside).  No claw rows (USER 11-02 pm).  Torque box = config.tau_limit() (MJCF 100 Nm, USER 11-05), inside the backend.
@@ -12,7 +12,7 @@ from typing import Protocol
 
 from world_model.v2.checks.row import Row
 
-U_ADMIT = 1.0                  # MODEL: the rated limits themselves (joint torque config.tau_limit(); per-arm payload 3 kg MEASURED-spec minus gripper); USER 11-09: no extra margin (= nero/contents/envelope.py U_ADMIT; the adapter test asserts equality)
+U_ADMIT = 1.0                  # MODEL: the rated limits themselves (joint torque config.tau_limit(); per-arm payload 3 kg MEASURED-spec minus gripper); USER 11-09: no extra margin (= backends/carry/envelope.py U_ADMIT; the adapter test asserts equality)
 MODE = "two_lever"
 GUARANTEE = ("proof under MODEL (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), "
              f"admit u <= {U_ADMIT} MODEL, USER 11-09)")

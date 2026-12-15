@@ -1,4 +1,4 @@
-"""drift tests: the pure-data stack/tasks.py table equals the nero values it was copied from; admit / payload / readers reproduce the old code."""
+"""drift tests: the pure-data core/tasks.py table equals the nero values it was copied from; admit / payload / readers reproduce the old code."""
 
 import numpy as np
 import pytest

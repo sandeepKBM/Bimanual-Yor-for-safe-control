@@ -1,4 +1,4 @@
-"""vlm/codex_eval.py -- evaluate the Codex CLI model (cdx-agent's offload model, gpt-5.6-luna) as a pick-proposer / TEACHER on the SAME
+"""runs/vlm/codex_eval.py -- evaluate the Codex CLI model (cdx-agent's offload model, gpt-5.6-luna) as a pick-proposer / TEACHER on the SAME
 prompts and images our served VLMs get.  SIMULATION DATA ONLY: sends sim renders + prompt text to the Codex CLI (user-approved 2026-10-16).
 
 Each record: Qwen-chat format line from vlm/ftdata (messages = [system, user{image, text}, assistant{gold JSON}], meta).  Codex runs as

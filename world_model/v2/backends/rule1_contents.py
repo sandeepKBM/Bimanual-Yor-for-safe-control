@@ -1,4 +1,4 @@
-"""adapters/rule1_contents.py -- the physics callables of Rule 1 (checks/rule1.admit_step) for the contents carry tasks.  SIMULATION ONLY.
+"""backends/rule1_contents.py -- the physics callables of Rule 1 (checks/rule1.admit_step) for the contents carry tasks.  SIMULATION ONLY.
 
 Tasks: box, tray2/4/6, box_behind, tray6_behind (not pot).  Planner: the paths of the retired closed_chain planner (base tasks and any WaypointPlan);
 these rows are not run on HPP plans, the only plans a carry executes (USER 2026-12-09).
@@ -61,7 +61,7 @@ BIN_WIDTH_KG = 0.5                # ASSUMED (to be raised to the user): widest r
 N_STATIC = 6                      # path samples per move (= closed_chain.N_STATIC = carry_cert.N_PER_MOVE; the static admission's samples)
 A_BACKUP = CR.A_BACKUP            # ASSUMED 0.25 m/s^2 (carry.A_BACKUP): the stored backup's retrace acceleration
 A_MIN = AD.A_MIN                  # ASSUMED 0.05 m/s^2 (checks/admit): a retrace slower than this = the bin is refused (the recovery stalls)
-# stop time when a stored backup does not start with ("stop", T) (none does today): TY.STOP_T_S (ASSUMED, one source in stack/types.py, read at call time)
+# stop time when a stored backup does not start with ("stop", T) (none does today): TY.STOP_T_S (ASSUMED, one source in core/types.py, read at call time)
 READ_PRODUCER = "claw_load"
 READ_HOLD_S = 0.4                 # ASSUMED (11-17): the hold before the in-carry claw-load read [s] = probe.T_HOLD (reused); the executor holds still and reads over the last N_READ_RT steps
 N_READ_RT = 40                    # ASSUMED (11-17): control steps averaged by the read (0.2 s) = probe.N_READ (reused)
@@ -285,7 +285,7 @@ class Ctx:
             self.wp = self.inp.wp
         else:
             self.CCP = None
-            self.world = CC.world_default(task)
+            self.world = CC.world_default(task) if world is None else world
             self.wp = None
         self.backend.world = self.world
         # G2: a set world (GeomWorld) builds its specs and support rows on the planning point with the crate at its UPPER size (grown_world): the contents prism of the largest crate contains every smaller
@@ -299,7 +299,7 @@ class Ctx:
         self.models, self._envs, self._wit, self._specs, self._memo, self._recs = {}, {}, {}, {}, {}, {}
         self.cell_spec = {}              # (lo, hi) total interval -> the carry_cert cell ObjectSpec (the K2-consistent spec when theta is exactly that cell)
         self.n_sampled, self.procs = 0, 1
-        self.tilt = None                 # 11-17: the per-plan load tilt measurement (adapters/collision_rows.TiltSpec) for the collision row; run_cell(tilt=) sets it
+        self.tilt = None                 # 11-17: the per-plan load tilt measurement (backends/collision_rows.TiltSpec) for the collision row; run_cell(tilt=) sets it
 
     # ------------------------------------------------------------------ specs
     def spec_for(self, lo, hi):
@@ -524,7 +524,7 @@ class Ctx:
         return SC.support_tops(self.world)["counter"]
 
     def goal(self, model: PathModel):
-        """(support top dict, dest xy) of the plan's goal, as stack/adapters/static_admission does."""
+        """(support top dict, dest xy) of the plan's goal, as backends/static_admission does."""
         o = np.asarray(PE.o_ref(_point(self.world)), float)
         if self.td.base:
             from world_model.v2.backends import base_route as BR
@@ -697,7 +697,7 @@ class Ctx:
         return idx
 
     def collision_row(self, model, seg, br, plan) -> Row:
-        """USER 11-16 D9 + arm-arm / arm-world on the recovery motion (checks/collision swept row on adapters/collision_rows' per-sample distances) over every 1 cm geometry sample
+        """USER 11-16 D9 + arm-arm / arm-world on the recovery motion (checks/collision swept row on backends/collision_rows' per-sample distances) over every 1 cm geometry sample
         from the branch pose through the stop overshoot and the retrace / advance.  Geometric: independent of theta and of the retrace acceleration, so cached.  The swept term uses
         unit time per sample (dt = 1: speed bound = geom displacement + rotation * radius per sample), the module's MODEL (linear in q between samples)."""
         nm = "collision"
@@ -948,7 +948,7 @@ class Ctx:
         return [[(list(x) if isinstance(x, (tuple, list)) else x) for x in p] for p in ph]
 
     def program_spec(self, model: PathModel, seg: str, prog: TH.RecoveryProgram, rows=(), theta_t=None) -> dict:
-        """the program as plain JSON that stack/executor.py runs (`("program", spec)`), see the module doc of the executor.
+        """the program as plain JSON that executor/executor.py runs (`("program", spec)`), see the module doc of the executor.
         fixed program (the stored backup): dict(name, kind='fixed', stop_T, phases, landing).
         reading program: dict(name, kind='read', stop_T, prefix_phases [stop, read_hold], read {producer, hold_s, n_read, spec}, bins [{j, lo, hi, motion, segs, a, verified, theta_j}],
         tail_phases (the stored backup's phases after its retrace / advance), landing, executable).  `verified` = Theta_j is non-empty AND every row of bin j (motion rows at every
@@ -1013,9 +1013,9 @@ class Ctx:
                   "(the planned remainder is the plan's own motion, whose acceleration cap is a); the collision swept term is geometric per sample (dt = 1), so it needs no speed for the remainder", "MODEL",
                   "executor stop branch 11-16 (every reference entry ends at rest: the move finishes)"),
                 A("collision", "closed_chain: swept row (D9 obj_world + arm_arm + arm_world) on the stop + retrace / advance samples; scripted: MISSING (no model); 11-17: obj_world over the "
-                  "MEASURED load tilt cover (envelope of the plan's per-piece max over n, sampled; ASSUMED recovery tilt <= nominal max), MISSING without a measurement", "MODEL", "adapters/collision_rows"),
+                  "MEASURED load tilt cover (envelope of the plan's per-piece max over n, sampled; ASSUMED recovery tilt <= nominal max), MISSING without a measurement", "MODEL", "backends/collision_rows"),
                 *self._read_assumptions(model),
-                A("tray_bins", "bins and the start-landing witness use spec_from_total (one mug may hold all the fill): conservative for the spill limit", "MODEL", "adapters/contents_specs")]
+                A("tray_bins", "bins and the start-landing witness use spec_from_total (one mug may hold all the fill): conservative for the spill limit", "MODEL", "backends/contents_specs")]
 
 
 _CTX = {}
@@ -1289,7 +1289,7 @@ def run_cell(task, cell, out: pathlib.Path, n_sampled=0, procs=1, planner=None, 
     """a=None: the steps are checked at the static admission's a_admit (as before).  a given (Part B, 11-16, the Z3 oracle passes the plan's a): the steps use ctx.model(a), provided
     the static admission admits at a (a <= a_admit + 1e-9); else every step is a refusal record (the oracle refuses such plans at stage b; run_cell stays self-consistent).
     cmd (11-17): the base command actually run (probe_select passes the admitted command); None = the plan's own base command (ctx.wp.base[0]).  The base-stop rows use it (record base_cmd, card_cmd).
-    tilt (11-17): the per-plan load tilt measurement (adapters/collision_rows.TiltSpec, tilt_from_table on tilt_measure.measure_plan); the recovery collision rows use its envelope.
+    tilt (11-17): the per-plan load tilt measurement (backends/collision_rows.TiltSpec, tilt_from_table on tilt_measure.measure_plan); the recovery collision rows use its envelope.
     None = those rows are MISSING."""
     ctx = get_ctx(task, planner, wp, world)
     ctx.n_sampled, ctx.procs = n_sampled, procs
@@ -1329,7 +1329,7 @@ def run_cell(task, cell, out: pathlib.Path, n_sampled=0, procs=1, planner=None, 
                        landings={p.name: p.landing for p in progs})
             if adm is not None:
                 specs = {p.name: ctx.program_spec(model, seg, p, per.get(p.name, []), theta_t) for p in progs}
-                # 11-17: the executor runs the stored backup AND the reading program (stack/executor.py ("program", spec): stop, read, bin retrace)
+                # 11-17: the executor runs the stored backup AND the reading program (executor/executor.py ("program", spec): stop, read, bin retrace)
                 ex = adm.recovery == "stored_backup" or bool(specs[adm.recovery].get("executable"))
                 adm.assumptions.append(dict(name="executable", value=ex, tag="MODEL", src="executor/executor.py runs the stored backup and the reading program"))
                 rspec = ctx.read_spec(model)[0]

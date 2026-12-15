@@ -1,4 +1,4 @@
-"""stack/skills/catalog.py -- the phenomenon catalog, the measuring-skill entries, the fallback table and the LLM-facing cards.  SIMULATION ONLY.   (11-09)
+"""proposer/skills/catalog.py -- the phenomenon catalog, the measuring-skill entries, the fallback table and the LLM-facing cards.  SIMULATION ONLY.   (11-09)
 
 Pure data + a few pure functions; imports only stack.types / stack.tasks / the two unified check modules for their constants (no nero, no adapters).
 Build spec: docs/status/probe_selection_build_spec_2026-11-09.md (steps 1-2, 4).  The 11-08 ruling: the LLM names phenomena, skills supply every number.
@@ -9,7 +9,7 @@ Build spec: docs/status/probe_selection_build_spec_2026-11-09.md (steps 1-2, 4).
   FALLBACK    what the checker assumes for a phenomenon no skill measured.  Every entry is already in code (no new assumption); status "approved" | "out_of_scope".
   cards(task) what the prompt shows: phenomenon cards (the object's kind) + the built measuring-skill cards (never a contents range).
   SkillCard / CARDS / skill_cards(task, kinds) (11-20, USER: first principles): mechanism, inputs, changes, limits (tagged, sourced), cannot, for every step, recovery,
-              measuring probe, geometry probe and model query; numbers are read from adapters/robot_facts.py (see the section 'skill cards' at the end).
+              measuring probe, geometry probe and model query; numbers are read from proposer/robot_facts.py (see the section 'skill cards' at the end).
 
 Every number is a `stack.types.Bound` with its tag (MEASURED / MODEL / ASSUMED) and src (AGENTS.md bounds rule).
 """
@@ -92,9 +92,9 @@ _EPS_FREE = Bound(0.0, 0.0316, "MEASURED", f"{_CALIB} eps.EPS_FREE: max over n =
 
 WEIGH = SkillEntry(
     id="weigh", status="built", measures=("PH1",), theta_fields=("contents_mass_kg",), output="interval",
-    range=Bound(0.0, 6.0, "MODEL", "2 x per-arm payload 3.0 kg (nero/config.py MANUAL['payload_kg'], datasheet); the per-rung admission row (checks/probe_rung) decides what a rung may push", "kg"),
+    range=Bound(0.0, 6.0, "MODEL", "2 x per-arm payload 3.0 kg (robots/nero_arm/config.py MANUAL['payload_kg'], datasheet); the per-rung admission row (checks/probe_rung) decides what a rung may push", "kg"),
     noise=dict(
-        read=Bound(0.0, 0.05, "ASSUMED", "nero/contents/probe.py TAU_NOISE: uniform +-0.05 Nm per joint and sample (the NERO torque read itself is an open hardware fact)", "Nm"),
+        read=Bound(0.0, 0.05, "ASSUMED", "backends/carry/probe.py TAU_NOISE: uniform +-0.05 Nm per joint and sample (the NERO torque read itself is an open hardware fact)", "Nm"),
         residual=_EPS_LO, residual_free=_EPS_FREE,
         propagation="worst case of the per-sample torque noise through the arm Jacobian into the mass bound (MODEL, probe.py); added to the measured residuals"),
     guarantee="sampled: the interval is sound for the calibration worlds (n = 20 per task, uniform on the full prior); the model of the read is MODEL, the read noise ASSUMED",
@@ -140,8 +140,8 @@ class Fallback:
     status: str                    # "approved" (already in code) | "out_of_scope" (ruling 11-09 Q1 c)
 
 
-_INT = Fallback("interior", "the contents prism P: the container interior (the COM may be anywhere inside)", "MODEL", "nero/contents/probe.py interval_spec (container interior)", "approved")
-_PRIOR = Fallback("prior_box", "the task's contents prior box, tasks.prior_box(task)", "ASSUMED", "stack/tasks.py TaskDef.prior (one copy; user-approved 11-02)", "approved")
+_INT = Fallback("interior", "the contents prism P: the container interior (the COM may be anywhere inside)", "MODEL", "backends/carry/probe.py interval_spec (container interior)", "approved")
+_PRIOR = Fallback("prior_box", "the task's contents prior box, tasks.prior_box(task)", "ASSUMED", "core/tasks.py TaskDef.prior (one copy; user-approved 11-02)", "approved")
 _OOS = Fallback("none", "no assumption and no row: out of scope (stated as a limit in the result)", "ASSUMED", "ruling 11-09 Q1 option c", "out_of_scope")
 
 
@@ -151,7 +151,7 @@ def _fb_table():
         t[(kind, "PH1")] = _PRIOR
         t[(kind, "PH2")] = _INT
         t[(kind, "PH3")] = _INT
-    t[("tray", "PH7")] = Fallback("fill_max", "each mug anywhere in [0, fill_max]; the total capped at min(fill_max, total fill hi)", "MODEL", "nero/contents/probe.py interval_spec; objects.CUP fill_max_kg", "approved")
+    t[("tray", "PH7")] = Fallback("fill_max", "each mug anywhere in [0, fill_max]; the total capped at min(fill_max, total fill hi)", "MODEL", "backends/carry/probe.py interval_spec; objects.CUP fill_max_kg", "approved")
     t[("pot", "PH8")] = Fallback("lid_row", "the lid-slide row with mu_lid = 0.5 x the dry value", "ASSUMED", "existing lid-slide row (mu_lid 0.5 ASSUMED)", "approved")
     for kind, ids in (("box", ("PH5",)), ("tray", ("PH4", "PH6")), ("pot", ("PH5",))):
         for i in ids:
@@ -233,8 +233,8 @@ def all_bounds():
 
 # ----------------------------------------------------------------------------------------------------------------------- skill cards (USER 11-20: first principles)
 # One SkillCard per skill the proposer can call or query.  Five fields: mechanism (how it works physically), inputs (arguments, units, ranges), changes (the ROBOT'S OWN state it
-# changes), limits (physical limits: value, unit, tag MEASURED / MODEL / ASSUMED / DATASHEET, source), cannot.  No example and no advice (stack/tests/test_skill_cards_gate.py).
-# Every number is a {placeholder} or a limit entry read from adapters/robot_facts.py through stack/skills/robot_card.py (this file holds none); the three catalog bounds
+# changes), limits (physical limits: value, unit, tag MEASURED / MODEL / ASSUMED / DATASHEET, source), cannot.  No example and no advice (tests/sim/test_skill_cards_gate.py).
+# Every number is a {placeholder} or a limit entry read from proposer/robot_facts.py through proposer/skills/robot_card.py (this file holds none); the three catalog bounds
 # (weigh range, residuals, own limits) are the Bound objects above, with their own tag and src.
 from world_model.v2.proposer.skills import robot_card as RC          # noqa: E402
 
@@ -271,7 +271,7 @@ def _lit(name, bound, unit=None):
 def _weigh_range(facts):
     """WEIGH.range (0 .. 2 x the per-arm payload), computed from the payload fact (the Bound's own text copies the number)."""
     pay = facts["arm_payload_kg_per_arm"]
-    return dict(name="weigh_mass_range", value=[0.0, 2 * pay["value"]], unit="kg", tag="MODEL", src="2 x arm_payload_kg_per_arm (" + pay["src"] + "); stack/skills/catalog.py:WEIGH.range")
+    return dict(name="weigh_mass_range", value=[0.0, 2 * pay["value"]], unit="kg", tag="MODEL", src="2 x arm_payload_kg_per_arm (" + pay["src"] + "); proposer/skills/catalog.py:WEIGH.range")
 
 
 _ARM_PLAN = ("arm_joint_speed_deg_s", "arm_plan_joint_accel_limit_rad_s2", "arm_joint_torque_limit_Nm", "arm_payload_kg_per_arm")
@@ -450,7 +450,7 @@ def _base_move_with_arms(c):
 
 def skill_cards(task, kinds=None, facts=None):
     """-> list of rendered card dicts (id, kind, mechanism, inputs, changes, limits, cannot) of the OFFERED cards of `kinds` (default: all kinds) for `task`.  base_move is offered for the
-    table-behind tasks only (tasks.BASE_TASKS).  Order = CARDS order.  Numbers come from `facts` (default: robot_card.load_facts(), adapters/robot_facts.py)."""
+    table-behind tasks only (tasks.BASE_TASKS).  Order = CARDS order.  Numbers come from `facts` (default: robot_card.load_facts(), proposer/robot_facts.py)."""
     facts = facts if facts is not None else RC.load_facts()
     out = []
     for c in CARDS.values():

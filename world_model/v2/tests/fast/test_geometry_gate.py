@@ -1,6 +1,6 @@
-"""Owner gate (11-19): the interval geometry structure (stack/geometry.py; USER 11-19: Codex establishes the scene geometry itself, priors then
+"""Owner gate (11-19): the interval geometry structure (core/geometry.py; USER 11-19: Codex establishes the scene geometry itself, priors then
 probes; intervals first; no factor graph).  Pure python, CPU, no network.
-PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_geometry_gate.py
+PYTHONPATH=. python -m pytest -q world_model/v2/tests/fast/test_geometry_gate.py
 
 Checks:
   1. a prior never narrows anything: require() refuses a field with only a prior (fail closed), and the set ignores the prior;

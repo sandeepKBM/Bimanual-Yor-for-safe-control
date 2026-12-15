@@ -7,7 +7,7 @@ What it is NOT: it has NO safety rows.  Arm-arm clearance (pairs), table/floor a
 yield, the slack-QP fallback and the torque-safe scale are NOT built.  Safety lives only in the checker.
 
 Kept limits (the only constraints):
-  * actuator torque box  |M a0 + c| <= tau_max_vec        # MODEL: MJCF forcerange = URDF effort (nero/config.tau_limit(); 100 Nm, USER 11-05).
+  * actuator torque box  |M a0 + c| <= tau_max_vec        # MODEL: MJCF forcerange = URDF effort (robots/nero_arm/config.tau_limit(); 100 Nm, USER 11-05).
     With tau_max_vec=None the scalar _sc.TAU_MAX (100 Nm, MODEL: YOR MJCF) is used.
   * joint speed |qd_j(t)| <= qd_max_j over the horizon    # OFFICIAL config.MANUAL["joint_speed_deg_s"] (NERO manual, deg/s -> rad/s); the
     CALLER passes `qd_max` (hold_test.Ctl reads it from config; None = no speed rows).  Rows sit at step 1 and at the end of each control

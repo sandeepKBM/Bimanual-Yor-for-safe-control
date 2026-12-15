@@ -50,12 +50,13 @@ def _tail(goal):
 
 def _run(parts, w, plan, seg_names, interrupt):
     segs, _ = plan.segments(parts, backups={n: _tail(HR.RecoveryGoal(START)) for n in ("P1", "P2")} | {"P3": _tail(HR.RecoveryGoal(GOAL))})
-    ep = CR.CarryEpisode(w, base="swerve", goal_support=GOAL, start="free", hold_q=AP.tucked_q(), claw_open=CR.HOLD_FINGER)
+    ep = CR.CarryEpisode(w, base="swerve", goal_support=GOAL, start="free", hold_q=AP.tucked_q(), claw_open=1.0)
     for sg in segs:                                                    # the free-arm parts and the grasp, as runs/hpp_wb_smoke does
         if sg.meta["part"] in ("G0", "G1", "G2"):
             ep.run_phases(sg.meta["phases"])
         elif sg.meta["part"] == "weld_on":
             jg = parts["G2"]["q"][-1]
+            ep.run_phases([("claw", 0.0, None)])
             ep.set_hold({"left": jg[4:11], "right": jg[11:18]})
             break
     chosen = [sg for sg in segs if sg.meta["part"] in seg_names]

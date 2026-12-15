@@ -23,33 +23,20 @@ from world_model.v2.backends.house.teleop import ghost as GH      # light: numpy
 GH0 = 9              # header: [seq, base_x, base_y, base_yaw, cam_i, inset, sim_t, tick_id, lift_h] + ghost frame (GH.G_LEN floats)
 HDR = GH0 + GH.G_LEN
 CAMERAS = ("ego", "chase", "top", "wrist_l", "wrist_r")
-WRIST = {"wrist_l": "left_arm_egocentric", "wrist_r": "right_arm_egocentric"}      # Piper camera names (the keys are the view names)
-
-
-def wrist_cams(m):
-    """view name -> camera name of the model: the NERO build carries the D435i RGB camera `<side>_arm_wrist_rgb` (nyu_gripper), the Piper build `<side>_arm_egocentric`."""
-    try:
-        m.camera("left_arm_wrist_rgb")
-        return {"wrist_l": "left_arm_wrist_rgb", "wrist_r": "right_arm_wrist_rgb"}
-    except KeyError:
-        return dict(WRIST)
+WRIST = {"wrist_l": "left_arm_egocentric", "wrist_r": "right_arm_egocentric"}
 # ego view = the head ZED (perception/cameras.py ZED_HEAD, PROPOSED mount, confirm on hardware); cameras.py is numpy-only, so the renderer child imports nothing heavy.
 # The teleop rig has no head camera body, so the view is a free camera placed from the base pose + lift (rides the lift).
 from world_model.v2.perception.cameras import ZED_HEAD as _ZH
 EGO_POS = _ZH.pos                      # base frame at lift 0 [m]
 EGO_PITCH_DEG = _ZH.pitch_deg          # looks along base +x, pitched down
 EGO_FOVY = _ZH.fovy_deg                # vertical field of view [deg]
-EGO_LEFT_EYE_DY = 0.06                 # MODEL: ZED left eye = centre + HEAD_BASELINE/2 along base +y (ocs/fp_render.head_cam_base(left=True)); house/pick proposals are
-                                       # computed in that eye, so --task pick renders the ego view from it (box overlay aligned).  Other tasks: centre (eye_dy 0, Alpha).
 
 
-def ego_cam(cam, x, y, yaw, lift, eye_dy=0.0):
-    """fill a free MjvCamera `cam` with the head-camera pose for base pose (x, y, yaw) and lift height; returns the fovy [deg] the model must be rendered with.
-    eye_dy: lateral offset in the base frame (+y = left); EGO_LEFT_EYE_DY = the ZED left eye."""
+def ego_cam(cam, x, y, yaw, lift):
+    """fill a free MjvCamera `cam` with the head-camera pose for base pose (x, y, yaw) and lift height; returns the fovy [deg] the model must be rendered with."""
     c, s = math.cos(yaw), math.sin(yaw)
     p = math.radians(EGO_PITCH_DEG)
-    ey = EGO_POS[1] + eye_dy
-    org = (x + c * EGO_POS[0] - s * ey, y + s * EGO_POS[0] + c * ey, EGO_POS[2] + lift)
+    org = (x + c * EGO_POS[0] - s * EGO_POS[1], y + s * EGO_POS[0] + c * EGO_POS[1], EGO_POS[2] + lift)
     fwd = (math.cos(p) * c, math.cos(p) * s, -math.sin(p))
     cam.lookat[:] = (org[0] + fwd[0], org[1] + fwd[1], org[2] + fwd[2])        # free camera: pos = lookat - distance * forward
     cam.distance, cam.elevation, cam.azimuth = 1.0, -EGO_PITCH_DEG, math.degrees(yaw)
@@ -59,9 +46,7 @@ def ego_cam(cam, x, y, yaw, lift, eye_dy=0.0):
 def layout(m):
     """float64 vector layout for model m: header | qpos | mocap_pos | mocap_quat | eq_active."""
     n_qpos, n_mp, n_mq, n_eq = m.nq, 3 * m.nmocap, 4 * m.nmocap, m.neq
-    ndq = 2 * GH.arm_nv(m)
-    hdr = GH0 + GH.g_len(ndq)               # Piper: == HDR
-    return dict(nq=n_qpos, nmocap=m.nmocap, neq=n_eq, size=hdr + n_qpos + n_mp + n_mq + n_eq, hdr=hdr, ndq=ndq)
+    return dict(nq=n_qpos, nmocap=m.nmocap, neq=n_eq, size=HDR + n_qpos + n_mp + n_mq + n_eq)
 
 
 class Snapshot:
@@ -71,8 +56,7 @@ class Snapshot:
         import numpy as np
         self.a = np.ndarray((lay["size"],), dtype=np.float64, buffer=buf)
         self.lay = lay
-        self.hdr = lay["hdr"]
-        o = self.hdr
+        o = HDR
         self.qpos = self.a[o:o + lay["nq"]]; o += lay["nq"]
         self.mpos = self.a[o:o + 3 * lay["nmocap"]]; o += 3 * lay["nmocap"]
         self.mquat = self.a[o:o + 4 * lay["nmocap"]]; o += 4 * lay["nmocap"]
@@ -84,7 +68,7 @@ class Snapshot:
         s = a[0]
         a[0] = s + 1.0 if (int(s) % 2 == 0) else s + 2.0       # odd = write in progress
         a[1:9] = (base_x, base_y, base_yaw, cam_i, float(inset), t, tick_id, lift_h)
-        a[GH0:self.hdr] = ghost if ghost is not None else 0.0        # alpha 0 = no ghost
+        a[GH0:HDR] = ghost if ghost is not None else 0.0        # alpha 0 = no ghost
         self.qpos[:] = d.qpos
         self.mpos[:] = d.mocap_pos.reshape(-1)
         self.mquat[:] = d.mocap_quat.reshape(-1)
@@ -100,7 +84,7 @@ class Snapshot:
             if int(s0) % 2:
                 time.sleep(0.0002)
                 continue
-            hdr = a[:self.hdr].copy()
+            hdr = a[:HDR].copy()
             d.qpos[:] = self.qpos
             d.mocap_pos[:] = self.mpos.reshape(-1, 3)
             d.mocap_quat[:] = self.mquat.reshape(-1, 4)
@@ -134,16 +118,15 @@ def render_main(shm_name, lay, model_path, ctrl, out, cfg):
     mujoco.mjv_defaultCamera(cam)
 
     fovy0 = float(m.vis.global_.fovy)
-    wrist = wrist_cams(m)
 
     def one(rr, name, hdr):
         m.vis.global_.fovy = fovy0
-        if name in wrist:
-            rr.update_scene(d, camera=wrist[name])
+        if name in WRIST:
+            rr.update_scene(d, camera=WRIST[name])
         elif name == "ego":
-            m.vis.global_.fovy = ego_cam(cam, hdr[1], hdr[2], hdr[3], hdr[8], cfg.get("ego_dy", 0.0))
+            m.vis.global_.fovy = ego_cam(cam, hdr[1], hdr[2], hdr[3], hdr[8])
             rr.update_scene(d, camera=cam)
-            ghost.add(rr.scene, d, GH.GhostFrame.from_vec(hdr[GH0:lay["hdr"]], lay["ndq"]), which="arms", z_arrow=GH.Z_ARROW_EGO)
+            ghost.add(rr.scene, d, GH.GhostFrame.from_vec(hdr[GH0:HDR]), which="arms", z_arrow=GH.Z_ARROW_EGO)
         else:
             x, y, yaw = hdr[1], hdr[2], hdr[3]
             if name == "top":
@@ -153,7 +136,7 @@ def render_main(shm_name, lay, model_path, ctrl, out, cfg):
                 cam.lookat[:] = (x + 0.5 * math.cos(yaw), y + 0.5 * math.sin(yaw), 0.8)
                 cam.distance, cam.elevation, cam.azimuth = 2.4, -25.0, math.degrees(yaw)
             rr.update_scene(d, camera=cam)
-            ghost.add(rr.scene, d, GH.GhostFrame.from_vec(hdr[GH0:lay["hdr"]], lay["ndq"]))      # no ghost in the wrist views (it would cover them)
+            ghost.add(rr.scene, d, GH.GhostFrame.from_vec(hdr[GH0:HDR]))      # no ghost in the wrist views (it would cover them)
         return rr.render()
 
     last_tick = -1.0
@@ -171,7 +154,6 @@ def render_main(shm_name, lay, model_path, ctrl, out, cfg):
                     m, d, r, r_in = load(msg[1])
                     ghost = GH.Drawer(m)
                     fovy0 = float(m.vis.global_.fovy)
-                    wrist = wrist_cams(m)
                     last_tick = -1.0
             now = time.perf_counter()
             if now < next_t:
@@ -221,8 +203,7 @@ class RenderLink:
         self.snap = Snapshot(self.shm.buf, self.lay)
         self.snap.a[:] = 0.0
         self.tick_id = 0
-        self.cfg = dict(w=args.width, h=args.height, iw=args.inset_w, ih=args.inset_h, fps=args.fps, quality=args.quality,
-                        ego_dy=EGO_LEFT_EYE_DY if getattr(args, "task", None) == "pick" else 0.0)
+        self.cfg = dict(w=args.width, h=args.height, iw=args.inset_w, ih=args.inset_h, fps=args.fps, quality=args.quality)
         self.path = self._save(sim_model)
         self.ctrl_p, ctrl_c = self.ctx.Pipe()
         self.out_r, out_w = self.ctx.Pipe(duplex=False)
@@ -258,13 +239,7 @@ class RenderLink:
         old = self.path
         self.path = self._save(sim_model)
         self.ctrl_p.send(("reload", self.path))
-        prev = getattr(self, "_rm_later", None)  # the file two reloads back: the child loaded it at the previous reload
-        if prev:
-            try:
-                os.remove(prev)
-            except OSError:
-                pass
-        self._rm_later = old                     # the child may still be loading this one: removed at the next reload or at close()
+        self._rm_later = old                     # removed at close(): the child may still be mid-load
 
     def publish(self, sim, cam_i, inset, ghost=None):
         self.tick_id += 1

@@ -1,6 +1,6 @@
 """Owner gate (11-17): USER "Release: exempt the support" -- once BOTH welds are off, the world geoms the load touches at that moment (the landing
 support) are skipped by the obj_world U row; every other world geom still counts.  SIMULATION ONLY, CPU, no network.
-PYTHONPATH=. python -m pytest -q world_model/v2/nero/contents/tests/test_support_exempt_gate.py
+PYTHONPATH=. python -m pytest -q world_model/v2/tests/sim/test_support_exempt_gate.py
 
 Checks: latched only at the LAST weld-off (from contacts); cleared on re-grasp; saved / restored with the snapshot; pairs with other world geoms
 are still evaluated."""

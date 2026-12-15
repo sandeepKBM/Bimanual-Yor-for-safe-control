@@ -205,13 +205,15 @@ def test_settle_ends_inside_the_settle_tolerance_once_stopped():
 
 
 class _MovingSB(_SB):
+    """drives back and forth between x = -1 cm and +1 cm at `speed`: always inside the 2 cm YOR tolerance, never at rest inside the settle tolerance."""
     def __init__(self, speed):
         super().__init__([0, 0, 0], False)
         self.k, self.speed = 0, speed
 
     def pose(self):
         self.k += 1
-        return np.array([self.speed * self.k * M.DT, 0.0, 0.0])
+        d = (self.speed * self.k * M.DT) % 0.04
+        return np.array([d if d <= 0.01 else (0.02 - d if d <= 0.03 else d - 0.04), 0.0, 0.0])
 
 
 def test_settle_waits_while_the_base_moves():
@@ -225,6 +227,22 @@ def test_settle_waits_while_the_base_moves():
         f.wall += M.DT
         n += 1
     assert not f.timed_out and abs(n * M.DT - SW.SETTLE_MAX_S) <= M.DT + 1e-9
+
+
+def test_a_base_that_drifts_out_of_the_tolerance_times_out():
+    """a slow drift that leaves the YOR tolerance during the settle wait is a timeout at the wall cap, not a settled end."""
+    from world_model.v2.robots.yor_base import swerve as SW
+
+    class Drift(_MovingSB):
+        def pose(self):
+            self.k += 1
+            return np.array([self.speed * self.k * M.DT, 0.0, 0.0])
+    f = M.MPCFollower(Drift(2 * SW.SETTLE_V_MPS), BOX)
+    f.goal = np.zeros(3)
+    f.t = f.T = 1.0
+    while not f.done():
+        f.wall += M.DT
+    assert f.timed_out and f.wall == pytest.approx(f.T + SW.SEG_TIMEOUT_S, abs=2 * M.DT)
 
 
 def test_segments_chain_from_the_planned_goal():

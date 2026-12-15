@@ -1,4 +1,4 @@
-"""stack/proposer/compile.py -- a validated proposer plan -> what the pipeline executes.  SIMULATION ONLY.   (11-05)
+"""proposer/compile.py -- a validated proposer plan -> what the pipeline executes.  SIMULATION ONLY.   (11-05)
 
     compile_plan(plan, task, world=None, build=True) -> CompiledPlan      (raises schema.PlanRejected stage "compile" | "planner")
 
@@ -20,8 +20,8 @@ Checks done here (MODEL = scene geometry, scenes.support_tops; ASSUMED = a numbe
     the object >= CLEAR_M above counter 1 (no dragging), a base command `cmd` (caller: backends.base_envelope.pick_command; None -> rejected "no base command passes the tip row").
     Arm numbers after the base move are WORLD translations; they are rotated into the base frame for the WaypointPlan (deltas are arm-space, base frame).  The goal check
     maps the object's base-frame position through the NOMINAL end pose of the route (sim truth end pose: no odometry error, ASSUMED A5); the goal check adds the MEASURED base end-error box of the loaded card entry (base_route.carry_end_error; USER 11-24).  The sweep / height / reach checks
-    run in the planner (closed_chain.geometry_for -> base_route.check).
-  * build=True: the planner builds it (SRS IK, joint limits, shelf collision, TOPP-RA); PlanRefused -> plan_rejected stage "planner" with the planner's reason
+    run in base_route.check.
+  * build=True: the planner builds it (SRS IK, joint limits, collision, timing); PlanRefused -> plan_rejected stage "planner" with the planner's reason
 Not checked here (the checker's job, not built): torque / spill / support rows for the plan (admission today = carry_cert.static_cell over the compiled segments),
 and whether a recovery's claimed `covers` holds.
 """
@@ -379,7 +379,7 @@ def _compile_behind(tp, task, world, build, cmd, pid, spec, cmd_pre=None, hpp=No
     cp = CompiledPlan(task, wp, steps, tuple(r.skill for r in tp.fallback), tp.belief, goal, pid)
     cp.assumptions = dict(cp.assumptions, base_route=dict(tag="ASSUMED", value=dict(MAX_SEGMENTS=BR.MAX_SEGMENTS, MAX_LINE_M=BR.MAX_LINE_M, MAX_TURN_DEG=BR.MAX_TURN_DEG,
                                                                                     STEP_M=BR.STEP_M, STEP_DEG=BR.STEP_DEG, GAP_S=BR.GAP_S),
-                                                          src="stack/planners/base_route.py (design 2026-11-09 A3, A7); the tracking margin is MEASURED per key and reported in the geometry info (tracking_margin_m / _tag / _src)"))
+                                                          src="backends/base_route.py (design 2026-11-09 A3, A7); the tracking margin is MEASURED per key and reported in the geometry info (tracking_margin_m / _tag / _src)"))
     if build:
         build_geometry(cp, world, hpp=hpp, cmd=cmd)
     return cp

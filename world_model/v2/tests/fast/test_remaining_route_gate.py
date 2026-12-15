@@ -1,7 +1,7 @@
 """Owner gate (11-17): resume after a base stop = FINISH THE PLANNED ROUTE (USER 11-17).  PURE, no physics.
-PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_remaining_route_gate.py
+PYTHONPATH=. python -m pytest -q world_model/v2/tests/fast/test_remaining_route_gate.py
 
-Checks stack/planners/base_route.remaining_route:
+Checks backends/base_route.remaining_route:
   - the remaining turn is the SHORTEST rotation; an exact +-180 takes the planned turn's sign;
   - a landing within MIN_LINE_M / MIN_TURN_DEG of the segment end (before or past it) counts as arrived;
   - the returned route ends at the planned end pose route_end(p0, route) (final correction), also with sideways / yaw drift."""

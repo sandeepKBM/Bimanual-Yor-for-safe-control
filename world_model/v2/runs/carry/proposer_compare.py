@@ -1,9 +1,9 @@
-"""nero/contents/proposer_compare.py -- Codex vs Claude (Sonnet) as the PROPOSER, on the SAME requests.  SIMULATION / SAVED DATA ONLY.
+"""runs/carry/proposer_compare.py -- Codex vs Claude (Sonnet) as the PROPOSER, on the SAME requests.  SIMULATION / SAVED DATA ONLY.
 
 Every request in the Codex cache (default: table_behind_same_2026-11-09/ours_plans_v2, `codex:gpt-5.6-sol:high`) is sent, byte-identical (text, system, max_new_tokens,
 temperature, n; the cache holds no image bytes and the requests carry no image), to `claude:claude-sonnet-5-5:high` through CachedVLM into a NEW cache dir.  Codex is never
 called: its answers come from its cache.  Kinds (classified from the request text):
-    plan       the FIRST plan request of a task (stack/proposer/prompt: user_prompt).  One per task: the text holds no world seed, so every world of a task shares it.
+    plan       the FIRST plan request of a task (proposer/prompt: user_prompt).  One per task: the text holds no world seed, so every world of a task shares it.
                Rebuilt here through prompt.user_prompt / prompt.SYSTEM and checked against the cached text byte-for-byte.
     rule2      a Rule 2 re-ask (prompt.reask_prompt: 'YOUR PREVIOUS PLAN' + evidence).  The text embeds CODEX's previous plan and the checker evidence of a Codex run; it is sent
                verbatim (it cannot be rebuilt without that run), so Sonnet answers Codex's situation, not its own.
@@ -217,7 +217,7 @@ def _mean(v):
 def summary(rows, a, out):
     from world_model.v2.proposer.pan import llm as LLM
     inf = LLM.info(a.spec)
-    L = ["# Codex vs Claude proposer, same requests (machine-written by nero/contents/proposer_compare.py)", "",
+    L = ["# Codex vs Claude proposer, same requests (machine-written by runs/carry/proposer_compare.py)", "",
          f"- Codex: `codex:gpt-5.6-sol:high` from the cache `{a.codex}` (no Codex call made).",
          f"- Claude: model `{inf['model']}`, effort `{inf['reasoning']}`, backend `{inf['backend']}`, cache `{out}`.",
          f"- Caveats (bounds rule 9): {inf['caveats']}.",

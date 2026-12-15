@@ -1,5 +1,5 @@
 #!/bin/bash
-# HF-transformers vlm daemon (vlm/daemon.py) for Qwen3.5-9B base or + LoRA adapter, inside a GPU step that already set CUDA_VISIBLE_DEVICES
+# HF-transformers vlm daemon (vlm_service/vlm/daemon.py) for Qwen3.5-9B base or + LoRA adapter, inside a GPU step that already set CUDA_VISIBLE_DEVICES
 # (e.g. `cdx-agent --gpu-lock 526576 --gpu 2 --eta 40 --mem 48G -- bash qwen_daemon_step.sh`).
 #   MODEL=qwen3.5-9b | qwen3.5-9b-lora   QWEN_LORA_PATH=<adapter dir>   SVC=<bimanual_data/vlm/svc_*>
 # Stop: BIMANUAL_VLM_SVC=$SVC python -m world_model.v2.vlm_service.vlm.service stop

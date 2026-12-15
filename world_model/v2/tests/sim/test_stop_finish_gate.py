@@ -6,7 +6,7 @@ segment, every a).  Rule 1 modelled that overshoot as MISSING past the last samp
 along the next segment" at corners, where the executor actually continues straight in joint space.
 
 What is checked here:
-  1. the executor (stack/executor.py "stop") finishes the move when its remaining time <= T, and keeps the Hermite stop otherwise (fake episode, no physics);
+  1. the executor (executor/executor.py "stop") finishes the move when its remaining time <= T, and keeps the Hermite stop otherwise (fake episode, no physics);
   2. the Rule 1 path model marks exactly the branches in the last T seconds of each segment as finish, ending at the segment's last sample, at the
      plan's acceleration, and no branch is MISSING any more on the box plan;
   3. the executor and the Rule 1 model take the SAME decision at every Rule 1 branch time of the box plan (the executor run on the planned joint

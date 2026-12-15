@@ -1,4 +1,4 @@
-"""agentchord_probe/nero/tasks.py -- the task variants, their prompt text (task description + the SAME facts text our VLM gets), the world lists
+"""proposer/agentchord_probe/nero/tasks.py -- the task variants, their prompt text (task description + the SAME facts text our VLM gets), the world lists
 (same seeds as carry_cert / baseline_ungated) and the scene image.  SIMULATION ONLY."""
 from __future__ import annotations
 

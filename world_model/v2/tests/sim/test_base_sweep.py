@@ -1,4 +1,4 @@
-"""adapters/base_sweep.py (table-behind D1, 11-09): the kinematic sweep of a base route.  SIMULATION ONLY (CPU, ~10 s)."""
+"""backends/base_sweep.py (table-behind D1, 11-09): the kinematic sweep of a base route.  SIMULATION ONLY (CPU, ~10 s)."""
 import numpy as np
 import pytest
 

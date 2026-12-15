@@ -1,4 +1,4 @@
-"""vlm/make_requests.py -- build the shared bake-off request file (same requests for every model).
+"""runs/vlm/make_requests.py -- build the shared bake-off request file (same requests for every model).
 Order = priority: (b) physical-parameter priors first, then (a) spec authoring.
     python -m world_model.v2.runs.vlm.make_requests [--n_repeats 3] [--scenes <meta.json>] [--out <req.jsonl>]
 B1 hand-spec tasks (world_model/v2/constraints/) are NOT wired yet: see spec_tasks() to append them when those files exist."""

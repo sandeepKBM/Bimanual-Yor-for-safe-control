@@ -50,10 +50,10 @@ def test_base_stop_lands_at_rest_and_interrupt_leaves_nominal_unchanged():
     assert "interrupt" not in rec_off
     e2 = _ep()
     p0 = e2.sb.pose().copy()
-    rec_on = EX.run_segments(e2, _plan(), dict(segments=[]), interrupt=dict(seg=0, t=0.75))
+    rec_on = EX.run_segments(e2, _plan(), dict(segments=[]), interrupt=dict(seg=0, t=1.75))         # the line starts at PRE_STEER_MAX_S = 1.0 s on the nominal timeline: 0.75 s into the drive
     assert _nom(rec_on) == _nom(rec_off)                                                    # the interrupt runs AFTER the nominal record
     it = rec_on["interrupt"]
-    assert it["t_branch"] == pytest.approx(0.75) and it["backup"] == ["base_stop", "hold"] and "resume" not in it
+    assert it["t_branch"] == pytest.approx(1.75) and it["backup"] == ["base_stop", "hold"] and "resume" not in it
     ln = it["landing"]
     assert ln["recovery_s"] < 4.5 and ln["viol"] is None or ln["viol"]["kind"] != "base_stop_timeout"
     assert e2.base_stop_log[-1]["at_rest"] and e2.base_stop_log[-1]["v_mps"] < CR.CarryEpisode.BASE_STOP_TOL_MPS

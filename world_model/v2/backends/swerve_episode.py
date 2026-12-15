@@ -1,5 +1,5 @@
-"""backends/swerve_episode.py -- the carry episode in the two-table swerve-base scene: the physics the base sweep (adapters/base_sweep) and the
-geometry backend (adapters/geom_world) run on, and the episode of the base runs (envs/table_behind/base_episode).  SIMULATION ONLY.
+"""backends/swerve_episode.py -- the carry episode in the two-table swerve-base scene: the physics the base sweep (backends/base_sweep) and the
+geometry backend (backends/geom_world) run on, and the episode of the base runs (envs/table_behind/base_episode).  SIMULATION ONLY.
 """
 from __future__ import annotations
 

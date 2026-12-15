@@ -1,7 +1,7 @@
 # ABSTRACT (not a task): what the carry tasks share.  Moved unchanged from core/tasks.py (_carry_task, _u_carry / _r_carry for cups=False, lid=False, _XY/_Z/_TILT_G).
 # Per-task facts: envs/<task>/task.yaml (`extends:` this file or another task).  Convention for a bound: `ub: x` = upper limit (inside iff v <= x), `lb: x` = lower limit;
 # `strict: true` = inside iff lo < v < hi.  Every bound carries tag + src (AGENTS.md bounds rule).  Lists replace on `extends`, they do not concatenate.
-# Where the numbers come from: nero/contents/carry.py U_TILT_OBJ, U_TILT_CUP, R_TILT_OBJ, R_TILT_CUP, LID_*, R_SPEED, the drop test in CarryEpisode._check;
+# Where the numbers come from: backends/carry/carry.py U_TILT_OBJ, U_TILT_CUP, R_TILT_OBJ, R_TILT_CUP, LID_*, R_SPEED, the drop test in CarryEpisode._check;
 # goal terms = AgentChord ac_success (USER 11-09).
 backend: "carry"
 start_support: "counter"
@@ -22,7 +22,7 @@ R:
   - obj_tilt_deg: {ub: 3.0, tag: "ASSUMED", src: "backends/carry/carry.py R_TILT_OBJ", unit: "deg"}
   - support_contact: {lb: 1.0, tag: "MODEL", src: "backends/carry/carry.py in_R: object touches the goal support, the counter OR (box only, carry.py:628) the shelf (1/0)", unit: "flag"}
 obj: "obj"
-note: "moves: nero/contents/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)"
+note: "moves: backends/carry/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)"
 r_includes_U: true
 goal_frame: "world"
 # step 3.3: parameter groups of a scene draw (nero/base/geom_prior.py GROUPS; runs/hpp_smoke --geom-reset / --geom-only): group -> draw names.

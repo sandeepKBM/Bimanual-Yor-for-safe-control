@@ -3,7 +3,7 @@
 
   arms     each sample's planned arm joint angles on the envelope's arm model (envelope.Arms: the arm MJCF with the base at the start pose).  The
            torque and payload rows depend on the arm angles only: the base is level and every HPP part holds the lift at 0, as in that model
-  object   o = midpoint of the two claw TCPs - thresholds.GRASP_DZ in the same model (thresholds.o_ref's rule: the claws on the symmetric tabs).
+  object   o = midpoint of the two claw TCPs - the tab height world.grasp_z in the same model (the claws on the symmetric tabs).
            The offsets are o - thresholds.o_ref(world), so the envelope's o0 + offset = o
   yaw      R0 = Rz(crate yaw - base yaw) at the grasp: the crate's axes in the arm model, constant while held (the weld is rigid).  The closed-chain
            path uses the identity here (a pre-existing approximation, not changed)
@@ -75,7 +75,7 @@ def _cap(qs):
 
 def _offsets(arms, keys, world):
     o_ref = TH.o_ref(world)
-    dz = np.array([0.0, 0.0, TH.GRASP_DZ])
+    dz = np.array([0.0, 0.0, float(world.grasp_z)])
     return {k: 0.5 * (arms.terms[(k, "left")]["p"] + arms.terms[(k, "right")]["p"]) - dz - o_ref for k in keys}
 
 
@@ -141,6 +141,30 @@ def plan_samples(parts, world, segs):
     crate_rest, crate_end = np.asarray(fq["P1"][0][-7:], float), np.asarray(fq["P3"][-1][-7:], float)
     jg = parts["G2"]["q"][-1]
     return path_samples({n: parts[n]["q"] for n in ("P1", "P2", "P3")}, world, crate_rest, crate_end, float(jg[2]))
+
+
+def held_poses(segs, n=N_PER_PART):
+    """the planned carry configurations of the parts that drive the base, for the base rows (base_envelope.pick_command_held): n + 1 samples per part, evenly in the timed sample index, both ends.
+    segs = the plan's timed Segments (hpp_plan.segments: meta["phases"][0] = ("wb_track", refs, n), meta["full_q"] = the HPP rows: base x, y, cos, sin first, crate pose last).
+    A part drives the base when its base pose changes by more than 1e-6 (rounding of a locked base).  -> [base_tip_model.HeldPose]; raises ValueError when no carry part drives the base or one has no full_q."""
+    from world_model.v2.backends.base_tip_model import HeldPose
+    out = []
+    for sg in segs:
+        part, ph, fq = sg.meta.get("part"), sg.meta.get("phases"), sg.meta.get("full_q")
+        if part not in ("P1", "P2", "P3") or not ph or ph[0][0] != "wb_track" or ph[0][2] <= 0:
+            continue
+        refs = ph[0][1]
+        if fq is None or len(fq) != len(refs["t"]):
+            raise ValueError(f"hpp_static.held_poses: {part} has no timed full_q of {len(refs['t'])} samples")
+        fq = np.asarray(fq, float)
+        if np.ptp(fq[:, :4], axis=0).max() <= 1e-6:
+            continue
+        for i in np.unique(np.round(np.linspace(0, len(fq) - 1, n + 1)).astype(int)):
+            yaw = float(np.arctan2(fq[i, 3], fq[i, 2]))
+            out.append(HeldPose(f"{part}[{i}]", {s: np.asarray(refs[s][i], float).copy() for s in SIDES}, rz(-yaw) @ quat_R(fq[i, -4:])))
+    if not out:
+        raise ValueError("hpp_static.held_poses: no carry part of the plan drives the base")
+    return out
 
 
 def rest_envelope(world, q_grasp, R0, spec):
@@ -212,7 +236,7 @@ def timed_poses(segs, model=None):
     return out
 
 
-JOINT_LIMIT_TOL_RAD = 1e-9   # MODEL: floating-point rounding of a sample that rides a limit (the HPP bounds equal the MJCF ranges); NO inset, no margin
+JOINT_LIMIT_TOL_RAD = 5e-4   # USER 2026-12-14 ("max 2 decimals okay or 3"): an overshoot counts when it rounds to 0.001 rad or more (3 decimals; 5e-4 rad = 0.03 deg)
 
 
 def _joint_limit_row(m, part, v):
@@ -232,7 +256,7 @@ def _joint_limit_row(m, part, v):
             worst = dict(side=side, joint=int(j) + 1, index=int(k), t=float(v["t"][k]), q=float(q[k, j]), lo=float(lo[j]), hi=float(hi[j]), margin_rad=float(mar[k, j]))
     ok = bool(worst["margin_rad"] >= -JOINT_LIMIT_TOL_RAD)
     return Row("joint_limits", ok=ok, margin=worst["margin_rad"], unit="rad to the nearest MJCF limit", guarantee="sampled" if ok else "refuted", worst=worst, n=int(len(v["t"])),
-               assumptions=dict(limits="MODEL: MJCF jnt_range of the arm model = config.URDF_LIMITS = the HPP URDF bounds (checked 2026-12-10, 14 joints)", tol=dict(v=JOINT_LIMIT_TOL_RAD, tag="MODEL (rounding)"),
+               assumptions=dict(limits="MODEL: MJCF jnt_range of the arm model = config.URDF_LIMITS = the HPP URDF bounds (checked 2026-12-10, 14 joints)", tol=dict(v=JOINT_LIMIT_TOL_RAD, tag="USER 2026-12-14: 3 decimals"),
                                 sampling="DT samples of the timed reference; the tracked joints (controller error) NOT covered"),
                why="" if ok else f"{part}: {worst['side']} arm joint {worst['joint']} at {worst['q']:.4f} rad is {-worst['margin_rad']:.4f} rad outside [{worst['lo']:.3f}, {worst['hi']:.3f}] at t={worst['t']:.1f} s")
 

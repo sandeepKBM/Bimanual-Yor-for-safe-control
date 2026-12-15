@@ -122,7 +122,7 @@ class BaseDriver(CT.BaseDriver):
                 self.timeouts.append(dict(seg=self.seg_idx, err_mm=1e3 * e, yaw_err_deg=float(np.degrees(ey))))
                 if getattr(self.ep, "bmon", None) is not None:          # the G0 smoke episode has no base monitors: there the timeout is reported through self.timeouts only
                     self.ep.base_flag("route_unfinished", self.ep.k * DT, seg=self.seg_idx, err_mm=1e3 * e, yaw_err_deg=float(np.degrees(ey)), why="segment timeout",
-                                      tol=f"T_seg + {SW.SEG_TIMEOUT_S} s ASSUMED; YOR tol {1e3 * SW.POS_TOL_M:.0f} mm / {SW.THETA_TOL_RAD} rad")
+                                      tol=f"T_seg + {SW.SEG_TIMEOUT_S} s USER 2026-12-14; YOR tol {1e3 * SW.POS_TOL_M:.0f} mm / {SW.THETA_TOL_RAD} rad")
                 self.abort()
                 return
             self.last, self.pf, self.gap_left, self._pend = self.pf, None, self.gap, True

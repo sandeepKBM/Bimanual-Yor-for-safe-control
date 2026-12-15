@@ -48,3 +48,12 @@ def test_the_quaternion_stays_unit_and_level():
     goal = GoalSpec(Target(kind="on", obj="carried", support="goal_support"), obj_region=PoseRegion("world", (0, 0, 0.8), (0, 0, 0.8), (0.02, 0.02)), support_id="s", support_top=0.8, guarantee="proof")
     q = np.array(HG.apply_goal(ge, dict(supports=dict(goal="s")), goal, None, None, True)[0]["crate_pose"][3:])
     assert np.linalg.norm(q) == pytest.approx(1.0) and np.allclose(q[:2], 0.0)
+
+
+def test_the_crate_rests_on_the_goal_support():
+    """the region's z is the object CENTRE, the crate pose is the object ORIGIN: the goal height stays the rest height of the problem (a 218 mm box was planned 109 mm above the stand)."""
+    ge = dict(crate_pose=_pose(0.0), goal=dict(goal_xy=[0, 0], heading=0.0), base_pose_route_end=[0, 0, 0])
+    rest = ge["crate_pose"][2]
+    goal = GoalSpec(Target(kind="on", obj="carried", support="goal_support"), obj_region=PoseRegion("world", (1.0, 2.0, rest + 0.109), (1.0, 2.0, rest + 0.109), (0.0, 0.0)), support_id="s", support_top=rest, guarantee="proof")
+    cp = HG.apply_goal(ge, dict(supports=dict(goal="s")), goal, None, None, True)[0]["crate_pose"]
+    assert cp[:3] == pytest.approx([1.0, 2.0, rest])

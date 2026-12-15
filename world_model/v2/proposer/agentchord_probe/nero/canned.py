@@ -1,4 +1,4 @@
-"""agentchord_probe/nero/canned.py -- hand-written plans in THEIR schema (task graph + recovery spec) for tests / dry runs (`plan --backend canned`).
+"""proposer/agentchord_probe/nero/canned.py -- hand-written plans in THEIR schema (task graph + recovery spec) for tests / dry runs (`plan --backend canned`).
 NOT model output.  Replies list = [task_graph_json, recovery_spec_json]."""
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def two_arm(task):
     from world_model.v2.backends import goal as GL
     box = task == "box"
     obj = "box" if box else ("pot" if task == "pot" else "tray")
-    mv = dict(TK.task(task).moves)                       # the task's scripted moves (stack/tasks.py)
+    mv = dict(TK.task(task).moves)                       # the task's scripted moves (core/tasks.py)
     lift, carry_dx = mv["lift"][2], mv["carry"][0]
     pre = 0.03 if box else 0.05
     from world_model.v2.proposer.agentchord_probe.nero import tasks   # place target from the scene (obj_xy + PLANS deltas), not literals: the scene moved +y by SCENE_DY on 11-03

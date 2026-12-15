@@ -1,4 +1,4 @@
-"""nero/contents/run3_geo.py -- Run 3: the geometry-mode loop (geom_loop.run_world_geo) over worlds of a carry task (--task, required).  SIMULATION ONLY.   (G6, 11-20)
+"""runs/carry/run3_geo.py -- Run 3: the geometry-mode loop (geom_loop.run_world_geo) over worlds of a carry task (--task, required).  SIMULATION ONLY.   (G6, 11-20)
 
   python -m world_model.v2.runs.carry.run3_geo --task <task> --worlds 0-9 --spec mock:geo:ok --noise clean --out <dir> [--resume] [--offline] [--cache DIR] [--noise-seed-base 1000] [--procs N] [--timeout-s S]
   python -m world_model.v2.runs.carry.run3_geo --out <dir> --summarize          # regenerate SUMMARY.md / summary.json from <dir>/worlds/*.json
@@ -156,9 +156,9 @@ def _review_note(v):
     return None if v is None else f"DIAGNOSTIC review: base-move sweep clearance {float(v) * 1e3:g} mm"
 
 
-def done_worlds(out, task=None, spec=None, noise=None, review_base_clearance_m=None):
+def done_worlds(out, task=None, spec=None, noise=None, review_base_clearance_m=None, nominal=False):
     """-> the worlds --resume skips: a record of this schema whose outcome is not "error" (a crashed world runs again).  With task / spec / noise given, a finished record of
-    another task, proposer spec, noise or review clearance is refused (SystemExit naming the worlds): one --out folder holds one configuration."""
+    another task, proposer spec, noise, scene (--nominal or drawn) or review clearance is refused (SystemExit naming the worlds): one --out folder holds one configuration."""
     done, other = set(), []
     for p in (Path(out) / "worlds").glob("w[0-9][0-9]*.json"):
         d = load_record(p)
@@ -170,6 +170,9 @@ def done_worlds(out, task=None, spec=None, noise=None, review_base_clearance_m=N
             got = (d.get("task"), (d.get("proposer") or {}).get("spec"), (d.get("geometry") or {}).get("noise"), bool(has) and any(str(a).startswith(note) for a in has) if note else not has)
             if got != (task, spec, noise, True):
                 other.append(f"{p.name}: task {got[0]}, spec {got[1]}, noise {got[2]}, review clearance {'matches' if got[3] else 'differs'}")
+                continue
+            if bool(d.get("nominal_scene")) != bool(nominal):
+                other.append(f"{p.name}: {'fixed' if d.get('nominal_scene') else 'drawn'} scene")
                 continue
         done.add(int(p.stem[1:]))
     if other:
@@ -189,9 +192,13 @@ def job(args):
     t0 = time.time()
     try:
         from world_model.v2.envs.table_behind import worlds as SM
-        g = GL.GeoCfg(**gd)
-        _, world = SM.behind_world(task, i)
+        nominal = bool(gd.get("nominal"))
+        g = GL.GeoCfg(**{k: v for k, v in gd.items() if k != "nominal"})
+        _, world = SM.behind_world(task, i, nominal=nominal)
+        from world_model.v2.proposer import mock as MK
+        MK.oracle_scene(nominal)                                   # the scripted proposer aims at the same scene
         rec = GL.run_world_geo(task, i, world, g)
+        rec["nominal_scene"] = nominal
         add_scoring(rec, world)
     except Exception as e:
         import traceback
@@ -285,7 +292,7 @@ def write_config(out, a, gcfg_d, worlds):
     from world_model.v2.proposer import prompt as PR
     info = LLM.info(a.spec)
     errp = Path(gcfg_d["err_table"]) if gcfg_d.get("err_table") else GL.err_table_path(a.noise, GL.scene_kind(a.task))
-    cfg = dict(argv=sys.argv, date=datetime.datetime.now().isoformat(timespec="seconds"), git_rev=_git_rev(), task=a.task, worlds=worlds, spec=a.spec, model=info["model"], reasoning=info["reasoning"],
+    cfg = dict(argv=sys.argv, date=datetime.datetime.now().isoformat(timespec="seconds"), git_rev=_git_rev(), task=a.task, worlds=worlds, nominal_scene=bool(a.nominal), spec=a.spec, model=info["model"], reasoning=info["reasoning"],
                backend=info["backend"], caveats=info["caveats"], prompt_version=f"{PR.PROMPT_VERSION}+{PR.GEO_PROMPT_VERSION}", noise=a.noise, noise_seed_base=a.noise_seed_base,
                noise_seeds={i: a.noise_seed_base + i for i in worlds}, budgets=dict(plan=a.plan_budget, callback=a.callback_budget), offline=bool(a.offline), procs=a.procs,
                err_table=dict(path=str(errp), sha256=GL._sha(errp) if errp.exists() else None, tag="MEASURED worlds 0..49 (in-sample for Run 3)"), assumptions=GL.assumptions_list(),
@@ -299,6 +306,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--worlds", default="0-9")
     ap.add_argument("--spec", default="mock:geo:ok")
+    ap.add_argument("--nominal", action="store_true", help="the fixed scene of the task (no drawn poses); the hidden contents are still those of the world number; recorded as nominal_scene")
     ap.add_argument("--noise", default="clean", choices=GL.NOISES)
     ap.add_argument("--out", required=True)
     ap.add_argument("--resume", action="store_true")
@@ -334,7 +342,7 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     (out / "worlds").mkdir(exist_ok=True)
     clean_tmp(out)
-    done = done_worlds(out, a.task, a.spec, a.noise, a.review_base_clearance_m) if a.resume else set()
+    done = done_worlds(out, a.task, a.spec, a.noise, a.review_base_clearance_m, nominal=a.nominal) if a.resume else set()
     todo = [i for i in worlds if i not in done]
     cache = Path(a.cache) if a.cache else out / "llm_cache"
     cache.mkdir(parents=True, exist_ok=True)
@@ -342,7 +350,7 @@ def main(argv=None):
                err_table=a.err_table, out_dir=str(out), task=a.task, review_base_clearance_m=a.review_base_clearance_m,
                hpp_dir=a.hpp_dir, hpp_timeout_s=a.hpp_timeout_s)
     write_config(out, a, gd0, worlds)
-    jobs = [(a.task, i, dict(gd0, noise_seed=a.noise_seed_base + i)) for i in todo]
+    jobs = [(a.task, i, dict(gd0, nominal=a.nominal, noise_seed=a.noise_seed_base + i)) for i in todo]
     print(f"run3_geo: {len(worlds)} worlds, {len(done & set(worlds))} done (resume), {len(jobs)} to run; spec {a.spec}, noise {a.noise}, procs {a.procs}", flush=True)
     if a.procs > 1 and len(jobs) > 1:
         import multiprocessing as mp

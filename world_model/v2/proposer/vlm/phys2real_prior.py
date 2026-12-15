@@ -1,4 +1,4 @@
-"""vlm/phys2real_prior.py -- Phys2Real-style VLM physical-parameter prior (arXiv 2510.11689 protocol, local open VLM instead of GPT-5).
+"""proposer/vlm/phys2real_prior.py -- Phys2Real-style VLM physical-parameter prior (arXiv 2510.11689 protocol, local open VLM instead of GPT-5).
 
 Protocol: prompt for BOTH an estimate and a self-reported sigma; aggregate over several images AND repeated queries (samples at T>0);
     mean        = mean of the estimates

@@ -1,4 +1,4 @@
-"""agentchord_probe/nero/execute.py -- execute a cached AgentChord plan on the worlds of carry_cert / baseline_ungated.  SIMULATION ONLY, no LLM.
+"""proposer/agentchord_probe/nero/execute.py -- execute a cached AgentChord plan on the worlds of carry_cert / baseline_ungated.  SIMULATION ONLY, no LLM.
 
 Per world: CarryEpisode (controller = carry.LeverCtl, a_plan = envelope.A_NOM, payload model m_hat = prior centre [or the cell centre with
 m_hat='cell', as baseline_ungated], the planner never sees the hidden fill), 0.4 s load-transfer hold (as carry.world_trial), then THEIR compiled
@@ -7,7 +7,7 @@ graph is run with THEIR AgentTaskGraph.run via CompileAgent.act, our atoms.drive
 Outcome: completed | plan_rejected (an edge was rejected: unmappable atom / one-arm / arm mismatch / unknown object / bad call / far regrasp; the episode stops
 there, state as is) | graph_error (their runtime raised, e.g. a monitor fired with no branch) | budget | error.
 Success (USER 11-09, ONE rule for both methods, stack.outcome): rec['result'] = Outcome.record(): success = finished AND the task's goal terms
-(AgentChord's ac_success: object tilt < 45, every mug tilt < 45, xy_err <= 0.05, z_err <= 0.02; stack/tasks.py); unsafe = any U entry (incl. pre-hold);
+(AgentChord's ac_success: object tilt < 45, every mug tilt < 45, xy_err <= 0.05, z_err <= 0.02; core/tasks.py); unsafe = any U entry (incl. pre-hold);
 in_R = end at rest in R; safe_success = success AND not unsafe.  rec['goal'] = the goal Row, rec['measured'] = the raw xy_err / z_err / tilt_deg / mug_tilt_deg.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ def _tau_note():
 
 
 ASSUMPTIONS = dict(
-    goal="stack/tasks.py goal terms = AgentChord ac_success (ASSUMED tolerances, adopted USER 11-09): xy <= 0.05 m, z <= 0.02 m, tilt < 45 deg",
+    goal="core/tasks.py goal terms = AgentChord ac_success (ASSUMED tolerances, adopted USER 11-09): xy <= 0.05 m, z <= 0.02 m, tilt < 45 deg",
     carry_physics="config.carry_physics(): fric_comp=True + weld solref WELD_STIFF (11-03 item 6; before: MuJoCo default weld, no friction comp); records carry rec['physics']",
     mon_period_s="ASSUMED 0.1 s: one monitor sample = 20 control steps (their sample = one trajectory waypoint)",
     edge_settle_s="MODEL 0.3 s hold after every motion edge (= carry.segment_phases dwell); --edge-settle 0 = back-to-back",
@@ -115,7 +115,7 @@ def run_world(args):
 
 
 def same_world_trial(task, i, plan_dir, mon_period=0.1, edge_settle=0.3, cmd=None):
-    """THEIR cached compiled graph on exactly the world probe._world(task, probe._seed("e2e", task, i)) (the worlds of nero/contents/same_worlds.py).
+    """THEIR cached compiled graph on exactly the world probe._world(task, probe._seed("e2e", task, i)) (the worlds of runs/carry/same_worlds.py).
     U includes the payload rating: backends/strict_claw.install (strict_claw=True, T_cap=None) is applied to CarryEpisode first.  Payload feedforward
     mass m_hat = prior mid-contents (ASSUMED; as baseline_ungated._trial called by same_worlds 'theirs': the planner has no estimate).
     -> dict with method='theirs', any_U, first_U {seg, kind} | None, outcome, result {success, unsafe, in_R, safe_success}, plan_id, model/reasoning (proposer), seed_e2e.

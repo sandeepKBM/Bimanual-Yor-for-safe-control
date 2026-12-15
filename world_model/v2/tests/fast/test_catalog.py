@@ -1,4 +1,4 @@
-"""stack/skills/catalog.py tests (probe-selection build step 1).  SIMULATION ONLY, CPU.   PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_catalog.py"""
+"""proposer/skills/catalog.py tests (probe-selection build step 1).  SIMULATION ONLY, CPU.   PYTHONPATH=. python -m pytest -q world_model/v2/tests/fast/test_catalog.py"""
 import json
 import math
 

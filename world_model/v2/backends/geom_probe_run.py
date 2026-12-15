@@ -1,4 +1,4 @@
-"""adapters/geom_probe_run.py -- run a geometry probe request against the sim and write the READINGS into a GeometrySet.  SIMULATION ONLY.   (11-19)
+"""backends/geom_probe_run.py -- run a geometry probe request against the sim and write the READINGS into a GeometrySet.  SIMULATION ONLY.   (11-19)
 
 Pipeline: Codex's request {probe, entity} -> sim target name (explicit mapping; Phase 8 will derive it from Codex's 2D boxes) -> geom_probe.lab_clouds (four lab cameras,
 depth noise `noise`) -> geom_probe.measure_box -> one stack.geometry.Reading per OBSERVED field whose (target, field) has an error-table entry.

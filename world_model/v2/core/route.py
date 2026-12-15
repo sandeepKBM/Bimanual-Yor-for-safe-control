@@ -1,7 +1,7 @@
 """core/route.py -- base-route geometry (pure: math and numpy, no physics).  SIMULATION ONLY.
 
 A route is a sequence of segments ("line", m) | ("turn", deg) | ("shift", m) ("shift" = the executor's internal holonomic sideways
-move along the base's own +y).  The planner (planners/base_route.py), the driver (robots/yor_base/drive.py) and the sweeps read
+move along the base's own +y).  The planner (backends/base_route.py), the driver (robots/yor_base/drive.py) and the sweeps read
 routes through these functions.  `route_end` (math) and `nominal_end` (numpy) give the same end pose by two code paths; each keeps
 its callers' recorded numbers.
 """
@@ -108,7 +108,7 @@ def route_poses(p0, route, step_m=STEP_M, step_deg=STEP_DEG, scrub=0.0):
 
 def turn_line_turn(c0, cell):
     """the route that moves a base at pose c0 = (x, y, yaw) by the world-frame offset `cell` = (dx m, dy m, dyaw deg): turn to the drive
-    direction, line, turn to the final yaw (as stack/proposer/mock._oracle_plan)."""
+    direction, line, turn to the final yaw (as proposer/mock._oracle_plan)."""
     dx, dy, dyaw = (float(v) for v in cell)
     rt = []
     if abs(dx) + abs(dy) > 1e-9:

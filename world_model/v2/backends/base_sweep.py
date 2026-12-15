@@ -1,9 +1,9 @@
-"""adapters/base_sweep.py -- MuJoCo side of the base-route planner (stack/planners/base_route.py).  SIMULATION ONLY.   (table-behind D1, 11-09)
+"""backends/base_sweep.py -- MuJoCo side of the base-route planner (backends/base_route.py).  SIMULATION ONLY.   (table-behind D1, 11-09)
 
 The stack core cannot import physics; base_route.py calls this backend (duck-typed, resolved by base_route.default_backend()).
 
   BACKEND.world_default(task)            default world of a table-behind task (TaskDef.world_ref / world_kw)
-  BACKEND.supports(world)                {"counter": dict(top, x, y), "counter2": dict(top, x, y)}, world frame (nero/base/scene.support_tops_behind when it
+  BACKEND.supports(world)                {"counter": dict(top, x, y), "counter2": dict(top, x, y)}, world frame (backends/scenes/base_scene.support_tops_behind when it
                                          exists; else MODEL: counter 1 mirrored about scene.mirror_centre())
   BACKEND.start_pose(world)              (x, y, yaw) of the base rotation centre at the start (MODEL: scene.base_geometry, SwerveBase._yaw0)
   BACKEND.hold_q(world)                  {side: q (7,)} claw hold pose of the carry (nyu_hold.hold_pose of the world: claws on its tabs; what compile._inputs uses)
@@ -14,7 +14,7 @@ The stack core cannot import physics; base_route.py calls this backend (duck-typ
 sweep() is a KINEMATIC copy of the two-table swerve scene (a CarryEpisode is built once per world and its qpos copied): for every pose of the base rotation
 centre along the route the whole free-joint tree of the base (arms included, arm joints at q_hold) and every other free body (tray, mugs, crate, contents, lid)
 is moved rigidly by the SE(2) displacement start -> pose (the object is welded to the claws: ASSUMED A4, arms hold still during base moves); the load starts
-at its hold pose + obj_off.  Distance = the convex-hull distance of nero/clearance.py (exact GJK; mj_geomDistance returns 0.0 for separated mesh / box pairs in this repo, clearance._dist docstring, and again
+at its hold pose + obj_off.  Distance = the convex-hull distance of robots/nero_arm/clearance.py (exact GJK; mj_geomDistance returns 0.0 for separated mesh / box pairs in this repo, clearance._dist docstring, and again
 here at the start pose) of
     group "robot": every collidable robot geom (base, torso, arms, grippers, wheels)  vs  every world geom except the floor
     group "load" : every collidable geom of the carried bodies (tray, mugs, crate, ...)  vs  every world geom except the floor
@@ -191,7 +191,7 @@ def support_geo(world, goal_support):
 
 # ------------------------------------------------------------------------------------------------------------------------------ the bounds calls (M2/M3, 11-20)
 # The truth backend answers every bounds call DEGENERATE (lo == hi, half-widths 0): a row that takes interval bounds then computes exactly its point number.  The set backend
-# (adapters/geom_world.py) answers the same calls with the measured intervals.
+# (backends/geom_world.py) answers the same calls with the measured intervals.
 def start_support(world):
     """MODEL: the start support (counter 1) of the world: dict(top, x, y) (= contents.scenes.support_tops(world)["counter"]; Rule 1's start landing reads it here)."""
     return SC.support_tops(world)["counter"]
@@ -234,7 +234,7 @@ def _qz(a):
 
 
 def _dist(m, d, a, b, dmax=DMAX, unverified=None):
-    """distance of two geoms [m] (capped at dmax): the convex-hull GJK (nero/clearance._dist); a geom type without a hull (sphere / capsule) takes MuJoCo's mj_geomDistance instead
+    """distance of two geoms [m] (capped at dmax): the convex-hull GJK (robots/nero_arm/clearance._dist); a geom type without a hull (sphere / capsule) takes MuJoCo's mj_geomDistance instead
     (MODEL, compared with the analytic distance in tests/fast/test_cert_fail_closed.py).  `unverified` (a set, when given) receives (a, b) of every pair that took that branch."""
     try:
         return float(CL._dist(m, d, a, b, dmax))
@@ -347,4 +347,4 @@ def sweep(world, poses, q_hold=None, obj_off=(0.0, 0.0, 0.0), clearance_min=CLEA
     return dict(min_dist=md, worst={k: v for k, v in best.items() if k != "dist"} | dict(dist=md), by_segment={int(k): v for k, v in sorted(by_seg.items())},
                 n_poses=len(poses), n_pairs=int(n_pairs),
                 n_unverified_pairs=len(unverified), unverified_pairs=sorted([gname(a), gname(b)] for a, b in unverified), clearance_min=float(clearance_min), cutoff_m=float(dmax), ok=bool(md >= clearance_min),
-                tag="MODEL kinematic sweep; convex-hull GJK distance (nero/clearance._dist) on collision geoms; no path-tracking margin")
+                tag="MODEL kinematic sweep; convex-hull GJK distance (robots/nero_arm/clearance._dist) on collision geoms; no path-tracking margin")

@@ -1,4 +1,4 @@
-"""K3 gate (owner-written, 11-16): joint / reach / closed-chain rows (checks/motion.py) + the planner adapter (adapters/motion_rows.py).
+"""K3 gate (owner-written, 11-16): joint / reach / closed-chain rows (checks/motion.py) + the planner adapter (backends/motion_rows.py).
 SIMULATION ONLY.
 
 Pure rows on synthetic arrays with known faults (each fault refuted with the right counterexample), then the adapter on the real closed-chain plans.

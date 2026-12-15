@@ -13,7 +13,7 @@ goal_terms:
   - cup_tilt_deg: {ub: 45.0, tag: "ASSUMED", src: "AgentChord ac_success (execute.py:25,157), adopted USER 11-09 (success = their rule, both methods): every mug tilt < 45 deg (strict)", unit: "deg", strict: true}
 shape: {type: "Rect", lx: 0.22, ly: 0.33}
 geom_tags:
-  - {fact: "shape", tag: "MODEL", src: "nero/contents/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"}
+  - {fact: "shape", tag: "MODEL", src: "core/worlds/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"}
   - {fact: "empty_mass", tag: "MODEL", src: "objects.py:100 TRAY mass"}
   - {fact: "empty_com", tag: "MODEL", src: "objects.py coffee_tray(): ObjectSpec com (0, 0, 0.004)"}
 empty_mass: 0.3

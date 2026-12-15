@@ -1,4 +1,4 @@
-"""GraspSpec (stack/types.py): defaults, validation, key()."""
+"""GraspSpec (core/types.py): defaults, validation, key()."""
 import dataclasses
 
 import pytest

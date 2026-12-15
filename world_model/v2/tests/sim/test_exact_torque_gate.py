@@ -1,4 +1,4 @@
-"""K10 gate (owner-written, 11-16): exact inverse-dynamics torque row (adapters/exact_torque.py, OPT-IN, not in admission).  SIMULATION ONLY.
+"""K10 gate (owner-written, 11-16): exact inverse-dynamics torque row (backends/exact_torque.py, OPT-IN, not in admission).  SIMULATION ONLY.
 
   vertex = exact    (no rotation) the box row equals the max over its vertices evaluated one point at a time
   soundness         random contents (m in [m_lo, m_hi], COM a random point of hull(P)) never exceed the box row

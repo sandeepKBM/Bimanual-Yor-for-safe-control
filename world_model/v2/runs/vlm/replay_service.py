@@ -1,4 +1,4 @@
-"""vlm/replay_service.py -- replay a runner-format request JSONL through the running file-queue daemon (vlm/service.py) and write
+"""runs/vlm/replay_service.py -- replay a runner-format request JSONL through the running file-queue daemon (vlm_service/vlm/service.py) and write
 runner-format output, so served models (e.g. Cosmos 3 behind vLLM) get the exact prompts the batch runner gave the HF models.
 
     BIMANUAL_VLM_SVC=/common/users/ss5772/bimanual_data/vlm/svc_cosmos3-edge \

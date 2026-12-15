@@ -1,4 +1,4 @@
-"""stack/proposer/escalate.py -- the run-time call-back channel (USER 11-20, D3).  SIMULATION ONLY.
+"""proposer/escalate.py -- the run-time call-back channel (USER 11-20, D3).  SIMULATION ONLY.
 
 Channel.send(t_sim, state, evidence, adopt_step)  one SYNCHRONOUS call (no thread) through propose.callback; the reply becomes usable at sim time t_send + latency_s
 Channel.ready(t_sim)                              the pending reply once t_sim >= t_ready, else None
@@ -6,7 +6,7 @@ Channel.record()                                  one dict per send (and per ref
 
 latency_s = the wall time of the real call, or on a cache hit / in replay the ORIGINAL stored latency (house/lang/backend.py orig_wall_s).  A call without a latency never arrives
 (fail closed).  The call-back budget is its own RequestBudget (CALLBACK_BUDGET_MAX = 4 per world), apart from the planning budget (8).  A spent budget gives send() -> None and a
-record with callback_skipped = "request_cap".  The executor never sends from family / counterfactual runs (stack/executor.py _lookahead_record); the caller (D4) owns the sim clock
+record with callback_skipped = "request_cap".  The executor never sends from family / counterfactual runs (executor/executor.py _lookahead_record); the caller (D4) owns the sim clock
 (ep.k * DT) and the escalate handle that calls send.
 
 Replay (replay = a list of earlier call-back records, as record() wrote them): send #i returns entry i's reply (record["reply_text"], else the cache JSON at

@@ -1097,16 +1097,18 @@ def check_segment(ep, seg, dense=True, branch_dt=BRANCH_DT, roa=True, reach=True
 
 def boundary_ok(ep, seg, rec):
     """the robot's own (observable) check at the end of a segment: continue to the next segment only if it passes.
-    Thresholds ASSUMED (set from the pinch/clamp geometry: handle 14 mm thick, rim stack ~45 mm)."""
+    A closed claw must read the opening it was posed to (_handle_grip, MODEL: the gripper's geometry at the handle thickness), within the slip monitor's
+    MON["open_L"] / MON["open_R"] (ASSUMED).  Under the weld grasp the jaws only pose, so this reading does not show that the handle is in the claw."""
     o = rec["nominal"].get("observed")
     if rec["nominal"]["status"] != "done" or o is None:
         return False
+    closed = lambda side, tol: abs(o["open_frac"][side] - _handle_grip(ep.p)) <= tol
     if seg == "pinch":
-        return 0.06 <= o["open_frac"]["left"] <= 0.30
+        return closed("left", MON["open_L"])
     if seg == "push":
-        return o["tcp_push_m"] >= 0.8 * ep.plan["push"] and 0.06 <= o["open_frac"]["left"] <= 0.30
+        return o["tcp_push_m"] >= 0.8 * ep.plan["push"] and closed("left", MON["open_L"])
     if seg == "clamp":
-        return 0.20 <= o["open_frac"]["right"] <= 0.70
+        return closed("right", MON["open_R"])
     return True
 
 

@@ -1,4 +1,4 @@
-"""stack/universes/democ.py -- DemoCUniverse: Demo C (YOR-NERO + table/pedestal + free slab box) as a stack Universe.  SIMULATION ONLY.
+"""envs/universes/democ.py -- DemoCUniverse: Demo C (YOR-NERO + table/pedestal + free slab box) as a stack Universe.  SIMULATION ONLY.
 
 Parameter box (theta_box): PROPOSED by agent C 2026-11-03 -- every field is ASSUMED and needs user OK.  Nominals are democ/scene.ASSUMED
 (file values); the ranges are new.  Worlds are points of the box -> scene.DemoCParams -> scene.compose.

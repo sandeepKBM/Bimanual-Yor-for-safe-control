@@ -1,9 +1,9 @@
-"""nero/contents/geom_loop.py -- step 9 (G1 design sec 3): ONE world of the geometry-mode run.  SIMULATION ONLY.   (G6, 11-20)
+"""runs/carry/geom_loop.py -- step 9 (G1 design sec 3): ONE world of the geometry-mode run.  SIMULATION ONLY.   (G6, 11-20)
 
 run_world_geo(task, i, world_truth, gcfg) -> record dict (NEVER raises: any exception is outcome "error", refused_by "error").
 
 What the model sees: the goal in words, four room photos, its OWN entity names, the sets the robot's probes and model queries established, the check results.  The checker reads only the
-measured SET (adapters/geom_world.GeomWorld); the truth world drives the sim (photos, segmentation for the binder, probes' point clouds, the grasp / carry episode) and the scoring.
+measured SET (backends/geom_world.GeomWorld); the truth world drives the sim (photos, segmentation for the binder, probes' point clouds, the grasp / carry episode) and the scoring.
 Call order (every REQUEST charges the planning budget, RequestBudget(plan_budget = 8, USER 11-20); the run-time call-backs have their own RequestBudget(callback_budget = 4)):
   1 photos           plan_images.render_views(room4)                                     [robot software, no request]
   2 geometry request prompt.geo_first_prompt + photos; an unusable reply (invalid / binder refusal / geometry missing) is re-asked with the matching geo_rejection_prompt (charged)
@@ -40,7 +40,7 @@ SCHEMA = "run3_geo/1"
 PHASES = ("pre", "geometry", "binding", "probes", "queries", "set_world", "rounds", "plan", "run")
 REFUSAL_CODES = ("geo_reply_invalid", "binding_failed", "geometry_missing", "geometry_degenerate", "err_table_missing", "missing_card", "request_cap", "proposer_error", "oracle_refused", "planner_refused", "grasp_unreachable", "facts_error", "compile", "planner", "pre_grasp_rows", "static",
                  "base_cmd", "path_rows", "rule1", "cert_mismatch", "escalation_refused", "geo_remeasure_not_built", "grown_scene_inconsistent", "search_exhausted", "error",
-                 "hpp_timed_clearance", "hpp_error", "hpp_recovery_not_covered", "hpp_closed_chain", "hpp_obj_tilt", "hpp_joint_limit", "hpp_planned_path")
+                 "hpp_timed_clearance", "hpp_error", "hpp_recovery_not_covered", "hpp_closed_chain", "hpp_obj_tilt", "hpp_joint_limit", "hpp_planned_path", "grasp_not_reached")
 MAX_PLAN_NOW = 1          # ASSUMED: a "more" reply after MAX_GEO_ROUNDS rounds is answered once with "reply with the plan now" (charged); another "more" refuses the world (proposer_error)
 NOISES = ("clean", "zed2i_lab")
 SOURCE = "measured"
@@ -613,8 +613,14 @@ def _map_run(rec, run, ctx_plan_bud):
     res = run.get("result") or {}
     v2 = run.get("v2") or {}
     blob = json.dumps(run, default=str)
-    if carried and res.get("success"):
+    unsafe = bool(res.get("unsafe") or run.get("any_U"))
+    if carried and res.get("success") and not unsafe:
         rec["outcome"] = "delivered"
+        return
+    if carried and res.get("success"):                              # on the goal, but a safety flag fired on the way: not a delivery
+        kinds = sorted({k for s in (run.get("carry") or {}).get("segments", []) for k in ((s.get("nominal") or {}).get("viol_all") or {})})
+        rec["outcome"] = "failed"
+        rec["refusal"] = dict(code=None, why=f"the object is on the goal, but a safety flag fired: {', '.join(kinds) or run.get('pre_grasp_viol') or 'see any_U'}", phase="run")
         return
     if carried and run.get("outcome") != "escalation_refused":
         rec["outcome"] = "failed"                                  # extension of the schema: the carry ran and the outcome check says not delivered (not a refusal, not an error)

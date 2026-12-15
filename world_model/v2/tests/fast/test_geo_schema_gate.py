@@ -1,4 +1,4 @@
-"""stack/proposer/geo_schema.py (11-20, task C2): the geometry reply with model-query requests, the query / round caps, the answers block.  Pure (no physics)."""
+"""proposer/geo_schema.py (11-20, task C2): the geometry reply with model-query requests, the query / round caps, the answers block.  Pure (no physics)."""
 import re
 
 import pytest

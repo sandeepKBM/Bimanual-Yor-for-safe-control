@@ -1,5 +1,5 @@
-"""adapters/model_query.py (11-20, task C1): the model-query skills answer from the checker's own model; never raise; the truth backend is blocked in geometry mode.
-Truth backend = adapters/base_sweep on box_stand worlds 0-9 (CPU, several minutes: one IK solve per world).  Set-backend logic uses a tiny fake set backend with a stubbed hold."""
+"""backends/model_query.py (11-20, task C1): the model-query skills answer from the checker's own model; never raise; the truth backend is blocked in geometry mode.
+Truth backend = backends/base_sweep on box_stand worlds 0-9 (CPU, several minutes: one IK solve per world).  Set-backend logic uses a tiny fake set backend with a stubbed hold."""
 import pytest
 
 from world_model.v2.backends import model_query as MQ

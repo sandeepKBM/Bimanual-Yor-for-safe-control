@@ -1,4 +1,4 @@
-"""SRSArm tests.  SIMULATION ONLY, CPU.   PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_srs_ik.py"""
+"""SRSArm tests.  SIMULATION ONLY, CPU.   PYTHONPATH=. python -m pytest -q world_model/v2/tests/sim/test_srs_ik.py"""
 import mujoco
 import numpy as np
 import pytest

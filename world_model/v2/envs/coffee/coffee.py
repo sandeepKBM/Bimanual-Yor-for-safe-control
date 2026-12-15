@@ -1,4 +1,4 @@
-"""nero/contents/coffee.py -- AgentChord's real-robot task "setup coffee tray" (paper Table II, 60 %) ported into the NERO contents sim.  SIMULATION ONLY.
+"""envs/coffee/coffee.py -- AgentChord's real-robot task "setup coffee tray" (paper Table II, 60 %) ported into the NERO contents sim.  SIMULATION ONLY.
 
 Steps (paper appendix): the left arm grasps the coffee capsule and places it into the tray; both arms grasp the tray rims; the tray is placed
 0.10 m "forward".  Here "forward" = 0.10 m TOWARD THE ROBOT (x decreases), as the existing tray task (carry.PLANS; +x 10 cm is out of the right arm's reach).
@@ -12,8 +12,8 @@ objects / scenes for the task name "tray0" (= tray with no mugs; n_cups("tray0")
   capsule skill            single-arm (left) pick-and-place under a rigid weld (ASSUMED, as every grasp): retreat from the tab, over the pad, approach, weld,
                            lift 0.08 m, over the tray (offset [0, 0.06] from the tray reference), lower, release, retreat, back to the tab pose, re-weld the
                            tray.  Gripper<->capsule contacts are off for the whole phase (weldcontact rule; jaws are pose-only under the weld).
-  goal sets                stack/tasks.py: "tray0" (strict: coffee_tray_check numbers on our tray) and "tray0_general" (AgentChord's tray rule + capsule inside);
-                           both evaluated by stack.goal.check_goal, outcome by stack.outcome.classify (adapters/outcome_carry.measure).  Prior / empty mass: TaskDef tray0.
+  goal sets                core/tasks.py: "tray0" (strict: coffee_tray_check numbers on our tray) and "tray0_general" (AgentChord's tray rule + capsule inside);
+                           both evaluated by stack.goal.check_goal, outcome by stack.outcome.classify (backends/outcome_carry.measure).  Prior / empty mass: TaskDef tray0.
 
 Labels (AGENTS.md): positions below are ASSUMED (list in ASSUMPTIONS); masses / sizes MODEL from agentchord_probe/coffee_tray/geometry.json.
 """
@@ -36,7 +36,7 @@ from world_model.v2.core.config import config, is_set
 TASK = "tray0"
 VARIANT = config().coffee_variant
 VARIANTS = ("known", "unknown")
-LOAD_PRIOR = TK.prior_box("tray0", "unknown")   # ASSUMED (proposed to the user 11-09, not yet ruled): hidden load mass [kg], variant "unknown"; the ONE copy is stack/tasks.py (tray0)
+LOAD_PRIOR = TK.prior_box("tray0", "unknown")   # ASSUMED (proposed to the user 11-09, not yet ruled): hidden load mass [kg], variant "unknown"; the ONE copy is core/tasks.py (tray0)
 CAP = dict(r=0.019, h=0.028, mass=0.012)       # MODEL: agentchord_probe/coffee_tray/geometry.json
 CAP_MU = 0.5                                   # ASSUMED friction of the capsule
 CAPSULE_XY = (0.46, 0.0)                       # ASSUMED world xy of the capsule on its pad (left arm reach: tested, IK margin > 0.1 rad)
@@ -329,7 +329,7 @@ def capsule_plan(ep):
 
 
 # ------------------------------------------------------------------------------------------------------------------ success
-GOAL_SETS = dict(strict="tray0", general="tray0_general")      # named goal sets = TaskDefs of stack/tasks.py (strict = coffee_tray_check numbers; general = AgentChord's tray rule + capsule inside)
+GOAL_SETS = dict(strict="tray0", general="tray0_general")      # named goal sets = TaskDefs of core/tasks.py (strict = coffee_tray_check numbers; general = AgentChord's tray rule + capsule inside)
 
 
 def general_result(ep, finished, unsafe=False):
@@ -414,7 +414,7 @@ _OURS_INSTALLED = False
 
 def install_ours():
     """patch probe._episode (build the episode, run the capsule phase, install the tray-segment injector).  The success / outcome path is NOT patched: the task "tray0" is a
-    TaskDef (stack/tasks.py); its record goes through backends.outcome_carry.measure like every carry task."""
+    TaskDef (core/tasks.py); its record goes through backends.outcome_carry.measure like every carry task."""
     global _OURS_INSTALLED
     install()
     if _OURS_INSTALLED:                    # idempotent per process: a second wrap would run the capsule phase twice

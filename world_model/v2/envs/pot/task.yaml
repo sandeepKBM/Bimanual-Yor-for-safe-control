@@ -8,7 +8,7 @@ goal_dxy: [-0.1, 0.0]
 shape: {type: "Disc", r: 0.0925}
 geom_tags:
   - {fact: "shape", tag: "MODEL", src: "nero/pan/scene.py:102 cylinder geom 'pan_bottom', radius pan_radius + pan_wall_t (both ASSUMED inputs)"}
-  - {fact: "empty_mass", tag: "MODEL", src: "scenes.pot_empty_props() from the scene geometry (adapters/contents_specs.empty_props)"}
+  - {fact: "empty_mass", tag: "MODEL", src: "scenes.pot_empty_props() from the scene geometry (backends/contents_specs.empty_props)"}
   - {fact: "empty_com", tag: "MODEL", src: "scenes.pot_empty_props()"}
 empty_mass: null
 empty_com: null

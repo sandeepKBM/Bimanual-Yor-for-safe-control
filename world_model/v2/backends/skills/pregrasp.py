@@ -1,4 +1,4 @@
-"""stack/skills/pregrasp.py -- PreGrasp: SEARCH for a two-hand pre-grasp pose (NYU hinged-jaw gripper).  SIMULATION ONLY, CPU.
+"""backends/skills/pregrasp.py -- PreGrasp: SEARCH for a two-hand pre-grasp pose (NYU hinged-jaw gripper).  SIMULATION ONLY, CPU.
 
 Generalises democ/pregrasp_probe.py.  Inputs: WorldState (object pose + BoxShape from the ObjectState -- never the sim's truth), a SkillCall
 (args: obj, faces, constraints), and a Sim used ONLY for IK / collision queries (sim.m, sim.d, sim.handles).

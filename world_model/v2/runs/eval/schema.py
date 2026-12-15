@@ -1,4 +1,4 @@
-"""stack/eval/schema.py -- the one result record every eval run writes (one per world), builder + validator.  SIMULATION ONLY."""
+"""runs/eval/schema.py -- the one result record every eval run writes (one per world), builder + validator.  SIMULATION ONLY."""
 from __future__ import annotations
 
 import subprocess

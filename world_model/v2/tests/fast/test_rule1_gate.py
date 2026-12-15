@@ -1,6 +1,6 @@
 """K6 gate (owner-written, 11-16): Rule 1 (checks/rule1.py) -- exists ONE recovery program viable for EVERY theta in Theta_t from EVERY branch point.
 SIMULATION ONLY.  Pure part: synthetic physics callables with a known truth, checked against a brute-force point oracle.  Physics part: a small
-consistency check of adapters/rule1_contents.py against the K2 static admission on box.
+consistency check of backends/rule1_contents.py against the K2 static admission on box.
 
 Synthetic model: theta = {"m"}.  Each plan has a GOOD set G(plan) (a ThetaSet); check_motion(plan, S, t) passes iff S is inside G(plan) (and the plan is not
 blocked at branch time t).  landing_ok passes iff the landing is in a set of good landings.

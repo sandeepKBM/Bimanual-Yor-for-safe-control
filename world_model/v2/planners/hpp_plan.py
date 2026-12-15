@@ -279,7 +279,9 @@ def _q_ref(tp):
 
 def segments(sol, base_limits, a_plan=None, cmd=None):
     """an HPP solution {part: part dict} -> (list of Segment, {part: summary}).  Parts in ORDER that the solution holds; a "grasp"-mode
-    solution (G0..G2 present) gets a zero-length weld-on segment between G2 and P1; every solution ends with a zero-length release segment."""
+    solution (G0..G2 present) gets a zero-length weld-on segment between G2 and P1; every solution ends with a zero-length release segment.
+    meta["claw"] = the state of both claws during the segment (binary, USER 2026-12-14): "open" in the parts that do not hold the object, "closed" from the weld-on to the release.  The weld-on closes
+    them (the command is 0, the handle stops the jaws), the release of a grasp-mode plan opens them fully (checked by the server: release_open)."""
     names = [n for n in ORDER if n in sol]
     if not names:
         raise ValueError("hpp_plan.segments: no parts in the solution")
@@ -301,14 +303,14 @@ def segments(sol, base_limits, a_plan=None, cmd=None):
         summ[n] = tp.summary
         if n == "P1" and "G2" in names:
             add(T=0.0, mode="grasp", weld=dict(welded),
-                meta=dict(part="weld_on", planner="hpp", phases=[("weld", True)], q_hold=_q_hold(out), backup_phases=None, accel=None))
-        meta = dict(part=n, planner="hpp", phases=[("wb_track", dict(wb_refs(tp), box=box), tp.T)], timing=tp.summary, full_q=tp.full_q,
+                meta=dict(part="weld_on", planner="hpp", claw="closed", phases=[("claw", 0.0, None), ("weld", True)], q_hold=_q_hold(out), backup_phases=None, accel=None))
+        meta = dict(part=n, planner="hpp", claw="closed" if n in CARRY_PARTS else "open", phases=[("wb_track", dict(wb_refs(tp), box=box), tp.T)], timing=tp.summary, full_q=tp.full_q,
                     backup_phases=_backup(tp, n), accel=dict(source="hpp_timed", base_cmd=cmd, a_plan=a_plan, limits=tp.summary.get("limits")))
         if n == "G2":
             meta["q_hold"] = {s: np.array(getattr(tp, s)[-1], float) for s in SIDES}   # the grasp pose the carry starts from
         add(T=tp.T, mode=PART_MODE[n], q_ref=_q_ref(tp), weld=dict(welded if n in CARRY_PARTS else free), meta=meta)
     add(T=0.0, mode="release", weld=dict(free),
-        meta=dict(part="release", planner="hpp", phases=[("hold", 0.2), ("weld", False), ("hold", 0.5)], backup_phases=None, accel=None))
+        meta=dict(part="release", planner="hpp", claw="open", phases=[("hold", 0.2), ("weld", False), *([("claw", 1.0, None)] if "G2" in names else []), ("hold", 0.5)], backup_phases=None, accel=None))
     return out, summ
 
 

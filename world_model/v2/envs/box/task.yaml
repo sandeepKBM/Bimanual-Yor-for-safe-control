@@ -8,7 +8,7 @@ goal_support: "shelf"
 goal_dxy: [-0.2, 0.0]
 shape: {type: "Rect", lx: 0.2, ly: 0.3}
 geom_tags:
-  - {fact: "shape", tag: "ASSUMED", src: "nero/contents/objects.py:128 BOX lx, ly (cardboard crate, scenes.py)"}
+  - {fact: "shape", tag: "ASSUMED", src: "core/worlds/objects.py:128 BOX lx, ly (cardboard crate, scenes.py)"}
   - {fact: "empty_mass", tag: "ASSUMED", src: "objects.py:128 BOX mass"}
   - {fact: "empty_com", tag: "ASSUMED", src: "objects.py boxed(): COM at lz / 2 (uniform empty crate)"}
 empty_mass: 0.25

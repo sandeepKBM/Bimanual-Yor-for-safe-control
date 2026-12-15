@@ -1,4 +1,4 @@
-"""Owner gate of nero/base/end_error_card.py with physics, short (one world, one 0.05 m line at command 0.25).  SIMULATION ONLY, CPU, no network.
+"""Owner gate of runs/end_error_card.py with physics, short (one world, one 0.05 m line at command 0.25).  SIMULATION ONLY, CPU, no network.
 
   test_constants_match_the_sim   DT / the branch stride / the accel filter length are the carry's, the driver's and the G0 monitor's
   test_one_run_is_finite         a G-family run on the open floor: status ok, finite error and peaks, no U other than route_unfinished

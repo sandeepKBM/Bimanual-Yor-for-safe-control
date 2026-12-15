@@ -1,6 +1,6 @@
 """checks/base_stop.py -- Rule 1 rows of the BASE-STOP recovery of a base_move step (11-16).  PURE: no physics / nero / adapters / mujoco import.   SIMULATION ONLY.
 
-The recovery (nero/contents/carry.py CarryEpisode.base_stop, executor phase "base_stop"; stored backup [("base_stop", BASE_STOP_MAX_S), ("hold", 0.5)]):
+The recovery (backends/carry/carry.py CarryEpisode.base_stop, executor phase "base_stop"; stored backup [("base_stop", BASE_STOP_MAX_S), ("hold", 0.5)]):
 the rest of the route is dropped, the twist is rate-limited to 0 at the admitted command box's a / alpha, the arms hold, the base stops where it is (it does NOT
 return), then holds; program "base_stop_finish" (USER 11-17): after the hold the base FINISHES THE PLANNED ROUTE from the landed pose (base_route.remaining_route) and
 the plan's later steps run, landing on the goal support (an object held in the arms is not a safe landing).  The rows below say whether that is admissible at every branch time.
@@ -31,8 +31,8 @@ from world_model.v2.core import base_box as BX
 from world_model.v2.checks.row import Row, missing
 
 BASE_STOP_MAX_S = 4.0        # ASSUMED s: the recovery's timeout (= CarryEpisode.BASE_STOP_MAX_S = path_timing.BASE_STOP_MAX_S)
-SEG_TIMEOUT_S = 2.0         # ASSUMED USER 11-22 (= base_route.SEG_TIMEOUT_S = nero/base/swerve.SEG_TIMEOUT_S): the driver's wall cap per segment beyond its profile time; the stop rows stay on the NOMINAL timeline
-PRE_STEER_MAX_S = 1.0        # ASSUMED s (= base_route.PRE_STEER_MAX_S = nero/base/drive.PRE_STEER_MAX_S)
+SEG_TIMEOUT_S = 6.0         # USER 2026-12-14 (= base_route.SEG_TIMEOUT_S = robots/yor_base/swerve.SEG_TIMEOUT_S): the driver's wall cap per segment beyond its profile time; the stop rows stay on the NOMINAL timeline
+PRE_STEER_MAX_S = 1.0        # ASSUMED s (= base_route.PRE_STEER_MAX_S = robots/yor_base/drive.PRE_STEER_MAX_S)
 PRE_STEER_KINDS = ("shift", "line")    # = robots/yor_base/drive.PRE_STEER_KINDS: segment kinds the driver precedes with the pre-steer REST phase
 SHIFT_YAW_SCRUB_RAD = math.radians(0.722)   # MEASURED scratchpad/swerve_shift/b.py (sim, base_move shift +0.02 / +0.10 m at commands 0.25 / 0.5, after the steer pre-align), n=4, max |yaw change| over n (not a bound): the yaw the
                                             # steer scrub + shift leave; the continuation sweep applies it as a yaw corner (+-, ramped over each shift piece, kept through the later pieces) on top of the card's extra_yaw_rad

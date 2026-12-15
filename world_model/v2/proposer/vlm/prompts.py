@@ -1,4 +1,4 @@
-"""vlm/prompts.py -- prompt builders for (a) IR spec authoring and (b) Phys2Real-style physical-parameter elicitation."""
+"""proposer/vlm/prompts.py -- prompt builders for (a) IR spec authoring and (b) Phys2Real-style physical-parameter elicitation."""
 from __future__ import annotations
 
 import json

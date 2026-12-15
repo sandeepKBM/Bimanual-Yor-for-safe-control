@@ -3,7 +3,6 @@
 One kind per physical failure; each checker row name maps to one kind through kind_of(row_name).  Rows that are not a physical failure are NON_FAILURE (never graded).
 The table is the owner's appendix of docs/status/failure_modes_plan_2026-11-22.md (wave-0 row search).  `checks` is what the failure is, in physical words (shown in the
 prompt's kinds card: mechanism and unit, no advice); `unit` is the unit of the row margin; `source` = "file:function" of the main row producer (under world_model/v2/).
-Parameterised names the search could not resolve are caught by stack/tests/test_kinds_registry.py on reference runs (wave 2).
 """
 from __future__ import annotations
 
@@ -27,7 +26,7 @@ KINDS = {
     "collision":    dict(checks="the object, an arm or the robot body comes closer than the minimum clearance to another body or to the scene along the motion or the base sweep",
                          unit="m", source="checks/collision.py:swept_clearance_row"),
     "joint_limits": dict(checks="a joint position or joint speed along the motion is outside the arm's limits",
-                         unit="rad or rad/s", source="adapters/rule1_contents.py (joint rows)"),
+                         unit="rad or rad/s", source="backends/rule1_contents.py (joint rows)"),
     "reach":        dict(checks="the claws cannot reach a required pose: no arm configuration inside the joint limits exists, or the path between poses is not connected",
                          unit="m or rad (pose error)", source="planners/hpp_planner.py (PlanRefused reasons)"),
     "closed_chain": dict(checks="the two claws and the object form a closed chain whose loop constraint cannot be kept along the motion",
@@ -41,7 +40,7 @@ KINDS = {
     "base_route":   dict(checks="the base route is malformed, outside the allowed ranges, or has no drivable plan",
                          unit="m or deg", source="backends/base_route.py"),
     "timing":       dict(checks="no time parametrisation of the path keeps the joint speeds and accelerations inside their limits",
-                         unit="s", source="planners/closed_chain.py (toppra)"),
+                         unit="s", source="planners/hpp_plan.py"),
     "goal":         dict(checks="the object ends farther from the task goal than the goal tolerance, or the plan has the wrong shape to reach the goal",
                          unit="m", source="checks/plan_shape.py"),
 }

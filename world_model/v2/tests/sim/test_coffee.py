@@ -1,4 +1,4 @@
-"""coffee-tray port (nero/contents/coffee.py): world, scene, capsule phase success.  CPU, ~1 min."""
+"""coffee-tray port (envs/coffee/coffee.py): world, scene, capsule phase success.  CPU, ~1 min."""
 import os
 
 import numpy as np
@@ -18,7 +18,7 @@ def test_prior_and_worlds():
     assert all(0.0 <= w.load_kg <= 3.0 for w in ws)
     assert all(abs(w.load_xy[0]) <= CF.INNER_X - CF.LOAD_MARGIN and abs(w.load_xy[1]) <= CF.INNER_Y - CF.LOAD_MARGIN for w in ws)
     from world_model.v2.core import tasks as TK
-    assert CF.prior() == (0.0, 3.0) == TK.prior_box("tray0")          # the ONE copy of the prior is stack/tasks.py
+    assert CF.prior() == (0.0, 3.0) == TK.prior_box("tray0")          # the ONE copy of the prior is core/tasks.py
     os.environ["BIMANUAL_COFFEE_VARIANT"] = "known"
     assert CF.prior() == (0.0, 0.0) and CF.world_for(0).load_kg == 0.0
 

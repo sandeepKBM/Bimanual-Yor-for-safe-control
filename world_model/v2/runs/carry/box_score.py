@@ -1,4 +1,4 @@
-"""nero/contents/box_score.py -- step 10 (K1 design, Part 1): score a model's FIRST geometry reply (priors + 2D boxes) against the scene truth.  SIMULATION ONLY, offline scoring.
+"""runs/carry/box_score.py -- step 10 (K1 design, Part 1): score a model's FIRST geometry reply (priors + 2D boxes) against the scene truth.  SIMULATION ONLY, offline scoring.
 
 What it does
   * truth_boxes(world)  the scored elements of box_stand as 3D boxes (geom_probe.true_box, for scoring only) and the visible-pixel 2D box of each in the four room4 photos.
@@ -11,7 +11,7 @@ What it does
 Owner recipe (the live calls are the owner's; this module never makes one unless `run` is given a live spec and BIMANUAL_NO_NETWORK is not 1)
   offline smoke      BIMANUAL_NO_NETWORK=1 PYTHONPATH=. python -m world_model.v2.runs.carry.box_score run --worlds 0 --specs fake --out DIR
   live (20 calls)    PYTHONPATH=. python -m world_model.v2.runs.carry.box_score run --worlds 0-9 --out DIR
-                     (default specs: claude:claude-sonnet-5-5:high, then the Codex spec of nero/pan/llm.py; strictly sequential; one request per model per world; resume skips done
+                     (default specs: claude:claude-sonnet-5-5:high, then the Codex spec of proposer/pan/llm.py; strictly sequential; one request per model per world; resume skips done
                       (world, spec) pairs, retries error / cache_miss / missing_photo rows)
   replay check       BIMANUAL_NO_NETWORK=1 PYTHONPATH=. python -m world_model.v2.runs.carry.box_score run --worlds 0-9 --out DIR --offline   -> table.md identical byte for byte
   table only         python -m world_model.v2.runs.carry.box_score table --out DIR
@@ -41,7 +41,7 @@ from world_model.v2.proposer import schema as SCH
 
 FIELDS = GM.FIELDS                      # cx cy cz sx sy sz yaw
 SONNET = "claude:claude-sonnet-5-5:high"   # decisions 11-20: the run proposer
-CODEX = "codex:gpt-5.6-sol:high"           # = nero/pan/llm.DEFAULT (read lazily in default_specs()); step-10 comparison only
+CODEX = "codex:gpt-5.6-sol:high"           # = proposer/pan/llm.DEFAULT (read lazily in default_specs()); step-10 comparison only
 WORLDS = tuple(range(10))               # ASSUMED protocol (D10-5): box_stand varied worlds 0-9
 TASK = "box_stand"
 PHOTOS = ("room_front", "room_left", "room_back", "room_right")

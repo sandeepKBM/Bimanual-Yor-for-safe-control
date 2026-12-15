@@ -1,4 +1,4 @@
-"""agentchord_probe/nero/video.py -- re-run ONE world of a cached AgentChord plan and record an mp4 (CPU osmesa render).  SIMULATION ONLY.
+"""runs/agentchord_probe/nero/video.py -- re-run ONE world of a cached AgentChord plan and record an mp4 (CPU osmesa render).  SIMULATION ONLY.
 
 Same run_world as `exec` (same seed rule, same physics, same monitors); frames are grabbed inside atoms._step, so recording does not change the
 episode.  Two views side by side (contents_eval 'torso' + a wide side view), with the current edge, sim time, object tilt and the first

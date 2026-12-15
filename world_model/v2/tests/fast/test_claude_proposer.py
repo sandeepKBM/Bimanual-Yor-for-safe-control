@@ -1,4 +1,4 @@
-"""Claude Code CLI proposer backend (pan/llm.ClaudeCodeVLM) + nero/contents/proposer_compare: mock subprocess only, NO live call."""
+"""Claude Code CLI proposer backend (pan/llm.ClaudeCodeVLM) + runs/carry/proposer_compare: mock subprocess only, NO live call."""
 import json
 import subprocess
 from types import SimpleNamespace

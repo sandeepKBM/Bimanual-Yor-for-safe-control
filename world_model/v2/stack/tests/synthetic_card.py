@@ -51,7 +51,7 @@ def synthetic_loaded_card_module(tmp_path_factory):
         yield str(p)
 
 
-# ---- arm path-tracking card (nero/arm_track_card): SYNTHETIC TEST FIXTURE (11-21) -------------------------------------------------------------------------------------------------------
+# ---- arm path-tracking card (robots/nero_arm/arm_track_card): SYNTHETIC TEST FIXTURE (11-21) -------------------------------------------------------------------------------------------------------
 # The measured card (nero/results/arm_track_2026-11-21/CARD.json, n = 53, final leg max 36.4 mm) makes world 2's grasp approach refuse (pinned in adapters/tests/test_arm_track_margin.py).  Plumbing tests
 # that need world 2 to compile use this card instead: margin ARM_DEV_M per leg (0 = the pre-card behaviour).  Not a measurement: tag "SYNTHETIC TEST FIXTURE"; no production fallback.
 ARM_DEV_M = 0.0

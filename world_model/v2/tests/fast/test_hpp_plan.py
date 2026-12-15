@@ -89,3 +89,12 @@ def test_grasp_mode_segments():
             q = s.q_ref(T)
             assert set(q) == {"left", "right"} and len(q["left"]) == 3
     assert set(summ) == set(HP.ORDER)
+
+
+def test_the_claw_is_binary_and_follows_the_plan():
+    """USER 2026-12-14: open in the parts that do not hold the object, closed from the weld-on to the release, open again at the release."""
+    segs, _ = HP.segments({n: _part(n=60, corner=False) for n in HP.ORDER}, BASE, a_plan=A_PLAN)
+    st = {s.meta["part"]: s.meta["claw"] for s in segs}
+    assert st == dict(G0="open", G1="open", G2="open", weld_on="closed", P1="closed", P2="closed", P3="closed", release="open")
+    ph = {s.meta["part"]: [p[0] for p in s.meta["phases"]] for s in segs}
+    assert ph["weld_on"] == ["claw", "weld"] and ph["release"] == ["hold", "weld", "claw", "hold"]       # close before the weld, open after the release

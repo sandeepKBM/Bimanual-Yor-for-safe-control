@@ -1,4 +1,4 @@
-"""PreGrasp skill + DemoCUniverse tests.  SIMULATION ONLY, CPU.   PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_pregrasp.py"""
+"""PreGrasp skill + DemoCUniverse tests.  SIMULATION ONLY, CPU.   PYTHONPATH=. python -m pytest -q world_model/v2/tests/sim/test_pregrasp.py"""
 import time
 
 import numpy as np

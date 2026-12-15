@@ -1,4 +1,4 @@
-"""stack/universes/contents.py -- ContentsUniverse: the hidden-contents carry tasks (tray2/tray4/tray6/box) as a stack Universe.  SIMULATION ONLY.
+"""envs/universes/contents.py -- ContentsUniverse: the hidden-contents carry tasks (tray2/tray4/tray6/box) as a stack Universe.  SIMULATION ONLY.
 
 Worlds are EXACTLY the certificate's: carry_cert.sample_world + carry_cert.cell_seed (set "cert"), tilt_sweep.corners (set "corners").
 build() still returns the legacy CarryEpisode (sim.episode) while the planner/executor migration is in progress.

@@ -1,4 +1,4 @@
-"""checks/collision.py -- swept collision row (checker design 3.6 / K5).  PURE numpy: the pair distances come from an adapter (adapters/collision_rows.py).
+"""checks/collision.py -- swept collision row (checker design 3.6 / K5).  PURE numpy: the pair distances come from an adapter (backends/collision_rows.py).
 
 Input per pair class ("arm_arm", "arm_world", "obj_world"):
   d_samples[c]   (n,)  min distance [m] over the pairs of the class at each sample k (negative = penetration)

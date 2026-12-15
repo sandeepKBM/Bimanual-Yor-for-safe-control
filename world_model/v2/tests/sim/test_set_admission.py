@@ -1,5 +1,5 @@
 """G2 / G2b (11-20): admission rows on the measured SET, crate-pose COM corners, the sweep load_margin fix.  SIMULATION ONLY, CPU, no network.
-PYTHONPATH=. python -m pytest -q -p no:cacheprovider world_model/v2/adapters/tests/test_set_admission.py
+PYTHONPATH=. python -m pytest -q -p no:cacheprovider world_model/v2/tests/sim/test_set_admission.py
 
   * set rows never pass where a sampled member fails (static_cell_set picks the worst member; VertexEnvelope = max / min over members; worst_row)
   * truth rows are untouched (a zero COM box returns the SAME spec / model objects; a sim world takes the single admission, no `set` key)

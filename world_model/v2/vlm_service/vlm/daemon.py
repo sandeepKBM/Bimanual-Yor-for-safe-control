@@ -1,4 +1,4 @@
-"""vlm/daemon.py -- long-lived VLM service (runs INSIDE a Slurm job on ilab3, `vlm` env). Model loaded ONCE; requests via an NFS file
+"""vlm_service/vlm/daemon.py -- long-lived VLM service (runs INSIDE a Slurm job on ilab3, `vlm` env). Model loaded ONCE; requests via an NFS file
 queue. No sockets, no network at inference (HF_HUB_OFFLINE=1, node-local weights).
 
     <SVC>/req/<id>.json     request, same schema as runner.py (id, images, text, system, max_new_tokens, temperature, n, top_p).

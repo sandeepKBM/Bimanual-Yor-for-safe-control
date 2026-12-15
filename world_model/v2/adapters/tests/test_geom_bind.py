@@ -1,4 +1,4 @@
-"""G4 (11-20): adapters/geom_bind.py -- the binder of the proposer's 2D boxes to the sim entities.  Synthetic segmentation views (no simulation) for the rules; one fresh render of a
+"""G4 (11-20): backends/geom_bind.py -- the binder of the proposer's 2D boxes to the sim entities.  Synthetic segmentation views (no simulation) for the rules; one fresh render of a
 fixture world (proposer/fixtures/geo_boxes_box_stand/w04.json, subprocess, MUJOCO_GL osmesa unless set) for the real path.  No network."""
 import json
 import os

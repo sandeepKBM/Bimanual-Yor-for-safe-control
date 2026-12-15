@@ -1,4 +1,4 @@
-"""adapters/geom_bind.py -- bind the proposer's 2D boxes to the sim's entities.  SIMULATION ONLY.   (G4, 11-20; design G1 sec 3.3)
+"""backends/geom_bind.py -- bind the proposer's 2D boxes to the sim's entities.  SIMULATION ONLY.   (G4, 11-20; design G1 sec 3.3)
 
 The proposer's geometry reply names entities and gives, per entity and per room photo, a 2D box [u0, v0, u1, v1] in photo pixels.  The probes measure SIM entities
 (geom_probe.ENTITY_NAMES).  This module decides which model entity a sim entity IS, from the pixels only:

@@ -1,6 +1,6 @@
 """nero/coffee_run.py -- (moved from nero/contents/: it drives AgentChord too, which nero/contents may not import) driver of the coffee-tray comparison (USER 11-09).  SIMULATION ONLY (the only network call = the Codex proposer / AgentChord plan, cached).
 
-  plan-ours   --variant known|unknown --out DIR [--spec codex:gpt-5.6-sol:high] [--offline]     one proposer plan (adapters/coffee_proposer.py), cached in DIR/plan_cache
+  plan-ours   --variant known|unknown --out DIR [--spec codex:gpt-5.6-sol:high] [--offline]     one proposer plan (proposer/coffee_proposer.py), cached in DIR/plan_cache
   plan-theirs --variant ... --out DIR [--spec ...]                                              one AgentChord plan (their Task/Recovery/Compile agents via the loopback gateway)
   run         --variant ... --out DIR --n 20 --p 0.0 --methods ours,theirs --procs K            n worlds (probe._seed("e2e","tray0",i)), both methods on the SAME worlds
   summary     --out DIR                                                                         tables

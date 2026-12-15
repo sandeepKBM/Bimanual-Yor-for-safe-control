@@ -1,4 +1,4 @@
-"""nero/contents/carry.py -- hidden-contents carry tasks under the segment certificate (step 2, user 11-01/11-02).  SIMULATION ONLY.
+"""backends/carry/carry.py -- hidden-contents carry tasks under the segment certificate (step 2, user 11-01/11-02).  SIMULATION ONLY.
 
 Tasks (scenes.py geometry; grasp points = the pot's, so the arms' pot grasp q is reused):
   tray  coffee tray with n mugs (hidden fill 0..250 ml each, hidden placement): lift 5 cm, carry 10 cm toward the robot, place on
@@ -263,9 +263,9 @@ class CarryEpisode(CT.Episode):
         (`hold_q` when given, else approach.TUCKED_Q), the claws at opening fraction `claw_open` (default 1 = fully open), both welds OFF, the payload model off, the object resting on its start support (latched), the load-state U rows
         (object tilt / drop, cups, lid, object-world clearance) not armed until `set_hold` (the arm / base / torque rows are).  None (default) = "free" iff `wp` has a grasp step, else "held" (byte-identical
         to before for every plan without a grasp step).  `grasped` = the weld state; set_hold(hq) closes the grasp; `set_claws(frac, T)` ramps the claw command.
-        hold_q (11-19): {side: q7} the arms' start pose; None (default) = nyu_hold.hold_pose(world) (claws on the world's tabs; GraspUnreachable if there is none).  Geometry-only callers (adapters/base_sweep._episode: base pose, object box, goal) pass a pose because they never read the arms.
+        hold_q (11-19): {side: q7} the arms' start pose; None (default) = nyu_hold.hold_pose(world) (claws on the world's tabs; GraspUnreachable if there is none).  Geometry-only callers (backends/base_sweep._episode: base pose, object box, goal) pass a pose because they never read the arms.
         base="" (default): the fixed-base scene, every path bit-identical to before.  base="swerve" (table-behind tasks, 11-09): the swerve-base scene with
-        the second table (nero/base/scene.build_spec), `self.sb` = SwerveBase, `self.driver` = base/drive.BaseDriver (step hook), base U flags in _check
+        the second table (backends/scenes/base_scene.build_spec), `self.sb` = SwerveBase, `self.driver` = base/drive.BaseDriver (step hook), base U flags in _check
         (base/monitors.py), `base_move(ref)` runs a route.  goal_support="counter2" (needs base="swerve"): in_R / the drop check read that support."""
         if base not in ("", "swerve"):
             raise ValueError(f"base must be '' or 'swerve', got {base!r}")
@@ -1177,7 +1177,7 @@ def world_trial(world, tag, a_plan=E.A_NOM, branch_backups=True, ctl="lever", st
 
 def run_segments(ep, rec, branch_backups=True, t0=None, interrupt=None, certs=None, handles=None, part="all"):
     """the segment loop of world_trial on an existing episode (11-02: probe.py runs it after the probe, same episode).
-    certs / handles (11-17, default None = the stored backups, no Rule 3 / 4): see stack/executor.run_segments (certs {step index: Rule 1 record}, handles {rule4, theta_0 ...}).
+    certs / handles (11-17, default None = the stored backups, no Rule 3 / 4): see executor/executor.run_segments (certs {step index: Rule 1 record}, handles {rule4, theta_0 ...}).
     part (11-20 B4): "all" (default, today's behaviour) | "pre" (only the pre-grasp base move + the grasp: segments of mode approach / grasp) | "carry" (every segment after them; the step indices of
     certs stay the plan's, executor step0).  A plan without a grasp step has no pre segments: "pre" runs nothing, "carry" = "all"."""
     EX = RG.executor(getattr(ep, "executor", None))

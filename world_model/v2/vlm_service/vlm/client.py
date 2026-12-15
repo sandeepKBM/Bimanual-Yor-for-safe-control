@@ -1,4 +1,4 @@
-"""vlm/client.py -- westeros-side client (stdlib only). Writes request JSONL on NFS, submits ONE Slurm batch via `ssh rlab1 sbatch`,
+"""vlm_service/vlm/client.py -- westeros-side client (stdlib only). Writes request JSONL on NFS, submits ONE Slurm batch via `ssh rlab1 sbatch`,
 waits for the sentinel file (<out>.DONE / <out>.FAIL) with a sleep loop (no pgrep), returns parsed outputs.
 
     from world_model.v2.vlm_service.vlm.client import run_batch

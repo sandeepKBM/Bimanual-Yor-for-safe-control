@@ -1,6 +1,6 @@
 """checks/fixability.py -- which failing checker rows can the PROPOSER'S PLAN fix?  (T4: Rule 1 refusal -> re-ask, USER 11-16.)  PURE: no physics, no nero import.
 
-A row is tagged by what it DEPENDS ON in the checker code (adapters/rule1_contents motion_row / collision_row / landing_row, checks/admit, checks/collision, checks/motion ...):
+A row is tagged by what it DEPENDS ON in the checker code (backends/rule1_contents motion_row / collision_row / landing_row, checks/admit, checks/collision, checks/motion ...):
   FIXABLE           the plan's own choices change the row: placement (move dx, dy, place support), lift height (lift dz), waypoints (the arm poses along the path: torque / payload,
                     open content, joint limits, reach, IK), or the recovery skill of the refused step (hold | retrace | set_down | let_go).
   FIXABLE_GEOMETRY  a collision row whose binding term is the SWEPT lower bound (distance minus a speed term between two 1 cm samples).  The plan does not set speeds, so only the

@@ -1,4 +1,4 @@
-"""vlm/contents_eval.py -- how well does a VLM estimate HIDDEN CONTENTS as an interval?  SIMULATION ONLY, offline except `ask`.
+"""proposer/vlm/contents_eval.py -- how well does a VLM estimate HIDDEN CONTENTS as an interval?  SIMULATION ONLY, offline except `ask`.
 
 The VLM interval becomes the robot's prior Theta_0, so COVERAGE of the truth comes first, then width.
 Subcommands: render | ask | score | mock-server.   (see report / --help)
@@ -34,7 +34,7 @@ Answer ONLY what the image or the label can tell. Reply with ONE JSON object and
 "n_items": [lo, hi] plausible count of such items that fit, "item_mass_kg": [lo, hi] mass of one such item,
 "evidence": "<=20 words"}}""",
 }
-TRAY_EMPTY, MUG_EMPTY, MUG_CAP_KG, BOX_EMPTY = 0.30, 0.30, 0.25, 0.25    # MODEL / ASSUMED as in nero/contents/objects.py
+TRAY_EMPTY, MUG_EMPTY, MUG_CAP_KG, BOX_EMPTY = 0.30, 0.30, 0.25, 0.25    # MODEL / ASSUMED as in core/worlds/objects.py
 
 
 def compose_v2(task, o):
@@ -68,7 +68,7 @@ TASKS = TK.task_set("contents")      # TaskDef.sets (the seed below uses the ind
 # ASSUMED full-prior boxes (carry_cert cells): per-mug fill kg, box contents kg
 from world_model.v2.core import tasks as _TK
 from world_model.v2.core.reply_json import last_json
-PRIOR_FILL, PRIOR_BOX = _TK.prior_box("tray2"), _TK.prior_box("box")      # one copy: stack/tasks.py (11-09)
+PRIOR_FILL, PRIOR_BOX = _TK.prior_box("tray2"), _TK.prior_box("box")      # one copy: core/tasks.py (11-09)
 
 
 # ------------------------------------------------------------------ facts / truth

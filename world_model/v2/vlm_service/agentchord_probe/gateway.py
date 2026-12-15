@@ -1,4 +1,4 @@
-"""agentchord_probe/gateway.py -- one local OpenAI-compatible chat endpoint in front of several language-model backends.
+"""vlm_service/agentchord_probe/gateway.py -- one local OpenAI-compatible chat endpoint in front of several language-model backends.
 
 AgentChord builds its agents with LangChain ChatOpenAI(model="gpt-5", base_url=$LLM_URL, api_key=$OPENAI_API_KEY). Point LLM_URL at
 this gateway (http://127.0.0.1:<port>/v1) and pick the real backend here; their code is not edited. The model name they send is ignored

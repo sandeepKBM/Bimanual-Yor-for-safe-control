@@ -1,4 +1,4 @@
-"""adapters/payload_envelope.py -- builds the nero/contents/envelope.Envelope backends that checks/payload, probe_rung and admit are given.
+"""backends/payload_envelope.py -- builds the backends/carry/envelope.Envelope backends that checks/payload, probe_rung and admit are given.
 SIMULATION ONLY."""
 from __future__ import annotations
 

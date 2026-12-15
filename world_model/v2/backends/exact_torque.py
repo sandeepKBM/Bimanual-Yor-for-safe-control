@@ -1,7 +1,7 @@
 """backends/exact_torque.py -- exact inverse-dynamics torque row of a planned two-arm path (checker step K10).  SIMULATION ONLY.
 
 OPT-IN: nothing registers or calls this module (decisions D5 torque model / split and D8 object rotation are open with the user).  The legacy
-quasi-static row stays checks/payload.torque_row over nero/contents/envelope.Envelope.
+quasi-static row stays checks/payload.torque_row over backends/carry/envelope.Envelope.
 
 Model (MODEL = the MJCF arms, a rigid weld, the plan's own samples):
     tau_s(t, pi10) = ID_s(q, qd, qdd) + J_s(q)^T w_s(t, pi10)                 s in {left, right}

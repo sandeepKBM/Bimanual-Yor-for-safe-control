@@ -79,7 +79,7 @@ class Common:
 
     @property
     def counter2_top(self):
-        """table-behind scene (nero/base/scene.build_spec): counter2 = the point mirror of the counter, same height. MODEL."""
+        """table-behind scene (backends/scenes/base_scene.build_spec): counter2 = the point mirror of the counter, same height. MODEL."""
         return self.counter_top
 
 
@@ -146,7 +146,7 @@ class BoxWorld(Common):
         return self.box_outer[1] / 2 + 0.036
 
 
-POT_HANDLE_LEN = 0.11   # ASSUMED m: stack/universes/pot.py NOMINAL (the THETA box has 0.09..0.13; 0.12-0.13 has no passing right pre-grasp with the NYU gripper, 11-04)
+POT_HANDLE_LEN = 0.11   # ASSUMED m: envs/universes/pot.py NOMINAL (the THETA box has 0.09..0.13; 0.12-0.13 has no passing right pre-grasp with the NYU gripper, 11-04)
 
 
 @dataclass

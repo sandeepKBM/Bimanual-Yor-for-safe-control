@@ -44,6 +44,6 @@ def has(values: dict, name: str) -> bool:
 
 
 class Reader(Protocol):
-    """one per sim backend (adapters/state_*.py): a live episode / record -> EndState."""
+    """one per sim backend (backends/): a live episode / record -> EndState."""
 
     def __call__(self, source: Any, **kw) -> EndState: ...

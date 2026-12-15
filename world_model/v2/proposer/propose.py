@@ -1,4 +1,4 @@
-"""stack/proposer/propose.py -- ask the proposer model for the task plan (and re-ask when the probe set is outside B).  SIMULATION ONLY.   (11-05)
+"""proposer/propose.py -- ask the proposer model for the task plan (and re-ask when the probe set is outside B).  SIMULATION ONLY.   (11-05)
 
     propose(task, scene_facts, image=None, backend_spec="codex:gpt-5.6-sol:high", cache_dir=DIR, offline=False)  -> (plan, record)
     reask(task, plan, probe_set, scene_facts=None, backend_spec=..., cache_dir=DIR, offline=False)              -> (plan, record)
@@ -227,7 +227,7 @@ def _record(kind, task, spec, be, key, out, wall, system, user, image, plan, rep
                 request_hash=key, raw_reply_path=cache_file, prompt_version=PR.PROMPT_VERSION, prompt_sha=hashlib.sha256((system + "\n" + user).encode()).hexdigest()[:16],
                 image=(([str(x) for x in image] or None) if isinstance(image, (list, tuple)) else (str(image) if image else None)), cached=bool(out.get("cached")), wall_s=round(float(wall), 2), latency_s=_latency(out, wall), status=plan["status"],
                 plan_id=plan.get("plan_id"), reasons=plan.get("reasons"), stage=plan.get("stage"), reply_head=reply[:300],
-                note="the plan is the model's reply as validated by stack/proposer/schema.py; no repair, no defaults")
+                note="the plan is the model's reply as validated by proposer/schema.py; no repair, no defaults")
 
 
 def _finish(kind, task, spec, be, key, out, wall, system, user, image, reply, supports, record_extra=None):

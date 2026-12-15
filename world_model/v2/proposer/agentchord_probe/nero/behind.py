@@ -1,4 +1,4 @@
-"""agentchord_probe/nero/behind.py -- AgentChord's pipeline on the table-behind tasks tray6_behind / box_behind / box_stand (swerve base) in the NERO sim.  SIMULATION ONLY
+"""proposer/agentchord_probe/nero/behind.py -- AgentChord's pipeline on the table-behind tasks tray6_behind / box_behind / box_stand (swerve base) in the NERO sim.  SIMULATION ONLY
 (the only network call is the owner-run Codex plan generation through the loopback gateway; execution is offline; tests use plan.Canned).  New module in the coffee.py
 pattern: atoms.py / execute.py / tasks.py / plan.py are NOT edited (design docs/status/table_behind_design_2026-11-09.md section 5).
 
@@ -448,7 +448,7 @@ def drive(left_arm_action=None, right_arm_action=None, monitor_sequences=None, e
 
 ATOMS_MODULE.drive = drive
 
-BASE_FLAGS = ("wheel_liftoff", "base_world_contact", "load_world_contact", "route_unfinished")      # nero/base/monitors.py + drive.py
+BASE_FLAGS = ("wheel_liftoff", "base_world_contact", "load_world_contact", "route_unfinished")      # robots/yor_base/monitors.py + drive.py
 
 
 def _world(task, i):
@@ -534,7 +534,7 @@ def run_world(args):
 
 def same_world_trial(task, i, plan_dir, cmd=None, mon_period=0.1, edge_settle=0.3):
     """AgentChord's cached graph on world i of a table-behind task (run_world, their pipeline unchanged) on the SAME world as ours (smoke.behind_world).  Called by
-    execute.same_world_trial for *_behind tasks (nero/contents/same_worlds.py, which applies _init_worker first).  U includes the per-claw payload row (run_world: strict_claw=True).
+    execute.same_world_trial for *_behind tasks (runs/carry/same_worlds.py, which applies _init_worker first).  U includes the per-claw payload row (run_world: strict_claw=True).
     Record fields as execute.same_world_trial: method, seed_e2e, first_U {seg, kind} | None (pre-hold phase, else the first edge whose track has a viol, else the run track),
     plus base_cmd (= the cap `cmd`; default CMD 1.0, ASSUMED)."""
     pj = pathlib.Path(plan_dir)

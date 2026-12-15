@@ -1,5 +1,5 @@
 """Owner gate (11-19): varied scene geometry is the default world list of the behind tasks (nero/base/geom_prior.py), and every geometry reader
-asks one source (the base backend, adapters/base_sweep.py).  SIMULATION ONLY, CPU, no network.
+asks one source (the base backend, backends/base_sweep.py).  SIMULATION ONLY, CPU, no network.
 PYTHONPATH=. python -m pytest -q world_model/v2/adapters/tests/test_geom_vary_gate.py
 
 Checks, with truth read here from the compiled model (not from the backend):

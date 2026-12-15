@@ -1,4 +1,4 @@
-"""adapters/contents_specs.py -- ObjectSpec (contents set) builders, world builders and the pot's empty properties, for the carry tasks.  SIMULATION ONLY.
+"""backends/contents_specs.py -- ObjectSpec (contents set) builders, world builders and the pot's empty properties, for the carry tasks.  SIMULATION ONLY.
 Table keyed by TaskDef.kind; the spill formula is checks/open_content.spill_limit (one copy)."""
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""stack/producers.py -- ContentsTruthProducer: fills a house/ocs WorldState from the contents (carry) sim.  SIMULATION ONLY.
+"""envs/producers.py -- ContentsTruthProducer: fills a house/ocs WorldState from the contents (carry) sim.  SIMULATION ONLY.
 
 robot q/qd per side: Source.ENCODER (proprioception; the real arms have encoders).
 carried object pose: Source.TRUTH (simulator ground truth; WorldState.privileged() flags it -- the contents sim has no perception yet).

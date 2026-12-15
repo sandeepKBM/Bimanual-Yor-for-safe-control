@@ -1,4 +1,4 @@
-"""adapters/rule4_contents.py -- the contents-carry binding of Rule 4 (checks/rule4.py: check_target + the propose-check loop).  SIMULATION ONLY.
+"""backends/rule4_contents.py -- the contents-carry binding of Rule 4 (checks/rule4.py: check_target + the propose-check loop).  SIMULATION ONLY.
 Not registered anywhere.  The proposer here is the MOCK only (no VLM / LLM is ever called).
 
 State = (task, planned path model, segment, branch time t): the arms are mid-step, the object is carried (a point on the closed-chain planned path).
@@ -47,7 +47,7 @@ from world_model.v2.checks import rule1 as R1
 from world_model.v2.checks import rule4 as R4
 from world_model.v2.checks.row import Row, missing
 
-# STOP_T0 (shortest stop time of the ladder) = TY.STOP_T_S: the stored backups' stop time, ONE ASSUMED source (stack/types.py), read at call time by _stop_t0()
+# STOP_T0 (shortest stop time of the ladder) = TY.STOP_T_S: the stored backups' stop time, ONE ASSUMED source (core/types.py), read at call time by _stop_t0()
 RETRACE_HALVINGS = 3   # ASSUMED (to be raised to the user): the transfer's retrace acceleration may be halved up to 3 times (never below A_MIN) so that a stop at every branch point fits
 def _stop_t0() -> float:
     return TY.STOP_T_S
@@ -446,7 +446,7 @@ def make_check(st: CarryState, theta_t: TH.ThetaSet):
             adm["transfer"] = dict(dataclasses.asdict(tr), branch_times=times, duration=tp.duration, t_state=float(st.t),
                                    per_branch=[tp_.per_branch[k] for k in sorted(tp_.per_branch)])
             adm["continuation"] = continuation(st, tg, theta_t, adm)
-            # 11-17: what the executor needs to run the transfer (stack/executor.py ("transfer", rec)): the phases, the plan it was certified on, the set, the state
+            # 11-17: what the executor needs to run the transfer (executor/executor.py ("transfer", rec)): the phases, the plan it was certified on, the set, the state
             adm["transfer_phases"] = transfer_phases(st, tg, tr) if (tr.stop_T is not None and (tr.retrace_to is None or tr.a is not None)) else None
             adm["plan_key"] = st.ctx.plan_key(st.model)
             adm["theta_t"] = theta_t.to_json()
@@ -485,7 +485,7 @@ def build_trap(task="box", cell=(2.5, 3.0), seg="carry", t=0.75, planner=None, t
 
 def run_trap(allow_set_down: bool, proposer="mock", **kw):
     """the Rule 4 loop on the trap -> (accepted Target | None, log, trap dict).  proposer: a target-proposer class (called with task, allow_set_down)
-    or its core/registry name (default "mock": stack/proposer/mock.MockTargetProposer, scripted, NOT a model)."""
+    or its core/registry name (default "mock": proposer/mock.MockTargetProposer, scripted, NOT a model)."""
     tr = build_trap(**kw)
     st, th = tr["state"], tr["theta_t"]
     check0, _ = make_check(st, th)

@@ -1,4 +1,4 @@
-"""agentchord_probe/nero/coffee.py -- AgentChord's pipeline on the coffee-tray task "tray0" in the NERO sim.  SIMULATION ONLY (the only network call is the owner-approved
+"""proposer/agentchord_probe/nero/coffee.py -- AgentChord's pipeline on the coffee-tray task "tray0" in the NERO sim.  SIMULATION ONLY (the only network call is the owner-approved
 Codex plan generation through the loopback gateway; execution is offline).  New module: nothing of atoms.py / execute.py / tasks.py is edited.
 
   install()          register the task "tray0" (prompt text, representative world, image) in agentchord_probe.nero.tasks and the coffee scene (nero.contents.coffee).

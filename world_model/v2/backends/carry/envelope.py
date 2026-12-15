@@ -1,4 +1,4 @@
-"""nero/contents/envelope.py -- payload / torque envelope of the NERO arms for objects with hidden contents.  SIMULATION ONLY.
+"""backends/carry/envelope.py -- payload / torque envelope of the NERO arms for objects with hidden contents.  SIMULATION ONLY.
 
 Grasp = rigid weld once closed (ASSUMED, user 11-01).  Arms = the pan scene's two NERO 7-DoF arms (MJCF kinematics + inertia, MODEL).
 

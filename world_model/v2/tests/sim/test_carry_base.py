@@ -1,5 +1,5 @@
 """CarryEpisode(base="swerve", goal_support="counter2"): constructor rules, snapshot/restore of the base, base_move + world-frame arm moves after a turn
-(box_behind, route R1 at L1; ~1 min; 11-21: was tray6 light - the nominal tray default hold refuses, claw-vs-mug 5 mm, see stack/tests/test_tray_default_refuses.py).  The fixed-base default stays bit-identical (tests/test_carry.py + the A/B run in the build report)."""
+(box_behind, route R1; ~1 min).  The fixed-base default stays bit-identical (tests/test_carry.py + the A/B run in the build report)."""
 import numpy as np
 import pytest
 
@@ -49,7 +49,7 @@ def test_snapshot_restore_covers_the_base(ep):
 
 
 def test_base_move_then_world_frame_place(ep):
-    """lift 0.05 (done) -> R1 at L1 -> down 0.05 -> release (retreat outward in the ROBOT frame): the object lands on counter2 at the goal, no U."""
+    """lift 0.05 (done) -> R1 -> down 0.05 -> release (retreat outward in the ROBOT frame): the object lands on counter2 at the goal, no U."""
     ep.driver.active = False
     w = ep.world
     r = ep.base_move(dict(route=[["line", -0.4], ["turn", 180.0], ["line", 0.5]], box=BX.as_dict(BX.box_of(0.25))))      # the previous test already moved 0.1 m back: total back 0.5, advance 0.5 = R1

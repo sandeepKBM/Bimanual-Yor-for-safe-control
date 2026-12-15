@@ -1,4 +1,4 @@
-"""adapters/state_carry.py -- CarryEpisode (nero/contents/carry.py) -> stack.state.EndState.  U quantities come from the episode's running track
+"""backends/state_carry.py -- CarryEpisode (backends/carry/carry.py) -> stack.state.EndState.  U quantities come from the episode's running track
 (maxima since reset_track); the track keeps only the FIRST violation for collision / cup_off_tray / drop, so those give a flag / a just-past-the-bound value."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from world_model.v2.core import tasks as TK
 from world_model.v2.core.state import EndState
 
 
-DT = 0.005          # = nero/contents/carry.DT (adapters/tests/test_state_readers.py checks it); not imported: carry reaches flmpc (dependency rules)
+DT = 0.005          # = backends/carry/carry.DT (tests/sim/test_state_readers.py checks it); not imported: carry reaches flmpc (dependency rules)
 
 
 def _tilt_deg(R):   # = carry._tilt_deg (checked by the same test)
@@ -28,7 +28,7 @@ _kind_task = TK.of_kind          # a TaskDef of this CarryEpisode.task kind ("tr
 
 def _tops(world, goal_support=""):
     out = {k: float(getattr(world, f"{k}_top")) for k in ("counter", "shelf") if hasattr(world, f"{k}_top")}
-    if goal_support == "counter2":      # table-behind (11-09): counter2 = same height as the counter (MODEL, nero/base/scene.support_tops_behind)
+    if goal_support == "counter2":      # table-behind (11-09): counter2 = same height as the counter (MODEL, backends/scenes/base_scene.support_tops_behind)
         from world_model.v2.backends.scenes import base_scene as BS
         out[goal_support] = float(BS.support_tops_behind(world)[goal_support]["top"])
     return out
@@ -50,7 +50,7 @@ def from_carry(ep, finished=None, pre_hold_viol=None) -> EndState:
                cup_tilt_deg=max([_tilt_deg(d.xmat[b].reshape(3, 3)) for b in ep.cups] or [0.0]), tau_ratio=float(tr["tau_ratio"]))
     if "obj_world_clear_min" in tr:                    # USER 11-16 D9 (carry.obj_world_u_enabled); window worst = min over the window's steps (inf = no not-allowed pair within 5 cm)
         now["obj_world_clear_m"] = float(tr["obj_world_clear_min"])
-    if getattr(ep, "cap", None) is not None:          # coffee tray (nero/contents/coffee.py): the capsule's position in the tray frame
+    if getattr(ep, "cap", None) is not None:          # coffee tray (envs/coffee/coffee.py): the capsule's position in the tray frame
         crel = R.T @ (d.xpos[ep.cap] - p)
         now.update(cap_rel_x=float(crel[0]), cap_rel_y=float(crel[1]), cap_rel_z=float(crel[2]))
     if ep.lid is not None:

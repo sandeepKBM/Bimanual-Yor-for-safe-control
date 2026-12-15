@@ -1,4 +1,4 @@
-"""agentchord_probe/summarize.py -- table of run results from runs/<run>/episodes.jsonl (machine-written; no hand-entered numbers).
+"""runs/agentchord_probe/summarize.py -- table of run results from runs/<run>/episodes.jsonl (machine-written; no hand-entered numbers).
 
 Per run: n, their success, strict success (pour tasks), injected drops, episodes with a monitor firing, crashes, silent failures.
 Silent failure = their_success or strict success is False AND no monitor fired in that episode.

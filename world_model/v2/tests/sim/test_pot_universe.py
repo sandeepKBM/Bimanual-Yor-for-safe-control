@@ -1,4 +1,4 @@
-"""PotUniverse + PreGrasp on pan/pot handles.  SIMULATION ONLY, CPU.   PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_pot_universe.py"""
+"""PotUniverse + PreGrasp on pan/pot handles.  SIMULATION ONLY, CPU.   PYTHONPATH=. python -m pytest -q world_model/v2/tests/sim/test_pot_universe.py"""
 import numpy as np
 import pytest
 

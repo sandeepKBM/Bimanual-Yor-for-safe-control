@@ -5,7 +5,7 @@
   test_v3_invalid_*         unknown kind, probe that measures no depends_on id, missing recovery id, no_row / NEW without name, duplicate id, ...
   test_phenomena_roundtrip  v2 fixture -> v3 (mock) -> phenomena_of == the v2 phenomena list, for every task and variant
   test_v2_still_parses      a v2 reply validates as before; reply_of keeps the format of the plan dict
-PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_failure_modes.py"""
+PYTHONPATH=. python -m pytest -q world_model/v2/tests/fast/test_failure_modes.py"""
 import json
 
 import pytest

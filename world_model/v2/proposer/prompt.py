@@ -1,11 +1,11 @@
-"""stack/proposer/prompt.py -- the system and user prompt of the proposer, per task.  SIMULATION ONLY.   (11-05)
+"""proposer/prompt.py -- the system and user prompt of the proposer, per task.  SIMULATION ONLY.   (11-05)
 
 (Schema v2, 11-09: no hidden-parameter table at all; phenomenon cards + measuring-skill cards instead.)
 The prompt holds: the task instruction (destination = the TASK INPUT), the scene facts (supports, object size, grasp), the robot limits (config), the skill
 vocabulary and the output format.  It holds NO hidden truth: no sampled world, no true contents mass / centre / fills, no prior box (bounds rule: the proposer
 states its own belief B).  The text is deterministic (no times, no random ids), so the response cache replays offline.
 
-Destinations: GOAL_DXY of stack/tasks.py (ASSUMED, user-confirmed 11-02) turned into a world xy -- the same destination the fixture plans reach, so
+Destinations: GOAL_DXY of core/tasks.py (ASSUMED, user-confirmed 11-02) turned into a world xy -- the same destination the fixture plans reach, so
 a model plan and the fixture plan are judged on one goal.  Goal tolerance GOAL_TOL_M = 0.05 m (USER 11-24 "5 cm incl. base error", ASSUMED).
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _world(task, world=None):
 def task_spec(task, world=None):
     """the task input: -> dict(instruction, start_xy, goal_xy, goal_support, goal_top, goal_tol_m, supports {name: dict(top, x, y)}, object {...}, base {...} for a base task).  Frames: world.
     One builder for every task: the wording (object words, instruction, grasp sentence, base block) is the task's `prompt:` section (envs/<task>/task.yaml); the numbers are computed from the world."""
-    if is_set_world(world):                                   # G3 11-20: a measured set (adapters/geom_world.GeomWorld): the spec is read from the set backend, never from a sim world
+    if is_set_world(world):                                   # G3 11-20: a measured set (backends/geom_world.GeomWorld): the spec is read from the set backend, never from a sim world
         return geo_set_spec(task, world)
     from world_model.v2.core import tasks as TK
     td = TK.task(str(task))
@@ -96,7 +96,7 @@ def _spec_fixed(task, td, P, world=None):
 def _spec_base(task, td, P, world=None):
     """a base task (table behind; USER 11-09 / 11-16: the goal in words, map facts, no skill or step hints; docs/status/table_behind_design_2026-11-09.md section 2).  Goal = the world's goal
     from the geometry backend (TaskDef.goal_support, world frame); `base` = the task's base_block with its @refs resolved.  NO contents prior and no sanity ranges (user 11-08: skills supply numbers,
-    the model names phenomena).  Images (torso camera) are attached by the caller (nero/contents/plan_images.py)."""
+    the model names phenomena).  Images (torso camera) are attached by the caller (perception/carry/plan_images.py)."""
     from world_model.v2.backends import base_route as BR
     be = BR.default_backend()
     w = world if world is not None else be.world_default(task)
@@ -122,8 +122,8 @@ def _spec_base(task, td, P, world=None):
 
 
 def robot_limits():
-    """the robot card (stack/skills/robot_card.py): mechanism, inputs, changes, limits (value, unit, tag, source), cannot.  Every number is read from its source by
-    adapters/robot_facts.py (nero/config.py is the one source of arm and claw limits; nothing is copied into this file).  Thin wrapper kept for the callers."""
+    """the robot card (proposer/skills/robot_card.py): mechanism, inputs, changes, limits (value, unit, tag, source), cannot.  Every number is read from its source by
+    proposer/robot_facts.py (robots/nero_arm/config.py is the one source of arm and claw limits; nothing is copied into this file).  Thin wrapper kept for the callers."""
     from world_model.v2.proposer.skills import robot_card as RC
     return RC.render()
 
@@ -359,12 +359,12 @@ def rejection_prompt(task, attempts, facts=None, world=None, prefix=None, named_
 # It answers with priors (+ reasons), a 2D box per entity per photo (the robot's segmentation: privileged sim segmentation until Phase 8, ASSUMED) and probe requests.
 # The goal sentence is the task's `prompt.goal_text` (envs/<task>/task.yaml); geometry mode is open to every task that has one.
 GEO_PHOTOS = ("IMAGES: four photos from fixed lab cameras, one on each wall of the room (room_front, room_left, room_back, room_right, in this order), taken before anything moves. "
-              "Each photo is 2208 x 1242 pixels. "      # camera fact (USER 11-20; = nero/contents/plan_images.room_size(), pinned by nero/contents/tests/test_box_score.py), not a scene number
+              "Each photo is 2208 x 1242 pixels. "      # camera fact (USER 11-20; = perception/carry/plan_images.room_size(), pinned by nero/contents/tests/test_box_score.py), not a scene number
               "Pixel coordinates (u right, v down) are those of the photo.")
 
 # The geometry requests' own system prompt (USER 11-20): the role and checker sentences of SYSTEM_V3's first paragraph + the geometry reply contract.  One text for every model
 # (Sonnet and Codex); no advice.  Without a system text the Claude Code CLI keeps its own default system prompt (llm.ClaudeCodeVLM.command).  ASSUMED prompt text (D10-2).
-GEO_PROMPT_VERSION = "geo1"      # recorded with every geometry call (nero/contents/box_score.py rows); the plan prompts keep PROMPT_VERSION
+GEO_PROMPT_VERSION = "geo1"      # recorded with every geometry call (runs/carry/box_score.py rows); the plan prompts keep PROMPT_VERSION
 GEO_SYSTEM = (
     "You are the scene-geometry front end of a two-arm robot in a simulation. You do not write the plan and you never control joints; a separate low-level planner turns "
     "the plan into joint motions and a checker verifies it before anything moves. The request states the task, the robot card, the geometry schema, the probe and query "
@@ -472,7 +472,7 @@ def callback_prompt(task, plan_dict, state, evidence, facts=None, adopt_step=Non
 
 # ----------------------------------------------------------------------------------------------------------------------- geometry mode over a MEASURED SET (G3, 11-20)
 # Nothing below reads a sim world or a true scene number.  The model sees: the goal in words, its OWN entity names, the sets the probes and the robot model established
-# (stack/geometry.py codex_view), the model-query answers, the robot / skill cards.  The checker works on the canonical support names ("counter", "counter2"); canonical_plan
+# (core/geometry.py codex_view), the model-query answers, the robot / skill cards.  The checker works on the canonical support names ("counter", "counter2"); canonical_plan
 # translates the model's names to them before compile.
 from world_model.v2.core import geometry as _GM                  # noqa: E402,F401  (pure)
 from world_model.v2.proposer import geo_schema as _GS        # noqa: E402  (pure)
@@ -489,7 +489,7 @@ def support_aliases(task):
 
 
 def is_set_world(world):
-    """duck type of adapters/geom_world.GeomWorld (stack/ imports no adapters)."""
+    """duck type of backends/geom_world.GeomWorld (stack/ imports no adapters)."""
     return callable(getattr(world, "set_key_data", None))
 
 
@@ -553,7 +553,7 @@ def geo_facts(task, gs, answers=None):
 
 
 def geo_set_spec(task, world):
-    """task_spec of a set world (what compile reads): supports (point), goal xy, start xy, goal support, tolerance, from the SET BACKEND (BR.default_backend() must be adapters/geom_world,
+    """task_spec of a set world (what compile reads): supports (point), goal xy, start xy, goal support, tolerance, from the SET BACKEND (BR.default_backend() must be backends/geom_world,
     i.e. inside BR.use_backend).  PlanRejected("compile") otherwise (fail closed: the truth backend would answer for the wrong world).  GeometryMissing propagates (a field without a reading)."""
     from world_model.v2.core import tasks as TK
     from world_model.v2.backends import base_route as BR

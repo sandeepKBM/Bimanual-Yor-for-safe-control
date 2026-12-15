@@ -1,4 +1,4 @@
-"""F3/BA6 (11-13): do the BaseMonitors wheel counters leak from a nominal run into a counterfactual roll-out (snapshot -> branch -> restore, stack/executor.py)?
+"""F3/BA6 (11-13): do the BaseMonitors wheel counters leak from a nominal run into a counterfactual roll-out (snapshot -> branch -> restore, executor/executor.py)?
 Finding: NO.  snapshot() stores off_floor / max_off / flagged / flagged_ever and restore() puts them back (copies).  reset() does not clear off_floor / max_off by design
 (a new window keeps the debounce running); that is a window semantic, not a leak across restore."""
 import numpy as np

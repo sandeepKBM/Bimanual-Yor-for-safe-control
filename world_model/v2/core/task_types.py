@@ -1,4 +1,4 @@
-"""core/task_types.py -- the types of the task table (stack/tasks.py): Rect, Disc, Lim (a Bound with the old comparator), ub / lb and
+"""core/task_types.py -- the types of the task table (core/tasks.py): Rect, Disc, Lim (a Bound with the old comparator), ub / lb and
 TaskDef.  Pure data; the checkers read these types, the table of tasks stays with the tasks.
 """
 from __future__ import annotations

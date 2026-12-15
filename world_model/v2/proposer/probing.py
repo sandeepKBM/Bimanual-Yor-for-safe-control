@@ -1,4 +1,4 @@
-"""stack/probing.py -- the probe runner: runs the probes the plan selected, in order, on the current parameter set Theta_t.  SIMULATION ONLY.   (11-09, build step 4)
+"""proposer/probing.py -- the probe runner: runs the probes the plan selected, in order, on the current parameter set Theta_t.  SIMULATION ONLY.   (11-09, build step 4)
 
 Core module: no nero / adapters / agentchord import.  Skills are passed in (duck-typed, see `ProbeSkill`); the adapter layer supplies the real ones (`weigh`, step 3).
 

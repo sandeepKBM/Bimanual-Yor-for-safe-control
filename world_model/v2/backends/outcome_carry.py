@@ -1,4 +1,4 @@
-"""adapters/outcome_carry.py -- a finished CarryEpisode -> the goal Row + the one Outcome (stack.goal.check_goal, stack.outcome.classify).  SIMULATION ONLY.
+"""backends/outcome_carry.py -- a finished CarryEpisode -> the goal Row + the one Outcome (stack.goal.check_goal, stack.outcome.classify).  SIMULATION ONLY.
 Every method that ends a carry episode (ours, AgentChord, the ungated baseline) writes its record through `measure`: one success rule (USER 11-09 R1)."""
 from __future__ import annotations
 

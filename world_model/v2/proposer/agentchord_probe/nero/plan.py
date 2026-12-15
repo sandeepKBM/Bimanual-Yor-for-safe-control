@@ -1,4 +1,4 @@
-"""agentchord_probe/nero/plan.py -- run THEIR TaskAgent -> RecoveryAgent -> CompileAgent once per task variant through the loopback gateway
+"""proposer/agentchord_probe/nero/plan.py -- run THEIR TaskAgent -> RecoveryAgent -> CompileAgent once per task variant through the loopback gateway
 and cache everything.  SIMULATION ONLY.  The only network path is 127.0.0.1 (gateway); the `codex` backend (owner-run) is the only thing that
 reaches out, and only inside gateway.Codex.  Tests use `canned` / `replay` (no model call).
 

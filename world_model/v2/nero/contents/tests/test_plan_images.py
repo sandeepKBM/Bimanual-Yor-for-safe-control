@@ -1,4 +1,4 @@
-"""Plan images for the proposer (nero/contents/plan_images.py, 11-12): opt-in, default OFF.  No live call (mock backends / mock subprocess); renders on CPU (osmesa).
+"""Plan images for the proposer (perception/carry/plan_images.py, 11-12): opt-in, default OFF.  No live call (mock backends / mock subprocess); renders on CPU (osmesa).
 PYTHONPATH=. MUJOCO_GL=osmesa python -m pytest -q world_model/v2/nero/contents/tests/test_plan_images.py"""
 import hashlib
 import json

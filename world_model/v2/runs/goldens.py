@@ -6,7 +6,7 @@
 Smokes (cheapest existing calls, the arguments the tests use):
   base_route envs/table_behind/base_episode.py run_loaded(worlds.behind_world("tray6_behind", 2, nominal=True)[1], box_of(0.25), base="swerve", turn=True)   (the loaded base smoke: line, turn pi, line; base MPC)
   rows       backends/carry/carry_cert.py support_row on tray2 and box, the middle cell, world P._world(task, P._seed("e2e", task, 1))
-  run3_mock  nero/contents/run3_geo.py main(--worlds 0 --spec mock:geo:oracle --noise clean), the world-0 record
+  run3_mock  runs/carry/run3_geo.py main(--worlds 0 --spec mock:geo:oracle --noise clean), the world-0 record
 Canonical form: floats rounded to 9 significant digits, sorted keys, dict keys as str; every excluded key is listed in "_excluded".
 """
 from __future__ import annotations

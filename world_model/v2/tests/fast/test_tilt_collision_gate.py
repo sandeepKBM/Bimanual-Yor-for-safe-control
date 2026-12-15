@@ -1,5 +1,5 @@
 """Owner gate (11-17): the tilt-aware load-world collision row (USER 11-17 "Checker uses measured tilt"; both ASSUMED values approved 11-17).
-SIMULATION ONLY, CPU, no network.  PYTHONPATH=. python -m pytest -q world_model/v2/adapters/tests/test_tilt_collision_gate.py
+SIMULATION ONLY, CPU, no network.  PYTHONPATH=. python -m pytest -q world_model/v2/tests/fast/test_tilt_collision_gate.py
 
 Checks, independent of the agent's own scripts:
   1. swing_twist_lb (MODEL, per vertex): for every rotation R = R_swing(horizontal axis, <= sw) R_twist(z, <= tw), n.(R u) >= the bound

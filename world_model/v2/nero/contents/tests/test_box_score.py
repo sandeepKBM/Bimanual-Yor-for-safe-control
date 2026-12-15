@@ -1,4 +1,4 @@
-"""Tests of nero/contents/box_score.py (step 10 box scorer).  Offline: hand-built truth for the pure scorer, mock backends for run().  No network.
+"""Tests of runs/carry/box_score.py (step 10 box scorer).  Offline: hand-built truth for the pure scorer, mock backends for run().  No network.
 
 Pure:   test_iou_known, test_missing_view, test_perfect_reply_scores_one, test_empty_reply_is_refusal, test_invalid_reply, test_last_json_object_used, test_yaw_symmetry,
         test_rack_split_into_boards, test_extras_and_role_dup, test_geo_photo_size_is_room_size

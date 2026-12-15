@@ -1,6 +1,6 @@
-"""adapters/skills_contents.py -- the measuring skills of the contents carry as stack ProbeSkills.  SIMULATION ONLY.   (11-09, probe-selection build step 3)
+"""backends/skills_contents.py -- the measuring skills of the contents carry as stack ProbeSkills.  SIMULATION ONLY.   (11-09, probe-selection build step 3)
 
-`Weigh` wraps today's probe (nero/contents/probe.make_probe; default method "claw_guard" since 11-13, env BIMANUAL_PROBE) without changing a number of it:
+`Weigh` wraps today's probe (backends/carry/probe.make_probe; default method "claw_guard" since 11-13, env BIMANUAL_PROBE) without changing a number of it:
   limit_rows(theta_t)  the skill's own limit row BEFORE it runs: checks/probe_rung.rung_row on the LIGHTEST total mass of Theta_t (the first push may not exceed it:
                        overshoot 0 by construction; payload at the rest pose u <= U_ADMIT, MODEL).  The probe's internal per-rung admission (Probe.admissible, rung_torque_u)
                        stays as it is.
@@ -12,7 +12,7 @@
 The skill measures the TOTAL mass only (PH1, ruling 11-09): no moments (PH2), no height (PH3), no split (PH7).  The episode `ep` is the carry episode the carry continues in
 (the probe leaves the claws holding at the start pose with the feed-forward `probe.m_ff`; the caller ramps it).
 Bounds: EPS_LO / EPS_FREE come from the poslift CALIB (MEASURED, nero/results/probe_calib_poslift_adaptive_2026-11-09; n = 20 per task); TAU_NOISE 0.05 Nm ASSUMED (probe.py);
-see stack/skills/catalog.WEIGH for the tagged entry.
+see proposer/skills/catalog.WEIGH for the tagged entry.
 """
 from __future__ import annotations
 

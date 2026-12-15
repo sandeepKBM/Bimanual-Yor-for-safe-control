@@ -1,5 +1,5 @@
 """D3 (11-20): propose.callback record + budgets.  MOCK backends only; no network, no subprocess.
-   PYTHONPATH=. python -m pytest -q world_model/v2/stack/tests/test_callback_gate.py"""
+   PYTHONPATH=. python -m pytest -q world_model/v2/tests/fast/test_callback_gate.py"""
 import json
 import subprocess
 from pathlib import Path

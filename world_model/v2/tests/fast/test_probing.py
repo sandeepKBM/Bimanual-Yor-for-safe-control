@@ -1,4 +1,4 @@
-"""stack/probing.py tests with fake skills (probe-selection build step 4).  SIMULATION ONLY, CPU."""
+"""proposer/probing.py tests with fake skills (probe-selection build step 4).  SIMULATION ONLY, CPU."""
 import dataclasses
 import math
 

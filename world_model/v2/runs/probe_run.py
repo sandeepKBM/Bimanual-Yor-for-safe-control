@@ -1,5 +1,5 @@
 """runs/probe_run.py -- the probe ladder's runs: calibrate (eps), end-to-end (probe -> static admission -> carry or refuse) and the one-poke
-ablation, over seeded worlds in a process pool.  The probe itself is nero/contents/probe.py.  SIMULATION ONLY.
+ablation, over seeded worlds in a process pool.  The probe itself is backends/carry/probe.py.  SIMULATION ONLY.
 
     python -m world_model.v2.runs.probe_run calibrate --tasks box,tray6,tray4 --n 30 --procs 4 --out DIR
     python -m world_model.v2.runs.probe_run e2e --tasks box,tray6 --n 30 --procs 4 --calib DIR/CALIB.json --out DIR2

@@ -255,7 +255,7 @@ def build_problem(out_dir, world, backend, cmd, seed=0, budget=None, *, task, gr
                           swept={f"env/{ln}_0": float(r) for ln, r in e.get("swept", {}).items()})
     prob = dict(
         schema=1, task=task, backend="geom_world" if is_set else "base_sweep", seed=int(seed), base_cmd=lv, box=None if fixed else BX.as_dict(BX.box_of(lv)),
-        files=dict(robot_urdf=ex["robot"]["urdf"], robot_srdf=ex["robot"]["srdf"], crate_urdf=ex["crate"]["urdf"], crate_srdf=ex["crate"]["srdf"],
+        files=dict(robot_urdf=ex["robot"]["urdf"], robot_srdf=ex["robot"]["srdf"], robot_open_urdf=ex["robot_open"]["urdf"], robot_open_srdf=ex["robot_open"]["srdf"], crate_urdf=ex["crate"]["urdf"], crate_srdf=ex["crate"]["srdf"],
                    env_still_urdf=envs["still"]["urdf"], env_still_srdf=envs["still"]["srdf"], env_move_urdf=envs["move"]["urdf"],
                    env_move_srdf=envs["move"]["srdf"]),
         out_dir=str(out),

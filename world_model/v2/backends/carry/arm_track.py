@@ -1,4 +1,4 @@
-"""nero/contents/arm_track.py -- MEASURE the arm path-tracking deviation of an executed approach (11-21, USER rule: a safety bound must cover the MEASURED error distribution).  SIMULATION ONLY, CPU.
+"""backends/carry/arm_track.py -- MEASURE the arm path-tracking deviation of an executed approach (11-21, USER rule: a safety bound must cover the MEASURED error distribution).  SIMULATION ONLY, CPU.
 
 ArmTrackMonitor is a CarryEpisode step hook.  At every `every`-th control step (EVERY = 5 steps = 25 ms, stated in each record) while the jpath legs of the grasp approach run it records
   deviation   (11-21 change) the margin reads the NEAREST-CONFIG value: per geom, the min over the planned samples of the leg within +- WINDOW_S of the time-matched one (every STRIDE_S) of the max hull-point

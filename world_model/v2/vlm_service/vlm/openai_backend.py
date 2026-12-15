@@ -1,4 +1,4 @@
-"""vlm/openai_backend.py -- runner.run_one-compatible client for a model served by a LOCAL OpenAI-compatible server (vLLM).
+"""vlm_service/vlm/openai_backend.py -- runner.run_one-compatible client for a model served by a LOCAL OpenAI-compatible server (vLLM).
 
 Used for models that HF transformers cannot load (Cosmos 3: vLLM + the vllm-cosmos3 plugin). The server runs on the same node
 as the daemon (127.0.0.1, launched by vlm/slurm/cosmos3_serve.sh); stdlib only, so it imports in any env.

@@ -278,10 +278,10 @@ class SwerveBase:
 # ---- segment end test (the route follower is controllers/base_mpc.MPCFollower) ----------------------------------------------------------------------------------------------------------------
 POS_TOL_M = 0.02        # MEASURED (read from the) YOR source: YOR/robot/base.py:228-229 (BaseController defaults pos_tol, theta_tol)
 THETA_TOL_RAD = 0.03    # MEASURED (read from the) YOR source: YOR/robot/base.py:228-229 (BaseController defaults pos_tol, theta_tol)
-SEG_TIMEOUT_S = 2.0     # ASSUMED USER 11-22: wall-time cap of a route segment = T_seg + SEG_TIMEOUT_S (YOR's MOVE_TO has no timeout)
+SEG_TIMEOUT_S = 6.0     # ASSUMED USER 2026-12-14 ("approved for all 3"): wall-time cap of a route segment = T_seg + SEG_TIMEOUT_S (YOR's MOVE_TO has no timeout)
 SETTLE_POS_M = 0.005    # USER 12-04 ("go with c", "values approved keep going"): after the reference ends, a segment holds its goal until it is inside
 SETTLE_YAW_RAD = 0.01   # USER     SETTLE_POS_M / SETTLE_YAW_RAD, or for at most SETTLE_MAX_S once inside the YOR tolerance (then it ends as before);
-SETTLE_MAX_S = 0.5      # USER     the wall cap T_seg + SEG_TIMEOUT_S is unchanged (controllers/base_mpc.MPCFollower.done)
+SETTLE_MAX_S = 4.0      # USER 2026-12-14 ("go for 4 directly"): the wall cap T_seg + SEG_TIMEOUT_S is unchanged (controllers/base_mpc.MPCFollower.done)
 SETTLE_V_MPS = 0.005    # USER 12-04 ("go with c", "values approved keep going"): settled also needs the base stopped: mean speed over SETTLE_WIN_S below this
 SETTLE_W_RADPS = 0.01   # USER     and mean yaw rate below this
 SETTLE_WIN_S = 0.05     # USER     window of the speed estimate (= drive.ACC_WIN_STEPS * DT)

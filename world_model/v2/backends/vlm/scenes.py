@@ -1,4 +1,4 @@
-"""vlm/scenes.py -- render MuJoCo scenes (offscreen, EGL) with KNOWN ground-truth physical parameters, for the VLM smoke tests.
+"""backends/vlm/scenes.py -- render MuJoCo scenes (offscreen, EGL) with KNOWN ground-truth physical parameters, for the VLM smoke tests.
 SIMULATION ONLY. Run with the mujoco_ur5e env (needs MUJOCO_GL=egl + a GPU node); the VLM env never imports this.
 
 Scene kinds

@@ -1,4 +1,4 @@
-"""vlm/spec_eval.py -- parse + compile + semantically probe a VLM-authored spec (dict) with tray_rep.sets.ir. SIMULATION / SAVED DATA ONLY.
+"""proposer/vlm/spec_eval.py -- parse + compile + semantically probe a VLM-authored spec (dict) with tray_rep.sets.ir. SIMULATION / SAVED DATA ONLY.
 Entities are world-frame; the state is a plain pose table. Needs numpy + the repo only (no torch / mujoco).
 
 compile levels (per spec):

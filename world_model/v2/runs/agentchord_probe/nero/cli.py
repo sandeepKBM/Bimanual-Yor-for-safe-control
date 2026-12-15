@@ -1,4 +1,4 @@
-"""agentchord_probe/nero/cli.py -- AgentChord's planner on our hidden-contents carry tasks.  SIMULATION ONLY (no hardware; LLM only via the
+"""runs/agentchord_probe/nero/cli.py -- AgentChord's planner on our hidden-contents carry tasks.  SIMULATION ONLY (no hardware; LLM only via the
 owner-run `plan --backend codex`).
 
   plan --task tray4 --backend codex [--model gpt-5.6-sol --reasoning high | --legacy-model] --out DIR  (default gpt-5.6-sol:high)     plan ONCE per task variant (cached in DIR)

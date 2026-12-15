@@ -3,7 +3,7 @@
 apply_goal(ge, ex, goal, backend, world, goal_region) -> (ge2, goal_region2)       hook of hpp_problem.build_problem(goal=GoalSpec)
     ge        ex["goal"] of hpp_scene.export_world: crate_pose [x y z qx qy qz qw], goal {goal_xy, heading ...}, base_pose_route_end
     goal      the `on` / `in` GoalSpec: obj_region (the goal pose region of the object centre), support_id, base_region
-    -> ge2    crate_pose = the region's centre (xy, z) turned to the region's yaw axis, in the direction nearest the yaw ge's crate has (the start crate turned with the base route); goal.goal_xy = the centre xy; base_pose_route_end / goal.heading = the base pose the region was made around
+    -> ge2    crate_pose = the region's centre (xy; z = ge's, the crate origin at rest on the goal support) turned to the region's yaw axis, in the direction nearest the yaw ge's crate has (the start crate turned with the base route); goal.goal_xy = the centre xy; base_pose_route_end / goal.heading = the base pose the region was made around
               (provenance candidate "pose") or its centre; goal_region2 = the base region as offsets (dx_m, dy_m in the frame of that pose, dyaw_deg): the candidate's `region_offsets` when it has them
               (exact), else the largest symmetric rectangle inside the PoseRegion (MODEL).  HPP plans to the region CENTRE (the pose region's width is not used by the planner).
     The goal SUPPORT must be the scene's goal support (hpp_scene.goal_geom_name): HPP's scene holds one; another id raises PlanRefused(reason="goal_support").
@@ -59,7 +59,7 @@ def apply_goal(ge, ex, goal: GoalSpec, backend, world, goal_region):
     reg = goal.obj_region
     ge2 = copy.deepcopy(ge)
     cp = list(ge2["crate_pose"])
-    cp[0], cp[1], cp[2] = 0.5 * (reg.lo[0] + reg.hi[0]), 0.5 * (reg.lo[1] + reg.hi[1]), 0.5 * (reg.lo[2] + reg.hi[2])
+    cp[0], cp[1] = 0.5 * (reg.lo[0] + reg.hi[0]), 0.5 * (reg.lo[1] + reg.hi[1])      # z stays ge's: the crate ORIGIN at rest on the goal support (an on / in goal rests there); the region's z is the object CENTRE
     yc = _axis_yaw(0.5 * (reg.yaw[0] + reg.yaw[1]), _yaw(cp))
     dy = yc - _yaw(cp)
     if dy != 0.0:

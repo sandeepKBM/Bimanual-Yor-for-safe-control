@@ -1,4 +1,4 @@
-"""agentchord_probe/nero/shim.py -- make THEIR planner code importable without DexSim / open3d / their deploy path.  Call install() FIRST.
+"""proposer/agentchord_probe/nero/shim.py -- make THEIR planner code importable without DexSim / open3d / their deploy path.  Call install() FIRST.
 
 What is real (their files, unedited, loaded from /data/local/ss5772/agentchord/src):
   embodichain.agents.hierarchy.{task,recovery,compile}_agent, agent_base, llm; embodichain.agents.mllm.prompt.*;

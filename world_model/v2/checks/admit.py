@@ -1,6 +1,6 @@
 """checks/admit.py -- static admission of a plan on a contents set: action = two arms / two arms, slow / refuse.  SIMULATION ONLY.
 
-Reproduces nero/contents/carry_cert.static_cell's decision logic (rows are proof under MODEL, exact vertex checks):
+Reproduces backends/carry/carry_cert.static_cell's decision logic (rows are proof under MODEL, exact vertex checks):
   torque_payload   u <= U_ADMIT at the path samples of every move (checks/payload)
   open_content     planned peak acceleration <= the static open-content limit (spill / lid slide)  (checks/open_content)
   support_dest     total COM over the destination support shape (checks/support)
@@ -23,7 +23,7 @@ from world_model.v2.checks.row import Row, combine, missing
 from world_model.v2.core.task_types import TaskDef
 from world_model.v2.core.types import Verdict
 
-A_NOM = 0.5        # m/s^2, ASSUMED nominal peak acceleration (nero/contents/envelope.py A_NOM; adapter test asserts equality)
+A_NOM = 0.5        # m/s^2, ASSUMED nominal peak acceleration (backends/carry/envelope.py A_NOM; adapter test asserts equality)
 A_MIN = 0.05       # m/s^2, ASSUMED: slower than this = refuse (the task stalls)  (carry_cert.A_MIN)
 N_PER_MOVE = 6     # path samples per move
 
@@ -135,7 +135,7 @@ def _seg_rows(rows, segs, sup_row):
     return out
 
 
-def refused(t: TaskDef, spec, why: str, planner: str = "closed_chain") -> Admission:
+def refused(t: TaskDef, spec, why: str, planner: str = "hpp") -> Admission:
     """the planner refused the goal (no path: core.types.PlanRefused): no admission rows, action "refuse (unreachable)" -- the counterpart of
     static_admission.refused_static.  The verdict is not admitted and its guarantee is "missing" (a planner failure certifies nothing)."""
     cont = spec.contents

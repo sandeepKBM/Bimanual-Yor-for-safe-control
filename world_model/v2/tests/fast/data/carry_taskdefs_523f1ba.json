@@ -68,7 +68,7 @@
    [
     "shape",
     "ASSUMED",
-    "nero/contents/objects.py:128 BOX lx, ly (cardboard crate, scenes.py)"
+    "core/worlds/objects.py:128 BOX lx, ly (cardboard crate, scenes.py)"
    ],
    [
     "empty_mass",
@@ -250,7 +250,7 @@
   "lift_extra_m": null,
   "routes": [],
   "obj": "obj",
-  "note": "moves: nero/contents/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)",
+  "note": "moves: backends/carry/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)",
   "phenomena": [
    "PH1",
    "PH2",
@@ -340,7 +340,7 @@
    [
     "shape",
     "MODEL",
-    "nero/contents/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"
+    "core/worlds/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"
    ],
    [
     "empty_mass",
@@ -579,7 +579,7 @@
   "lift_extra_m": null,
   "routes": [],
   "obj": "obj",
-  "note": "moves: nero/contents/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)",
+  "note": "moves: backends/carry/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)",
   "phenomena": [
    "PH1",
    "PH2",
@@ -670,7 +670,7 @@
    [
     "shape",
     "MODEL",
-    "nero/contents/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"
+    "core/worlds/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"
    ],
    [
     "empty_mass",
@@ -909,7 +909,7 @@
   "lift_extra_m": null,
   "routes": [],
   "obj": "obj",
-  "note": "moves: nero/contents/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)",
+  "note": "moves: backends/carry/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)",
   "phenomena": [
    "PH1",
    "PH2",
@@ -1000,7 +1000,7 @@
    [
     "shape",
     "MODEL",
-    "nero/contents/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"
+    "core/worlds/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"
    ],
    [
     "empty_mass",
@@ -1239,7 +1239,7 @@
   "lift_extra_m": null,
   "routes": [],
   "obj": "obj",
-  "note": "moves: nero/contents/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)",
+  "note": "moves: backends/carry/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)",
   "phenomena": [
    "PH1",
    "PH2",
@@ -1320,7 +1320,7 @@
    [
     "empty_mass",
     "MODEL",
-    "scenes.pot_empty_props() from the scene geometry (adapters/contents_specs.empty_props)"
+    "scenes.pot_empty_props() from the scene geometry (backends/contents_specs.empty_props)"
    ],
    [
     "empty_com",
@@ -1578,7 +1578,7 @@
   "lift_extra_m": null,
   "routes": [],
   "obj": "obj",
-  "note": "moves: nero/contents/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)",
+  "note": "moves: backends/carry/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)",
   "phenomena": [
    "PH1",
    "PH2",
@@ -1660,7 +1660,7 @@
    [
     "shape",
     "ASSUMED",
-    "nero/contents/objects.py:128 BOX lx, ly (cardboard crate, scenes.py)"
+    "core/worlds/objects.py:128 BOX lx, ly (cardboard crate, scenes.py)"
    ],
    [
     "empty_mass",
@@ -1926,7 +1926,7 @@
    [
     "shape",
     "MODEL",
-    "nero/contents/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"
+    "core/worlds/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"
    ],
    [
     "empty_mass",
