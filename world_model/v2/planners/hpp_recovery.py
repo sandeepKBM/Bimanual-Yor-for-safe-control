@@ -28,7 +28,7 @@ from world_model.v2.core import base_box as BX
 from world_model.v2.core.types import PlanRefused
 from world_model.v2.planners import hpp_plan as HP
 
-MOTION_KEY_S = 0.05      # USER 2026-12-06 (approved in session): spacing of the Rule 1 motion keys [s of planned time] (used by backends/rule1_hpp, not built yet)
+MOTION_KEY_S = 0.05      # USER 2026-12-06 (approved in session): spacing of the Rule 1 motion keys [s of planned time] (backends/rule1_hpp reads it from the path data of runs/recovery_truth)
 BOUNDARY_HOLD_S = 0.4    # USER 2026-12-06 (approved in session): the hold that ends the lift and carry parts when the boundary read is armed (segments(boundary_hold=True))
 FF_RAMP_S = 0.3          # USER 2026-12-06 (approved in session): the payload feedforward ramp after a valid read (not used by this module)
 S_EDGE = 1e-6            # MODEL: a path parameter this close to a part end counts as AT the end (no piece for a zero-length slice)
@@ -56,6 +56,22 @@ def recovery_conflicts(steps):
         if len(backups) > 1:
             out.append(dict(part=part, steps=per[part], backups=backups))
     return out
+
+
+STOP_ONLY_SKILLS = ("hold", "let_go")              # recovery skills that are the path-clock stop alone (then hold, or release in place): no RecoveryGoal, no recovery piece
+
+
+def skill_goal(skill, part, start_support, goal_support):
+    """the RecoveryGoal of a proposer recovery skill (proposer/schema.RECOVERY_SKILLS) stored on carry part `part`: retrace -> the start support; set_down -> the start
+    support from P1 / P2, the goal support from P3; hold / let_go -> None (STOP_ONLY_SKILLS: the stop on the path clock, no piece).  The rule of
+    runs/carry/hpp_carry.recovery_backups (tests/fast/test_rule1_hpp.py checks that they agree).  Any other skill raises PlanRefused(reason="hpp_recovery_not_covered")."""
+    if skill in STOP_ONLY_SKILLS:
+        return None
+    if skill == "retrace":
+        return RecoveryGoal(str(start_support))
+    if skill == "set_down":
+        return RecoveryGoal(str(start_support) if part in ("P1", "P2") else str(goal_support))
+    raise PlanRefused(f"hpp_recovery: the recovery skill {skill!r} is not covered by an HPP plan", reason="hpp_recovery_not_covered", skill=skill, part=part)
 
 
 @dataclasses.dataclass(frozen=True)

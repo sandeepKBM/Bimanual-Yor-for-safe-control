@@ -37,7 +37,7 @@ def _calib_job(args, method=None):
         w = P._world(task, seed)
         ep = P._episode(w)
         M = P.true_mass(ep)
-        extra = dict(k_step_claw=P.calib_step_k_claw()) if (method or P.PROBE_METHOD) == "claw_guard" else {}   # sizes the calibration height step only; the run measures K_STEP_CLAW
+        extra = dict(k_step_claw=P.calib_step_k_claw(), weigh_com="calib") if (method or P.PROBE_METHOD) == "claw_guard" else {}   # k_step_claw sizes the calibration height step only (the run measures K_STEP_CLAW); weigh_com="calib" (A2) records the wrench-COM errors against the sim truth
         with _rest_at_hold(task, w, ep):
             pr = P.make_probe(ep, task, eps_lo=0.0, eps_free=0.0, noise=False, method=method, **extra)
             pr.M_lo = P.empty_mass(task)                          # calibration: start soft from the empty object, ignore the stop rule
@@ -51,7 +51,8 @@ def _calib_job(args, method=None):
                     **({} if P.method_of(pr) in ("poslift", "ladder") else      # Stage 0b methods only (additive; poslift/ladder records unchanged)
                        dict(probe_time_s=getattr(pr, "probe_time_s", None), peak_u=round(getattr(pr, "peak_u", 0.0), 4), interval=[pr.M_lo, pr.M_hi],
                             truth_inside=bool(pr.M_lo - 1e-9 <= M <= pr.M_hi + 1e-9), probe_summary=getattr(pr, "summary", None),
-                            guard_events=list(getattr(pr, "guard_events", [])), u_read_max=round(float(getattr(pr, "u_read_max", 0.0)), 4))))
+                            guard_events=list(getattr(pr, "guard_events", [])), u_read_max=round(float(getattr(pr, "u_read_max", 0.0)), 4),
+                            **({} if getattr(pr, "com", None) is None else dict(com=pr.com)))))
     except Exception as e:
         import traceback
         return dict(task=task, i=i, seed=seed, error=repr(e), tb=traceback.format_exc()[-1500:])
@@ -116,6 +117,42 @@ def claw_summary(rows, tol=0.05):
     return pooled
 
 
+COM_LABEL = ("MEASURED: max over the calibration worlds of |noise-free wrench COM estimate - sim truth| of the TOTAL COM (claw axis = lateral, across = fore-aft, height above the claw midpoint) at the free read; "
+             "the ASSUMED torque-noise bound is added per read by the estimator (probe_com module doc 2).  Max over n worlds, not a bound.")
+
+
+LEVER_LABEL = ("MEASURED [N]: max over the calibration worlds (ladder ended free) and both claws of |checker lever model of the claw's static vertical load at the TRUE contents COM - the true claw load| at the "
+               "probe's rest pose (the last free rung; not measured at a carry pose).  The claw rows add it to the lever model on the measured COM set.  Max over n, not a bound.")
+COM_Z_LABEL = ("MEASURED: max over the calibration worlds (the ones whose ladder ended free and whose motion was admitted) and both axes of |noise-free height estimate from the probe motion - sim truth| of the "
+               "TOTAL COM height above the claw midpoint; the ASSUMED torque-noise bound (very wide at a tilt <= 2.5 deg or an acceleration <= 0.3 m/s^2) is added per read by the estimator.  Max over n, not a bound.")
+
+
+def com_summary(rows):
+    """CALIB "COM" section from the per-world records rec["com"]["sim_truth_diag"] (probe weigh_com="calib"): per task and pooled, EPS_COM_LAT / EPS_COM_FORE [m] = max |error| of the total COM along / across the
+    claw axis; EPS_COM_Z_TILT / EPS_COM_Z_ACCEL [m] = max |error| of the total COM height from the tilt / acceleration probe motion (when the run has them).  Each: value, n, label.  A task with no value in a
+    field has no entry in it.  The calibration and the later evaluation use disjoint seeds (probe._seed calib / e2e)."""
+    def one(rs):
+        errs = dict(EPS_COM_LAT=[], EPS_COM_FORE=[], EPS_LEVER_N=[], EPS_COM_Z_TILT=[], EPS_COM_Z_ACCEL=[])
+        for r in rs:
+            c = r.get("com") or {}
+            d = c.get("sim_truth_diag")
+            if d:
+                errs["EPS_COM_LAT"].append(abs(d["err_lat"]))
+                errs["EPS_COM_FORE"].append(abs(d["err_fore"]))
+            if (c.get("lever") or {}).get("resid_N") is not None:
+                errs["EPS_LEVER_N"].append(abs(c["lever"]["resid_N"]))
+            h = c.get("height") or {}
+            for key, hk in (("EPS_COM_Z_TILT", "tilt"), ("EPS_COM_Z_ACCEL", "accel")):
+                e = (h.get(hk) or {}).get("err_z_m")
+                if e is not None:
+                    errs[key].append(abs(e))
+        return {k: dict(value=round(float(max(v)), 6), n=len(v), label=COM_LABEL if k in ("EPS_COM_LAT", "EPS_COM_FORE") else LEVER_LABEL if k == "EPS_LEVER_N" else COM_Z_LABEL) for k, v in errs.items() if v}
+    ok = [r for r in rows if "error" not in r]
+    out = one(ok)
+    out["per_task"] = {t: one([r for r in ok if r["task"] == t]) for t in sorted({r["task"] for r in ok})}
+    return out
+
+
 def _onepoke_job(args):
     """ablation: one push straight to the strongest torque-admissible feedforward (no ladder), on the same object."""
     task, i = args
@@ -175,6 +212,7 @@ def main(argv=None):
         s = calibrate_summary(rows)
         if P.PROBE_METHOD == "claw_guard":
             s["CLAW"] = claw_summary(rows)
+            s["COM"] = com_summary(rows)                                  # A2: the wrench-COM residuals (probe_com), read by probe._com_calib
         s.update(method=P.PROBE_METHOD, date=time.strftime("%Y-%m-%d"), assumptions=P.ASSUMPTIONS, n_per_task=a.n, wall_s=round(time.time() - t0))
         (out / "CALIB.json").write_text(json.dumps(s, indent=1, default=float))
         print(json.dumps(s, indent=1, default=float))

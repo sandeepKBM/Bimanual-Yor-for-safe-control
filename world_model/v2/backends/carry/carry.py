@@ -678,18 +678,31 @@ class CarryEpisode(CT.Episode):
     def tcp(self, s):
         return self.d.site_xpos[self.site[s]].copy()
 
-    def _add_path(self, s, t0, t1, delta=None, to=None):
-        """continuation IK from the last commanded q; `to` = absolute TCP target (stored pose) instead of a delta."""
+    def _add_path(self, s, t0, t1, delta=None, to=None, tilt=None):
+        """continuation IK from the last commanded q; `to` = absolute TCP target (stored pose) instead of a delta.
+        tilt (A2, probe_com height motion) = (axis (3,), angle [rad], pivot (3,) world): the TCP pose is rotated rigidly about the pivot by the smoothstep fraction of the angle (Rodrigues; position AND
+        orientation), on top of `delta` (None = 0).  None = the translation-only path, unchanged."""
         pik = K.PoseIK(self.m, s)
         if self.base == "swerve":
             pik.ik.d.qpos[:] = self.d.qpos        # IK in the CURRENT base pose (the IK's own MjData sits at the XML pose; the base has moved / turned)
         q = self.q0[s].copy() if not self.paths[s] else self.paths[s][-1][2][-1].copy()
         p0, R0 = pik.ik.pose(q)
-        delta = np.asarray(to, float) - p0 if to is not None else np.asarray(delta, float)
+        delta = np.asarray(to, float) - p0 if to is not None else np.asarray(delta if delta is not None else np.zeros(3), float)
         wp, err = [q.copy()], 0.0
         e_max, mg_min = 0.0, pik.margin(q)[0]
+        if tilt is not None:
+            t_ax, t_th, t_piv = np.asarray(tilt[0], float), float(tilt[1]), np.asarray(tilt[2], float)
+            t_ax = t_ax / np.linalg.norm(t_ax)
+            t_K = np.array([[0.0, -t_ax[2], t_ax[1]], [t_ax[2], 0.0, -t_ax[0]], [-t_ax[1], t_ax[0], 0.0]])
         for i in range(1, 61):
             a = i / 60
+            if tilt is not None:
+                al = t_th * a * a * (3 - 2 * a)
+                Ra = np.eye(3) + np.sin(al) * t_K + (1.0 - np.cos(al)) * (t_K @ t_K)
+                q, err = pik.solve(t_piv + Ra @ (p0 - t_piv) + delta * a * a * (3 - 2 * a), Ra @ R0, q, q_post=wp[0], k_post=0.1, iters=60, tol=1e-9)
+                wp.append(q.copy())
+                e_max, mg_min = max(e_max, float(err)), min(mg_min, pik.margin(q)[0])
+                continue
             q, err = pik.solve(p0 + delta * a * a * (3 - 2 * a), R0, q, q_post=wp[0], k_post=0.1, iters=60, tol=1e-9)
             wp.append(q.copy())
             e_max, mg_min = max(e_max, float(err)), min(mg_min, pik.margin(q)[0])

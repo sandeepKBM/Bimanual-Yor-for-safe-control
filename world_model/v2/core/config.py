@@ -16,6 +16,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
+from world_model.v2.core import results as RES
+
 V2 = Path(__file__).resolve().parents[1]                     # world_model/v2
 
 
@@ -57,6 +59,15 @@ def _feedback(s: str) -> str:        # text | typed | typed_images | critic
     return s
 
 
+WEIGH_COM_OPTIONS = ("prior", "xy", "xy_rungs", "xy_tilt", "xy_accel")      # the contents-COM sets the admission can use after the weighing (backends/carry/probe_com.py)
+
+
+def _weigh_com(s: str) -> str:       # a name of WEIGH_COM_OPTIONS; anything else is refused (a typo must not silently mean "prior")
+    if s not in WEIGH_COM_OPTIONS:
+        raise ValueError(f"weigh_com {s!r} not in {WEIGH_COM_OPTIONS}")
+    return s
+
+
 def _f(env, default, parse=str, tag="ASSUMED", note=""):
     """a field: env = its variable; default = the raw string used when the variable is unset (None = unset); parse = str -> value."""
     return field(default=None, metadata=dict(env=env, raw_default=default, parse=parse, tag=tag, note=note))
@@ -76,9 +87,17 @@ class Config:
                              "USER 12-15 \"0.35\" (reach, part G1): TOPP-RA's arm joint velocity AND acceleration limits x this; the other parts x 1.0.  MEASURED max arm deviation 12.91 mm over n = 11 worlds at 0.35 against the 15.45 mm margin "
                              "(arm_track_parts_2026-12-15, core/results.ARM_SPEED_CARD); NOT the card's proposed 0.4 (14.81 mm)")
     probe: str = _f("BIMANUAL_PROBE", "claw_guard", str, "USER", "probe method; claw_guard = USER 11-13; poslift = 11-09..11-13 runs")
+    weigh_com: str = _f("BIMANUAL_WEIGH_COM", "prior", _weigh_com, "ASSUMED",
+                        "contents-COM set of the admission after the claw_guard weighing: prior (the box interior, as before; the default until the user decides) | xy | xy_rungs | xy_tilt | xy_accel (A2, 2026-12-14)")
     flmpc_impl: str | None = _f("BIMANUAL_FLMPC_IMPL", None, str, "ASSUMED", "FL-MPC implementation 'py' | 'rt'; None = unset (controllers.qp_safety.impl reads it as 'py')")
     coffee_variant: str = _f("BIMANUAL_COFFEE_VARIANT", "known", str, "ASSUMED", "coffee-tray variant")
     pick_veto_mode: str = _f("BIMANUAL_PICK_VETO_MODE", "rule", str, "ASSUMED", "house pick planner veto mode")
+    nero_track_card: Path = _f("BIMANUAL_NERO_TRACK_CARD", RES.NERO_TRACK_CARD, Path, "MEASURED",
+                               "NERO pick-skill joint tracking card (runs/house/pick/nero_track_card.py): per-joint max |q - q_ref|; sets the same-arm link margin of the pick planner (USER 2026-12-09, option a); a missing card = the 5 mm rule (fail closed)")
+    nero_track_card_right: Path = _f("BIMANUAL_NERO_TRACK_CARD_RIGHT", "", Path, "MEASURED",
+                                     "joint tracking card of the RIGHT arm (same script, --arm right); empty = right_arm/CARD.json next to nero_track_card; missing = the left card stands in for the right arm (recorded as cross_arm, an assumption)")
+    pick_entry_gates: bool = _f("BIMANUAL_PICK_ENTRY_GATES", "1", lambda s: s != "0", "ASSUMED", "NERO pick skill: per-joint phase-entry gates from the arm's own track card (0 = the scalar tolerances only)")
+    pick_gate_cards: str = _f("BIMANUAL_PICK_GATE_CARDS", "", str, "ASSUMED", "card measurement only: 'left=PATH;right=PATH' = the cards whose phase boxes gate the phase entries and the box-exit monitor (the plans are then selected with nero_track_card)")
     # --- services and paths
     vlm_svc: Path = _f("BIMANUAL_VLM_SVC", "/common/users/ss5772/bimanual_data/vlm/svc", Path, "ASSUMED", "VLM file-queue service dir")
     no_network: bool = _f("BIMANUAL_NO_NETWORK", "0", _on1, "ASSUMED", "1 = proposers never call a live model")
@@ -86,6 +105,8 @@ class Config:
     mu_eff_file: str = _f("BIMANUAL_MU_EFF_FILE", "", str, "ASSUMED", "tray_rep reach: effective-friction table file ('' = built-in)")
     gate_out: str | None = _f("BIMANUAL_GATE_OUT", None, _opt_str, "ASSUMED", "where slow gates write their records (None = nowhere)")
     # --- house teleop, grasp and filter tuning
+    arms: str = _f("BIMANUAL_ARMS", "piper", lambda s: s or "piper", "ASSUMED",
+                   "house teleop / pick robot arms: piper (default, the 6-DoF Piper of the SafeTeleop robot) | nero (NERO 7-DoF + NYU gripper); rows in backends/house/arms.py")
     teleop_fast: bool = _f("BIMANUAL_TELEOP_FAST", "0", _truthy, "ASSUMED", "house teleop fast path")
     teleop_split: bool = _f("BIMANUAL_TELEOP_SPLIT", "0", _truthy, "ASSUMED", "mj_step1 / controller / mj_step2 split")
     grasp_look: bool = _f("BIMANUAL_GRASP_LOOK", "1", _on1, "ASSUMED", "house grasp assist: look step")
@@ -93,6 +114,8 @@ class Config:
     grasp_fast: bool = _f("BIMANUAL_GRASP_FAST", "1", _on1, "ASSUMED", "house grasp assist: fast gains and bounds")
     grasp_place: bool = _f("BIMANUAL_GRASP_PLACE", "1", _on1, "ASSUMED", "house grasp assist: place on release")
     fric_ff: bool = _f("BIMANUAL_FRIC_FF", "1", _on1, "ASSUMED", "house grasp ctl: friction feed-forward")
+    pick_speed_scale: float = _f("BIMANUAL_PICK_SPEED_SCALE", "1.0", float, "ASSUMED",
+                                 "NERO pick skill: scale of the leg / transit reference speeds (executor/house/pick/skill.py SPEED_SCALE; the nero_track_card speed levels); 1.0 = the skill's own values")
     fric_e0: float = _f("BIMANUAL_FRIC_E0", "0.01", float, "ASSUMED", "house grasp ctl: friction smoothing speed [rad/s]")
     fric_comp: float = _f("BIMANUAL_FRIC_COMP", "1.0", float, "ASSUMED", "house grasp ctl: friction compensation gain")
     jint_ki: float = _f("BIMANUAL_JINT_KI", "0.0", float, "ASSUMED", "house grasp ctl: joint integral gain")

@@ -132,6 +132,16 @@ def path_samples(parts, world, crate_rest, crate_end, base_yaw_grasp, n=N_PER_PA
     return PathSamples(offs, per_seg, cap, disp), be
 
 
+def keyed_samples(be, qs, world):
+    """cap + object offsets of arbitrary keyed 18-column configurations {key: q18} on the arm model path_samples uses (be = path_samples' Backend) -> (cap, offs).
+    backends/rule1_hpp puts the static keys, the motion keys and the branch / stop-end keys into one cap."""
+    cap = _cap(qs)
+    arms = be.arms(cap)
+    offs = _offsets(arms, list(qs), world)
+    cap["tcp"] = {k: {s: arms.terms[(k, s)]["p"].tolist() for s in SIDES} for k in qs}
+    return cap, offs
+
+
 def plan_samples(parts, world, segs):
     """(PathSamples, Backend) of a whole HPP plan: parts = planners/hpp_planner.run's solution ({part: dict with "q" (n, 18)}, grasp mode: G2 present), segs = the plan's timed Segments (hpp_plan.segments:
     meta["full_q"] holds the full HPP rows whose last 7 columns are the crate pose).  world = a SIM world (the planning point world of a set: geom_world.point_world); see admit_plan for what that covers."""
@@ -197,11 +207,13 @@ def rest_envelope(world, q_grasp, R0, spec):
     return E.Envelope(spec, arms, TH.o_ref(world), be.R0, list(SIDES), grip_mass=PE.caps()["pot"]["gripper_mass"], offsets=_offsets(arms, ["p0"], world))
 
 
-def admit(task, world, c_lo, c_hi, path, be):
-    """the static admission of contents mass [c_lo, c_hi] on the HPP samples (static_admission.admit_static, planner "hpp")."""
+def admit(task, world, c_lo, c_hi, path, be, meas=None):
+    """the static admission of contents mass [c_lo, c_hi] on the HPP samples (static_admission.admit_static, planner "hpp").
+    meas (A2, objects.Measured or None): the weighing's measured COM box and static claw loads; every row then judges the measured COM set (clipped to the interior) and the torque_payload row's claw Fz
+    is the measured bound (envelope.Envelope.u claw_N).  None = the whole interior and the lever model, bit-identical to before."""
     from world_model.v2.backends import static_admission as SA
     from world_model.v2.backends.carry import probe as PR
-    spec = PR.interval_spec(task, c_lo, c_hi, world=world)
+    spec = PR.interval_spec(task, c_lo, c_hi, world=world, meas=meas)
     end_xy = TH.o_ref(world)[:2] + np.asarray(path.disp, float)[:2]
     return SA.admit_static(task, (round(float(c_lo), 4), round(float(c_hi), 4)), world, spec, path, "hpp", be=be, end_xy=end_xy, end_yaw=be.end_yaw)
 
@@ -338,12 +350,12 @@ def admit_plan(task, world, parts, segs, c_lo, c_hi):
     return st, ps, be
 
 
-def c_admit_max(task, world, path, be, tol=0.01):
+def c_admit_max(task, world, path, be, tol=0.01, meas=None):
     """largest contents mass c with [c, c] admitted (bisection, as probe._c_admit_max_on: admission is monotone in the mass, MODEL); None if the
-    lightest prior member is refused."""
+    lightest prior member is refused.  meas (A2): judge on a measured COM set instead of the whole interior (a caller that has measured; the probe's own stop rule is on the PRIOR, meas None)."""
     from world_model.v2.backends.carry import probe as PR
     lo, hi = PR.prior_contents(task)
-    adm = lambda c: not admit(task, world, c, c, path, be)["action"].startswith("refuse")
+    adm = lambda c: not admit(task, world, c, c, path, be, meas)["action"].startswith("refuse")
     if not adm(lo):
         return None
     if adm(hi):

@@ -289,7 +289,7 @@ def pick_command(task: str, spec, cmds=None, source: str = "measured", world=Non
         for l, w in sv:
             mm0, c0 = mass_model(task, w), CS.contents_at(spec.contents, w)      # the robot is built once per size vertex; only the object's COM moves with the corner
             for cl, sh in shifts:
-                cont = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels))
+                cont = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels), c0.meas)
                 per.append(T.pick_command(shift_mass_model(mm0, sh), cont, polygons(task), acc))
                 labs.append(l if len(shifts) == 1 else f"{l}|{cl}")
         rows = {x: set_tip_row([p[1][x] for p in per], labs) for x in cmds}

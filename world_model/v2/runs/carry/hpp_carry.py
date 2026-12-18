@@ -18,6 +18,8 @@ Steps, in order (the first failing one ends the run; with no probe nothing has m
   5 execute         the free parts G0 G1 G2 and the weld-on as runs/hpp_wb_smoke does (ep.run_phases, ep.set_hold at the planned grasp arms; already run before a probe), after a probe the payload feedforward ramps to the interval
                     centre, then executor.run_segments on P1 P2 P3 release (family=False: the counterfactual families are not run; branch_backups=False: no interrupt is injected here, the stored backups are armed and
                     used when a run-time event stops the plan)
+                    weigh_com (A2, 2026-12-14; config().weigh_com, default prior = the lines above): xy / xy_rungs / xy_tilt / xy_accel (claw_guard only) turn the weighing's wrench reads into a measured contents-COM
+                    box (probe_com.py; objects.Measured on Contents.meas), run no stop on the prior c_admit_max (M_stop None), and judge steps 1 and 2 on that box and on the measured claw loads.  Record: run["probe"]["com"].
 Numbers: nothing new.  cmd = core/base_box.ROUTE_CMD (USER 2026-12-04), a_plan default = planners/hpp_planner.A_PLAN_DEFAULT (USER 2026-12-04), a_recovery = carry.A_BACKUP (ASSUMED there), the holds of the backup
 programs (HOLD_S, SETTLE_S) are USER 2026-12-10 ("Approved those stuff") here (listed in `assumptions`).
 """
@@ -32,6 +34,7 @@ import types
 import numpy as np
 
 from world_model.v2.planners import hpp_recovery as HR
+from world_model.v2.core.config import config
 
 SQRT2 = float(np.sqrt(2.0))
 RECOVERY_SKILLS = ("retrace", "set_down", "hold", "let_go")          # the recovery skills of schema.STEP_SKILLS an HPP plan can run (the rest: hpp_recovery_not_covered)
@@ -171,6 +174,31 @@ def claw_tab_mm(ep, assign=None):
     return {s: round(1e3 * float(np.linalg.norm(p(f"{s}_arm_ee_grasp") - p(f"obj_grasp_{a[s]}"))), 2) for s in ("left", "right")}
 
 
+def com_frame(segs, gw, task):
+    """the frame the weighing's wrench COM is expressed in (backends/carry/probe_com module doc 3), from the PLAN and the measured geometry (robot-side numbers; never the truth world, review 12-15):
+    yaw_c = the planned crate yaw at the rest (hpp_static.quat_yaw of the crate pose of the first P1 sample), yaw_hw = the measured crate yaw half-width, e_hw / e_hz = the crate-pose half-widths in
+    object axes (contents_specs.com_offset_hw of the set; zero for a sim world), o_z = the planned claw height above the box bottom (the planning point world's grasp_z), c_e_z = the empty crate's
+    COM height (MODEL, the planning point world's crate), box_outer = the UPPER crate size (the clearance of a tilt)."""
+    from world_model.v2.backends import contents_specs as CS
+    from world_model.v2.backends import geom_world as GW
+    from world_model.v2.backends import hpp_static as HS
+    from world_model.v2.backends.carry import probe as P
+    from world_model.v2.core import tasks as TK
+    bt = TK.fixed_task(task)
+    fq = {sg.meta["part"]: sg.meta.get("full_q") for sg in segs if sg.meta.get("full_q") is not None}
+    crate_rest = np.asarray(fq["P1"][0][-7:], float)
+    fr = dict(yaw_c=float(HS.quat_yaw(crate_rest[3:7])))
+    pw = GW.point_world(gw) if CS.is_set_world(gw) else gw
+    lo, hi = P.prior_contents(bt)
+    fr.update(o_z=float(pw.grasp_z), c_e_z=float(P.interval_spec(bt, lo, hi, world=pw).empty_com[2]))
+    if CS.is_set_world(gw):
+        hw = CS.com_offset_hw(gw)
+        fr.update(yaw_hw=float(GW.geo_bounds(gw)["crate"]["yaw_hw"]), e_hw=(float(hw[0]), float(hw[1])), e_hz=float(hw[2]), box_outer=tuple(float(v) for v in GW.grown_world(gw).box_outer))      # the UPPER crate size: the clearance of a tilt
+    else:
+        fr.update(box_outer=tuple(float(v) for v in pw.box_outer))
+    return fr
+
+
 def probe_ids(plan_pd):
     """the probe skill ids of a plan dict (v2 / v3 reply forms: ["weigh"] or [{"skill": "weigh"}])."""
     return tuple(q["skill"] if isinstance(q, dict) else q for q in (plan_pd or {}).get("probes", []))
@@ -184,8 +212,11 @@ def believed_scene(gw):
     return CP.believed_from_model(be.m, be.d)
 
 
-def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, timeout_s=None, probe=True, plan_probes=()):
+def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, timeout_s=None, probe=True, plan_probes=(), ab=None):
     """see the module doc.  td = core.tasks.task(task); static_log: the list geom_loop reads the admission rows from (every admission dict is appended).
+    ab (runs/weigh_com_ab.py only; None = everything below as before): dict(options=(names of weigh_com options,)) -- ONE probe run records every option's COM box (weigh_com "all", the probe always runs), the
+    verdict of every option is judged on the probed interval WITHOUT moving anything (the dry admission: steps 1-4), then the post-probe episode state is restored and the plan is carried once per distinct
+    admitted a_plan; -> dict(ab=dict(options={name: verdict}, carries=[...]), probe=..., ...) (see _ab_part).
     probe (USER 2026-12-10 "Always probe when needed"): when the base or static rows refuse the PRIOR contents the weigh probe runs after the grasp, whether or not the plan lists it; probe=False (tests, a run
     with no sim) admits on the prior only and refuses before anything moves.  plan_probes: the plan's probe ids (probe_ids(plan_pd)), recorded only."""
     from world_model.v2.backends import base_envelope as BE
@@ -233,9 +264,10 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
                                        planned_vs_exact_theta_max_diff_rad=agree, claw_crate_clear_m=tl.get("claw_crate_clear_m"),
                                        note="the executor closes the claw to command 0 and the tab stops the jaws (hpp_carry.close_grasp): the plan's jaw angle is the collision model and a record, the real stop opening is set by contact")
 
-    def base_rows(c_lo, c_hi, tag):
-        """the base command rows (the MEASURED base card, set world) at the plan's own carry configurations on the contents interval [c_lo, c_hi]; -> the picked command or None; the rows go in run["base_rows"][tag]."""
-        best, rows = BE.pick_command_held(task, CS.upper_spec(task, c_lo, c_hi, gw), poses, (cmd,), "measured", world=gw)
+    def base_rows(c_lo, c_hi, tag, meas=None):
+        """the base command rows (the MEASURED base card, set world) at the plan's own carry configurations on the contents interval [c_lo, c_hi]; -> the picked command or None; the rows go in run["base_rows"][tag].
+        meas (A2, weigh_com != prior): the weighing's measured COM box / claw loads (objects.Measured); None = the whole interior, as before."""
+        best, rows = BE.pick_command_held(task, CS.upper_spec(task, c_lo, c_hi, gw) if meas is None else CS.upper_spec(task, c_lo, c_hi, gw, meas=meas), poses, (cmd,), "measured", world=gw)
         run["base_rows"] = {str(cmd): {k: dataclasses.asdict(r) for k, r in rows[cmd].items()}}          # the latest evaluation (geom_loop._rows_of reads this key); the prior's is kept apart
         if tag == "prior":
             run["base_rows_prior"] = run["base_rows"]
@@ -296,11 +328,20 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
         run["hpp"]["planned_path"] = dict(a_plan=a0, rows=st["planned_path"])
         if st["planned_path_refused"]:                                      # the planned path itself leaves the closed chain / tilts the crate: no contents interval changes that, nothing has moved
             return dict(run, **refusal(st["planned_path_refused"][0][0], "; ".join(w for _, w in st["planned_path_refused"])))
-        probing = want_probe and (best is None or refused0)
+        probing = want_probe and (best is None or refused0 or ab is not None)          # ab: the probe always runs (one probe run, every option judged on its reads)
         if refused0 and not probing:
             return dict(run, **refusal("static", f"{st['action']}: u_nom {st['u_nom']}, a_admit {st['a_admit']} on the prior contents [{lo}, {hi}] kg"))
-        c_lo, c_hi, pr = float(lo), float(hi), None
+        c_lo, c_hi, pr, meas = float(lo), float(hi), None, None
         ep = None
+        opt = "all" if ab is not None else config().weigh_com             # A2: the contents-COM set the admission uses after the weighing (default prior = today's rule); ab: every option's box from one run
+        run["hpp"]["weigh_com"] = opt
+        weigh_fallback = None
+        if opt != "prior":                                                # a missing COM calibration is a NAMED refusal of the option, found before anything runs: the prior's verdicts, the reason recorded
+            weigh_fallback = P.com_calib_missing(bt, opt) if P.PROBE_METHOD == "claw_guard" else f"weigh_com {opt!r} needs the claw_guard probe, not {P.PROBE_METHOD!r}"
+            if weigh_fallback:
+                run["hpp"]["weigh_com_requested"], opt = opt, "prior"
+                run["hpp"]["weigh_com"], run["hpp"]["weigh_com_fallback"] = opt, weigh_fallback
+                print(f"weigh_com fallback to prior: {weigh_fallback}", flush=True)
         if probing:
             # 2b the contents probe (weigh), after the grasp: the crate is welded, still on its support, the arms at the planned grasp.  Its rest-pose rows are the planned grasp arms (backends/hpp_static.rest_envelope)
             cm = HS.c_admit_max(task, pw, ps, be)
@@ -332,8 +373,11 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
             rest = HS.rest_envelope(pw, jg, be.R0, P.interval_spec(bt, lo, hi))
             M_true = P.true_mass(ep)
             with P.rest_pose(rest, tag=f"hpp:{task}:{i}:{np.asarray(jg, float).round(9).tobytes().hex()[:16]}"):
-                pr = P.make_probe(ep, bt, eps_lo, eps_free, rng=np.random.default_rng(P._seed("e2e", bt, i)), noise=True, adaptive=True)
-                why = pr.run(M_stop=e + cm)
+                extra = {}
+                if opt != "prior":
+                    extra = dict(weigh_com=opt, frame=com_frame(segs0, gw, task))
+                pr = P.make_probe(ep, bt, eps_lo, eps_free, rng=np.random.default_rng(P._seed("e2e", bt, i)), noise=True, adaptive=True, **extra)
+                why = pr.run(M_stop=e + cm if opt == "prior" else None)      # a measured COM set can admit what the whole interior refuses: no stop on the prior's c_admit_max (the probe's own rows still guard every rung)
             c_lo, c_hi = pr.M_lo - e, pr.M_hi - e
             run["probe"] = dict(method=P.PROBE_METHOD, eps=dict(EPS_LO=eps_lo, EPS_FREE=eps_free, src=str(P.default_calib(P.PROBE_METHOD, task))), why=why, contents=[round(c_lo, 4), round(c_hi, 4)],
                                 Theta=[round(pr.M_lo, 4), round(pr.M_hi, 4)], c_admit_max=cm, M_true=M_true, theta_sound=bool(pr.M_lo - 1e-9 <= M_true <= pr.M_hi + 1e-9),
@@ -344,31 +388,47 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
                 _ease_off(ep, pr)
                 return dict(run, **refusal("static", f"the probe's contents interval is inconsistent: [{c_lo:.4g}, {c_hi:.4g}] kg"))
             run["hpp"]["probe_contents"] = [float(c_lo), float(c_hi)]
-        return dict(ps=ps, be=be, st=st, ep=ep, pr=pr, c_lo=c_lo, c_hi=c_hi)
+            if opt != "prior":
+                meas = pr.measured()
+                run["probe"]["weigh_com"] = opt
+                run["probe"]["com"] = pr.com
+        return dict(ps=ps, be=be, st=st, ep=ep, pr=pr, c_lo=c_lo, c_hi=c_hi, meas=meas)
 
     with BR.use_backend(None):
         g = truth_part()
     if "refused_by" in g:
         return g
-    ps, be, ep, pr, c_lo, c_hi, st = g["ps"], g["be"], g["ep"], g["pr"], g["c_lo"], g["c_hi"], g["st"]
+    ps, be, ep, pr, c_lo, c_hi, st, meas = g["ps"], g["be"], g["ep"], g["pr"], g["c_lo"], g["c_hi"], g["st"], g["meas"]
     held = ep is not None                                                  # the crate is welded in `ep` (the probe ran): a refusal from here lets go in place
 
+    ab_state = dict(dry=False)                                             # ab: True while an option's verdict is judged (nothing may move)
+
     def refuse_held(code, why):
-        if held:
+        if held and not ab_state["dry"]:
             with BR.use_backend(None):
                 _ease_off(ep, pr)
         return dict(run, **refusal(code, why))
 
-    if held:                                                               # rows on the PROBED contents (the interval the probe left; its upper bound stays the prior's when the object did not hang free)
-        best, bad = base_rows(c_lo, c_hi, "probed")
+    def verdict_rows(meas):
+        """the base rows on the probed contents (None = the refusal record)"""
+        best, bad = base_rows(c_lo, c_hi, "probed", meas)
         if best is None:
             return refuse_held("base_cmd", base_refusal(bad, c_lo, c_hi)["refused"])
+        return None
 
-    def truth_part2():
+    if held and ab is None:                                                # rows on the PROBED contents (the interval the probe left; its upper bound stays the prior's when the object did not hang free)
+        r_ = verdict_rows(meas)
+        if r_ is not None:
+            return r_
+
+    def truth_part2(meas=meas, dry=False):
         nonlocal ep
         if held:
-            st = HS.admit(task, pw, c_lo, c_hi, ps, be)
+            st = HS.admit(task, pw, c_lo, c_hi, ps, be) if meas is None else HS.admit(task, pw, c_lo, c_hi, ps, be, meas=meas)
             st["hpp"] = dict(rows_covered=list(HS.ROWS_COVERED), rows_not_covered=list(HS.ROWS_NOT_COVERED), world="geom_world.point_world(set)", contents=[float(c_lo), float(c_hi)], stage="probed")
+            if meas is not None:
+                st["weigh_com"] = dict(option=run["hpp"]["weigh_com"], com_box=None if meas.com_box is None else [list(map(float, b)) for b in meas.com_box], eps_lever_N=meas.eps_lever_N,
+                                       record=meas.record)
             static_log.append(st)
             run["static"] = dict(action=st["action"], a_admit=st["a_admit"], u_nom=st["u_nom"], contents=[round(c_lo, 4), round(c_hi, 4)])
         else:
@@ -405,6 +465,8 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
             return refuse_held("hpp_recovery_not_covered", str(e)[:400])
         run["hpp"]["recovery"] = dict(programs=cover, a_recovery=a_rec, used=False, note="stored backups armed; no run-time event stops the plan in this loop (no interrupt injected, family=False)")
         segs_run, _ = hplan.segments(parts, backups=backups)
+        if dry:                                                            # ab: the verdict of this option (steps 1-4 passed), nothing has moved
+            return dict(admitted=True, a_plan=float(a_new), a_admit=float(st["a_admit"]), u_nom=st["u_nom"], a_recovery=float(a_rec))
         # 5 execute
         jg = parts["G2"]["q"][-1]
         if ep is None:
@@ -450,7 +512,67 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
         return run
 
     with BR.use_backend(None):
+        if ab is not None:
+            return _ab_part(ab, run, ep, pr, meas_of=lambda name: None if name == "prior" else pr.measured_for(name), c_lo=c_lo, c_hi=c_hi, verdict_rows=verdict_rows, truth_part2=truth_part2,
+                            ab_state=ab_state, refusal=refusal, task=task)
         return truth_part2()
+
+
+def _contents_pose(ep):
+    """the hidden contents' position in the crate frame [m] (sim truth, a record only) and the crate's z-axis tilt of the contents block [deg]."""
+    bc = ep.m.body("contents").id
+    R = ep.d.xmat[ep.obj].reshape(3, 3)
+    return np.asarray(R.T @ (ep.d.xipos[bc] - ep.d.xpos[ep.obj]), float)
+
+
+def _carry_metrics(ep, run, c0):
+    """what a carry leaves, read from the sim truth (records only): the true peak per-claw force, the peak torque utilisation, the base U flags and hover tilt, the contents drift, delivered / placement."""
+    tr, c1 = ep.track, _contents_pose(ep)
+    bm = ep.bmon.state() if getattr(ep, "bmon", None) is not None else {}
+    return dict(outcome=run.get("outcome"), refused_by=run.get("refused_by"), any_U=run.get("any_U"), viol=(tr.get("viol") or {}).get("kind"), viol_all={k: v.get("n") for k, v in (tr.get("viol_all") or {}).items()},
+                claw_Fz_max_N=float(tr["Fz_max"]), claw_cap_N=float(getattr(ep, "F_cap", float("nan"))), tau_ratio_max=float(tr["tau_ratio"]), n_sat=int(tr["n_sat"]),
+                base_flags=sorted(bm.get("flagged_ever", ())), base_hover_tilt_max_deg=float(bm.get("hover_tilt_max_deg", 0.0)), base_max_wheels_off=int(bm.get("max_off", 0)),
+                obj_tilt_max_deg=float(tr.get("obj_tilt_max", 0.0)), spill_ratio=float(tr.get("spill_ratio", 0.0)),
+                contents_drift_mm=float(1e3 * np.linalg.norm(c1 - c0)), contents_drift_xyz_mm=[round(float(1e3 * v), 3) for v in (c1 - c0)],
+                end_in_R=(run.get("carry") or {}).get("end_in_R"), placement=run.get("measured"), goal=run.get("goal"), result=run.get("result"), delivered=bool(run.get("outcome") == "carried"),
+                wall_s=run.get("wall_s"))
+
+
+def _ab_part(ab, run, ep, pr, *, meas_of, c_lo, c_hi, verdict_rows, truth_part2, ab_state, refusal, task):
+    """runs/weigh_com_ab.py: the post-probe part of run_world.  (1) every option's verdict (the same steps 1-4 as the carry, judged dry on that option's measured COM box: nothing moves); (2) the episode state after
+    the probe is restored and the plan is carried once per DISTINCT admitted a_plan with the TRUE contents (the carry of the real pipeline, same episode state); the per-carry metrics are sim truth, records only.
+    -> dict(ab=dict(options={name: verdict}, carries={key: metrics}), probe=run['probe'], hpp=...)."""
+    sn = ep.snapshot()
+    c0 = _contents_pose(ep)
+    verdicts, groups = {}, {}
+    for name in ab["options"]:
+        meas = meas_of(name)
+        v = dict(option=name, meas=None if meas is None else dict(com_box=None if meas.com_box is None else [list(map(float, b)) for b in meas.com_box], eps_lever_N=float(meas.eps_lever_N)))
+        ab_state["dry"] = True
+        try:
+            r = verdict_rows(meas)
+            if r is None:
+                r = truth_part2(meas, dry=True)
+        finally:
+            ab_state["dry"] = False
+        v.update(admitted=bool(r.get("admitted")), **({k: r[k] for k in ("a_plan", "a_admit", "u_nom", "a_recovery") if k in r}),
+                 **({} if r.get("admitted") else dict(refused_by=r.get("refused_by"), refused=str(r.get("refused"))[:300])))
+        verdicts[name] = v
+        if v["admitted"]:
+            groups.setdefault(f"a_plan={v['a_plan']:.9f}", dict(options=[], meas=meas))["options"].append(name)
+    carries = {}
+    for key, gd in groups.items():
+        ep.restore(sn)
+        t0 = time.time()
+        try:
+            r = truth_part2(gd["meas"], dry=False)
+            r["wall_s"] = round(time.time() - t0, 1)
+            carries[key] = dict(options=gd["options"], **_carry_metrics(ep, r, c0))
+        except Exception as e:                                             # noqa: BLE001 -- a crashed carry is reported (counted by the runner), never dropped
+            import traceback
+            carries[key] = dict(options=gd["options"], error=repr(e)[:300], tb=traceback.format_exc()[-1200:], wall_s=round(time.time() - t0, 1))
+    reads = [dict(rung=r.get("rung"), free=r.get("free"), claws=r.get("claws"), sides=r.get("sides")) for r in getattr(pr, "_rung_reads", [])]      # every wrench read the probe made (ladder rungs + the extra free holds)
+    return dict(outcome="ab", ab=dict(options=verdicts, carries=carries, c0_contents_pos_m=[round(float(v), 5) for v in c0], reads=reads), probe=run.get("probe"), hpp={k: v for k, v in run["hpp"].items() if k in ("probe_contents", "weigh_com", "weigh_com_fallback", "recheck_g")})
 
 
 def _crate_xy(segs):

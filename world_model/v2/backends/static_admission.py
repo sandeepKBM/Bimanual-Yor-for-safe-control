@@ -169,7 +169,7 @@ def static_cell_set(task: str, cell, gw, spec, path: AD.PathSamples, planner: st
     from world_model.v2.backends import geom_world as GW
     from world_model.v2.backends import base_route as BR
     cont = spec.contents
-    mem = CS.vertex_corner_members(task, float(cont.m_lo), float(cont.m_hi), gw)
+    mem = CS.vertex_corner_members(task, float(cont.m_lo), float(cont.m_hi), gw, meas=getattr(cont, "meas", None))      # A2: the measured COM box / claw loads of the weighing follow into every member (None = as before)
     ctx = contextlib.nullcontext() if BR.default_backend() is GW else BR.use_backend(GW)
     outs = []
     with ctx:

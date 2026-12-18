@@ -304,7 +304,7 @@ def pick_command_held(task: str, spec, poses, cmds, source: str = "measured", wo
         c0 = CS.contents_at(spec.contents, w) if is_set else spec.contents
         sc = [(BaseEnvelope(task, w, s), BT.mass_model(task, w, scene=s)) for _, s in BT.held_scenes(w, poses)]
         for cl, sh in shifts:
-            cont = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels))
+            cont = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels), c0.meas)
             for x in cmds:
                 a = accs[x]
                 fs = {"base_tip": lambda e, mm: BTIP.tip_row(BT.shift_mass_model(mm, sh), cont, poly, a), "base_torque": lambda e, mm: BM.torque_row(e.com_shifted(sh), cont, a),
@@ -382,7 +382,7 @@ def bound_inverses(task: str, spec, world=None) -> dict:
             out[f"base_open_content|{lab}"] = functools.partial(lambda g, k, w_, al, a_=0.0: BM.a_open_content_base(g, k, w=w_, alpha=al, a_lin=a_), mg, cor)
         mm0 = BT.mass_model(task, w)
         for cl, sh in shifts:
-            cont = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels))
+            cont = c0 if not np.any(sh) else OB.Contents(c0.m_lo, c0.m_hi, np.asarray(c0.P, float) + sh, dict(c0.labels), c0.meas)
             mm = BT.shift_mass_model(mm0, sh) if np.any(sh) else mm0
             out[f"base_tip|{lab}|{cl}"] = functools.partial(lambda m_, c, p, w_, al, a_=0.0: BTIP.a_tip_box(m_, c, p, w=w_, alpha=al, a_lin=a_), mm, cont, BT.polygons(task))
     return out

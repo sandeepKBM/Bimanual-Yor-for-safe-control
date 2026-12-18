@@ -96,7 +96,7 @@ class FFArmCtl(ArmCtl):
                 self.jint[k] = np.clip(self.jint[k] + self.jint_ki * dt * np.where(np.abs(e) < 0.04, e, 0.0), -self.jint_lim, self.jint_lim)
             qeR, qiR = self.qe_ref + self.jint[0], self.qi_ref + self.jint[1]
         te, ti, ok = self.fl.step(self.m, d, self.lq, self.ld, self.rq, self.rd,
-                                  qeR, self.z, qiR, self.z, pairs, bias_ego_extra=ffl, **kw)
+                                  qeR, self.qde_ref, qiR, self.qdi_ref, pairs, bias_ego_extra=ffl, **kw)
         # the right arm has no bias_extra argument: add its load as a plain torque (tau = M a + c + ff; c's own error is the same ff)
         ti = ti + ffr
         te = te  # left ff is already inside te through c

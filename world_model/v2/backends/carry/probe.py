@@ -25,7 +25,12 @@ refuse; the static verdict is already the same for all of Theta_0 -> no probe at
 After the probe: refuse = ramp the push down, let go in place (weld off, retreat); admit = set the belief, ramp to the new nominal
 feedforward and run the carry segments (carry.run_segments, stored backups) in the SAME episode.
 
-The runs (calibrate, end-to-end, one-poke ablation) are runs/probe_run.py.
+A2 (2026-12-14, ClawGuardProbe only): config().weigh_com != "prior" adds, after a ladder that ended FREE, a measurement of where the contents' weight sits (backends/carry/probe_com.py holds the
+MODEL: wrench statics of the claw reads, noise propagation, tilt / acceleration height formulas): xy = the last free rung's wrench; xy_rungs = + N_EXTRA_FREE more free holds; xy_tilt / xy_accel = + a
+tilt about the world x and y axes (<= 2.5 deg) / a horizontal acceleration along x and y (<= 0.3 m/s^2) with the claws back at the hanging pose afterwards.  Each motion is admitted first
+(_motion_ok: the claw payload row on the measured load x (1 + a / g) and the joint-torque rows on the acceleration box at the heaviest mass of the interval), and the tilt only as far as the
+lowest crate corner stays above the support (probe_com.tilt_limit).  Result: self.com (the record, summary["com"]) and self.measured() (objects.Measured for the admission).  prior = nothing of this runs.
+The runs (calibrate, end-to-end, one-poke ablation) are runs/probe_run.py (calibrate also writes CALIB "COM": the wrench-COM residuals).
 """
 from __future__ import annotations
 
@@ -45,6 +50,7 @@ from world_model.v2.core import tasks as TK
 from world_model.v2.backends.carry import carry as CR
 from world_model.v2.backends.carry import carry_cert as CC
 from world_model.v2.backends.carry import envelope as E
+from world_model.v2.backends.carry import probe_com as PC
 from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.backends.carry import thresholds as TH
@@ -83,6 +89,16 @@ _RESULTS = pathlib.Path(__file__).resolve().parents[2] / "nero" / "results"
 JUMP_FILE = _RESULTS / "probe_jump_2026-11-12" / "JUMP.json"       # MEASURED per-task max per-rung load jump of the height ladder (kstep_calib_2026-11-09, n=20/task); not a bound
 NEW_CALIB = {"poslift_ff": _RESULTS / "probe_calib_poslift_ff_2026-11-12" / "CALIB.json",          # poslift_ff: not copied into the repo (run copy under bimanual_data/contents/probe_fix_2026-11-12/)
              "claw_guard": pathlib.Path(RS.PROBE_CALIB_CLAW_GUARD)}   # MEASURED n=20/task: box_stand, pot; README next to it
+T_TILT = 0.6         # ASSUMED (A2): duration of one tilt (and of the tilt back) [s]; smoothstep, peak angular acceleration 6 theta / T^2 = 0.73 rad/s^2 at 2.5 deg
+RETURN_TOL_MM = 2.0      # ASSUMED (A2 review 4): a probe motion must bring the claw midpoint back within this [mm] ...
+RETURN_TOL_DEG = 0.5     # ASSUMED (A2 review 4): ... and the TCP frames within this [deg] of where they were, else the height is dropped (the box falls back to the xy set)
+PITCH_BOUND_DEG = 1.0    # ASSUMED (A2 review 4): bound on the pitch / roll the hanging box already has about a horizontal axis [deg]; added to every corner-clearance check
+ACC_OVERSHOOT = 0.25     # ASSUMED (A2 review 3): tracking overshoot of the commanded acceleration; the commanded peaks are ACC_MAX / (1 + ACC_OVERSHOOT), the rows admit the full ACC_MAX, and a measured peak above ACC_MAX voids the read
+T_SETTLE = 0.5      # ASSUMED (A2): settle after the tilt back [s]
+T_ACC = 1.0          # ASSUMED (A2): duration of the acceleration move [s]; smoothstep, peak acceleration 6 D / T^2 = A_CMD (D = A_CMD T^2 / 6 = 0.04 m)
+A_CMD = PC.ACC_MAX / (1.0 + ACC_OVERSHOOT)       # [m/s^2] commanded peak linear acceleration of any probe motion (by construction <= ACC_MAX when the tracking overshoot stays <= ACC_OVERSHOOT)
+N_EXTRA_FREE = 2     # ASSUMED (A2, xy_rungs): extra free holds after the ladder's free rung; each is read like a rung (same pose, same load: already admitted), the intervals are intersected
+T_EXTRA_HOLD = 0.5   # ASSUMED (A2): hold before the reads of an extra free rung [s] (>= the N_READ window)
 PL_ENV = ("PL_DZ", "PL_Z_MAX", "PL_FREE_TOL", "PL_T_HOLD", "PL_DZ_MIN", "PL_DM_FINE", "PL_FF_FREE_RATIO", "PL_FF_T_HOLD", "PL_CLAW_CALIB", "PL_JUMP_FILE")   # every env override the probe reads
 
 
@@ -131,8 +147,9 @@ def prior_contents(task):
     return lo, hi
 
 
-def interval_spec(task, c_lo, c_hi, com=None, world=None):
-    """ObjectSpec for contents mass in [c_lo, c_hi].  Tray: the total fill is known only as a total, so one mug may hold all of
+def interval_spec(task, c_lo, c_hi, com=None, world=None, meas=None):
+    """ObjectSpec for contents mass in [c_lo, c_hi].  meas (A2, objects.Measured or None): the weighing's measured COM box / claw loads (box tasks only: the COM set is the measured box clipped to
+    the interior, NOT the single-point `com` oracle); None = the whole interior, as before.  Tray: the total fill is known only as a total, so one mug may hold all of
     it: per-mug fill <= min(fill_max, total fill hi) sets the spill limit (MODEL, conservative).
     A set world (GeomWorld) has no single crate: RAISES (G2; it used to build the NOMINAL crate silently) -- use contents_specs.vertex_specs / vertex_corner_specs."""
     if world is not None:
@@ -143,11 +160,15 @@ def interval_spec(task, c_lo, c_hi, com=None, world=None):
     if com is not None and kind != "box":                                       # the boxed tasks (TaskDef.kind "box") take a point COM
         raise NotImplementedError(f"a point COM (oracle_theta) is built for the boxed tasks only, not {task!r}")
     if task == "pot":
+        if meas is not None:
+            raise NotImplementedError(f"a measured COM box (weigh_com) is built for the box only, not {task!r}")
         return SC.pot_spec(c_lo, c_hi)                       # solid puck: no spill row; the loose-lid slide limit (mu_lid_min g) is the open-content row
     if not task.startswith("tray"):
         if world is not None and getattr(world, "box_outer", None) is None:
             raise ValueError(f"interval_spec({task!r}): world {type(world).__name__} has no box_outer (no nominal stand-in for a drawn world)")
-        return OB.boxed(c_lo, c_hi, com=com, outer=None if world is None else world.box_outer)      # world: the run world's drawn crate; None = nominal
+        return OB.boxed(c_lo, c_hi, com=com, outer=None if world is None else world.box_outer, meas=meas)      # world: the run world's drawn crate; None = nominal
+    if meas is not None:
+        raise NotImplementedError(f"a measured COM box (weigh_com) is built for the box only, not {task!r}")
     n = n_cups(task)
     sp = OB.coffee_tray(n)
     sp.contents = OB.Contents(c_lo, c_hi, sp.contents.P, dict(sp.contents.labels, m=f"probe interval {c_lo:.3f}..{c_hi:.3f} kg"))
@@ -420,6 +441,7 @@ class PosLiftProbe(Probe):
                     why = "free"
                     break
                 idx += 1
+            self._after_free(why, zc)                                              # A2: the hook of the COM options (no-op here and for weigh_com = prior)
         finally:
             if zc > 0:                                      # back to the start height (ff stays at M_lo <= M in expectation)
                 t = ep.k * CR.DT
@@ -457,6 +479,10 @@ class PosLiftProbe(Probe):
 
     def _rec_extra(self, rec):
         pass
+
+    def _after_free(self, why, zc):
+        """called once after the height ladder ended with `why`, before the claws go back to the start height (zc = the commanded rise [m]).  poslift: nothing."""
+        return None
 
     def _summary_extra(self):
         return {}
@@ -681,16 +707,17 @@ def claw_cap_kg(task, world=None):
     return float(_rest_envelope(_base_key(task), world=world).F_cap / G)
 
 
-def rung_tau_u(task, L, world=None):
+def rung_tau_u(task, L, world=None, a=0.0):
     """joint-torque part only of rung_torque_u: worst over the COM set P of max_j |tau_j| / tau_lim_j at the rest pose, total mass L, lever split (MODEL;
-    the envelope's tau detail is rounded to 1e-3 Nm)."""
+    the envelope's tau detail is rounded to 1e-3 Nm).  a (A2, the COM probe motions): the acceleration box [m/s^2] the load is judged at (every corner of +-a per axis, Envelope.accel_corners); 0 = the rung's static row."""
     tk = _base_key(task)
     c = max(L - empty_mass(tk), 0.0)
     env = _rest_envelope(tk, world=world)
     best = 0.0
     for pi in OB.Contents(c, c, interval_spec(tk, *prior_contents(tk)).contents.P).pi_vertices():
-        _, det = env.u("p0", pi, np.zeros(3), "two_lever")
-        best = max(best, max(float(np.max(np.abs(np.asarray(v, float)) / env.tau_lim)) for v in det["tau"].values()))
+        for acc in env.accel_corners(a):
+            _, det = env.u("p0", pi, acc, "two_lever")
+            best = max(best, max(float(np.max(np.abs(np.asarray(v, float)) / env.tau_lim)) for v in det["tau"].values()))
     return best
 
 
@@ -854,6 +881,44 @@ def _claw_calib(task):
     return ent
 
 
+COM_EPS_LEVER = "EPS_LEVER_N"                                     # [N] MEASURED (probe_run calibrate): max |lever model at the true COM - true claw load| at the probe pose; the claw rows add it to the lever model
+COM_EPS_KEYS = ("EPS_COM_LAT", "EPS_COM_FORE")                    # the horizontal COM residuals every non-prior option needs (m, MEASURED, probe_run calibrate)
+COM_EPS_Z = dict(xy_tilt="EPS_COM_Z_TILT", xy_accel="EPS_COM_Z_ACCEL")
+
+
+def com_calib_need(opt):
+    """the CALIB "COM" keys a weigh_com option reads (prior: none)."""
+    if opt == "prior":
+        return ()
+    return COM_EPS_KEYS + (COM_EPS_LEVER,) + tuple(COM_EPS_Z[o] for o in ("xy_tilt", "xy_accel") if o == opt or opt == "all")
+
+
+def com_calib_missing(task, opt):
+    """None when the calibration holds every key the option reads; else the NAMED reason (string) why the option cannot be used.  Checked BEFORE the ladder runs (the caller falls back to `prior` and records it)."""
+    need = com_calib_need(opt)
+    if not need:
+        return None
+    try:
+        _com_calib(task, need)
+    except ValueError as e:
+        return f"weigh_com {opt!r} not usable: {e}"
+    return None
+
+
+def _com_calib(task, need=COM_EPS_KEYS):
+    """MEASURED model residuals {key: (value [m], source)} of the wrench COM estimate for `task` (CALIB "COM".per_task[task]: max over the calibration worlds of |noise-free estimate - sim truth|, probe_com module doc 2).
+    Fails closed: no file, no COM entry or a missing key raises ValueError naming the file and the key (no stand-in value)."""
+    tk = _base_key(task)
+    f = claw_calib_file(tk)                                  # merge 2026-12-17: the task's own calibration file (claw_calib_file, as _claw_calib), never another task's
+    if not f.exists():
+        raise ValueError(f"weigh_com: calibration file {f} is missing")
+    ent = (((json.loads(f.read_text()).get("COM") or {}).get("per_task")) or {}).get(tk)
+    miss = [k for k in need if not ent or not ent.get(k)]
+    if miss:
+        raise ValueError(f"weigh_com: task {task!r} (calibrated as {tk!r}) has no {miss} in the COM section of {f}; refused (calibrate it: probe_run calibrate --method claw_guard --tasks {tk})")
+    return {k: (float(ent[k]["value"]), f"MEASURED {f} COM.per_task[{tk}] n={ent[k].get('n')}") for k in need}
+
+
 def calib_step_k_claw():
     """K_STEP_CLAW [kg/mm] that sizes the height step of a CALIBRATION run only (the run measures the real value; a probe of a task never uses this).
     The pooled value of the calibration file (MEASURED, max over every calibrated task) - set PL_CLAW_CALIB to use another file."""
@@ -874,8 +939,21 @@ class ClawGuardProbe(PosLiftProbe):
     and split_position (the arms' load position along the claw axis + its interval).  The checker does not use the split yet."""
     method = "claw_guard"
 
-    def __init__(self, *a, eps_claw=None, k_step_claw=None, **k):
+    def __init__(self, *a, eps_claw=None, k_step_claw=None, weigh_com=None, frame=None, **k):
+        """weigh_com (A2): the contents-COM option (core/config.WEIGH_COM_OPTIONS); None = config().weigh_com.  "prior" changes nothing in the probe (the reads of the wrench are kept, no motion, no
+        extra hold).  frame = dict(yaw_c, yaw_hw, e_hw, o_z, c_e_z) of probe_com (module doc 3): the crate yaw the wrench axes are rotated by (the PLANNED crate yaw; 0 = world axes), its half-width,
+        the crate-pose half-widths (x, y; object axes), the claw midpoint height above the box bottom, the empty crate's COM height and the crate's outer size (lx, ly, lz; the tilt clearance); defaults:
+        0, 0, (0, 0), the world's grasp_z, the nominal crate, the world's box_outer."""
         super().__init__(*a, **k)
+        self.weigh_com = config().weigh_com if weigh_com is None else str(weigh_com)
+        if self.weigh_com not in PC.OPTIONS + ("all",) + (("calib",) if self.eps_lo == 0.0 else ()):       # "all" (runs/weigh_com_ab.py only, not a config value): every option's box from ONE probe run       # "calib": a calibration run (eps_lo = 0) measures every COM estimator (xy, tilt, accel) against the sim truth
+            raise ValueError(f"probe weigh_com {self.weigh_com!r} not in {PC.OPTIONS}")
+        self.frame_in = dict(frame or {})
+        self.com, self._wbuf, self._last_wrench, self._rung_reads, self._free_sides, self._com_box, self._opt_boxes = None, [], None, [], None, None, {}
+        if self.eps_lo != 0.0 and self.weigh_com != "prior":                 # a missing COM calibration refuses BEFORE the ladder (the run driver falls back to prior; a direct caller gets the named error)
+            miss = com_calib_missing(self.task, self.weigh_com)
+            if miss:
+                raise ValueError(miss)
         calibrating = self.eps_lo == 0.0
         cal = None if (eps_claw is not None and k_step_claw is not None) or (calibrating and k_step_claw is not None) else _claw_calib(self.task)   # raises: no entry
         if eps_claw is not None:
@@ -900,26 +978,42 @@ class ClawGuardProbe(PosLiftProbe):
         """Probe.read with the per-claw terms kept (same rng draws, same summation order -> the same total); + sim-truth per-claw loads (diagnostic)."""
         ep, m, d = self.ep, self.ep.m, self.ep.d
         mujoco.mj_forward(m, d)
-        Fz, nb, parts = 0.0, 0.0, {}
+        Fz, nb, parts, wr = 0.0, 0.0, {}, {}
         for s in CR.SIDES:
             dofs = ep.dofs[s]
             jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
             mujoco.mj_jacSite(m, d, jp, jr, ep.site[s])
-            Pz = np.linalg.pinv(np.vstack([jp[:, dofs], jr[:, dofs]]).T)[2]
+            Pinv = np.linalg.pinv(np.vstack([jp[:, dofs], jr[:, dofs]]).T)       # (6, 7): wrench [F; M] at the TCP site from joint torques (A2: the whole matrix is kept; row 2 = the old Pz)
+            Pz = Pinv[2]
             r = self.tau[s] - d.qfrc_bias[dofs]
+            r = self._read_torque(s, dofs, r)
             if self.noise:
                 r = r + self.rng.uniform(-TAU_NOISE, TAU_NOISE, size=7)
             f, b = float(Pz @ r), float(np.abs(Pz).sum()) * TAU_NOISE
             Fz += f
             nb += b
             parts[s] = (f / G, b / G)
+            wr[s] = dict(w=Pinv @ r, b=np.abs(Pinv).sum(1) * TAU_NOISE, p=d.site_xpos[ep.site[s]].copy())
         self._buf.append((parts, dict(self._truth_now)))
+        self._wbuf.append(wr)
         return Fz / G, nb / G
+
+    def _read_torque(self, s, dofs, r):
+        """the joint torque the wrench read uses: tau - bias as is, and inside an acceleration window (self._inertial) also minus the arm's own inertial torque M_aa(q) qdd (MODEL: the arm's own 7x7
+        joint-space inertia block, qdd = the encoder velocity change of the step; coupling to the base, lift and the other arm left out)."""
+        if not getattr(self, "_inertial", False):
+            return r
+        m, d = self.ep.m, self.ep.d
+        Mf = np.zeros((m.nv, m.nv))
+        mujoco.mj_fullM(m, Mf, d.qM)
+        return r - Mf[np.ix_(dofs, dofs)] @ self._qacc[s]
 
     def _consume(self):
         buf, self._buf = self._buf, []
+        wbuf, self._wbuf = self._wbuf, []
         if not buf:
             return self._last_sides
+        self._last_wrench = [dict(w=np.mean([x[s]["w"] for x in wbuf], 0), b=np.max([x[s]["b"] for x in wbuf], 0), p=np.mean([x[s]["p"] for x in wbuf], 0)) for s in CR.SIDES]
         self._last_sides = dict(L={s: float(np.mean([p[s][0] for p, _ in buf])) for s in CR.SIDES},
                                 nb={s: float(max(p[s][1] for p, _ in buf)) for s in CR.SIDES},
                                 truth={s: float(np.mean([t[s] for _, t in buf])) for s in CR.SIDES})
@@ -963,6 +1057,7 @@ class ClawGuardProbe(PosLiftProbe):
         sd = self._last_sides
         if sd is None:
             return
+        self._rung_reads.append(dict(claws=self._last_wrench, free=bool(rec.get("free")), sides={k: dict(v) for k, v in sd.items() if k in ("L", "nb", "truth")}, rung=len(self.rungs)))
         rec["claw"] = dict(L={s: round(v, 4) for s, v in sd["L"].items()}, nb={s: round(v, 4) for s, v in sd["nb"].items()},
                            truth={s: round(v, 4) for s, v in sd["truth"].items()},
                            u_claw=None if self._last_u is None else round(self._last_u[0], 4), u_tau=None if self._last_u is None else round(self._last_u[1], 4),
@@ -978,12 +1073,481 @@ class ClawGuardProbe(PosLiftProbe):
         ax = (pl - pr) / np.linalg.norm(pl - pr)
         return round(float(np.dot(com - 0.5 * (pl + pr), ax)), 5)
 
+    # ---- A2: where the contents' weight sits (probe_com), from the reads of the free rung
+    def _frame(self):
+        """the frame of probe_com module doc 3: the caller's frame= (the PLAN and measured geometry: hpp_carry.com_frame) over zero defaults.  o_z (claw height above the box bottom), c_e_z (empty crate
+        COM height) and box_outer have NO default from the sim world in a run (review 12-15: sim truth is no decision input): a missing one is NaN / None and the height step is skipped.  A calibration
+        run (eps_lo = 0) takes them from its own sim world, which is the geometry it measures against."""
+        fr = dict(yaw_c=0.0, yaw_hw=0.0, e_hw=(0.0, 0.0), e_hz=0.0, o_z=float("nan"), c_e_z=float("nan"), box_outer=None)
+        if self.eps_lo == 0.0:
+            w = getattr(self.ep, "world", None)
+            try:
+                fr["c_e_z"] = float(interval_spec(self.task, *prior_contents(self.task), world=w if getattr(w, "box_outer", None) is not None else None).empty_com[2])
+            except (ValueError, NotImplementedError):
+                pass
+            fr["o_z"] = float(getattr(w, "grasp_z", float("nan")))
+            fr["box_outer"] = None if getattr(w, "box_outer", None) is None else tuple(float(v) for v in w.box_outer)
+        fr.update(self.frame_in)
+        return fr
+
+    def _com_eps(self, need=COM_EPS_KEYS):
+        """{key: (value, source)}; a calibration run (eps_lo = 0) measures them: 0."""
+        if self.eps_lo == 0.0:
+            return {k: (0.0, "0 (eps_lo = 0: calibration run)") for k in need}
+        return _com_calib(self.task, need)
+
+    def _free_reads(self):
+        return [r for r in self._rung_reads if r["free"] and r["claws"] is not None]
+
+    def _hold_read(self, hold_s=T_EXTRA_HOLD):
+        """hold `hold_s`, read the last N_READ steps: -> dict(claws=mean wrench per claw, sides=dict(L, nb) per claw [kg]).  Does not touch the ladder's rung records."""
+        ep = self.ep
+        nh = int(round(hold_s / CR.DT))
+        self._buf, self._wbuf = [], []
+        for i in range(nh):
+            ep._step()
+            if i >= nh - N_READ:
+                self.read()
+        sd = self._consume()
+        return dict(claws=self._last_wrench, sides={k: dict(v) for k, v in sd.items() if k in ("L", "nb", "truth")})
+
+    def _extra_free_reads(self):
+        """xy_rungs: N_EXTRA_FREE more free holds at the free rung's pose (the load is the admitted one), each read as a rung; the claws do not move."""
+        for _ in range(N_EXTRA_FREE):
+            r = self._hold_read()
+            self._rung_reads.append(dict(claws=r["claws"], free=True, sides=r["sides"], rung=len(self.rungs), extra=True))
+
+    def _xy_option(self, reads, fr, eps, M_iv, m_e):
+        """the xy estimate of the contents COM from the free reads `reads` (probe_com doc 1-4): -> dict(ok, tots, xi, yi, cxy, reason).  No state is changed."""
+        tots = [PC.total_com(r["claws"], fr["yaw_c"], eps["EPS_COM_LAT"][0], eps["EPS_COM_FORE"][0], yaw_hw=fr["yaw_hw"]) for r in reads]
+        if any(t is None for t in tots):
+            return dict(ok=False, tots=tots, reason="a read has no positive vertical force (Fz - bound <= 0)")
+        xi, yi = PC.intersect([t["x_iv"] for t in tots]), PC.intersect([t["y_iv"] for t in tots])
+        if xi is None or yi is None:
+            return dict(ok=False, tots=tots, reason="the intervals of the free reads do not intersect: the noise or residual model does not hold; no measurement is used")
+        cxy = PC.contents_xy(dict(x_iv=xi, y_iv=yi), M_iv, m_e, tuple(fr["e_hw"]))
+        if cxy is None:
+            return dict(ok=False, tots=tots, xi=xi, yi=yi, reason=f"the lower mass bound {M_iv[0]:.4f} kg is not above the empty crate {m_e:.4f} kg: the contents mass may be 0, no COM box")
+        return dict(ok=True, tots=tots, xi=xi, yi=yi, cxy=cxy)
+
+    def _after_free(self, why, zc):
+        """A2 (weigh_com != prior): after the ladder ended FREE, the COM set from the wrench statics of the free read(s) (xy: the last free rung; xy_rungs: it and N_EXTRA_FREE more free holds, intervals
+        intersected).  xy_tilt / xy_accel add the height from a probe motion (run AFTER the xy estimate, with the claws back at the hanging pose when it ends).  Not free (the object rests on the counter:
+        no statics) or the mass interval reaching the empty crate: no COM box (the admission keeps the whole interior).  self.com = the record, self.measured() the object for the admission.
+        weigh_com "all" (runs/weigh_com_ab.py): ONE probe run records every option's box (xy, xy_rungs, xy_tilt, xy_accel: self._opt_boxes, measured_for(name)); the primary record / box is xy."""
+        self.com, self._opt_boxes = None, {}
+        opt = self.weigh_com
+        if opt == "prior":
+            return
+        rec = dict(method=opt, box=None, tags=dict(
+            statics="MODEL probe_com module doc 1 (object hanging free, vertical gravity); sampled over the reads of this run, not a proof",
+            noise=f"MODEL of ASSUMED TAU_NOISE +-{TAU_NOISE} Nm per joint, worst case propagated",
+            residual="MEASURED EPS_COM_* (calibration, max over n, not a bound)", empty="ASSUMED box empty mass and COM (core/tasks.py, objects.boxed), symmetric crate: empty COM xy = 0",
+            no_slide="ASSUMED: the contents do not slide during the carry",
+            motions=f"ASSUMED tilt <= {PC.TILT_MAX_DEG} deg, acceleration <= {PC.ACC_MAX} m/s^2 (user-listed 2026-12-14); T_TILT {T_TILT} s, T_ACC {T_ACC} s, clearance margin {PC.CLEAR_MARGIN_M} m, tilt >= {PC.TILT_MIN_DEG} deg"))
+        self.com = rec
+        if why != "free":
+            rec["reason"] = f"the ladder ended with {why!r}, not free: the object rests (partly) on the counter, the arms' wrench is not the object's weight"
+            return
+        reads = self._free_reads()
+        if not reads:
+            rec["reason"] = "no free rung with a wrench read"
+            return
+        sides_last = reads[-1]["sides"]
+        eps = self._com_eps()
+        fr = self._frame()
+        reads_pre = list(reads)
+        if opt in ("xy_rungs", "all"):
+            self._extra_free_reads()
+        reads_post = self._free_reads()
+        rec["eps"] = {k: dict(value=v[0], src=v[1]) for k, v in eps.items()}
+        rec["frame"] = {k: (list(v) if isinstance(v, tuple) else v) for k, v in fr.items()}
+        M_iv = (float(self.M_lo), float(self.M_hi))
+        m_e = empty_mass(self.task)
+        rec["M_iv"], rec["m_empty"] = list(M_iv), m_e
+        primary = self._xy_option(reads_post if opt == "xy_rungs" else reads_pre, fr, eps, M_iv, m_e)       # the option's own xy estimate ("all": the xy option's)
+        rec["n_reads"] = len(reads_post if opt == "xy_rungs" else reads_pre)
+        tots = [t for t in primary["tots"] if t is not None]
+        if tots:
+            rec["point_world"] = [round(float(v), 6) for v in tots[-1]["point_world"]]
+            rec["sim_truth_diag"] = self._com_truth_diag(reads[-1]["claws"], tots[-1]["point_world"])
+            if self.eps_lo == 0.0:                                                                  # calibration only: the lever-model residual of the claw loads at the probe pose (sim truth, diagnostic)
+                rec["lever"] = self._lever_residual(sides_last)
+        if not primary["ok"]:
+            rec["reason"] = primary["reason"]
+            return
+        xi, yi = primary["xi"], primary["yi"]
+        rec["total_com_iv"] = dict(x=[round(v, 6) for v in xi], y=[round(v, 6) for v in yi])
+        rec["noise_halfwidth_m"] = dict(x=round(float(np.mean([0.5 * (t["x_noise_iv"][1] - t["x_noise_iv"][0]) for t in tots])), 6), y=round(float(np.mean([0.5 * (t["y_noise_iv"][1] - t["y_noise_iv"][0]) for t in tots])), 6))
+        self._free_sides = sides_last                              # the claw loads the motions are admitted on: set only now, after the COM step succeeded (review 6)
+        z_by = {}
+        if opt in ("xy_tilt", "xy_accel", "calib", "all"):
+            try:
+                h = rec["height"] = self._height(opt, zc, fr) if np.isfinite(fr["o_z"]) and np.isfinite(fr["c_e_z"]) else dict(status="skipped", z_total_iv=None, reason="no planned claw height o_z / empty-crate COM height c_e_z in the frame (no sim-truth default in a run)")
+            except Exception as e:                                       # noqa: BLE001 -- the xy box stays valid (no height information); the failure is recorded, never hidden
+                import traceback
+                h = rec["height"] = dict(error=repr(e), tb=traceback.format_exc()[-800:], z_total_iv=None)
+            for kind, key in (("tilt", "xy_tilt"), ("accel", "xy_accel")):
+                zt = (h.get("z_by_kind") or {}).get(kind)
+                z_by[key] = None if zt is None else PC.contents_z(tuple(zt), fr["o_z"], M_iv, m_e, fr["c_e_z"], float(fr.get("e_hz", 0.0)))
+            if opt in ("xy_tilt", "xy_accel"):
+                h["z_contents_iv"] = None if z_by.get(opt) is None else [round(v, 6) for v in z_by[opt]]
+        box_of = lambda cxy, z_iv: PC.com_box(cxy[0], cxy[1], z_iv)
+        xy_pre = primary if opt != "xy_rungs" else self._xy_option(reads_pre, fr, eps, M_iv, m_e)
+        boxes = {}
+        if opt == "all":
+            xy_post = self._xy_option(reads_post, fr, eps, M_iv, m_e)
+            boxes["xy"] = box_of(xy_pre["cxy"], None)
+            boxes["xy_rungs"] = box_of(xy_post["cxy"], None) if xy_post["ok"] else None
+            for key in ("xy_tilt", "xy_accel"):
+                boxes[key] = box_of(xy_pre["cxy"], z_by.get(key))
+            rec["options"] = {k: None if b is None else dict(box=[[None if not np.isfinite(v) else round(float(v), 6) for v in bb] for bb in b], widths_m=[None if not np.isfinite(v) else round(float(v), 6) for v in PC.widths(b)])
+                              for k, b in boxes.items()}
+            if not xy_post["ok"]:
+                rec["options_reason"] = dict(xy_rungs=xy_post["reason"])
+            box = boxes["xy"]
+            cxy, z_iv = xy_pre["cxy"], None
+        else:
+            cxy = primary["cxy"]
+            z_iv = z_by.get(opt)
+            box = box_of(cxy, z_iv)
+            boxes[opt if opt != "calib" else "xy"] = box
+        rec["contents_iv"] = dict(x=[round(v, 6) for v in cxy[0]], y=[round(v, 6) for v in cxy[1]], z=None if z_iv is None else [round(v, 6) for v in z_iv])
+        rec["box"] = [[None if not np.isfinite(v) else round(v, 6) for v in b] for b in box]
+        rec["widths_m"] = [None if not np.isfinite(v) else round(v, 6) for v in PC.widths(box)]
+        self._com_box = box
+        self._opt_boxes = {k: b for k, b in boxes.items() if b is not None}
+
+    def _lever_residual(self, sides):
+        """SIM TRUTH, calibration only: the checker's lever model of the per-claw static load [N] at the TRUE contents COM (the rest envelope the rungs use, path p0, a = 0) minus the true claw load at the last
+        free rung: dict(model_N, truth_N, resid_N = max over the claws of |model - truth|).  The claw rows add the max over the calibration worlds (EPS_LEVER_N) to the lever model on the measured COM set."""
+        ep = self.ep
+        bc = ep.m.body("contents").id
+        R = ep.d.xmat[ep.obj].reshape(3, 3)
+        c = R.T @ (ep.d.xipos[bc] - ep.d.xpos[ep.obj])
+        mc = float(ep.m.body_mass[bc])
+        env = _rest_envelope(self.task, world=getattr(ep, "world", None))
+        _, det = env.u("p0", np.r_[mc, mc * c], np.zeros(3), "two_lever")
+        model = {s: float(det["Fz"][s]) for s in CR.SIDES}
+        truth = {s: float(sides["truth"][s]) * G for s in CR.SIDES}
+        return dict(model_N=model, truth_N=truth, resid_N=round(max(abs(model[s] - truth[s]) for s in CR.SIDES), 4),
+                    note="diagnostic: sim truth (the true contents COM and claw loads), never a decision input")
+
+    def _com_truth_diag(self, claws, point_world):
+        """SIM TRUTH (diagnostic, never a decision input): the total COM of the carried bodies minus the claw midpoint of the read, world axes, in the claw axes (lat = + toward the left claw, fore), and the
+        error of the wrench point estimate (world x, y) in those axes.  Called at the end of the free hold (nothing has moved since the read)."""
+        ep = self.ep
+        mujoco.mj_forward(ep.m, ep.d)
+        ms = np.array([ep.m.body_mass[b] for b in ep.carried])
+        com = (ms[:, None] * np.array([ep.d.xipos[b] for b in ep.carried])).sum(0) / ms.sum()
+        d = com - PC.midpoint(claws)
+        a, f = PC.axes(claws[0]["p"], claws[1]["p"])
+        err = np.array([point_world[0] - d[0], point_world[1] - d[1], 0.0])
+        return dict(total_world=[round(float(v), 6) for v in d], lat=round(float(a @ d), 6), fore=round(float(f @ d), 6), err_lat=round(float(a @ err), 6), err_fore=round(float(f @ err), 6),
+                    note="diagnostic: sim truth, never a decision input")
+
+    # ---- the height probe motions (probe_com module doc 5, 6)
+    def _q_cmd(self):
+        """the commanded joint vectors of both arms now (the end of the last registered path, else the start pose)."""
+        ep = self.ep
+        return {s: np.asarray(ep.paths[s][-1][2][-1] if ep.paths[s] else ep.q0[s], float).copy() for s in CR.SIDES}
+
+    def _pose_envelope(self, qs, R_w, fr):
+        """Envelope of the rest envelope's object / arms at ANOTHER pose (key "m"): the arms at joint vectors `qs` (the end of a probe motion, from the registered path), the carried body rotated by the world
+        rotation R_w about the claw midpoint (identity for a translation).  MODEL: the arm model frame = the world frame rotated about z by the base yaw psi (read off the claw axis of the rest envelope vs the
+        sim's TCP sites, encoders); o = the midpoint of the model TCPs minus R_a (0, 0, o_z); R0 = R_a R0_rest.  Returns the Envelope (copy of the rest one: same limits, spec, sides)."""
+        import copy
+        from world_model.v2.backends import hpp_static as HS
+        from world_model.v2.backends import payload_envelope as PE
+        env0 = _rest_envelope(self.task, world=getattr(getattr(self, "ep", None), "world", None))
+        cap = dict(PE.caps()["pot"], q={"m": {s: [float(v) for v in qs[s]] for s in CR.SIDES}}, sides=list(CR.SIDES), planner="hpp")
+        arms = E.Arms(cap, model=HS._arm_model())
+        va = env0.arms.terms[("p0", "left")]["p"] - env0.arms.terms[("p0", "right")]["p"]
+        mujoco.mj_forward(self.ep.m, self.ep.d)
+        vw = self.ep.d.site_xpos[self.ep.site["left"]] - self.ep.d.site_xpos[self.ep.site["right"]]
+        psi = float(np.arctan2(vw[1], vw[0]) - np.arctan2(va[1], va[0]))
+        Rz = lambda t: np.array([[np.cos(t), -np.sin(t), 0.0], [np.sin(t), np.cos(t), 0.0], [0.0, 0.0, 1.0]])
+        R_a = Rz(-psi) @ np.asarray(R_w, float) @ Rz(psi)
+        mid = 0.5 * (arms.terms[("m", "left")]["p"] + arms.terms[("m", "right")]["p"])
+        env = copy.copy(env0)
+        env.arms = arms
+        env.R0 = R_a @ env0.R0
+        env.c0 = env.R0 @ env0.spec.empty_com
+        env.o0 = mid - R_a @ np.array([0.0, 0.0, float(fr["o_z"])])
+        env.offsets = {"m": np.zeros(3)}
+        env.psi_arm_world = psi
+        return env
+
+    def _motion_ok(self, env, a_box, kind):
+        """the motion's own admission, BEFORE it runs, at the pose it ends in (review 3): the joint-torque and claw rows of the lever model (Envelope.worst, mode two_lever, with the load shift between the
+        claws and the MEASURED EPS_LEVER_N) at the heaviest mass of the CURRENT interval (M_hi) on the prior COM set, on the acceleration box a_box (every corner of +-a_box per axis), at the pose `env`
+        (the end of the smoothstep path, where the displacement / tilt is largest; poses in between are not judged: sampled), AND the claws' measured static load (read + EPS_CLAW + noise bound)
+        x (1 + a_box / g) against the per-claw limit; both <= U_ADMIT.  -> (ok, dict)."""
+        sd = self._free_sides
+        c = max(self.M_hi - empty_mass(self.task), 0.0)
+        P = interval_spec(self.task, *prior_contents(self.task)).contents.P
+        eps = self._com_eps((COM_EPS_LEVER,))[COM_EPS_LEVER][0]
+        cont = OB.Contents(c, c, P, {}, OB.Measured(eps_lever_N=float(eps)))
+        u_m, det = env.worst(cont, ["m"], a_box, "two_lever")
+        u_c = max((sd["L"][s] + self.eps_claw + sd["nb"][s]) for s in CR.SIDES) * (1.0 + a_box / G) / self.cap_kg
+        u = max(float(u_m), u_c)
+        return bool(u <= E.U_ADMIT), dict(kind=kind, a_box=round(float(a_box), 4), u=round(u, 4), u_model_at_pose=round(float(u_m), 4), u_claw_read=round(u_c, 4), eps_lever_N=eps)
+
+    def _drop_paths(self, n_path_log):
+        """take back the path just registered on both arms (a motion that was not admitted / is not reachable)."""
+        for s in CR.SIDES:
+            self.ep.paths[s].pop()
+        del self.ep.path_log[n_path_log:]
+
+    def _com_z_truth(self, claws):
+        """SIM TRUTH (diagnostic): total COM height minus the claw midpoint height [m] now."""
+        ep = self.ep
+        mujoco.mj_forward(ep.m, ep.d)
+        ms = np.array([ep.m.body_mass[b] for b in ep.carried])
+        z = float((ms * np.array([ep.d.xipos[b][2] for b in ep.carried])).sum() / ms.sum())
+        return z - float(PC.midpoint(claws)[2])
+
+    def _height(self, opt, zc, fr):
+        """the probe motion(s) of the option (xy_tilt: tilts about the world x and y axes; xy_accel: accelerations along x and y; calib / all: both, each kind recorded alone), each admitted first (_motion_ok);
+        the box hangs free at the ladder's pose and returns to it.  -> dict(tilt=..., accel=..., z_by_kind = {kind: the intersection of the kind's axes' intervals of the TOTAL COM height above the claw
+        midpoint, or None}, z_total_iv = the selected option's (xy_tilt: tilt, xy_accel: accel; calib / all: None), gate_failed = the kinds whose motion did not return / overshot: that kind gives no height)."""
+        self._zc_now, self._extra_lift = float(zc), 0.0
+        out, ivs = {}, {}
+        try:
+            for kind, keys, fn in (("tilt", ("xy_tilt", "calib", "all"), self._tilt_height), ("accel", ("xy_accel", "calib", "all"), self._accel_height)):
+                if opt not in keys:
+                    continue
+                ez = self._com_eps((COM_EPS_Z[{"tilt": "xy_tilt", "accel": "xy_accel"}[kind]],))
+                eps_z = list(ez.values())[0]
+                per = {ax: fn(ax, fr, eps_z[0]) for ax in ("x", "y")}
+                errs = [m["err_z_m"] for m in per.values() if m.get("err_z_m") is not None]
+                out[kind] = dict(per, eps_z=dict(value=eps_z[0], src=eps_z[1]), **({} if not errs else dict(err_z_m=max(errs, key=abs))))
+                ivs[kind] = [m["z_total_iv"] for m in per.values() if m.get("z_total_iv") is not None]
+        finally:
+            if self._extra_lift > 0.0:                                              # the lift for the tilt clearance: back to the ladder's height (run() lowers by zc only)
+                self._move(-self._extra_lift)
+                self._extra_lift = 0.0
+        bad = [f"{k}/{ax}: {m.get('status')}" for k, d in out.items() if isinstance(d, dict) for ax, m in d.items() if isinstance(m, dict) and m.get("status") in ("no_return", "overshoot")]
+        bad_kinds = {b.split("/")[0] for b in bad}
+        if bad:                                                                     # a motion that did not return / overshot: that kind gives no height, the box falls back to the xy set (review 4)
+            out["gate_failed"] = bad
+        z_by = {}
+        for kind, iv in ivs.items():
+            z = None if (kind in bad_kinds or not iv) else PC.intersect([tuple(v) for v in iv])
+            if iv and z is None and kind not in bad_kinds:
+                out["note"] = "the height intervals of the motions do not intersect: no height used"
+            z_by[kind] = None if z is None else [round(float(v), 6) for v in z]
+        out["z_by_kind"] = z_by
+        sel = {"xy_tilt": "tilt", "xy_accel": "accel"}.get(opt)
+        out["z_total_iv"] = None if sel is None else z_by.get(sel)
+        return out
+
+    def _add_motion(self, kind, T, delta=None, tilt=None):
+        """register the motion's path on both arms from now (nothing steps yet) -> (ok, qs_end, n_log0): ok False when the IK left the path unreachable (track path_unreachable rose)."""
+        ep = self.ep
+        n_log0, unreach0 = len(ep.path_log), ep.track.get("path_unreachable", 0)
+        t = ep.k * CR.DT
+        for s in CR.SIDES:
+            ep._add_path(s, t, t + T, delta, tilt=tilt)
+        return ep.track.get("path_unreachable", 0) == unreach0, self._q_cmd(), n_log0
+
+    def _tilt_height(self, axis, fr, eps_z):
+        """tilt the carried body by theta about the world `axis` through the claw midpoint O (both claws rotate rigidly about O), read, tilt back.  theta = the largest of at most TILT_MAX_DEG that keeps the lowest
+        box corner above the support (probe_com.tilt_limit: the UPPER crate size, the planned yaw +- its half-width, the crate-pose half-widths, the crate z half-width, an existing pitch of PITCH_BOUND_DEG;
+        extra lift up to Z_MAX if that is needed); < TILT_MIN_DEG, no admission at the tilted pose, or an unreachable path: not run.  The duration T_TILT is stretched until the linear acceleration of the
+        farthest box point (6 theta / T^2 + (1.5 theta / T)^2) r stays <= A_CMD.  After the tilt back the claw midpoint and TCP frames must be within RETURN_TOL_MM / RETURN_TOL_DEG of the start, else the
+        read is not used (status no_return)."""
+        ep = self.ep
+        rec = dict(axis=axis, status="skipped")
+        box = fr.get("box_outer")
+        if box is None or not np.isfinite(fr["o_z"]):
+            rec["reason"] = "no crate size / claw height for the clearance check (the plan's geometry)"
+            return rec
+        psi, yhw = float(fr["yaw_c"]), float(fr.get("yaw_hw", 0.0))
+        hw = max(fr["e_hw"]) if fr["e_hw"] else 0.0
+        e_hz = float(fr.get("e_hz", 0.0))
+        lx, ly = 0.5 * float(box[0]), 0.5 * float(box[1])
+        sn, cs = abs(np.sin(psi)) + yhw, abs(np.cos(psi)) + yhw                      # |sin|, |cos| of the yaw anywhere in +-yaw_hw (MODEL: |d sin| <= |d psi|)
+        corner = (lx * sn + ly * cs) if axis == "x" else (lx * cs + ly * sn)
+        corner += hw
+        rise = self._claw_z() - self._z_rest - e_hz                                  # the crate-pose z half-width: the box bottom may be that much lower than the plan says
+        th = PC.tilt_limit(rise, corner, PC.TILT_MAX_DEG, z_c=fr["o_z"], pitch_deg=PITCH_BOUND_DEG)
+        if th < PC.TILT_MAX_DEG - 1e-9:                                              # lift further (within the probe's own hard cap Z_MAX) so that the full tilt fits
+            th_full = np.radians(PC.TILT_MAX_DEG + PITCH_BOUND_DEG)
+            need = fr["o_z"] * (1.0 - np.cos(th_full)) + corner * np.sin(th_full) + PC.CLEAR_MARGIN_M - rise
+            extra = float(min(max(need, 0.0), Z_MAX - self._zc_now))
+            if extra > 1e-6:
+                self._move(extra)
+                self._zc_now += extra
+                self._extra_lift += extra
+                rise = self._claw_z() - self._z_rest - e_hz
+                th = PC.tilt_limit(rise, corner, PC.TILT_MAX_DEG, z_c=fr["o_z"], pitch_deg=PITCH_BOUND_DEG)
+        rec.update(rise_mm=round(1e3 * rise, 3), corner_m=round(float(corner), 4), theta_deg=round(th, 4), pitch_bound_deg=PITCH_BOUND_DEG)
+        if th < PC.TILT_MIN_DEG:
+            rec["reason"] = f"the clearance leaves {th:.2f} deg < {PC.TILT_MIN_DEG} deg"
+            return rec
+        theta = np.radians(th)
+        r_far = float(np.sqrt(lx ** 2 + ly ** 2 + max(fr["o_z"], float(box[2]) - fr["o_z"]) ** 2))             # farthest box point from the pivot (claw midpoint): half diagonal and the larger vertical extent
+        T = T_TILT
+        while (6.0 * theta / T ** 2 + (1.5 * theta / T) ** 2) * r_far > A_CMD:
+            T *= 1.15
+        a_lin = (6.0 * theta / T ** 2 + (1.5 * theta / T) ** 2) * r_far
+        base = self._hold_read()
+        O = PC.midpoint(base["claws"])
+        truth_z = self._com_z_truth(base["claws"])
+        ax = np.array([1.0, 0.0, 0.0]) if axis == "x" else np.array([0.0, 1.0, 0.0])
+        R_base, mid0 = self._tcp_R(), self._mid()
+        ok_path, qs, n0 = self._add_motion("tilt", T, tilt=(ax, theta, O))
+        K = np.array([[0.0, -ax[2], ax[1]], [ax[2], 0.0, -ax[0]], [-ax[1], ax[0], 0.0]])
+        R_w = np.eye(3) + np.sin(theta) * K + (1.0 - np.cos(theta)) * (K @ K)
+        env = self._pose_envelope(qs, R_w, fr) if ok_path else None
+        ok, row = (False, dict(reason="path unreachable")) if env is None else self._motion_ok(env, a_lin, "tilt")
+        row.update(T_s=round(T, 3), a_lin_peak=round(float(a_lin), 4), r_far_m=round(r_far, 4))
+        rec["admission"] = row
+        if not ok:
+            self._drop_paths(n0)
+            rec["reason"] = "the tilted pose is unreachable" if not ok_path else "the motion's rows do not pass at the tilted pose on the current interval"
+            return rec
+        for sgn in (1.0, -1.0):
+            if sgn < 0:
+                t = ep.k * CR.DT
+                for s in CR.SIDES:
+                    ep._add_path(s, t, t + T, tilt=(ax, -theta, O))
+            for _ in range(int(round((T + (0.0 if sgn > 0 else T_SETTLE)) / CR.DT))):          # the way back is followed by a settle
+                ep._step()
+            if sgn > 0:
+                tilted = self._hold_read()
+                th_meas = self._tilt_angle(R_base, self._tcp_R(), ax)                       # the tilt actually reached, from the encoders (forward kinematics of both TCP frames)
+        rec["theta_cmd_deg"], rec["theta_meas_deg"] = round(float(th), 4), round(float(np.degrees(th_meas)), 4)
+        iv = PC.height_tilt(base, tilted, th_meas, axis, eps_z)
+        pt = PC.height_tilt(base, tilted, th_meas, axis, 0.0, point=True)                  # diagnostic only: the same reads, noise bound removed
+        rec["return_mm"] = round(1e3 * float(np.linalg.norm(self._mid() - mid0)), 3)
+        rec["return_deg"] = round(float(np.degrees(abs(self._tilt_angle(R_base, self._tcp_R(), ax)))), 3)
+        rec.update(status="ok", z_total_iv=None if iv is None else [round(float(v), 6) for v in iv], sim_truth_z_m=round(truth_z, 6))
+        if pt is not None:
+            rec["err_z_m"] = round(float(0.5 * (pt[0] + pt[1]) - truth_z), 6)               # diagnostic: the noise-free estimate minus the sim truth (the model error the CALIB EPS_COM_Z_TILT measures)
+        if rec["return_mm"] > RETURN_TOL_MM or rec["return_deg"] > RETURN_TOL_DEG:
+            rec.update(status="no_return", z_total_iv=None, reason=f"the claws did not return: {rec['return_mm']} mm / {rec['return_deg']} deg > {RETURN_TOL_MM} mm / {RETURN_TOL_DEG} deg")
+        return rec
+
+    def _mid(self):
+        """claw midpoint (world) from the encoders (forward kinematics)."""
+        mujoco.mj_forward(self.ep.m, self.ep.d)
+        return np.mean([self.ep.d.site_xpos[self.ep.site[s]] for s in CR.SIDES], axis=0)
+
+    def _tcp_R(self):
+        mujoco.mj_forward(self.ep.m, self.ep.d)
+        return [self.ep.d.site_xmat[self.ep.site[s]].reshape(3, 3).copy() for s in CR.SIDES]
+
+    @staticmethod
+    def _tilt_angle(R0, R1, ax):
+        """signed rotation [rad] about the unit world axis `ax` between two sets of TCP frames (mean over the claws; MODEL: a rigid tilt about `ax`, so each relative rotation is a rotation about it)."""
+        th = []
+        for a, b in zip(R0, R1):
+            Rr = b @ a.T
+            ang = float(np.arccos(np.clip(0.5 * (np.trace(Rr) - 1.0), -1.0, 1.0)))
+            v = np.array([Rr[2, 1] - Rr[1, 2], Rr[0, 2] - Rr[2, 0], Rr[1, 0] - Rr[0, 1]])
+            th.append(ang * (1.0 if float(v @ ax) >= 0 else -1.0))
+        return float(np.mean(th))
+
+    def _accel_height(self, axis, fr, eps_z):
+        """translate both claws along the world `axis` by D = A_CMD T_ACC^2 / 6 over T_ACC (smoothstep: commanded peak acceleration A_CMD = ACC_MAX / (1 + ACC_OVERSHOOT), + at the start, - at the end), read the
+        first and the last N_READ steps (mean acceleration of the claw midpoint from the encoders, the arm's own inertial torque removed), return.  Not run when the crate would touch the support during the move
+        (the corner drop of an existing pitch of PITCH_BOUND_DEG on the planned geometry), when the end pose is unreachable or its rows (judged AT the displaced pose) do not pass.  The read is voided
+        when the measured peak acceleration of the midpoint exceeds ACC_MAX (overshoot), and the height is dropped when the claws do not return within RETURN_TOL_MM."""
+        ep = self.ep
+        rec = dict(axis=axis, status="skipped", a_peak_cmd=round(A_CMD, 4))
+        box = fr.get("box_outer")
+        if box is None or not np.isfinite(fr["o_z"]):
+            rec["reason"] = "no crate size / claw height for the clearance check (the plan's geometry)"
+            return rec
+        lx, ly = 0.5 * float(box[0]), 0.5 * float(box[1])
+        p = np.radians(PITCH_BOUND_DEG)
+        drop = fr["o_z"] * (1.0 - np.cos(p)) + (float(np.hypot(lx, ly)) + (max(fr["e_hw"]) if fr["e_hw"] else 0.0) + 0.0) * np.sin(p)
+        rise = self._claw_z() - self._z_rest - float(fr.get("e_hz", 0.0))
+        rec.update(rise_mm=round(1e3 * rise, 3), pitch_drop_mm=round(1e3 * float(drop), 3))
+        if rise - PC.CLEAR_MARGIN_M < drop:
+            rec["reason"] = "the box may touch the support during the move (existing pitch bound)"
+            return rec
+        D = A_CMD * T_ACC ** 2 / 6.0
+        e = np.array([1.0, 0.0, 0.0]) if axis == "x" else np.array([0.0, 1.0, 0.0])
+        base = self._hold_read()
+        truth_z = self._com_z_truth(base["claws"])
+        mid0 = self._mid()
+        ok_path, qs, n0 = self._add_motion("accel", T_ACC, delta=D * e)
+        env = self._pose_envelope(qs, np.eye(3), fr) if ok_path else None
+        ok, row = (False, dict(reason="path unreachable")) if env is None else self._motion_ok(env, PC.ACC_MAX, "accel")
+        rec["admission"] = row
+        if not ok:
+            self._drop_paths(n0)
+            rec["reason"] = "the displaced pose is unreachable" if not ok_path else "the motion's rows do not pass at the displaced pose on the current interval"
+            return rec
+        n = int(round(T_ACC / CR.DT))
+        qv = lambda: {s: ep.d.qvel[ep.dofs[s]].copy() for s in CR.SIDES}
+        prev, wins, ia = qv(), [], 0 if axis == "x" else 1
+        mids_all = []
+        self._buf, self._wbuf, self._inertial = [], [], True
+        try:
+            for i in range(n):
+                ep._step()
+                now = qv()
+                self._qacc = {s: (now[s] - prev[s]) / CR.DT for s in CR.SIDES}
+                prev = now
+                mids_all.append(np.mean([ep.d.site_xpos[ep.site[s]][ia] for s in CR.SIDES]))
+                if i < N_READ or i >= n - N_READ:
+                    self.read()
+                if i == N_READ - 1 or i == n - 1:
+                    mids = np.array([np.mean([w[s]["p"] for s in CR.SIDES], axis=0) for w in self._wbuf])
+                    a_win = float(np.mean((mids[2:, ia] - 2.0 * mids[1:-1, ia] + mids[:-2, ia]) / CR.DT ** 2))
+                    self._consume()
+                    wins.append(dict(claws=self._last_wrench, a=a_win))
+        finally:
+            self._inertial = False
+        ma = np.asarray(mids_all)
+        a_peak = float(np.max(np.abs(ma[2:] - 2.0 * ma[1:-1] + ma[:-2])) / CR.DT ** 2)               # measured peak acceleration of the claw midpoint along the axis (encoders)
+        t = ep.k * CR.DT
+        for s in CR.SIDES:
+            ep._add_path(s, t, t + T_ACC, -D * e)
+        for _ in range(n + int(round(T_SETTLE / CR.DT))):               # back, then the settle
+            ep._step()
+        iv = PC.height_accel(wins[0], wins[1], axis, eps_z)
+        pt = PC.height_accel(wins[0], wins[1], axis, 0.0, point=True)                     # diagnostic only: the noise bound removed
+        rec["return_mm"] = round(1e3 * float(np.linalg.norm(self._mid() - mid0)), 3)
+        rec.update(status="ok", D_m=round(D, 4), a_plus=round(wins[0]["a"], 4), a_minus=round(wins[1]["a"], 4), a_peak_meas=round(a_peak, 4), z_total_iv=None if iv is None else [round(float(v), 6) for v in iv],
+                   sim_truth_z_m=round(truth_z, 6))
+        if pt is not None:
+            rec["err_z_m"] = round(float(0.5 * (pt[0] + pt[1]) - truth_z), 6)
+        if a_peak > PC.ACC_MAX:
+            rec.update(status="overshoot", z_total_iv=None, reason=f"the measured peak acceleration {a_peak:.3f} m/s^2 exceeds ACC_MAX {PC.ACC_MAX}: the read is not used")
+        elif rec["return_mm"] > RETURN_TOL_MM:
+            rec.update(status="no_return", z_total_iv=None, reason=f"the claws did not return: {rec['return_mm']} mm > {RETURN_TOL_MM} mm")
+        return rec
+
+    def measured_for(self, name):
+        """objects.Measured of ONE option's box from a weigh_com = "all" run (runs/weigh_com_ab.py); "prior" -> None; an option with no box (not free, no measurement, ...) -> None.  eps_lever_N as in measured()."""
+        if name == "prior" or self.com is None or name not in getattr(self, "_opt_boxes", {}):
+            return None
+        eps, src = self._com_eps((COM_EPS_LEVER,))[COM_EPS_LEVER]
+        return OB.Measured(com_box=self._opt_boxes[name], eps_lever_N=float(eps), record=dict(self.com, option=name, eps_lever_N=dict(value=eps, src=src)))
+
+    def measured(self):
+        """objects.Measured for the admission, or None (weigh_com = prior, the ladder did not end free, or the COM step gave no box).  eps_lever_N = MEASURED EPS_LEVER_N (CALIB "COM"): the claw rows
+        use the lever model on the measured COM box plus this per-claw load; the probe's own per-claw read is NOT used by the rows (review 12-15: the carry's load split need not equal the probe's)."""
+        if self.weigh_com == "prior" or self.com is None or self._com_box is None:
+            return None
+        eps, src = self._com_eps((COM_EPS_LEVER,))[COM_EPS_LEVER]
+        self.com["eps_lever_N"] = dict(value=eps, src=src)
+        return OB.Measured(com_box=self._com_box, eps_lever_N=float(eps), record=self.com)
+
     def _summary_extra(self):
         last = self.rungs[-1].get("claw") if self.rungs else None
-        return dict(claw=dict(cap_kg=round(self.cap_kg, 4), eps_claw=self.eps_claw, eps_claw_src=self.eps_claw_src, k_step=self.k_step,
-                              k_step_src=getattr(self, "k_step_src", None), l_tau_admit_max=_round_or_none(tau_row_passes_to(self.task, getattr(getattr(self, "ep", None), "world", None))),
-                              split_last=None if last is None else last["split"], split_last_free=bool(self.rungs and self.rungs[-1]["free"]),
-                              com_truth_offset_m=self._com_truth_offset()))
+        out = dict(claw=dict(cap_kg=round(self.cap_kg, 4), eps_claw=self.eps_claw, eps_claw_src=self.eps_claw_src, k_step=self.k_step,
+                             k_step_src=getattr(self, "k_step_src", None), l_tau_admit_max=_round_or_none(tau_row_passes_to(self.task, getattr(getattr(self, "ep", None), "world", None))),
+                             split_last=None if last is None else last["split"], split_last_free=bool(self.rungs and self.rungs[-1]["free"]),
+                             com_truth_offset_m=self._com_truth_offset()))
+        if self.com is not None:                                 # A2: only when weigh_com != prior (the prior summary is unchanged)
+            out["com"] = self.com
+        return out
 
 
 def _new_method_assumptions(method):

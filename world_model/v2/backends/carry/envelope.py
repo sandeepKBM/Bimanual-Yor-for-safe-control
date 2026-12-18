@@ -161,11 +161,13 @@ class Envelope:
         T = np.cross(self.spec.empty_mass * self.c0 + mc, acc)       # about o
         return F, T
 
-    def u(self, wp, pi, a=(0, 0, 0), mode="two"):
+    def u(self, wp, pi, a=(0, 0, 0), mode="two", claw_eps=0.0):
         """-> (u*, detail) at one waypoint.  mode 'one' = left arm alone; 'two' = both arms, best split (LP: capability);
         'two_lever' = both arms, the lever split (lever_split; what contents/carry.LeverCtl commands);
         'two_share' = both arms, each takes half the load applied at the total COM (the FL-MPC payload model's split, democ/payload,
-        share 0.5: what OUR controller commands; MODEL -- the feedback's share of a model error is not covered)."""
+        share 0.5: what OUR controller commands; MODEL -- the feedback's share of a model error is not covered).
+        claw_eps (A2, 'two_lever' only; 0 = unchanged) [N]: the MEASURED lever-model residual EPS_LEVER_N (objects.Measured.eps_lever_N) added to each claw's vertical load, scaled with the vertical
+        acceleration like the static load itself: |Fz_s| + claw_eps (a_z + g) / g.  The torque rows keep the lever model."""
         o = self.o0 + np.asarray(self.offsets[wp], float)
         F, T = self.wrench(pi, a, o)
         a6 = np.concatenate([np.asarray(a, float), np.zeros(3)])
@@ -186,6 +188,8 @@ class Envelope:
             for s, t, b, (Fi, Ti) in zip(sides, tt, base, ((FL, TL), (FR, TR))):
                 taus[s] = b + t["J"].T @ np.concatenate([Fi, Ti])
                 fz[s], tw[s] = float(Fi[2]), float(np.linalg.norm(Ti))
+            if claw_eps:
+                fz = {s: float(np.copysign(abs(v) + claw_eps * abs(float(acc[2])) / OB.G, v)) for s, v in fz.items()}
             r = max(max(float(np.max(np.abs(v) / self.tau_lim)) for v in taus.values()), max(abs(v) for v in fz.values()) / self.F_cap)
             return float(r), dict(tau={s: v.round(3).tolist() for s, v in taus.items()}, Fz={s: round(v, 3) for s, v in fz.items()},
                                   twist={s: round(v, 3) for s, v in tw.items()})
@@ -256,10 +260,12 @@ class Envelope:
         contents: an OB.Contents or an (n, 4) array of pi vertices [m, m cx, m cy, m cz] (object frame)."""
         best = (-1.0, None)
         V = contents.pi_vertices() if hasattr(contents, "pi_vertices") else np.asarray(contents, float)
+        meas = getattr(contents, "meas", None)
+        claw_eps = 0.0 if meas is None or mode != "two_lever" else meas.lever_eps()
         for wp in wps:
             for pi in V:
                 for acc in self.accel_corners(a):
-                    val, det = self.u(wp, pi, acc, mode)
+                    val, det = self.u(wp, pi, acc, mode) if not claw_eps else self.u(wp, pi, acc, mode, claw_eps=claw_eps)
                     if val > best[0] or val != val:
                         best = (val, dict(wp=wp, m=round(float(pi[0]), 4),
                                           c=(pi[1:4] / pi[0]).round(4).tolist() if pi[0] > 0 else None,

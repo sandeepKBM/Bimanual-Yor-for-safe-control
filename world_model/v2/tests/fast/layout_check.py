@@ -67,7 +67,7 @@ def is_short_lived(rel_repo: str) -> bool:
 
 def short_lived_check() -> tuple[list[str], list[str]]:
     """(new, stale): files under short_lived_docs.dir matching a glob and not in its baseline; baseline files that are gone.
-    Short-lived files belong in `cdx-agent --ephemeral path`; the baseline may only shrink."""
+    Short-lived files belong in the session scratchpad; the baseline may only shrink."""
     sl = rules()["short_lived_docs"]
     out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--cached", "--others", "--exclude-standard", "-z",
                           "--", sl["dir"]], check=True, capture_output=True).stdout.decode()

@@ -1,0 +1,2876 @@
+{
+ "c_admit_max": 2.9873046875,
+ "cmd": 0.1,
+ "intervals": {
+  "0.5-0.5": {
+   "base": {
+    "best": 0.1,
+    "rows": {
+     "base_tip": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "mass_model": "MODEL: 37 robot bodies of the base tree at a planned carry configuration (scene of task box_stand) + the empty object from the ObjectSpec (0.25 kg); contents per vertex",
+       "model": "proof under MODEL: point masses at the body COMs (body rotational inertia left out), flat level floor, all wheels down at the start, arms rigid at the hold pose, the command's acceleration box; transients beyond the box are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "polygons": {
+        "line": {
+         "x_hi": 0.104775,
+         "x_lo": -0.104775,
+         "y_hi": 0.1545205613,
+         "y_lo": -0.154520562
+        },
+        "turn": {
+         "x_hi": 0.1041859902,
+         "x_lo": -0.1041859902,
+         "y_hi": 0.1547004096,
+         "y_lo": -0.1547004101
+        }
+       },
+       "robot_mass": 41.38
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 0.0469295653,
+      "n": 3,
+      "name": "base_tip",
+      "ok": true,
+      "unit": "m",
+      "why": "",
+      "worst": {
+       "M": 42.13,
+       "a_b": [
+        -0.207,
+        -0.0
+       ],
+       "alpha": 2.3702767179,
+       "com_xy": [
+        0.0444,
+        0.0167
+       ],
+       "com_z": 0.399,
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 0.5,
+       "edge": [
+        1,
+        0
+       ],
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "w2": 0.1293
+      }
+     },
+     "base_torque": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "model": "proof under MODEL: rigid weld ASSUMED, quasi-static arms (joint velocities 0 at the hold pose), floating-model inverse dynamics of the arm chains under the base motion, lever split of the object wrench (point masses at the lumped COMs + a spread bound), flat level floor, no claw rows (user 11-02), the level's acceleration box; base pitch/bounce and the tracker's feedback torque are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "u_admit": "MODEL 1.0 (payload.U_ADMIT)"
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 0.7999190592,
+      "n": 3,
+      "name": "base_torque",
+      "ok": true,
+      "unit": "utilisation",
+      "why": "",
+      "worst": {
+       "a_b": [
+        -0.193,
+        -0.106
+       ],
+       "alpha": -1.4725765384,
+       "arm": "left",
+       "binding": "claw_Fz",
+       "contents_com_obj": [
+        -0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 0.5,
+       "joint": 2,
+       "kind": "line",
+       "plan_pose": "P2[3114]",
+       "u_Fz": 0.2001,
+       "u_tau": 0.093,
+       "w2": 0.0
+      }
+     },
+     "claw_dynamic": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "f_cap": "MODEL (payload 3 kg MEASURED-spec minus gripper) g = the strict_claw cap of carry.py",
+       "model": "proof under MODEL: rigid crate + welds, point masses at the lumped COMs (+ a spread bound), the claws carry the n-moment as an Fz couple, flat level floor (no vertical acceleration), the level's acceleration box; base bounce / pitch and the arm tracker's lag / vibration are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       }
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 19.2438891184,
+      "n": 3,
+      "name": "claw_dynamic",
+      "ok": true,
+      "unit": "N",
+      "why": "",
+      "worst": {
+       "F_cap_N": 25.015,
+       "Fz_N": 5.772,
+       "Fz_static_N": 5.005,
+       "a_xy_gain_N_per_mps2": 0.1391,
+       "alpha": -2.3702767179,
+       "arm": "left",
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 0.5,
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "spread_N": 0.571,
+       "w2": 0.1293
+      }
+     }
+    }
+   },
+   "static": {
+    "a_admit": 0.5,
+    "action": "two arms",
+    "rows": {
+     "carry": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": true,
+       "u_best_split": 0.1546,
+       "u_max": 0.2176,
+       "worst": {
+        "Fz": {
+         "left": 2.289,
+         "right": 5.443
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 0.5,
+        "twist": {
+         "left": 0.173,
+         "right": 0.173
+        },
+        "wp": "p8"
+       }
+      }
+     },
+     "lift": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": true,
+       "u_best_split": 0.1546,
+       "u_max": 0.2103,
+       "worst": {
+        "Fz": {
+         "left": 2.473,
+         "right": 5.26
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         -0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 0.5,
+        "twist": {
+         "left": 0.206,
+         "right": 0.206
+        },
+        "wp": "p2"
+       }
+      }
+     },
+     "place": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0334,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         0.1139,
+         0.005
+        ],
+        "m": 0.5
+       }
+      },
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": true,
+       "u_best_split": 0.1546,
+       "u_max": 0.2111,
+       "worst": {
+        "Fz": {
+         "left": 5.28,
+         "right": 2.452
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         0.1139,
+         0.2128
+        ],
+        "m": 0.5,
+        "twist": {
+         "left": 0.229,
+         "right": 0.229
+        },
+        "wp": "p17"
+       }
+      }
+     },
+     "release": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0334,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         0.1139,
+         0.005
+        ],
+        "m": 0.5
+       }
+      }
+     }
+    },
+    "u_nom": 0.2176
+   }
+  },
+  "0.5-5.0": {
+   "base": {
+    "best": null,
+    "rows": {
+     "base_tip": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "mass_model": "MODEL: 37 robot bodies of the base tree at a planned carry configuration (scene of task box_stand) + the empty object from the ObjectSpec (0.25 kg); contents per vertex",
+       "model": "proof under MODEL: point masses at the body COMs (body rotational inertia left out), flat level floor, all wheels down at the start, arms rigid at the hold pose, the command's acceleration box; transients beyond the box are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "polygons": {
+        "line": {
+         "x_hi": 0.104775,
+         "x_lo": -0.104775,
+         "y_hi": 0.1545205613,
+         "y_lo": -0.154520562
+        },
+        "turn": {
+         "x_hi": 0.1041859902,
+         "x_lo": -0.1041859902,
+         "y_hi": 0.1547004096,
+         "y_lo": -0.1547004101
+        }
+       },
+       "robot_mass": 41.38
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": -0.000909515,
+      "n": 3,
+      "name": "base_tip",
+      "ok": false,
+      "unit": "m",
+      "why": "ZMP leaves the wheel polygon by 0.5 mm (turn, contents 5.0 kg)",
+      "worst": {
+       "M": 46.63,
+       "a_b": [
+        -0.207,
+        -0.0
+       ],
+       "alpha": 2.3702767179,
+       "com_xy": [
+        0.0843,
+        0.04
+       ],
+       "com_z": 0.4633,
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 5.0,
+       "edge": [
+        1,
+        0
+       ],
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "w2": 0.1293
+      }
+     },
+     "base_torque": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "model": "proof under MODEL: rigid weld ASSUMED, quasi-static arms (joint velocities 0 at the hold pose), floating-model inverse dynamics of the arm chains under the base motion, lever split of the object wrench (point masses at the lumped COMs + a spread bound), flat level floor, no claw rows (user 11-02), the level's acceleration box; base pitch/bounce and the tracker's feedback torque are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "u_admit": "MODEL 1.0 (payload.U_ADMIT)"
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": -0.5596281833,
+      "n": 3,
+      "name": "base_torque",
+      "ok": false,
+      "unit": "utilisation",
+      "why": "utilisation 1.559 > 1.0 (line, arm left, claw_Fz, contents 5.0 kg)",
+      "worst": {
+       "a_b": [
+        -0.161,
+        -0.151
+       ],
+       "alpha": -1.4725765384,
+       "arm": "left",
+       "binding": "claw_Fz",
+       "contents_com_obj": [
+        -0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 5.0,
+       "joint": 2,
+       "kind": "line",
+       "plan_pose": "P2[3114]",
+       "u_Fz": 1.5596,
+       "u_tau": 0.17,
+       "w2": 0.0
+      }
+     },
+     "claw_dynamic": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "f_cap": "MODEL (payload 3 kg MEASURED-spec minus gripper) g = the strict_claw cap of carry.py",
+       "model": "proof under MODEL: rigid crate + welds, point masses at the lumped COMs (+ a spread bound), the claws carry the n-moment as an Fz couple, flat level floor (no vertical acceleration), the level's acceleration box; base bounce / pitch and the arm tracker's lag / vibration are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       }
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": -19.7843165588,
+      "n": 3,
+      "name": "claw_dynamic",
+      "ok": false,
+      "unit": "N",
+      "why": "per-claw |Fz| 44.8 N > cap 25.0 N (turn, arm right, static 39.0 N, contents 5.0 kg)",
+      "worst": {
+       "F_cap_N": 25.015,
+       "Fz_N": 44.8,
+       "Fz_static_N": 39.013,
+       "a_xy_gain_N_per_mps2": 1.3437,
+       "alpha": -2.3702767179,
+       "arm": "left",
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 5.0,
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "spread_N": 3.885,
+       "w2": 0.1293
+      }
+     }
+    }
+   },
+   "static": {
+    "a_admit": null,
+    "action": "refuse",
+    "rows": {
+     "carry": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 1.0819,
+       "u_max": 1.7122,
+       "worst": {
+        "Fz": {
+         "left": 11.295,
+         "right": 42.832
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 5.0,
+        "twist": {
+         "left": 1.727,
+         "right": 1.727
+        },
+        "wp": "p8"
+       }
+      }
+     },
+     "lift": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 1.0819,
+       "u_max": 1.639,
+       "worst": {
+        "Fz": {
+         "left": 13.128,
+         "right": 41.0
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         -0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 5.0,
+        "twist": {
+         "left": 2.063,
+         "right": 2.063
+        },
+        "wp": "p2"
+       }
+      }
+     },
+     "place": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0091,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         0.1139,
+         0.005
+        ],
+        "m": 5.0
+       }
+      },
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 1.0819,
+       "u_max": 1.6471,
+       "worst": {
+        "Fz": {
+         "left": 41.202,
+         "right": 12.925
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         0.1139,
+         0.2128
+        ],
+        "m": 5.0,
+        "twist": {
+         "left": 2.285,
+         "right": 2.285
+        },
+        "wp": "p17"
+       }
+      }
+     },
+     "release": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0091,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         0.1139,
+         0.005
+        ],
+        "m": 5.0
+       }
+      }
+     }
+    },
+    "u_nom": 1.7122
+   }
+  },
+  "1.0991-1.3069": {
+   "base": {
+    "best": 0.1,
+    "rows": {
+     "base_tip": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "mass_model": "MODEL: 37 robot bodies of the base tree at a planned carry configuration (scene of task box_stand) + the empty object from the ObjectSpec (0.25 kg); contents per vertex",
+       "model": "proof under MODEL: point masses at the body COMs (body rotational inertia left out), flat level floor, all wheels down at the start, arms rigid at the hold pose, the command's acceleration box; transients beyond the box are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "polygons": {
+        "line": {
+         "x_hi": 0.104775,
+         "x_lo": -0.104775,
+         "y_hi": 0.1545205613,
+         "y_lo": -0.154520562
+        },
+        "turn": {
+         "x_hi": 0.1041859902,
+         "x_lo": -0.1041859902,
+         "y_hi": 0.1547004096,
+         "y_lo": -0.1547004101
+        }
+       },
+       "robot_mass": 41.38
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 0.0376136729,
+      "n": 3,
+      "name": "base_tip",
+      "ok": true,
+      "unit": "m",
+      "why": "",
+      "worst": {
+       "M": 42.937,
+       "a_b": [
+        -0.207,
+        -0.0
+       ],
+       "alpha": 2.3702767179,
+       "com_xy": [
+        0.0522,
+        0.0213
+       ],
+       "com_z": 0.4116,
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 1.307,
+       "edge": [
+        1,
+        0
+       ],
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "w2": 0.1293
+      }
+     },
+     "base_torque": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "model": "proof under MODEL: rigid weld ASSUMED, quasi-static arms (joint velocities 0 at the hold pose), floating-model inverse dynamics of the arm chains under the base motion, lever split of the object wrench (point masses at the lumped COMs + a spread bound), flat level floor, no claw rows (user 11-02), the level's acceleration box; base pitch/bounce and the tracker's feedback torque are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "u_admit": "MODEL 1.0 (payload.U_ADMIT)"
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 0.5561371326,
+      "n": 3,
+      "name": "base_torque",
+      "ok": true,
+      "unit": "utilisation",
+      "why": "",
+      "worst": {
+       "a_b": [
+        -0.183,
+        -0.123
+       ],
+       "alpha": -1.4725765384,
+       "arm": "left",
+       "binding": "claw_Fz",
+       "contents_com_obj": [
+        -0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 1.307,
+       "joint": 2,
+       "kind": "line",
+       "plan_pose": "P2[3114]",
+       "u_Fz": 0.4439,
+       "u_tau": 0.1068,
+       "w2": 0.0
+      }
+     },
+     "claw_dynamic": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "f_cap": "MODEL (payload 3 kg MEASURED-spec minus gripper) g = the strict_claw cap of carry.py",
+       "model": "proof under MODEL: rigid crate + welds, point masses at the lumped COMs (+ a spread bound), the claws carry the n-moment as an Fz couple, flat level floor (no vertical acceleration), the level's acceleration box; base bounce / pitch and the arm tracker's lag / vibration are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       }
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 12.2456981938,
+      "n": 3,
+      "name": "claw_dynamic",
+      "ok": true,
+      "unit": "N",
+      "why": "",
+      "worst": {
+       "F_cap_N": 25.015,
+       "Fz_N": 12.77,
+       "Fz_static_N": 11.103,
+       "a_xy_gain_N_per_mps2": 0.3551,
+       "alpha": -2.3702767179,
+       "arm": "left",
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 1.307,
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "spread_N": 1.165,
+       "w2": 0.1293
+      }
+     }
+    }
+   },
+   "static": {
+    "a_admit": 0.5,
+    "action": "two arms",
+    "rows": {
+     "carry": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": true,
+       "u_best_split": 0.3208,
+       "u_max": 0.4856,
+       "worst": {
+        "Fz": {
+         "left": 3.904,
+         "right": 12.147
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 1.3069,
+        "twist": {
+         "left": 0.452,
+         "right": 0.452
+        },
+        "wp": "p8"
+       }
+      }
+     },
+     "lift": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": true,
+       "u_best_split": 0.3208,
+       "u_max": 0.4664,
+       "worst": {
+        "Fz": {
+         "left": 4.383,
+         "right": 11.668
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         -0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 1.3069,
+        "twist": {
+         "left": 0.539,
+         "right": 0.539
+        },
+        "wp": "p2"
+       }
+      }
+     },
+     "place": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0187,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         -0.1139,
+         0.005
+        ],
+        "m": 1.307
+       }
+      },
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": true,
+       "u_best_split": 0.3208,
+       "u_max": 0.4686,
+       "worst": {
+        "Fz": {
+         "left": 11.721,
+         "right": 4.33
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         0.1139,
+         0.2128
+        ],
+        "m": 1.3069,
+        "twist": {
+         "left": 0.598,
+         "right": 0.598
+        },
+        "wp": "p17"
+       }
+      }
+     },
+     "release": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0187,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         -0.1139,
+         0.005
+        ],
+        "m": 1.307
+       }
+      }
+     }
+    },
+    "u_nom": 0.4856
+   }
+  },
+  "2.0-2.4": {
+   "base": {
+    "best": 0.1,
+    "rows": {
+     "base_tip": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "mass_model": "MODEL: 37 robot bodies of the base tree at a planned carry configuration (scene of task box_stand) + the empty object from the ObjectSpec (0.25 kg); contents per vertex",
+       "model": "proof under MODEL: point masses at the body COMs (body rotational inertia left out), flat level floor, all wheels down at the start, arms rigid at the hold pose, the command's acceleration box; transients beyond the box are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "polygons": {
+        "line": {
+         "x_hi": 0.104775,
+         "x_lo": -0.104775,
+         "y_hi": 0.1545205613,
+         "y_lo": -0.154520562
+        },
+        "turn": {
+         "x_hi": 0.1041859902,
+         "x_lo": -0.1041859902,
+         "y_hi": 0.1547004096,
+         "y_lo": -0.1547004101
+        }
+       },
+       "robot_mass": 41.38
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 0.0255381046,
+      "n": 3,
+      "name": "base_tip",
+      "ok": true,
+      "unit": "m",
+      "why": "",
+      "worst": {
+       "M": 44.03,
+       "a_b": [
+        -0.207,
+        -0.0
+       ],
+       "alpha": 2.3702767179,
+       "com_xy": [
+        0.0623,
+        0.0271
+       ],
+       "com_z": 0.4278,
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 2.4,
+       "edge": [
+        1,
+        0
+       ],
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "w2": 0.1293
+      }
+     },
+     "base_torque": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "model": "proof under MODEL: rigid weld ASSUMED, quasi-static arms (joint velocities 0 at the hold pose), floating-model inverse dynamics of the arm chains under the base motion, lever split of the object wrench (point masses at the lumped COMs + a spread bound), flat level floor, no claw rows (user 11-02), the level's acceleration box; base pitch/bounce and the tracker's feedback torque are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "u_admit": "MODEL 1.0 (payload.U_ADMIT)"
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 0.2258880013,
+      "n": 3,
+      "name": "base_torque",
+      "ok": true,
+      "unit": "utilisation",
+      "why": "",
+      "worst": {
+       "a_b": [
+        -0.174,
+        -0.136
+       ],
+       "alpha": -1.4725765384,
+       "arm": "left",
+       "binding": "claw_Fz",
+       "contents_com_obj": [
+        -0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 2.4,
+       "joint": 2,
+       "kind": "line",
+       "plan_pose": "P2[3114]",
+       "u_Fz": 0.7741,
+       "u_tau": 0.1255,
+       "w2": 0.0
+      }
+     },
+     "claw_dynamic": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "f_cap": "MODEL (payload 3 kg MEASURED-spec minus gripper) g = the strict_claw cap of carry.py",
+       "model": "proof under MODEL: rigid crate + welds, point masses at the lumped COMs (+ a spread bound), the claws carry the n-moment as an Fz couple, flat level floor (no vertical acceleration), the level's acceleration box; base bounce / pitch and the arm tracker's lag / vibration are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       }
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 2.765313388,
+      "n": 3,
+      "name": "claw_dynamic",
+      "ok": true,
+      "unit": "N",
+      "why": "",
+      "worst": {
+       "F_cap_N": 25.015,
+       "Fz_N": 22.25,
+       "Fz_static_N": 19.364,
+       "a_xy_gain_N_per_mps2": 0.6477,
+       "alpha": -2.3702767179,
+       "arm": "left",
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 2.4,
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "spread_N": 1.97,
+       "w2": 0.1293
+      }
+     }
+    }
+   },
+   "static": {
+    "a_admit": 0.5,
+    "action": "two arms",
+    "rows": {
+     "carry": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": true,
+       "u_best_split": 0.5461,
+       "u_max": 0.8487,
+       "worst": {
+        "Fz": {
+         "left": 6.092,
+         "right": 21.23
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 2.4,
+        "twist": {
+         "left": 0.829,
+         "right": 0.829
+        },
+        "wp": "p8"
+       }
+      }
+     },
+     "lift": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": true,
+       "u_best_split": 0.5461,
+       "u_max": 0.8135,
+       "worst": {
+        "Fz": {
+         "left": 6.972,
+         "right": 20.35
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         -0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 2.4,
+        "twist": {
+         "left": 0.99,
+         "right": 0.99
+        },
+        "wp": "p2"
+       }
+      }
+     },
+     "place": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.013,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         -0.1139,
+         0.005
+        ],
+        "m": 2.4
+       }
+      },
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": true,
+       "u_best_split": 0.5461,
+       "u_max": 0.8174,
+       "worst": {
+        "Fz": {
+         "left": 20.447,
+         "right": 6.874
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         0.1139,
+         0.2128
+        ],
+        "m": 2.4,
+        "twist": {
+         "left": 1.097,
+         "right": 1.097
+        },
+        "wp": "p17"
+       }
+      }
+     },
+     "release": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.013,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         -0.1139,
+         0.005
+        ],
+        "m": 2.4
+       }
+      }
+     }
+    },
+    "u_nom": 0.8487
+   }
+  },
+  "3.11-3.11": {
+   "base": {
+    "best": null,
+    "rows": {
+     "base_tip": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "mass_model": "MODEL: 37 robot bodies of the base tree at a planned carry configuration (scene of task box_stand) + the empty object from the ObjectSpec (0.25 kg); contents per vertex",
+       "model": "proof under MODEL: point masses at the body COMs (body rotational inertia left out), flat level floor, all wheels down at the start, arms rigid at the hold pose, the command's acceleration box; transients beyond the box are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "polygons": {
+        "line": {
+         "x_hi": 0.104775,
+         "x_lo": -0.104775,
+         "y_hi": 0.1545205613,
+         "y_lo": -0.154520562
+        },
+        "turn": {
+         "x_hi": 0.1041859902,
+         "x_lo": -0.1041859902,
+         "y_hi": 0.1547004096,
+         "y_lo": -0.1547004101
+        }
+       },
+       "robot_mass": 41.38
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 0.0180107758,
+      "n": 3,
+      "name": "base_tip",
+      "ok": true,
+      "unit": "m",
+      "why": "",
+      "worst": {
+       "M": 44.74,
+       "a_b": [
+        -0.207,
+        -0.0
+       ],
+       "alpha": 2.3702767179,
+       "com_xy": [
+        0.0685,
+        0.0308
+       ],
+       "com_z": 0.4379,
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 3.11,
+       "edge": [
+        1,
+        0
+       ],
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "w2": 0.1293
+      }
+     },
+     "base_torque": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "model": "proof under MODEL: rigid weld ASSUMED, quasi-static arms (joint velocities 0 at the hold pose), floating-model inverse dynamics of the arm chains under the base motion, lever split of the object wrench (point masses at the lumped COMs + a spread bound), flat level floor, no claw rows (user 11-02), the level's acceleration box; base pitch/bounce and the tracker's feedback torque are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "u_admit": "MODEL 1.0 (payload.U_ADMIT)"
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 0.0113816586,
+      "n": 3,
+      "name": "base_torque",
+      "ok": true,
+      "unit": "utilisation",
+      "why": "",
+      "worst": {
+       "a_b": [
+        -0.169,
+        -0.142
+       ],
+       "alpha": -1.4725765384,
+       "arm": "left",
+       "binding": "claw_Fz",
+       "contents_com_obj": [
+        -0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 3.11,
+       "joint": 2,
+       "kind": "line",
+       "plan_pose": "P2[3114]",
+       "u_Fz": 0.9886,
+       "u_tau": 0.1376,
+       "w2": 0.0
+      }
+     },
+     "claw_dynamic": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "f_cap": "MODEL (payload 3 kg MEASURED-spec minus gripper) g = the strict_claw cap of carry.py",
+       "model": "proof under MODEL: rigid crate + welds, point masses at the lumped COMs (+ a spread bound), the claws carry the n-moment as an Fz couple, flat level floor (no vertical acceleration), the level's acceleration box; base bounce / pitch and the arm tracker's lag / vibration are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       }
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": -3.3924701744,
+      "n": 3,
+      "name": "claw_dynamic",
+      "ok": false,
+      "unit": "N",
+      "why": "per-claw |Fz| 28.4 N > cap 25.0 N (turn, arm right, static 24.7 N, contents 3.11 kg)",
+      "worst": {
+       "F_cap_N": 25.015,
+       "Fz_N": 28.408,
+       "Fz_static_N": 24.729,
+       "a_xy_gain_N_per_mps2": 0.8378,
+       "alpha": -2.3702767179,
+       "arm": "left",
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 3.11,
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "spread_N": 2.493,
+       "w2": 0.1293
+      }
+     }
+    }
+   },
+   "static": {
+    "a_admit": null,
+    "action": "refuse",
+    "rows": {
+     "carry": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 0.6924,
+       "u_max": 1.0845,
+       "worst": {
+        "Fz": {
+         "left": 7.513,
+         "right": 27.129
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 3.11,
+        "twist": {
+         "left": 1.074,
+         "right": 1.074
+        },
+        "wp": "p8"
+       }
+      }
+     },
+     "lift": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 0.6924,
+       "u_max": 1.0389,
+       "worst": {
+        "Fz": {
+         "left": 8.653,
+         "right": 25.989
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         -0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 3.11,
+        "twist": {
+         "left": 1.283,
+         "right": 1.283
+        },
+        "wp": "p2"
+       }
+      }
+     },
+     "place": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0113,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         0.1139,
+         0.005
+        ],
+        "m": 3.11
+       }
+      },
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 0.6924,
+       "u_max": 1.044,
+       "worst": {
+        "Fz": {
+         "left": 26.115,
+         "right": 8.527
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         0.1139,
+         0.2128
+        ],
+        "m": 3.11,
+        "twist": {
+         "left": 1.422,
+         "right": 1.422
+        },
+        "wp": "p17"
+       }
+      }
+     },
+     "release": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0113,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         0.1139,
+         0.005
+        ],
+        "m": 3.11
+       }
+      }
+     }
+    },
+    "u_nom": 1.0845
+   }
+  },
+  "3.1603-3.3786": {
+   "base": {
+    "best": null,
+    "rows": {
+     "base_tip": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "mass_model": "MODEL: 37 robot bodies of the base tree at a planned carry configuration (scene of task box_stand) + the empty object from the ObjectSpec (0.25 kg); contents per vertex",
+       "model": "proof under MODEL: point masses at the body COMs (body rotational inertia left out), flat level floor, all wheels down at the start, arms rigid at the hold pose, the command's acceleration box; transients beyond the box are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "polygons": {
+        "line": {
+         "x_hi": 0.104775,
+         "x_lo": -0.104775,
+         "y_hi": 0.1545205613,
+         "y_lo": -0.154520562
+        },
+        "turn": {
+         "x_hi": 0.1041859902,
+         "x_lo": -0.1041859902,
+         "y_hi": 0.1547004096,
+         "y_lo": -0.1547004101
+        }
+       },
+       "robot_mass": 41.38
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": 0.015225028,
+      "n": 3,
+      "name": "base_tip",
+      "ok": true,
+      "unit": "m",
+      "why": "",
+      "worst": {
+       "M": 45.009,
+       "a_b": [
+        -0.207,
+        -0.0
+       ],
+       "alpha": 2.3702767179,
+       "com_xy": [
+        0.0709,
+        0.0321
+       ],
+       "com_z": 0.4416,
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 3.379,
+       "edge": [
+        1,
+        0
+       ],
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "w2": 0.1293
+      }
+     },
+     "base_torque": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "model": "proof under MODEL: rigid weld ASSUMED, quasi-static arms (joint velocities 0 at the hold pose), floating-model inverse dynamics of the arm chains under the base motion, lever split of the object wrench (point masses at the lumped COMs + a spread bound), flat level floor, no claw rows (user 11-02), the level's acceleration box; base pitch/bounce and the tracker's feedback torque are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "u_admit": "MODEL 1.0 (payload.U_ADMIT)"
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": -0.0697682057,
+      "n": 3,
+      "name": "base_torque",
+      "ok": false,
+      "unit": "utilisation",
+      "why": "utilisation 1.070 > 1.0 (line, arm left, claw_Fz, contents 3.379 kg)",
+      "worst": {
+       "a_b": [
+        -0.168,
+        -0.143
+       ],
+       "alpha": -1.4725765384,
+       "arm": "left",
+       "binding": "claw_Fz",
+       "contents_com_obj": [
+        -0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 3.379,
+       "joint": 2,
+       "kind": "line",
+       "plan_pose": "P2[3114]",
+       "u_Fz": 1.0698,
+       "u_tau": 0.1422,
+       "w2": 0.0
+      }
+     },
+     "claw_dynamic": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "f_cap": "MODEL (payload 3 kg MEASURED-spec minus gripper) g = the strict_claw cap of carry.py",
+       "model": "proof under MODEL: rigid crate + welds, point masses at the lumped COMs (+ a spread bound), the claws carry the n-moment as an Fz couple, flat level floor (no vertical acceleration), the level's acceleration box; base bounce / pitch and the arm tracker's lag / vibration are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       }
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": -5.7220204066,
+      "n": 3,
+      "name": "claw_dynamic",
+      "ok": false,
+      "unit": "N",
+      "why": "per-claw |Fz| 30.7 N > cap 25.0 N (turn, arm right, static 26.8 N, contents 3.379 kg)",
+      "worst": {
+       "F_cap_N": 25.015,
+       "Fz_N": 30.738,
+       "Fz_static_N": 26.759,
+       "a_xy_gain_N_per_mps2": 0.9097,
+       "alpha": -2.3702767179,
+       "arm": "left",
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 3.379,
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "spread_N": 2.691,
+       "w2": 0.1293
+      }
+     }
+    }
+   },
+   "static": {
+    "a_admit": null,
+    "action": "refuse",
+    "rows": {
+     "carry": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 0.7478,
+       "u_max": 1.1737,
+       "worst": {
+        "Fz": {
+         "left": 8.05,
+         "right": 29.361
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 3.3786,
+        "twist": {
+         "left": 1.167,
+         "right": 1.167
+        },
+        "wp": "p8"
+       }
+      }
+     },
+     "lift": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 0.7478,
+       "u_max": 1.1242,
+       "worst": {
+        "Fz": {
+         "left": 9.289,
+         "right": 28.122
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         -0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 3.3786,
+        "twist": {
+         "left": 1.394,
+         "right": 1.394
+        },
+        "wp": "p2"
+       }
+      }
+     },
+     "place": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0109,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         0.1139,
+         0.005
+        ],
+        "m": 3.379
+       }
+      },
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 0.7478,
+       "u_max": 1.1297,
+       "worst": {
+        "Fz": {
+         "left": 28.259,
+         "right": 9.152
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         0.1139,
+         0.2128
+        ],
+        "m": 3.3786,
+        "twist": {
+         "left": 1.544,
+         "right": 1.544
+        },
+        "wp": "p17"
+       }
+      }
+     },
+     "release": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0109,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         0.1139,
+         0.005
+        ],
+        "m": 3.379
+       }
+      }
+     }
+    },
+    "u_nom": 1.1737
+   }
+  },
+  "3.273-5.0": {
+   "base": {
+    "best": null,
+    "rows": {
+     "base_tip": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "mass_model": "MODEL: 37 robot bodies of the base tree at a planned carry configuration (scene of task box_stand) + the empty object from the ObjectSpec (0.25 kg); contents per vertex",
+       "model": "proof under MODEL: point masses at the body COMs (body rotational inertia left out), flat level floor, all wheels down at the start, arms rigid at the hold pose, the command's acceleration box; transients beyond the box are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "polygons": {
+        "line": {
+         "x_hi": 0.104775,
+         "x_lo": -0.104775,
+         "y_hi": 0.1545205613,
+         "y_lo": -0.154520562
+        },
+        "turn": {
+         "x_hi": 0.1041859902,
+         "x_lo": -0.1041859902,
+         "y_hi": 0.1547004096,
+         "y_lo": -0.1547004101
+        }
+       },
+       "robot_mass": 41.38
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": -0.000909515,
+      "n": 3,
+      "name": "base_tip",
+      "ok": false,
+      "unit": "m",
+      "why": "ZMP leaves the wheel polygon by 0.5 mm (turn, contents 5.0 kg)",
+      "worst": {
+       "M": 46.63,
+       "a_b": [
+        -0.207,
+        -0.0
+       ],
+       "alpha": 2.3702767179,
+       "com_xy": [
+        0.0843,
+        0.04
+       ],
+       "com_z": 0.4633,
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 5.0,
+       "edge": [
+        1,
+        0
+       ],
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "w2": 0.1293
+      }
+     },
+     "base_torque": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "model": "proof under MODEL: rigid weld ASSUMED, quasi-static arms (joint velocities 0 at the hold pose), floating-model inverse dynamics of the arm chains under the base motion, lever split of the object wrench (point masses at the lumped COMs + a spread bound), flat level floor, no claw rows (user 11-02), the level's acceleration box; base pitch/bounce and the tracker's feedback torque are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       },
+       "u_admit": "MODEL 1.0 (payload.U_ADMIT)"
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": -0.5596281833,
+      "n": 3,
+      "name": "base_torque",
+      "ok": false,
+      "unit": "utilisation",
+      "why": "utilisation 1.559 > 1.0 (line, arm left, claw_Fz, contents 5.0 kg)",
+      "worst": {
+       "a_b": [
+        -0.161,
+        -0.151
+       ],
+       "alpha": -1.4725765384,
+       "arm": "left",
+       "binding": "claw_Fz",
+       "contents_com_obj": [
+        -0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 5.0,
+       "joint": 2,
+       "kind": "line",
+       "plan_pose": "P2[3114]",
+       "u_Fz": 1.5596,
+       "u_tau": 0.17,
+       "w2": 0.0
+      }
+     },
+     "claw_dynamic": {
+      "assumptions": {
+       "accel": {
+        "line": {
+         "a_lin": 0.2205801278,
+         "alpha": 1.4725765384,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.1517675389
+        },
+        "turn": {
+         "a_lin": 0.2070519617,
+         "alpha": 2.3702767179,
+         "source": "measured",
+         "src": "MEASURED base_accel_card_2026-12-03d: max over n=3 MPC G0 runs at command 0.1 (G0Monitor: 0.05 s moving average of the finite-differenced module-pivot-centre velocity; per segment kind, rest phases count for both)",
+         "w": 0.3595659189
+        }
+       },
+       "f_cap": "MODEL (payload 3 kg MEASURED-spec minus gripper) g = the strict_claw cap of carry.py",
+       "model": "proof under MODEL: rigid crate + welds, point masses at the lumped COMs (+ a spread bound), the claws carry the n-moment as an Fz couple, flat level floor (no vertical acceleration), the level's acceleration box; base bounce / pitch and the arm tracker's lag / vibration are NOT covered",
+       "plan_poses": {
+        "keys": [
+         "P2[0]",
+         "P2[1557]",
+         "P2[3114]",
+         "P2[4670]",
+         "P2[6227]",
+         "P2[7784]",
+         "P2[9341]"
+        ],
+        "n": 7,
+        "tag": "sampled: every row at each planned carry configuration listed (arms and object relative to the base, backends/hpp_static.held_poses); between them not covered",
+        "worst": "P2[3114]"
+       }
+      },
+      "eps_upper": null,
+      "guarantee": "sampled",
+      "margin": -19.7843165588,
+      "n": 3,
+      "name": "claw_dynamic",
+      "ok": false,
+      "unit": "N",
+      "why": "per-claw |Fz| 44.8 N > cap 25.0 N (turn, arm right, static 39.0 N, contents 5.0 kg)",
+      "worst": {
+       "F_cap_N": 25.015,
+       "Fz_N": 44.8,
+       "Fz_static_N": 39.013,
+       "a_xy_gain_N_per_mps2": 1.3437,
+       "alpha": -2.3702767179,
+       "arm": "left",
+       "contents_com_obj": [
+        0.0852,
+        0.1139,
+        0.2128
+       ],
+       "contents_m": 5.0,
+       "kind": "turn",
+       "plan_pose": "P2[3114]",
+       "spread_N": 3.885,
+       "w2": 0.1293
+      }
+     }
+    }
+   },
+   "static": {
+    "a_admit": null,
+    "action": "refuse",
+    "rows": {
+     "carry": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 1.0819,
+       "u_max": 1.7122,
+       "worst": {
+        "Fz": {
+         "left": 11.295,
+         "right": 42.832
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 5.0,
+        "twist": {
+         "left": 1.727,
+         "right": 1.727
+        },
+        "wp": "p8"
+       }
+      }
+     },
+     "lift": {
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 1.0819,
+       "u_max": 1.639,
+       "worst": {
+        "Fz": {
+         "left": 13.128,
+         "right": 41.0
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         -0.0853,
+         -0.1139,
+         0.2128
+        ],
+        "m": 5.0,
+        "twist": {
+         "left": 2.063,
+         "right": 2.063
+        },
+        "wp": "p2"
+       }
+      }
+     },
+     "place": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0091,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         0.1139,
+         0.005
+        ],
+        "m": 5.0
+       }
+      },
+      "torque_payload": {
+       "a": 0.5,
+       "guarantee": "sampled: exact under MODEL at each path sample, between samples NOT covered (rigid weld ASSUMED, quasi-static, NERO MJCF arms, config.tau_limit() torque, 3 kg payload, no claw rows (user 11-02), admit u <= 1.0 MODEL, USER 11-09) over the cell x acceleration box at 7 path samples",
+       "n_samples": 7,
+       "ok": false,
+       "u_best_split": 1.0819,
+       "u_max": 1.6471,
+       "worst": {
+        "Fz": {
+         "left": 41.202,
+         "right": 12.925
+        },
+        "a": [
+         -0.5,
+         -0.5,
+         0.5
+        ],
+        "c": [
+         0.0853,
+         0.1139,
+         0.2128
+        ],
+        "m": 5.0,
+        "twist": {
+         "left": 2.285,
+         "right": 2.285
+        },
+        "wp": "p17"
+       }
+      }
+     },
+     "release": {
+      "support_dest": {
+       "guarantee": "proof under MODEL (rigid object on a flat support: at rest iff the total COM is over the contact rectangle (pot: bottom disc); placement at the nominal destination, placement error NOT covered)",
+       "margin_m": 0.0091,
+       "ok": true,
+       "region": [
+        [
+         -1.4703150157,
+         -1.2898150157
+        ],
+        [
+         -0.3187005631,
+         -0.0809005631
+        ]
+       ],
+       "support": {
+        "centre": [
+         -1.4,
+         -0.1991
+        ],
+        "half": [
+         0.1757467,
+         0.508151
+        ],
+        "top": 0.7206724,
+        "x": [
+         -1.5757467,
+         -1.2242533
+        ],
+        "y": [
+         -0.707251,
+         0.309051
+        ],
+        "yaw": 0.0
+       },
+       "worst": {
+        "c": [
+         -0.0853,
+         0.1139,
+         0.005
+        ],
+        "m": 5.0
+       }
+      }
+     }
+    },
+    "u_nom": 1.7122
+   }
+  }
+ }
+}

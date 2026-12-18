@@ -122,7 +122,17 @@ def run_one(gt, planner="rule", backend="mock", seed=0, props="default", video=N
         vid = Video(video)
         ego = PR.EgoCam(sim, 640, 360)
         chase = Chase(sim)
-    ps.request_with_snapshot(sim, prop["id"])
+    if not ps.request_with_snapshot(sim, prop["id"]):
+        # the session refuses an infeasible proposal (or a busy session) before planning: record it, do not run the sim
+        if vid is not None:
+            vid.close()
+            ego.close()
+        code = "INFEASIBLE" if not prop.get("feasible", True) else "REQUEST_REFUSED"
+        res.update(success=False, failure=code, status=ps._status, error=ps._error, note=f"session.request refused proposal {prop['id']}")
+        if own_ps:
+            res["vlm_log"] = ps.vlm_log()
+            ps.close()
+        return res
     t_req = time.time()
     n = 0
     fur = 0

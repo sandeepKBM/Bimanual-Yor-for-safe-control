@@ -100,7 +100,7 @@
       "*_diff_*",
       "*todo*"
     ],
-    "hint": "short-lived file: write it to `cdx-agent --ephemeral path` (one folder per repo, outside git; trashed 3 days after its last edit)",
+    "hint": "short-lived file: keep it in the session scratchpad (outside git)",
     "baseline": []
   }
 }

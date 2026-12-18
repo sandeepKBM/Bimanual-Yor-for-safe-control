@@ -77,11 +77,29 @@ GEOM_NOISE_SHELF = "/common/users/ss5772/bimanual_data/results/geom_noise_shelf_
 
 # the stored HPP solution of the nominal box_stand world, seed 0, all six parts (problem.json + solution.json, read-only): tests/fast/test_hpp_registered.py, tests/sim/test_hpp_recovery_sim.py
 HPP_SOLUTION_STAND = "/common/users/ss5772/bimanual_data/results/hpp_box_stand_2026-12-14/nominal_s0"
+# the HPP solution of the official box_stand pipeline run's nominal world 2 (read-only): tests/sim/test_weigh_com_sim.py (the A2 prior-identity golden was produced on it).
+OFFICIAL_STAND_NOMINAL_W02_HPP = "/common/users/ss5772/bimanual_data/results/box_stand_pipeline_v2_2026-12-14/nominal/hpp/box_stand_w02_clean"
 PROBE_CALIB_CLAW_GUARD = "/common/users/ss5772/bimanual_data/results/probe_calib_claw_guard_2026-12-14/CALIB.json"   # MEASURED n=20/task: box_stand, pot (code 0bd5450e); PREREG.md and README.md next to it
 # further claw_guard calibration files, each measured in its own folder (the 2026-12-14 folder is not modified).  A file serves exactly the tasks named in its own
 # top-level `per_task` (backends/carry/probe.claw_calib_file); a task listed in none of them reads PROBE_CALIB_CLAW_GUARD.  A missing file serves no task, so its tasks then find no
 # entry in PROBE_CALIB_CLAW_GUARD and are refused (fail closed).  probe_calib_claw_guard_shelf_2026-12-15: the shelf task, MEASURED n=20 (PREREG.md and README.md there).
 PROBE_CALIB_CLAW_GUARD_EXTRA = ("/common/users/ss5772/bimanual_data/results/probe_calib_claw_guard_shelf_2026-12-15/CALIB.json",)
+# the n=20 calibration of the A2 contents-COM residuals (CALIB "COM": EPS_COM_*, EPS_LEVER_N, EPS_COM_Z_*) on the frozen commit 79c229d7 (read-only; runs/weigh_com_ab.py reads it through PL_CLAW_CALIB; may not exist yet)
+PROBE_CALIB_CLAW_GUARD_COM2 = "/common/users/ss5772/bimanual_data/results/probe_calib_claw_guard_com2_2026-12-15/CALIB.json"
+# the official box_stand pipeline run 2 (read-only): the six saved HPP plans runs/weigh_com_ab.py reuses (nominal/hpp/box_stand_w02_clean, drawn/hpp/box_stand_w0N_clean)
+OFFICIAL_STAND_PIPELINE = "/common/users/ss5772/bimanual_data/results/box_stand_pipeline_v2_2026-12-14"
+# the base end-error card that run used (the problem's move margin; the registry's BASE_END_ERROR_STAND_CARD is newer and changes the HPP problem key: the saved plan would be re-solved)
+BASE_END_ERROR_STAND_CARD_RUN2 = "/common/users/ss5772/bimanual_data/results/base_end_error_stand_2026-12-14/CARD_end_error.json"
+# the output folder of the weigh_com A/B (runs/weigh_com_ab.py)
+WEIGH_COM_AB_OUT = "/common/users/ss5772/bimanual_data/results/weigh_com_ab_2026-12-15"
+
+# MEASURED in sim (runs/house/pick/cross_track_card.py, HPP-planned whole-body transits executed by the PickSkill with the path-clock holds OFF): the cross-track error of the executed motion against the planned
+# path.  backends/hpp_pick_problem validates the transit at CLEARANCE_MIN + its cross_m max; executor/house/pick/skill takes its backstop pause thresholds from it.
+HPP_CROSS_TRACK_CARD = "/common/users/ss5772/bimanual_data/results/hpp_cross_track_card_2026-12-10/CARD.json"
+# MEASURED in sim (runs/house/pick/nero_track_card.py, README there): per joint max |q - q_ref| of the NERO pick skill; sets the same-arm link margin of the pick planner
+# (backends/pick_clearance.py, USER 2026-12-09 option a).  A missing file = the 5 mm rule for same-arm pairs (fail closed, recorded).
+NERO_TRACK_CARD = "/common/users/ss5772/bimanual_data/results/nero_track_card_2026-12-09/CARD.json"
+VLM_SIZE = "/common/users/ss5772/bimanual_data/results/vlm_size_2026-12-10"
 
 
 # ----------------------------------------------------------------------------------------------------------------------- result folders
@@ -160,3 +178,4 @@ def clean(x):
     if isinstance(x, np.integer):
         return int(x)
     return x
+SAME_ARM_DIST_CACHE = "/common/users/ss5772/bimanual_data/cache/same_arm_dist"       # MODEL tables: hull distance of a same-arm link pair over the joints between its bodies (backends/pick_clearance.py); rebuilt on a miss

@@ -83,6 +83,13 @@ def _affine(env: BaseLoads, vertex):
     return out
 
 
+def _claw_static(contents, arm, f0):
+    """the claw's static vertical load [N] the rows use: the lever model's f0 plus the MEASURED lever-model residual (contents.meas.eps_lever_N, CALIB "COM" EPS_LEVER_N; A2 2026-12-14) when the
+    contents carry a measured COM box, else f0 (unchanged).  The dynamic increments (acceleration gains) stay the model's."""
+    meas = getattr(contents, "meas", None)
+    return f0 if meas is None else f0 + meas.lever_eps()
+
+
 def _vertices(contents):
     """(m, c) pairs of the contents set: masses {m_lo, m_hi} x COM polytope vertices (exact for the affine map, sign of the margin)."""
     return [(float(mm), np.asarray(v, float)) for mm in sorted({contents.m_lo, contents.m_hi}) for v in contents.P]
@@ -186,6 +193,7 @@ def torque_row(env: BaseLoads, contents, accs: dict, name="base_torque") -> Row:
             for al, w2 in cases:
                 spr = env.spread(vert, abs(al), w2)
                 for arm, (t0, Gt, f0, Gf) in aff.items():
+                    f0 = _claw_static(contents, arm, f0)
                     g = np.hypot(Gt[:, 0], Gt[:, 1])
                     tau = np.abs(t0 + Gt[:, 2] * al + Gt[:, 3] * w2) + acc.a_lin * g
                     fz = abs(f0 + Gf[2] * al + Gf[3] * w2) + acc.a_lin * float(np.hypot(Gf[0], Gf[1]))
@@ -247,6 +255,7 @@ def a_torque(env: BaseLoads, contents, w: float = 0.0, alpha: float = 0.0, a_lin
         aff = _affine(env, vert)
         z, c, d = _spread_affine(env.spread, vert)
         for arm, (t0, Gt, f0, Gf) in aff.items():
+            f0 = _claw_static(contents, arm, f0)
             za, ca, da = z[arm], c[arm], d[arm]
             gt, gf = np.hypot(Gt[:, 0], Gt[:, 1]), float(np.hypot(Gf[0], Gf[1]))
             out["line"] = min(out["line"], _line_bound_joint(lim, za, ca, da, t0, Gt[:, 2], Gt[:, 3], gt, alpha, w * w),
@@ -276,6 +285,7 @@ def claw_dynamic_row(env: ClawLoads, contents, accs: dict, name="claw_dynamic") 
                 spr = float(env.claw_spread(vert, abs(al), w2)) if (kind == "turn" or acc.alpha or acc.w) else 0.0
                 for arm, f0 in z0.items():
                     G_ = np.array([s_[arm] - f0 for s_ in st], float)
+                    f0 = _claw_static(contents, arm, f0)
                     fz = abs(f0 + G_[2] * al + G_[3] * w2) + acc.a_lin * float(np.hypot(G_[0], G_[1]))
                     fz += spr
                     if fz > best or fz != fz:
@@ -318,6 +328,7 @@ def a_claw_dynamic(env: ClawLoads, contents, w: float = 0.0, alpha: float = 0.0,
         z, c, d = _spread_affine(env.claw_spread, vert)
         for arm, f0 in z0.items():
             G_ = np.array([s_[arm] - f0 for s_ in st], float)
+            f0 = _claw_static(contents, arm, f0)
             g = float(np.hypot(G_[0], G_[1]))
             if alpha or w:                                   # the row adds the spread where the box turns (claw_dynamic_row)
                 out["line"] = min(out["line"], _line_bound_joint(L, z, c, d, f0, G_[2], G_[3], g, alpha, w * w))

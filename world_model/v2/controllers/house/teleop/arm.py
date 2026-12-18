@@ -35,6 +35,7 @@ class ArmCtl(P1.Ctl):
         self._barriers = FP.fast_all_pair_barriers() if self.fast else None     # None = look sim_common's up at call time (old behaviour)
         self.supports_split = type(self).tau is ArmCtl.tau     # tau() honours skip_refresh (set by fastpath.begin when mj_step1 already refreshed d); subclasses with their own tau (FFArmCtl) opt out
         self.skip_refresh = False
+        self.qde_ref = self.qdi_ref = self.z                 # velocity references over the horizon: zeros unless set_ref_traj (feed-forward) gave one
         self.split_pending = False
         # opt-in zonotope HOCBF rows for FL-MPC (zono_rows.arm_rows; default None = the old code path, bit-identical): set_zono / clear_zono
         self.zono = None
@@ -53,6 +54,17 @@ class ArmCtl(P1.Ctl):
         """joint reference for the whole horizon (constant), zero velocity reference."""
         self.qe_ref[:] = qL
         self.qi_ref[:] = qR
+        self.qde_ref = self.qdi_ref = self.z
+
+    def set_ref_traj(self, side, q_traj, v_traj):
+        """FEED-FORWARD (user 2026-12-10, "Fix the lag"): the reference of one arm over the horizon = the planned path ahead of now, q_traj (NP+1, NV) with its velocity v_traj (NP+1, NV), instead of a constant.  The other arm
+        keeps what set_ref gave it.  The FL-MPC (horizon, weights, constraints, control rate) is untouched: it already tracks a reference trajectory with a velocity reference; the next set_ref drops it again."""
+        if side == "left":
+            self.qe_ref[:] = q_traj
+            self.qde_ref = np.asarray(v_traj, float)
+        else:
+            self.qi_ref[:] = q_traj
+            self.qdi_ref = np.asarray(v_traj, float)
 
     def tau(self, d):
         if not self.skip_refresh:
@@ -64,10 +76,10 @@ class ArmCtl(P1.Ctl):
         kw = dict(left_ee_body=self.lee, tilt_max_rad=TILT_MAX, cup_cone_facets=CONE_FACETS) if self.tilt else {}
         if self.zono is None:
             te, ti, ok = self.fl.step(self.m, d, self.lq, self.ld, self.rq, self.rd,
-                                      self.qe_ref, self.z, self.qi_ref, self.z, pairs, **kw)
+                                      self.qe_ref, self.qde_ref, self.qi_ref, self.qdi_ref, pairs, **kw)
         else:
             te, ti, ok = self.fl.step(self.m, d, self.lq, self.ld, self.rq, self.rd,
-                                      self.qe_ref, self.z, self.qi_ref, self.z, pairs, table_rows=self.zono.rows(d, tray=self.zono_tray), **kw)
+                                      self.qe_ref, self.qde_ref, self.qi_ref, self.qdi_ref, pairs, table_rows=self.zono.rows(d, tray=self.zono_tray), **kw)
         if not ok:
             self.n_infeasible += 1
         self.last_ok = ok

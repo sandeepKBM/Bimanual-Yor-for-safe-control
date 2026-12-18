@@ -78,11 +78,15 @@ credentials*
 .secrets/
 
 # ─── Claude Code / agent skills & local config — do NOT publish ───
-.claude/
+.claude/*
+!.claude/skills/
 .claude-*/
 skills/
 # ...but code packages named skills/ under world_model/ ARE source (11-09: stack/skills was silently untracked)
 !world_model/**/skills/
+# repo-owned agent skills (tracked locally; GitHub snapshots leave out .agents/)
+!.agents/skills/
+!.claude/skills/
 *.skill
 
 # ─── Python envs / build ───
