@@ -7,11 +7,11 @@ EPS = (0.0766, 0.0316)               # eps_lo, eps_free: the poslift CALIB's EPS
 
 
 def test_weigh_limit_row_is_the_probe_rung_row():
-    w = P._world("box", P._seed("e2e", "box", 0))
+    w = P._world("pot", P._seed("e2e", "pot", 0))
     ep = P._episode(w)
-    wg = SK.Weigh(ep, "box", *EPS, method="poslift")
-    c0 = P.prior_contents("box")
-    with _rest_at_hold("box", w, ep):
+    wg = SK.Weigh(ep, "pot", *EPS, method="poslift")
+    c0 = P.prior_contents("pot")
+    with _rest_at_hold("pot", w, ep):
         rows = wg.limit_rows({"contents_mass_kg": (float(c0[0]), float(c0[1]))})
     assert [r.name for r in rows] == ["probe_rung"] and rows[0].ok and rows[0].worst["overshoot"] == 0.0 and rows[0].guarantee == "proof"
-    assert wg.id == "weigh" and wg.probe.M_lo == P.empty_mass("box") + c0[0]
+    assert wg.id == "weigh" and wg.probe.M_lo == P.empty_mass("pot") + c0[0]

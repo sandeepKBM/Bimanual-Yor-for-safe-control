@@ -1,0 +1,52 @@
+# box_shelf: lift a closed box from board 2 of an open shelf, back up, turn 180 deg, set it down on board 2 of a second, identical shelf, let go.
+# Same box, claw, route, weighing and checks as box_stand (envs/box_stand/task.yaml); only the furniture, its place and the start / goal draws differ.
+# Furniture = MolmoSpaces Shelving_Unit_215_1 (1.85 m wide, 1.29 m high, 0.525 m deep with the top slab; board 2: 1.62 m wide, 0.273 m deep, 0.037 m thick, top 0.4577 m above the
+# floor face of the posts; board 3 starts 0.43 m above it).  backends/scenes/molmo_asset.py reads the sizes from the asset file; tests/fast/test_box_shelf_scene.py compares them with the numbers below.
+# support_asset + support_top: the counter and counter 2 ARE the shelf, and the box stands on its board 2.  counter_centre / counter_half = board 2 (support_top picks it: the box whose top face
+#   is support_top m above the lowest face); every other box of the shelf (the boards above and below, the slabs, the posts) is placed relative to board 2.  The shelf is never resized.
+#   counter_half, support_top: MODEL (asset file).  counter_centre z = floor (0.00715, MODEL: the swerve base's lowest wheel point) + board-2 top height - board-2 half thickness (MODEL).
+#   counter_centre x, y = shelf centre: board 2 and every other wide board share the same xy centre (MODEL).  x = 0.15 + 0.2625 (half of the 0.525 m shelf depth): the shelf front (the top slab's
+#   front edge) at x = 0.15 m.  The lowest front parts (the end posts, 0.199 m; the bottom board 0.2025 m) then stand 34 mm from the base front (0.165 m).
+# Values the user approved (USER 2026-12-14 "board 2 to board 2 go", "approved keep going"; tag ASSUMED, src names the approval): the shelf front x = 0.15 m, the shelf centre y = -0.22 m, the box start
+#   at the middle of board 2's depth (obj_xy = counter_centre xy), the start draws obj_dx +-0.02 m (the board is 0.273 m deep, the box 0.18 m), obj_dy +-0.05 m, obj_yaw +-10 deg, the goal-shelf draws c2_dx / c2_dy +-0.1 m, c2_yaw +-5 deg.
+# grasp_z 0.10: as box_stand (ASSUMED: the tabs sit 10 cm above the box's base).  Board 3 starts 0.39 m above board 2; the box is 0.218 m high.
+# goal_dxy MODEL, NOMINAL world only: the 180-deg mirror of the start pose about the route's mid-point (-0.5, -0.20955): dx = 2 (-0.5 - 0.4125), dy = 2 (-0.20955 + 0.22); readers use backends/base_sweep.goal(world).
+# Its own weighing calibration (claw_guard, MEASURED n = 20: probe_calib_claw_guard_shelf_2026-12-15; the claw_guard calibration is keyed by task and is never borrowed) and its own base card (loaded:box_shelf keys, base_end_error_shelf_t6s4_v2_2026-12-15), both read through core/results.py.
+extends: box_stand
+world_kw:
+  - support_asset: "Shelving_Unit_215_1"
+  - support_top: 0.4577733
+  - counter_centre: [0.4125, -0.22, 0.446492]
+  - counter_half: [0.1365, 0.810059, 0.0184343]
+  - obj_xy: [0.4125, -0.22]
+  - box_outer: [0.1805, 0.2378, 0.2178]
+  - grasp_z: 0.1
+goal_dxy: [-1.825, 0.0209]
+note: "two identical MolmoSpaces shelves, the goal shelf behind the robot, the box on board 2 of each; moves = none: the base route carries the box, plans come from the planner"
+seed_id: 11
+sets: ["proposer"]                  # the proposer set: base card base_end_error_shelf_t6s4_v2_2026-12-15 (valid keys 0.1, 0.25)
+
+prompt:
+  instruction: "Carry the closed cardboard box (it holds hidden contents) from the middle board of shelf 1 in front of the robot, where it stands at xy = ({start_x}, {start_y}) (object centre), to the middle board of shelf 2 BEHIND the robot, at xy = ({goal_x}, {goal_y}) (object centre), on the support named \"{goal_support}\", and let go."
+  goal_text:
+    text: "Put the closed cardboard box (it holds hidden contents) from the middle board of the shelf in front of the robot onto the middle board of the second shelf behind the robot, and let go."
+    src: "wording of the box_stand prompt (USER 2026-12-06 approved) with the shelf and board names"
+
+scene:
+  supports:
+    - {name: "counter", type: "counter", geom: "counter", asset: "Shelving_Unit_215_1"}
+    - name: "counter2"
+      type: "mirror_counter"
+      of: "counter"
+      geom: "counter2"
+      asset: "Shelving_Unit_215_1"
+      goal: true
+      retreat_m: {v: 0.5, tag: "ASSUMED", src: "base route pick -> place (11-09 smoke route): elbows (link3/4, z ~ counter height) sweep ~0.45-0.5 m from the base centre; 0.30 stalled against the counters at yaw ~1.0-1.45 rad (11-09)", unit: "m"}
+      advance_m: {v: 0.5, tag: "ASSUMED", src: "base route pick -> place (11-09 smoke route): the same clearance from counter 2 at the turn", unit: "m"}
+  draws:
+    - obj_dx: {lo: -0.02, hi: 0.02, tag: "ASSUMED", src: "USER 2026-12-14 approved (box_shelf plan): start x offset; board 2 is 0.273 m deep, the box 0.18 m", unit: "m"}
+    - obj_dy: {lo: -0.05, hi: 0.05, tag: "ASSUMED", src: "USER 2026-12-14 approved (box_shelf plan; the crate range USER 11-19): start y offset", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "ASSUMED", src: "USER 2026-12-14 approved (box_shelf plan; the crate range USER 11-19): start yaw", unit: "deg"}
+    - c2_dx: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "USER 2026-12-14 approved (box_shelf plan; the goal-furniture range USER 11-19): goal shelf position offset x", unit: "m"}
+    - c2_dy: {lo: -0.1, hi: 0.1, tag: "ASSUMED", src: "USER 2026-12-14 approved (box_shelf plan; the goal-furniture range USER 11-19): goal shelf position offset y", unit: "m"}
+    - c2_yaw_deg: {lo: -5.0, hi: 5.0, tag: "ASSUMED", src: "USER 2026-12-14 approved (box_shelf plan; the goal-furniture range USER 11-19): goal shelf yaw", unit: "deg"}

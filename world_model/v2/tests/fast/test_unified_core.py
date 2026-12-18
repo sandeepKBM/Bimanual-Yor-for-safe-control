@@ -1,5 +1,6 @@
 """unit tests of the unified stack core (pure: tasks, goal, state, outcome, checks/*); no sim, no nero import."""
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -32,6 +33,26 @@ class World:
     counter_top, shelf_top = 0.82, 0.97
 
 
+def _cup_tray():
+    """a synthetic tray task WITH the cup rows (no registered task has cups; the cup rows of checks/ and carry.py stay for tray worlds with n_cups > 0)."""
+    t = TK.task("tray0")
+    lim = lambda hi, tag: TK.Lim(-math.inf, hi, tag, "test: synthetic cup row", "", False)
+    U = dict(t.U)
+    U = tuple((q, U[q]) for q in ("tau_ratio", "obj_tilt_deg", "drop_m")) + (("cup_tilt_deg", lim(20.0, "ASSUMED")), ("spill_ratio", lim(1.0, "MODEL")),
+                                                                                   ("cup_off_tray_flag", lim(0.0, "MODEL"))) + tuple((q, U[q]) for q in ("collision_flag", "obj_world_clear_m"))
+    R = t.R + (("cup_tilt_deg", lim(5.0, "ASSUMED")),)
+    return replace(t, U=U, R=R)
+
+
+def _shelf_box(monkeypatch):
+    """a synthetic fixed-base box task with a z-lifting goal (goal support = shelf): the goal checker is task-agnostic."""
+    t = TK.task("tray0")
+    gt = tuple(TK.task("box_stand").goal_terms)
+    t = replace(t, name="synthetic_box", kind="box", goal_dxy=(-0.20, 0.0), goal_terms=gt, goal_support="shelf", start_support="counter")
+    monkeypatch.setitem(TK.TASKS, "synthetic_box", t)
+    return t
+
+
 def test_every_bound_is_tagged():
     for t in TK.TASKS.values():
         for tab in (t.U, t.R, t.goal_terms):
@@ -44,19 +65,19 @@ def test_every_bound_is_tagged():
         if t.backend == "carry":                                     # shape / empty mass / empty COM are tagged facts (AGENTS.md bounds rule)
             tags = {f: (tag, src) for f, tag, src in t.geom_tags}
             assert set(tags) == {"shape", "empty_mass", "empty_com"} and all(tg in ("MEASURED", "MODEL", "ASSUMED") and sr for tg, sr in tags.values()), t.name
-    assert {f: tag for f, tag, _ in TK.task("tray2").geom_tags}["shape"] == "MODEL" and {f: tag for f, tag, _ in TK.task("box").geom_tags}["shape"] == "ASSUMED"
-    assert TK.task("pot").U_dict()["tau_ratio"].tag == "MODEL" and TK.task("tray2").U_dict()["tau_ratio"].tag == "MODEL"      # item 12
+    assert {f: tag for f, tag, _ in TK.task("tray0").geom_tags}["shape"] == "MODEL" and {f: tag for f, tag, _ in TK.task("box_stand").geom_tags}["shape"] == "MODEL"
+    assert TK.task("pot").U_dict()["tau_ratio"].tag == "MODEL" and TK.task("tray0").U_dict()["tau_ratio"].tag == "MODEL"      # item 12
 
 
 def test_scripted_moves_end_at_goal():
-    for n in ("tray2", "tray4", "tray6", "box", "pot"):
+    for n in ("tray0", "pot"):
         t = TK.task(n)
         assert t.goal_end_dxy() == pytest.approx(t.goal_dxy)
-    assert TK.GOAL_DXY == {"tray": (-0.10, 0.0), "box": (-0.20, 0.0), "pot": (-0.10, 0.0)}
+    assert TK.GOAL_DXY == {"tray": (-0.10, 0.0), "pot": (-0.10, 0.0)}
 
 
 def test_shapes():
-    assert isinstance(TK.task("box").shape, TK.Rect) and isinstance(TK.task("tray4").shape, TK.Rect)
+    assert isinstance(TK.task("box_stand").shape, TK.Rect) and isinstance(TK.task("tray0").shape, TK.Rect)
     assert isinstance(TK.task("pot").shape, TK.Disc) and TK.task("pot").shape.r == pytest.approx(0.0925)
     assert TK.task("pan_lift").shape is None and TK.task("coffee_tray").shape is None          # nothing reads a pan / coffee-tray shape
 
@@ -85,10 +106,10 @@ def test_support_rect_and_disc():
     c = FakeContents(1.0, 1.0, P)
     sx, sy = (0.0, 0.5), (-0.5, 0.0)
     # Rect box 0.20 x 0.30, COM offset 5 cm from the centre: well inside -> margin = 0.10 - ... > 0
-    r = SUP.support_row(TK.task("box"), (0.25, -0.25), sx, sy, 0.25, (0, 0, 0.075), c)
+    r = SUP.support_row(TK.task("box_stand"), (0.25, -0.25), sx, sy, 0.25, (0, 0, 0.075), c)
     assert r.ok and r.margin > 0 and r.guarantee == "proof"
     # support edge right at the centre: COM leaves the clipped rectangle
-    r = SUP.support_row(TK.task("box"), (0.0, -0.25), sx, sy, 0.25, (0, 0, 0.075), c)
+    r = SUP.support_row(TK.task("box_stand"), (0.0, -0.25), sx, sy, 0.25, (0, 0, 0.075), c)
     assert not r.ok and r.margin < 0
     # disc binds where the bounding square does not: COM offset along the diagonal of the square
     far = FakeContents(5.0, 5.0, [[0.07, 0.07, 0.05]])
@@ -129,9 +150,10 @@ def _carry_state(**kw):
     return EndState(t=1.0, now=now, worst=dict(now, spill_ratio=0.1, collision_flag=0.0, cup_off_tray_flag=0.0, obj_world_clear_m=0.02))   # obj_world: USER 11-16 D9 (20 mm clear)
 
 
-def test_goal_box_synthetic():
+def test_goal_box_synthetic(monkeypatch):
+    _shelf_box(monkeypatch)
     w = World()
-    g = GL.goal_for("box", w)
+    g = GL.goal_for("synthetic_box", w)
     assert g.ref["gx"] == pytest.approx(0.18) and g.ref["dz"] == pytest.approx(0.15)
     s = _carry_state(obj_x=0.19, obj_y=-0.30, obj_z=0.85 + 0.15 + 0.01)
     r = GL.check_goal(g, s)
@@ -141,7 +163,7 @@ def test_goal_box_synthetic():
     assert not GL.check_goal(g, _carry_state(obj_x=0.18, obj_y=-0.30, obj_z=1.0 + 0.025)).ok
     assert GL.check_goal(g, _carry_state(obj_x=0.18, obj_y=-0.30, obj_z=1.0, obj_tilt_deg=44.9)).ok
     assert not GL.check_goal(g, _carry_state(obj_x=0.18, obj_y=-0.30, obj_z=1.0, obj_tilt_deg=45.0)).ok
-    assert "cup_tilt_deg" not in dict(TK.task("box").goal_terms) and "cup_tilt_deg" in dict(TK.task("tray4").goal_terms)
+    assert "cup_tilt_deg" not in dict(TK.task("box_stand").goal_terms)
     assert not GL.check_goal(g, _carry_state(obj_x=0.25, obj_y=-0.30, obj_z=0.85 + 0.15)).ok       # 7 cm off in x
     assert not GL.check_goal(g, _carry_state(obj_x=0.18, obj_y=-0.30, obj_z=0.85)).ok               # still on the counter, 15 cm low
     assert "z_err" in GL.check_goal(g, _carry_state(obj_x=0.18, obj_y=-0.30, obj_z=0.85)).why
@@ -165,7 +187,7 @@ def test_goal_pan_lift_and_coffee():
 
 
 def test_monitors_U_and_R():
-    t = TK.task("tray4")
+    t = _cup_tray()
     s = _carry_state()
     assert MON.u_row(s, t).ok and MON.recoverable(s, t).ok
     bad = _carry_state()
@@ -191,12 +213,12 @@ def test_monitors_U_and_R():
     r = MON.recoverable(StepState(0, {"obj_speed": 0.0}, {}), t)
     assert "obj_tilt_deg" in r.assumptions["not_evaluated"]
     # box has no cup / lid rows; pot has lid rows
-    assert "cup_tilt_deg" not in TK.task("box").R_dict() and "lid_slide_m" in TK.task("pot").R_dict()
+    assert "cup_tilt_deg" not in TK.task("box_stand").R_dict() and "lid_slide_m" in TK.task("pot").R_dict()
 
 
 def test_old_comparators_at_equality():
     """item 9: the Bounds reproduce the old code at the boundary (carry tau >= 1-1e-6 violates; pan margin <= 0 violates; pan effort allows 1+1e-6)."""
-    t = TK.task("box")
+    t = TK.task("box_stand")
     lim = t.U_dict()["tau_ratio"]
     assert not inside(bound_margin(1.0 - 1e-6, lim), lim) and inside(bound_margin(1.0 - 2e-6, lim), lim)
     pan = TK.task("pan_lift")
@@ -220,7 +242,7 @@ def test_old_comparators_at_equality():
 
 def test_absent_quantity_is_missing_not_passed():
     """item 3 / 4: an unmeasured U or R quantity gives a missing row (success unknown), never a pass; empty tables are missing too."""
-    t = TK.task("tray4")
+    t = _cup_tray()
     s = _carry_state()
     del s.worst["spill_ratio"]
     r = MON.u_row(s, t)
@@ -243,7 +265,7 @@ def test_absent_quantity_is_missing_not_passed():
 
 
 def test_recoverable_include_U_default_and_time_order():
-    t = TK.task("tray4")
+    t = _cup_tray()
     fv = _carry_state()
     fv.first_viol = dict(kind="spill")
     assert "U entered: spill" in MON.recoverable(fv, t).why              # carry.in_R appends "U:<kind>": default include_U for carry tasks

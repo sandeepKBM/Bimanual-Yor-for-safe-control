@@ -14,7 +14,7 @@ SRC = pathlib.Path(HP.__file__).parent / "hpp" / "server.py"
 
 @pytest.fixture(scope="module")
 def S():
-    want = {"prange", "sample_path_checked", "align_quaternions", "Refused", "JUMP_FACTOR", "MAX_SPLIT"}
+    want = {"prange", "sample_path_checked", "align_quaternions", "Refused", "JUMP_FACTOR", "JUMP_ABS_RAD", "MAX_SPLIT"}
     tree = ast.parse(SRC.read_text())
     name = lambda n: n.targets[0].id if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) else getattr(n, "name", None)
     ns = dict(np=np)
@@ -25,17 +25,17 @@ def S():
 class _Path:
     """q(t) = 14 arm joints moving smoothly + crate pose (xyz, quaternion of a yaw that turns by `turn`), t in [0, 1]."""
 
-    def __init__(self, turn=math.pi, flip_at=None, arm_jump_at=None):
-        self.turn, self.flip_at, self.arm_jump_at = turn, flip_at, arm_jump_at
+    def __init__(self, turn=math.pi, flip_at=None, arm_jump_at=None, arm_jump=1.5, arm_speed=0.5):
+        self.turn, self.flip_at, self.arm_jump_at, self.arm_jump, self.arm_speed = turn, flip_at, arm_jump_at, arm_jump, arm_speed
 
     def paramRange(self):
         return type("R", (), dict(first=0.0, second=1.0))()
 
     def eval(self, t):
         q = np.zeros(21)
-        q[:14] = 0.5 * t
+        q[:14] = self.arm_speed * t
         if self.arm_jump_at is not None and t > self.arm_jump_at:
-            q[3] += 1.5
+            q[3] += self.arm_jump
         y = self.turn * t
         q[-4:] = [0.0, 0.0, math.sin(y / 2), math.cos(y / 2)]
         if self.flip_at is not None and t > self.flip_at:
@@ -60,3 +60,14 @@ def test_a_real_arm_jump_is_still_refused_with_and_without_a_sign_change(S):
 def test_without_a_free_crate_the_last_columns_are_joints_and_stay_untouched(S):
     with pytest.raises(S["Refused"]):
         S["sample_path_checked"](_Path(flip_at=0.66), 0.005, "G1", crate_free=False)
+
+
+def test_a_small_step_against_a_tiny_median_is_not_a_jump_but_a_large_one_is(S):
+    """USER-approved ASSUMED 2026-12-15: a jump must also exceed JUMP_ABS_RAD (0.05 rad).  Arm spacing 1e-4 rad per sample (median), one arm joint steps by 0.002 rad (20x the median) -> passes;
+    by 0.3 rad -> refused."""
+    assert S["JUMP_ABS_RAD"] == 0.05
+    kw = dict(turn=0.0, arm_speed=0.02, arm_jump_at=0.5)                       # 0.02 rad over 200 samples = 1e-4 per sample
+    Q, info = S["sample_path_checked"](_Path(arm_jump=0.002, **kw), 0.005, "P2", crate_free=True)
+    assert info["n_jumps"] == 0 and info["n_inserted"] == 0 and info["max_spacing"] > S["JUMP_FACTOR"] * info["median_spacing"]
+    with pytest.raises(S["Refused"]):
+        S["sample_path_checked"](_Path(arm_jump=0.3, **kw), 0.005, "P2", crate_free=True)

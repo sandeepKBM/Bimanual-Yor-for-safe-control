@@ -1,4 +1,4 @@
-"""grasp_search.py (11-20, step 12 S12-1): the port of the 11-20 box search, generalised to the tray; claw-vs-mug row.  SIMULATION ONLY, CPU, no network.
+"""grasp_search.py (11-20, step 12 S12-1): the port of the 11-20 box search; claw-vs-mug row of the clearance report.  SIMULATION ONLY, CPU, no network.
 
 Fresh plan cache per run (BIMANUAL_PLAN_CACHE).  The expected numbers of test_box_table_reproduced come from the SRS IK (robots/nero_arm/srs_ik.solve_pose) and no longer
 reproduce the 11-20 DLS grasp table.  Slow tests are marked `slow`."""
@@ -17,13 +17,10 @@ from world_model.v2.runs.carry import grasp_search as GS
 from world_model.v2.backends.scenes import contents as SC
 
 
-def test_world_info_tray_and_box():
-    wt = SM.behind_world("tray6_behind", 0)[1]
-    it = GS.world_info(0, wt, "tray6_behind")
-    assert it["n_cups"] == 6 and abs(it["crate_size"][0] - wt.tray_lx) < 1e-12 and abs(it["crate_size"][2] - (wt.base_t + wt.rim_h)) < 1e-12
+def test_world_info_box():
     wb = SM.behind_world("box_stand", 0)[1]
     ib = GS.world_info(0, wb, "box_stand")
-    assert ib["n_cups"] == 0 and ib["crate_size"] == [float(v) for v in wb.box_outer]
+    assert ib["crate_size"] == [float(v) for v in wb.box_outer]
     assert abs(ib["crate_yaw_deg"] - 3.7858) < 1e-3                      # 11-20 table, world 0
 
 
@@ -35,7 +32,8 @@ def test_grasp_specs_are_the_29_non_default():
 
 
 def test_cup_geoms_tray_only():
-    mt, _ = NH._model(SM.behind_world("tray6_behind", 0)[1])
+    wt = SC.TrayWorld(n_cups=6)
+    mt, _ = NH._model(wt)
     assert len(CL.cup_geoms(mt)) == 6
     mb, _ = NH._model(SM.behind_world("box_stand", 0)[1])
     assert CL.cup_geoms(mb) == []
@@ -65,23 +63,14 @@ def test_report_claw_vs_mug_row():
     assert "cup" not in CL.report(mb, db, "obj", welded=C.SIDES)
 
 
-def test_default_repro_tray_world0():
-    """the decomposition's default verdict equals nyu_hold: both refuse (tray world 0, smoke 11-20: J7 over the limit)."""
-    w = SM.behind_world("tray6_behind", 0)[1]
-    ctx = GS.Ctx(w)
-    de = GS.evaluate(ctx, {"left": "left", "right": "right"}, 80, diag=True, check_base=True)
-    assert de["ok"] == NH.hold_report(w)["ok"] and de["ok"] is False
-    assert de["step"] == "IK (joint limit)"
-
-
 @pytest.mark.slow
 def test_smoke_max_cells(tmp_path):
-    r = GS.run_world(0, "tray6_behind", stages=(0, 2), max_cells=3)
+    r = GS.run_world(4, "box_stand", stages=(0, 2), max_cells=3)
     assert r["repro_match"] is True and len(r["grid"]["base_grid"]) == 3 and r["verdict_full"] and r["cpu_tag"] == NH._cpu_tag()
-    GS._one((0, "tray6_behind", str(tmp_path), dict(stages=(0,), grid=False)))
-    f = tmp_path / "w00.json"
-    assert f.exists() and json.loads(f.read_text())["world"] == 0
-    assert GS._one((0, "tray6_behind", str(tmp_path), dict(stages=(0,), grid=False)))[1] == "exists"      # resume
+    GS._one((4, "box_stand", str(tmp_path), dict(stages=(0,), grid=False)))
+    f = tmp_path / "w04.json"
+    assert f.exists() and json.loads(f.read_text())["world"] == 4
+    assert GS._one((4, "box_stand", str(tmp_path), dict(stages=(0,), grid=False)))[1] == "exists"      # resume
     assert "worlds read: 1" in GS.summarize(tmp_path)
 
 

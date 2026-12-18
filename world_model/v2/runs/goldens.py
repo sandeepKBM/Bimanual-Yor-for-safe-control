@@ -1,11 +1,9 @@
 """runs/goldens.py -- golden outputs of fixed deterministic sim smokes, for the restructure (every move commit must reproduce them).  SIMULATION ONLY.
 
-  python -m world_model.v2.runs.goldens --write [--only base_route,rows]   write <dir>/<smoke>.json (+ <smoke>.sha256); refused (exit 2) when <dir> already holds one of them
+  python -m world_model.v2.runs.goldens --write [--only run3_mock]   write <dir>/<smoke>.json (+ <smoke>.sha256); refused (exit 2) when <dir> already holds one of them
   python -m world_model.v2.runs.goldens --check [--only ...]          recompute and compare to the written JSON: SAME / DIFF per smoke, exit 1 on any DIFF
 
 Smokes (cheapest existing calls, the arguments the tests use):
-  base_route envs/table_behind/base_episode.py run_loaded(worlds.behind_world("tray6_behind", 2, nominal=True)[1], box_of(0.25), base="swerve", turn=True)   (the loaded base smoke: line, turn pi, line; base MPC)
-  rows       backends/carry/carry_cert.py support_row on tray2 and box, the middle cell, world P._world(task, P._seed("e2e", task, 1))
   run3_mock  runs/carry/run3_geo.py main(--worlds 0 --spec mock:geo:oracle --noise clean), the world-0 record
 Canonical form: floats rounded to 9 significant digits, sorted keys, dict keys as str; every excluded key is listed in "_excluded".
 """
@@ -30,7 +28,7 @@ os.environ.setdefault("BIMANUAL_NO_NETWORK", "1")
 from world_model.v2.core.results import GOLDEN_STORE  # noqa: E402
 
 GOLDEN_DIR = Path(GOLDEN_STORE)
-SMOKES = ("base_route", "rows", "run3_mock", "run3_mock_w2")
+SMOKES = ("run3_mock", "run3_mock_w2")
 SIG = 9
 
 # keys dropped anywhere in a record (wall-clock, paths, host, date, process); extended per smoke
@@ -88,29 +86,6 @@ def canon(x, exclude, dropped):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the smokes
-def smoke_base_route():
-    from world_model.v2.envs.table_behind import base_episode as SM
-    from world_model.v2.envs.table_behind import worlds as SMW
-    _, w = SMW.behind_world("tray6_behind", 2, nominal=True)         # the fixed test scene (nominal geometry), world 2 of the e2e list
-    from world_model.v2.core import base_box as BX
-    return SM.run_loaded(w, BX.box_of(0.25), base="swerve", turn=True), set()
-
-
-def smoke_rows():
-    from world_model.v2.backends.carry import probe as P
-    from world_model.v2.backends.carry import carry_cert as CC
-    out = {}
-    for task in ("tray2", "box"):
-        cs = CC.cells(task)
-        cell = tuple(cs[len(cs) // 2][0])
-        seed = P._seed("e2e", task, 1)
-        world = P._world(task, seed)
-        spec = CC.cell_spec(task, cell)
-        out[task] = dict(cell=list(cell), world_seed=seed,
-                         support_row=CC.support_row(task, spec, spec.contents, world, None))
-    return out, set()
-
-
 def smoke_run3_mock(world=0):
     """one Run 3 geometry world with the oracle mock proposer: HPP plans it."""
     from world_model.v2.runs.carry import run3_geo as R3
@@ -129,7 +104,7 @@ def smoke_run3_mock(world=0):
     return rec, {"out_dir"}
 
 
-FUNS = dict(base_route=smoke_base_route, rows=smoke_rows, run3_mock=smoke_run3_mock,
+FUNS = dict(run3_mock=smoke_run3_mock,
             run3_mock_w2=lambda: smoke_run3_mock(2))
 
 

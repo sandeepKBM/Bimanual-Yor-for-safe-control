@@ -17,7 +17,8 @@ Arms hold their joint references during it (ASSUMED A4); the carried object is w
             here as info (post-base margin).  TODO: the end-error box corners (MEASURED base card not wired).
         (c) object underside above counter 2 during the advance >= CLEAR_M[kind]   (the planner's existing ASSUMED clearance)
 Labels: A7 sweep sampling (ASSUMED), MAX_SEGMENTS 4 / MAX_LINE_M 1.0 / MAX_TURN_DEG 180 (ASSUMED outer ranges, design section 8 A3), GAP_S 0.5 (ASSUMED, smoke gap),
-clearance 5 mm = robots/nero_arm/clearance.CLEARANCE_MIN (ASSUMED, read from the backend), tracking margin: pre-grasp = MEASURED path_dev.dev_max_m of the end-error card key arms/<cmd> (missing -> refuse, reason missing_card); carry / continuation = the same card, key loaded:<task>/<cmd>, valid and covering the route (missing -> refuse missing_card / ok False); all in info.
+clearance 5 mm = robots/nero_arm/clearance.CLEARANCE_MIN (ASSUMED, read from the backend).  USER 2026-12-15 (STELA-style): base drives are planned at CLEARANCE_MIN only (BASE_DRIVE_RULE); the card path_dev is
+still READ (missing / invalid / uncovered key -> refuse, reason missing_card) and recorded in info, but NOT added to the clearance; drift is handled at run time (controllers/base_mpc obstacle rows + monitors base_clearance_low).
 """
 from __future__ import annotations
 
@@ -35,7 +36,7 @@ from world_model.v2.core.route import STEP_M, STEP_DEG  # noqa: E402  ASSUMED A7
 from world_model.v2.core import base_box as BX  # noqa: E402
 from world_model.v2.core import results as RES  # noqa: E402
 GAP_S = 0.5                 # ASSUMED: rest after each route segment (smoke gap) [s]
-END_CARDS_EXTRA = (RES.BASE_END_ERROR_STAND_CARD,)      # further cards the LOADED keys are looked up in when END_CARD lacks the key (a missing file = no keys; an existing key is never taken from here)
+END_CARDS_EXTRA = (RES.BASE_END_ERROR_STAND_CARD, RES.BASE_END_ERROR_SHELF_CARD)      # further cards the LOADED keys are looked up in when END_CARD lacks the key (a missing file = no keys; an existing key is never taken from here)
 END_CARD = RES.BASE_END_ERROR_CARD     # MEASURED (sim, runs/end_error_card.py; core/results.py): path_dev per key "arms/<cmd:g>" and "loaded:<task>/<cmd:g>"; None = no card measured (the margins are missing_card); relative paths are read from world_model/v2 (read as JSON: no physics import)
 
 
@@ -64,6 +65,25 @@ def sweep_threshold(be, margin_m):
     """the ONE whole-route base clearance rule of the plan's base_move row: the swept min distance must be >= _base_clr(be) + the tracking margin (MEASURED card).  -> (threshold_m, clr_m)."""
     clr = _base_clr(be)
     return clr + float(margin_m), clr
+
+
+BASE_DRIVE_RULE = ("base drive clearance = CLEARANCE_MIN at plan time; drift handled at run time (STELA-style, arXiv 2504.20009): the tube r = d_plan - CLEARANCE_MIN - e_arm limits the planned base speed, "
+                   "the base MPC holds the tube with soft rows, base_tube_exit / base_clearance_low stop the run; no plan-time drift bound")      # USER 2026-12-15 ("follow the stela paper way"); the tag every base-drive record carries
+
+
+def base_drive_threshold(be, map_error_m=0.0):
+    """the plan-time clearance rule of every BASE drive (pre-grasp base_move, G0 drive, P2 carry drive, continuation): the swept min distance must be >= _base_clr(be) (CLEARANCE_MIN, ASSUMED 5 mm).
+    NO card drift is added (BASE_DRIVE_RULE).  map_error_m (default 0): the set half-width the planning point scene lacks (geom_world.map_error_m; MODEL "set half-width (map error), not drift", coordinator
+    12-15), added when the planner works on the point scene of a set.  The fixed-base (arm-only) rule m_move_fixed keeps sweep_threshold(be, arm-track margin).  -> (threshold_m, clr_m)."""
+    clr = _base_clr(be)
+    return clr + float(map_error_m), clr
+
+
+def _drive_margin(explicit_m, card_m, card_tag):
+    """-> (added_m, tag): the margin ADDED to CLEARANCE_MIN at plan time.  0 unless the caller passes an explicit diagnostic margin; the MEASURED card path_dev (card_m) is recorded in the tag, not added."""
+    if explicit_m is not None:
+        return float(explicit_m), "explicit margin_m argument of the caller (diagnostic)"
+    return 0.0, f"{BASE_DRIVE_RULE}; MEASURED card path_dev recorded, NOT added: {card_m:.4f} m ({card_tag})"
 
 
 def query_tracking_margin(task, cmds, card_path=None):
@@ -225,20 +245,31 @@ def _loaded_entry(cmd, task, route, card_path=None):
     key = f"loaded:{task}/{_g(cmd)}"
     if not srcs:
         return None, key, None, "", f"missing_card: no base end-error card measured (core/results.BASE_END_ERROR_CARD is None): {key}"
-    first, looked = None, " or ".join(srcs)
+    first, looked, bad = None, " or ".join(srcs), []
     for src in srcs:
         try:
-            e = _read_card(src)["per"][key]
+            card = _read_card(src)
+            e = card["per"][key]
+        except (OSError, KeyError) as ex:                      # no such card / no such key here: try the next card
+            first = first or (None, key, src, "", f"missing_card: no MEASURED path deviation for {key} in {looked} ({ex.__class__.__name__}: {str(ex)[:120]})")
+            continue
+        except (ValueError, TypeError, AttributeError) as ex:  # a card that cannot be read or parsed does not serve this key; the next card may (2026-12-15: it used to end the lookup here)
+            bad.append(f"{src} ({ex.__class__.__name__}: {str(ex)[:120]})")
+            continue
+        try:
             if not e.get("valid"):
                 return None, key, src, "", f"missing_card: {key} invalid in {src} (U kinds {e.get('U_kinds')})"
             why, note = card_covers(e["covered"], route) if route is not None else ("", "")      # route None: the caller has no route (model_query path_clear): the coverage is NOT judged
             if why:
                 return None, key, src, "", f"missing_card: route outside the measured family of {key} ({why})"
             return e, key, src, note, ""
-        except (OSError, KeyError) as ex:                      # no such card / no such key here: try the next card
+        except KeyError as ex:
             first = first or (None, key, src, "", f"missing_card: no MEASURED path deviation for {key} in {looked} ({ex.__class__.__name__}: {str(ex)[:120]})")
         except (ValueError, TypeError, AttributeError) as ex:
             return None, key, src, "", f"missing_card: no MEASURED path deviation for {key} in {src} ({ex.__class__.__name__}: {str(ex)[:120]})"
+    if bad:
+        f = first or (None, key, srcs[-1], "", f"missing_card: no MEASURED path deviation for {key} in {looked}")
+        return f[:4] + (f[4] + f"; unreadable card(s): {'; '.join(bad)}",)
     return first
 
 
@@ -416,18 +447,20 @@ def remaining_route(p0, route, i_seg, p_land):
 
 def check_continuation(world, geo, prev_name, p_now, route, backend=None, margin_m=None, cmd=None, task=None, card_path=None):
     """sweep clearance (as `check` (a)) of `route` from p_now with the arms at their planned hold pose (end of move `prev_name`).  -> info dict with ok.
-    The drive is loaded: the margin = MEASURED path_dev of key "loaded:<task>/<cmd:g>" (carry_tracking_margin); cmd / task default to geo.info["base"] (what check() stored).  A missing / invalid /
+    The drive is loaded: the card key "loaded:<task>/<cmd:g>" (carry_tracking_margin) must be valid (read, recorded; its drift is NOT added: BASE_DRIVE_RULE); cmd / task default to geo.info["base"] (what check() stored).  A missing / invalid /
     uncovered key FAILS CLOSED: ok False, reason "missing_card", min_dist_m -1 (the callers read ok and min_dist_m; they do not catch PlanRefused).  margin_m given = explicit override."""
     be = backend or default_backend()
     binfo = (getattr(geo, "info", None) or {}).get("base") or {}
     cmd, task = cmd if cmd is not None else binfo.get("base_cmd"), task or binfo.get("task")
     if margin_m is None:
-        margin_m, mtag, msrc = carry_tracking_margin(cmd, task, tuple(route), card_path)
-        if margin_m is None:
-            return dict(ok=False, reason="missing_card", min_dist_m=-1.0, clearance_min_m=_base_clr(be), worst={}, tracking_margin_tag=mtag, tracking_margin_src=msrc,
-                        tag="continuation sweep NOT run: " + mtag)
+        card_m, ctag, msrc = carry_tracking_margin(cmd, task, tuple(route), card_path)       # the card is still read: a missing / invalid / uncovered key refuses (fail closed); its drift is NOT added
+        if card_m is None:
+            return dict(ok=False, reason="missing_card", min_dist_m=-1.0, clearance_min_m=_base_clr(be), worst={}, tracking_margin_tag=ctag, tracking_margin_src=msrc,
+                        tag="continuation sweep NOT run: " + ctag)
+        margin_m, mtag = _drive_margin(None, card_m, ctag)
     else:
-        mtag, msrc = "explicit margin_m argument of the caller", None
+        margin_m, mtag = _drive_margin(margin_m, None, None)
+        msrc = None
     i_hold = geo.bounds[prev_name][1]
     off = np.asarray(geo.offs[i_hold], float)
     q_hold = {s: np.asarray(geo.q[s][i_hold], float) for s in geo.q}
@@ -545,11 +578,13 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=None, card_path=
     if errs:
         _refuse("; ".join(errs), reason="base_route_range")
     if margin_m is None:
-        margin_m, margin_tag, margin_src = carry_tracking_margin(cmd, task, route, card_path)
-        if margin_m is None:
-            _refuse(f"{task}: loaded base_move (command {cmd:g}): {margin_tag}", reason="missing_card", base_cmd=cmd, card=margin_src)
+        card_m, card_tag, margin_src = carry_tracking_margin(cmd, task, route, card_path)    # the card is still read: refusal when missing (fail closed); its drift is NOT added
+        if card_m is None:
+            _refuse(f"{task}: loaded base_move (command {cmd:g}): {card_tag}", reason="missing_card", base_cmd=cmd, card=margin_src)
+        margin_m, margin_tag = _drive_margin(None, card_m, card_tag)
     else:
-        margin_tag, margin_src = "explicit margin_m argument of the caller", None
+        margin_m, margin_tag = _drive_margin(margin_m, None, None)
+        margin_src = None
     sup = be.supports(world)
     gs = "counter2"
     top1, top2 = float(sup["counter"]["top"]), float(sup[gs]["top"])
@@ -568,7 +603,7 @@ def check(world, task, wp, geo, clear_m, backend=None, margin_m=None, card_path=
     p0 = be.start_pose(world)
     poses = route_poses(p0, route)
     clr = _base_clr(be)
-    r = be.sweep(world, poses, q_hold=q_hold, obj_off=tuple(float(x) for x in off), clearance_min=sweep_threshold(be, margin_m)[0])
+    r = be.sweep(world, poses, q_hold=q_hold, obj_off=tuple(float(x) for x in off), clearance_min=clr + margin_m)
     end = route_end(p0, route)
     req = tuple(be.required_end_pose(world)) if hasattr(be, "required_end_pose") else None
     info = dict(end_pose_required=None if req is None else [float(a) for a in req],
@@ -606,11 +641,13 @@ def check_pre(world, wp, backend=None, q_arm=None, margin_m=None, claw_frac=1.0,
     if errs:
         _refuse("; ".join(errs), reason="base_route_range")
     if margin_m is None:
-        margin_m, margin_tag, margin_src = pre_tracking_margin(arms, cmd, card_path, route)
-        if margin_m is None:
-            _refuse(f"pre-grasp base_move (arms {arms}, command {cmd:g}): {margin_tag}", reason="missing_card", arms=arms, base_cmd=cmd, card=margin_src)
+        card_m, card_tag, margin_src = pre_tracking_margin(arms, cmd, card_path, route)      # the card is still read: refusal when missing (fail closed); its drift is NOT added
+        if card_m is None:
+            _refuse(f"pre-grasp base_move (arms {arms}, command {cmd:g}): {card_tag}", reason="missing_card", arms=arms, base_cmd=cmd, card=margin_src)
+        margin_m, margin_tag = _drive_margin(None, card_m, card_tag)
     else:
-        margin_tag, margin_src = "explicit margin_m argument of the caller", None
+        margin_m, margin_tag = _drive_margin(margin_m, None, None)
+        margin_src = None
     p_end = tuple(be.start_pose(world))
     p0 = route_start(p_end, route)
     poses = route_poses(p0, route)

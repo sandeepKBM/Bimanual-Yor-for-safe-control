@@ -4,8 +4,8 @@ Schema v3 (USER 11-22): every plan reply the MockProposer / MockCallback sends i
 (other callers read their `phenomena` as a plan dict), fixture_plan_v3 is the v3 form.  Probe choices are unchanged.
 
 spec "mock:<kind>":
-  fixture        the legacy hand-written plan of the task (carry.PLANS shapes: tray / pot lift 5 cm, 10 cm toward the robot, place; box lift 18 cm, 20 cm, place on the
-                 shelf) written as a proposer reply, belief = the task's sanity ranges (wide), recovery = set_down on every motion step, fallback = let_go
+  fixture        the hand-written plan of the task (carry.PLANS shapes: tray / pot lift 5 cm, 10 cm toward the robot, place; box_stand: grasp, lift, route, place, release)
+                 written as a proposer reply, belief = the task's sanity ranges (wide), recovery = set_down on every motion step, fallback = let_go
   malformed      prose around a broken JSON object
   unknown_skill  the fixture plan with one step "teleport"
   Schema v2 variants (11-09):
@@ -13,7 +13,7 @@ spec "mock:<kind>":
   wrong_skill    the fixture plan that claims `weigh` measures PH2 (a skill that does not measure it)
   new_phenomenon the fixture plan plus a phenomenon "NEW" (named, unmeasurable)
   numeric        the fixture plan plus a numeric contents belief and a `covers` range (v1 fields): rejected in v2
-  pregrasp       grasp tasks (schema.GRASP_TASKS) only: the fixture plan (which starts with grasp: side same, roll null, pitch 0) with a pre-grasp base_move (arms = pregrasp, route line -0.05
+  pregrasp       grasp tasks (schema.GRASP_TASKS) only: the fixture plan (which starts with grasp: side same, roll null) with a pre-grasp base_move (arms = pregrasp, route line -0.05
                  then +0.05: no net displacement, so the carry route of the fixture still reaches the goal) in front of it; recovery = hold on the new step
   (the fixture of a grasp task starts with the grasp step, recoveries: hold on the grasp)
   t2_reask       first reply = the omit_ph1 plan (no probe, PH1 on its fallback: the checker refuses it on the whole prior -> Rule 2 T2); the Rule 2 re-ask ("RULE 2 RE-ASK") is
@@ -72,7 +72,7 @@ def _motion(task):
     from world_model.v2.core import tasks as TK
     t = TK.task(task)
     if t.grasp and t.base and t.routes:                              # grasp + base-route task: the default plan of the task (its first route; ASSUMED): the MOCK's fixture, never shown to the proposer
-        steps = [dict(skill="grasp", args=dict(side="same", roll_deg=None, pitch_deg=0.0), why="close both claws on the crate tabs"),
+        steps = [dict(skill="grasp", args=dict(side="same", roll_deg=None), why="close both claws on the crate tabs"),
                  dict(skill="lift", args=dict(dz=0.03), why="raise the crate off counter 1"),
                  dict(skill="base_move", args=dict(route=[{k: v} for k, v in t.routes[0][1]]), why="route RB: back, turn, drive to the goal support"),
                  dict(skill="place", args=dict(support=t.goal_support), why="lower it onto the goal support"),
@@ -84,16 +84,10 @@ def _motion(task):
                  dict(skill="place", args=dict(support=t.goal_support), why="lower it onto counter 2"),
                  dict(skill="release", args={}, why="let go")]
         return steps, {"0": [dict(skill="set_down", args={})], "1": [dict(skill="retrace", args={})], "2": [dict(skill="hold", args={})]}
-    if t.kind == "box":
-        steps = [dict(skill="lift", args=dict(dz=0.18), why="raise the crate clear of the counter and above the shelf lip"),
-                 dict(skill="move", args=dict(dx=-0.20, dy=0.0, dz=0.0), why="carry it over the shelf"),
-                 dict(skill="place", args=dict(support=t.goal_support), why="lower it onto the shelf"),
-                 dict(skill="release", args={}, why="let go")]
-    else:
-        steps = [dict(skill="lift", args=dict(dz=0.05), why="raise the object off the counter"),
-                 dict(skill="move", args=dict(dx=-0.10, dy=0.0, dz=0.0), why="carry it to the goal"),
-                 dict(skill="place", args=dict(support=t.goal_support), why="set it down"),
-                 dict(skill="release", args={}, why="let go")]
+    steps = [dict(skill="lift", args=dict(dz=0.05), why="raise the object off the counter"),
+             dict(skill="move", args=dict(dx=-0.10, dy=0.0, dz=0.0), why="carry it to the goal"),
+             dict(skill="place", args=dict(support=t.goal_support), why="set it down"),
+             dict(skill="release", args={}, why="let go")]
     return steps, {str(i): [dict(skill="set_down", args={})] for i in range(3)}
 
 

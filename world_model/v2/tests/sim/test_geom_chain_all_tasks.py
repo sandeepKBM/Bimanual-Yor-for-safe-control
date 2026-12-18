@@ -3,7 +3,7 @@ no network, no proposer call: the reply is built from the sim segmentation by ru
 
 For each of the 9 carry tasks, world 0 (the task's own world list, noise "clean" probes):
   1. the binder binds the scene's entities (carried -> crate; start support; the goal support when it is not the start support) with no refusal, and binds every visible scene geom;
-  2. the scene probe (geom_probe_run.run_scene, noise "clean", the task's scene entities) gives readings; a field the error table has no entry for (the new tray / pot / shelf targets are not measured
+  2. the scene probe (geom_probe_run.run_scene, noise "clean", the task's scene entities) gives readings; a field the error table has no entry for (the new pot targets are not measured
      yet) is completed with a FIXTURE reading (the sim's true box, half-width 0, source MODEL; TEST ONLY) so the set is complete; the numbers of the test are never a measurement;
   3. GeomWorld(set, task) answers the support queries (supports, supports_bounds, geo_bounds, start_support, goal) and compose(strict) builds the grown scene with no uncovered geom.
 Fixed-base tasks have no base route: start_pose raises NotImplementedError.
@@ -30,7 +30,7 @@ from world_model.v2.runs.carry import box_score as BSCORE
 from world_model.v2.runs.carry import geo_box_fixtures as GF
 from world_model.v2.runs.carry import geom_loop as GL
 
-TASKS = ("box", "tray2", "tray4", "tray6", "pot", "box_behind", "tray6_behind", "box_stand")
+TASKS = ("pot", "box_stand")
 SIZE = (1104, 621)          # half of the 2208 x 1242 room photos: the binder's pixel rule is scaled to MIN_VIS_PX 200 at full size; at half size a visible entity still has >> 200 px
 
 

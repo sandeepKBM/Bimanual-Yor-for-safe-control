@@ -1,4 +1,4 @@
-"""the 9 carry tasks are defined in YAML (envs/<task>/task.yaml, envs/carry_defaults.yaml) and loaded by core/task_load.py: they equal the TaskDefs
+"""the carry tasks are defined in YAML (envs/<task>/task.yaml, envs/carry_defaults.yaml) and loaded by core/task_load.py: they equal the TaskDefs
 of commit 523f1ba (data/carry_taskdefs_523f1ba.json; the file paths in its source labels are the current ones) exactly, and the loader is strict.  Pure data; no physics."""
 import dataclasses
 import json
@@ -62,15 +62,14 @@ def test_carry_taskdef_equals_523f1ba(name):
 def test_step32_fields_equal_the_old_name_tuples():
     """the values of the tuples core/tasks.py, carry_cert, proposer.schema, contents_eval, grasp_search held before step 3.2."""
     from world_model.v2.core import tasks as TK
-    assert TK.BASE_TASKS == ("tray6_behind", "box_behind", "box_stand")
-    assert TK.GRASP_TASKS == ("box_stand",)
-    assert TK.FIXED_OF == {"tray6_behind": "tray6", "box_behind": "box", "box_stand": "box"}
-    assert TK.seed_ids() == {"tray2": 2, "tray4": 4, "tray6": 6, "box": 9, "pot": 7}
-    assert set(TK.task_set("proposer")) == {"box", "tray2", "tray4", "tray6", "pot", "tray6_behind", "box_behind", "box_stand"}
-    assert TK.task_set("contents") == ("tray2", "tray4", "tray6", "box")
-    assert set(TK.task_set("rule1")) == {"box", "tray2", "tray4", "tray6", "box_behind", "tray6_behind", "box_stand"}
-    assert set(TK.task_set("grasp_search")) == {"box_stand", "tray6_behind"}
-    assert TK.fixed_task("box_stand") == "box" and TK.fixed_task("pot") == "pot"
+    assert TK.BASE_TASKS == ("box_shelf", "box_stand")                # box_shelf: added 2026-12-14
+    assert TK.GRASP_TASKS == ("box_shelf", "box_stand")
+    assert TK.FIXED_OF == {}
+    assert TK.seed_ids() == {"box_shelf": 11, "box_stand": 9, "pot": 7}
+    assert set(TK.task_set("proposer")) == {"pot", "box_stand", "box_shelf"}
+    assert set(TK.task_set("rule1")) == {"box_stand"}
+    assert set(TK.task_set("grasp_search")) == {"box_stand"}
+    assert TK.fixed_task("box_stand") == "box_stand" and TK.fixed_task("pot") == "pot"
     assert TK.TASKS["tray0"].seed_id is None and TK.TASKS["tray0"].sets == ()
 
 
@@ -81,7 +80,7 @@ def test_step32_field_types_rejected(tmp_path, monkeypatch, field, bad):
 
 
 def test_loader_returns_the_carry_tasks():
-    assert sorted(TL.load_tasks()) == sorted([*GOLD, "box_stand"])                  # box_stand: added after 523f1ba
+    assert sorted(TL.load_tasks()) == sorted([*GOLD, "box_shelf", "box_stand", "tray0"])        # box_stand, tray0: added after 523f1ba; box_shelf 2026-12-14
 
 
 def _tree(tmp_path, monkeypatch, files):
@@ -162,5 +161,4 @@ def test_key_order_kept(tmp_path, monkeypatch):
 
 
 def test_loaded_order_of_bounds_in_real_tasks():
-    assert [q for q, _ in TASKS["box"].U] == ["tau_ratio", "obj_tilt_deg", "drop_m", "collision_flag", "obj_world_clear_m"]
-    assert [q for q, _ in TASKS["tray6"].U][:6] == ["tau_ratio", "obj_tilt_deg", "drop_m", "cup_tilt_deg", "spill_ratio", "cup_off_tray_flag"]
+    assert [q for q, _ in TASKS["box_stand"].U] == ["tau_ratio", "obj_tilt_deg", "drop_m", "collision_flag", "obj_world_clear_m"]

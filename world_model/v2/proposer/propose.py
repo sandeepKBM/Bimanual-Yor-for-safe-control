@@ -447,6 +447,13 @@ def callback(task, plan, state, evidence, *, vlm, budget, timeout_s=None, adopt_
     return d, rec
 
 
+def cli_summary(cli):
+    """the per-request numbers of the Claude CLI meta (backend `cli` dict; a cache hit carries the ones stored when the request was made) -> dict(tokens=usage dict, cost_usd, served_model, cli_version, stop_reason) or None."""
+    if not isinstance(cli, dict):
+        return None
+    return dict(tokens=cli.get("usage"), cost_usd=cli.get("cost_usd"), served_model=cli.get("served_model") or (cli.get("served_models") or [None])[0], cli_version=cli.get("cli_version"), stop_reason=cli.get("stop_reason"))
+
+
 def geo_request(prompt, images, backend, budget, system=None):
     """one geometry-mode request (first geometry prompt, round prompt, rejection re-ask): charge `budget` (a RequestBudget; None = no cap) BEFORE sending, send prompt + images through
     `backend` (a make_backend() object), parse the LAST top-level JSON object of the reply.  Never raises (a ProposerCacheMiss under offline replay included: it is the result, the loop
@@ -476,8 +483,8 @@ def geo_request(prompt, images, backend, budget, system=None):
         try:
             reply = S.parse_reply(text)
         except S.PlanRejected as e:
-            return dict(ok=False, why="parse: " + "; ".join(e.reasons), cap=False, text=text, request_hash=key)
-        return dict(ok=True, reply=reply, text=text, request_hash=key, cached=bool(out.get("cached")), wall_s=round(float(wall), 3), latency_s=_latency(out, wall))
+            return dict(ok=False, why="parse: " + "; ".join(e.reasons), cap=False, text=text, request_hash=key, cli=out.get("cli"))
+        return dict(ok=True, reply=reply, text=text, request_hash=key, cached=bool(out.get("cached")), wall_s=round(float(wall), 3), latency_s=_latency(out, wall), cli=out.get("cli"))
     except Exception as e:                                       # never raises: any backend / prompt error is the result
         from world_model.v2.core.types import PlanRefused
         return dict(ok=False, why=f"{type(e).__name__}: {e}", cap=False, text=None, request_hash=None,

@@ -16,8 +16,7 @@ from world_model.v2.proposer import prompt as PR
 from world_model.v2.proposer import schema as S
 from world_model.v2.tests.sim.test_skill_cards_gate import ADVICE_RE
 
-SUPPORTS = {"box": ("counter", "shelf"), "tray2": ("counter", "shelf"), "tray4": ("counter", "shelf"), "tray6": ("counter", "shelf"), "pot": ("counter", "shelf"),
-            "tray6_behind": ("counter", "counter2"), "box_behind": ("counter", "counter2"), "box_stand": ("counter", "counter2")}
+SUPPORTS = {"pot": ("counter",), "box_stand": ("counter", "counter2"), "box_shelf": ("counter", "counter2")}
 
 APPENDIX = {      # the owner's appendix table (docs/status/failure_modes_plan_2026-11-22.md): kind -> row names
     "arm_torque": ["torque_payload", "rest_payload", "base_torque", "base_stop.torque", "base_stop.landing_hold", "stop", "hold_after_stop", "retrace", "advance", "decel_to_target",
@@ -40,11 +39,11 @@ APPENDIX = {      # the owner's appendix table (docs/status/failure_modes_plan_2
 }
 
 
-def _v3(task="box", variant="fixture"):
+def _v3(task="pot", variant="fixture"):
     return MK.fixture_plan_v3(task, variant)
 
 
-def _bad(d, task="box"):
+def _bad(d, task="pot"):
     with pytest.raises(S.PlanRejected) as ei:
         S.validate(d, task, SUPPORTS[task])
     assert ei.value.stage == "schema"
@@ -88,7 +87,7 @@ def test_kinds_card_in_prompt():
     assert PR.PROMPT_VERSION == "v3fm"
     for sysmsg in (PR.system(), PR.system("box_stand")):
         assert '"failure_modes"' in sysmsg and '"phenomena": [' not in sysmsg and "no_row" in sysmsg
-    f = PR.scene_facts("box")
+    f = PR.scene_facts("pot")
     assert f["failure_kinds"] == KD.card() and "robot" in f
 
 
@@ -113,14 +112,14 @@ def test_v3_valid_handles_and_geometry_depends_on():
     fms[2]["handle"] = dict(recovery="0")
     fms[2]["depends_on"] = ["none"]
     fms[2]["steps"] = [0, 1]
-    tp = S.validate(d, "box", SUPPORTS["box"])
+    tp = S.validate(d, "pot", SUPPORTS["pot"])
     ph = {p["id"] for p in tp.phenomena}
     assert "PH2" not in ph                                                   # geometry-field / none dependencies give no phenomenon
 
 
 def test_v3_valid_new_with_name_and_no_row():
-    d = _v3("box", "new_phenomenon")
-    tp = S.validate(d, "box", SUPPORTS["box"])
+    d = _v3("pot", "new_phenomenon")
+    tp = S.validate(d, "pot", SUPPORTS["pot"])
     new = [p for p in tp.phenomena if p["id"] == "NEW"]
     assert len(new) == 1 and new[0]["name"] == "contents shift" and "unmeasurable" in new[0]["handle"]
 
@@ -146,7 +145,7 @@ def test_v3_invalid_probe_listing():
     d = _v3()
     d["probes"] = []
     assert "is the handle of" in _bad(d)
-    d = _v3("box", "omit_ph1")
+    d = _v3("pot", "omit_ph1")
     d["probes"] = [dict(skill="weigh")]
     assert "no failure mode names it" in _bad(d)
 
@@ -161,7 +160,7 @@ def test_v3_invalid_no_row_and_new_need_a_name():
     d = _v3()
     d["failure_modes"][1]["kind"] = "no_row"
     assert "name: required" in _bad(d)
-    d = _v3("box", "new_phenomenon")
+    d = _v3("pot", "new_phenomenon")
     for e in d["failure_modes"]:
         e.pop("name", None)
     assert "name: required" in _bad(d)
@@ -203,9 +202,9 @@ def test_v3_invalid_numbers_and_belief():
     d["failure_modes"][0]["handle"] = dict(accept="ok")
     d["failure_modes"][0]["depends_on"] = ["PH1", 3]
     assert "unknown value 3" in _bad(d)
-    d = _v3("box", "numeric")
+    d = _v3("pot", "numeric")
     assert "belief" in _bad(d)
-    d = _v3("box", "wrong_skill")
+    d = _v3("pot", "wrong_skill")
     assert "does not measure any of depends_on" in _bad(d)
 
 
@@ -243,12 +242,12 @@ def test_phenomena_of_shape_rules():
 
 def test_mock_backend_replies_are_v3():
     be = MK.MockProposer("fixture")
-    r = json.loads(be.ask("TASK_ID: box\nfoo")["texts"][0])
+    r = json.loads(be.ask("TASK_ID: pot\nfoo")["texts"][0])
     assert "failure_modes" in r and "phenomena" not in r
     for kind in ("omit_ph1", "wrong_skill", "new_phenomenon", "numeric", "t2_reask"):
-        r = json.loads(MK.MockProposer(kind).ask("TASK_ID: box\nfoo")["texts"][0])
+        r = json.loads(MK.MockProposer(kind).ask("TASK_ID: pot\nfoo")["texts"][0])
         assert "failure_modes" in r and "phenomena" not in r, kind
-    r = json.loads(MK.MockCallback().ask("TASK_ID: box\nfoo")["texts"][0])
+    r = json.loads(MK.MockCallback().ask("TASK_ID: pot\nfoo")["texts"][0])
     assert "failure_modes" in r
 
 
@@ -336,8 +335,8 @@ def test_reask_block_never_shows_missed():
 
 def test_rejection_prompt_named_failed_arg():
     att = [dict(plan=None, reply="x", stage="compile", reasons=["r1"])]
-    plain = PR.rejection_prompt("box", att)
-    assert PR.rejection_prompt("box", att, named_failed=None) == plain and PR.rejection_prompt("box", att, named_failed=[]) == plain
-    t = PR.rejection_prompt("box", att, named_failed=G_NF)
+    plain = PR.rejection_prompt("pot", att)
+    assert PR.rejection_prompt("pot", att, named_failed=None) == plain and PR.rejection_prompt("pot", att, named_failed=[]) == plain
+    t = PR.rejection_prompt("pot", att, named_failed=G_NF)
     assert G_LINE in t and t.index("you named") < t.index("REJECTED PLAN 1")
     assert 'reasons: ["r1"]' in t                                                           # the checker's own reasons are unchanged

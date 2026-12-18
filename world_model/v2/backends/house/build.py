@@ -1,6 +1,6 @@
 """build.py -- load a MolmoSpaces house with plain MuJoCo 3.9 and compose YOR + tray + ball into it (Mode D, SIMULATION).
 
-Design (docs/status/molmospaces_integration_plan.md section 3.3):
+Design:
   * mjSpec only; nothing under YOR/ or scenes/ is edited, everything is built in memory.
   * YOR (scenes/yor_robot_derived.mjcf, the derived copy of the unmodified upstream) hangs under a MOCAP root body
     `yor_root`: moving the base = writing mocap_pos / mocap_quat.  No new degrees of freedom, so mpc_fl indexes

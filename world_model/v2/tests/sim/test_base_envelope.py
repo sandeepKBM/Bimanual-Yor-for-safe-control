@@ -9,13 +9,7 @@ from world_model.v2.core.worlds import objects as OB
 from world_model.v2.backends.scenes import contents as SC
 from world_model.v2.checks import base_motion as BM
 
-TASK = "box_behind"        # 11-21: the welded behind task (the nominal tray default hold refuses, claw-vs-mug 5 mm); tray-specific rows keep the tray below
-
-
-def _assert_cup_refusal(exc):
-    """11-21 (user ruling, claw-vs-mug 5 mm kept): the nominal tray's default hold refuses; evidence = category 'cup', a cup geom in the pair, best clearance < 5 mm."""
-    ev = exc.evidence
-    assert ev["category"] == "cup" and any("cup" in g for g in ev["pair"]) and ev["clear_best_m"] < 0.005
+TASK = "box_stand"
 
 
 def _pm(env, a_b, al, w2):
@@ -65,25 +59,11 @@ def test_constants_match_sources():
     assert g.zc_max == pytest.approx(OB.CUP["H"] / 2) and BM.ratio_limits(g)["slide"] < BM.ratio_limits(g)["tip"]
 
 
-def test_tray_rows_refuse_at_the_hold_on_the_nominal_tray():
-    """11-21: the default hold of the nominal tray refuses (claw-vs-mug 5 mm),
-    so neither the tray torque row nor the open (spill) row can be built; the box rows below are unchanged."""
-    from world_model.v2.envs.table_behind import worlds as SM
-    from world_model.v2.backends.carry.nyu_hold import GraspUnreachable
-    w = SM.task_world("tray6", None)
-    with pytest.raises(GraspUnreachable) as e:
-        BT.true_contents("tray6_behind", w)
-    _assert_cup_refusal(e.value)
-    with pytest.raises(GraspUnreachable) as e:
-        BE.open_row("tray6_behind", 0.25, "measured")
-    _assert_cup_refusal(e.value)
-
-
 def test_rows_on_g0b_heavy_box():
     """command 0.25, measured: heavy box refused on the static claw load (1.21; sim 1.18)."""
     from world_model.v2.envs.table_behind import worlds as SM
-    wb = SM.task_world("box", SM.heaviest_seed(task="box")[1])
-    rb = BE.torque_row("box_behind", BT.true_contents("box_behind", wb), 0.25, "measured", world=wb)
+    wb = SM.task_world("box_stand", SM.heaviest_seed(task="box_stand")[1])
+    rb = BE.torque_row("box_stand", BT.true_contents("box_stand", wb), 0.25, "measured", world=wb)
     assert not rb.ok and rb.worst["binding"] == "claw_Fz" and 1.0 - rb.margin == pytest.approx(1.18, abs=0.06)
 
 

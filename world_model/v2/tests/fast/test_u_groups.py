@@ -19,9 +19,9 @@ def _seg(seg, viol=None, viol_all=None, n=3, n_bad=0):
 
 
 def test_nominal_kinds_new_and_old_records():
-    old = dict(task="box_behind", carry=dict(segments=[_seg("lift", viol=dict(kind="spill", t=1.0))], pre_hold_viol=None), base=dict(U_flags={}))
+    old = dict(task="box_stand", carry=dict(segments=[_seg("lift", viol=dict(kind="spill", t=1.0))], pre_hold_viol=None), base=dict(U_flags={}))
     assert UG.nominal_kinds(old) is None                                           # first-U only: cannot answer 'any kind'
-    new = dict(task="box_behind", probe_viol=dict(kind="claw_payload"), carry=dict(segments=[_seg("lift", viol=dict(kind="obj_tilt", t=1.0), viol_all=dict(obj_tilt=dict(n=2), spill=dict(n=1)))],
+    new = dict(task="box_stand", probe_viol=dict(kind="claw_payload"), carry=dict(segments=[_seg("lift", viol=dict(kind="obj_tilt", t=1.0), viol_all=dict(obj_tilt=dict(n=2), spill=dict(n=1)))],
                                                                                    pre_hold_viol=dict(kind="tau_sat")), base=dict(U_flags_ever=["wheel_liftoff"]))
     assert UG.nominal_kinds(new) == {"claw_payload", "obj_tilt", "spill", "tau_sat", "wheel_liftoff"}
     assert UG.nominal_kinds(dict(carry=dict(segments=[_seg("lift", viol_all={})]), base={})) == set()           # new record, no U: empty set, not None

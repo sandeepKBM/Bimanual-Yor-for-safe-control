@@ -22,8 +22,8 @@ def test_oracle_memo_keyed_on_clearance(monkeypatch):
     monkeypatch.setattr(MK, "_oracle_plan", lambda *a, **k: n.append(1) or {"x": 1})
     monkeypatch.setattr(MK, "task_lift_extra", lambda t: 0.0)
     monkeypatch.setattr(BR, "REVIEW_BASE_CLEARANCE_M", None)
-    MK.oracle_plan("tray6_behind", 0)
-    MK.oracle_plan("tray6_behind", 0)
+    MK.oracle_plan("box_stand", 0)
+    MK.oracle_plan("box_stand", 0)
     monkeypatch.setattr(BR, "REVIEW_BASE_CLEARANCE_M", 0.02)
-    MK.oracle_plan("tray6_behind", 0)
+    MK.oracle_plan("box_stand", 0)
     assert len(n) == 2

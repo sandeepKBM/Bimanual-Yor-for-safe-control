@@ -1,7 +1,7 @@
 """grasp_search.py -- for each varied world of a grasp task, which alternatives to the default grasp of nyu_hold.solve exist (11-20, step 12; READ-ONLY on the scene code).
 
 A port of the 11-20 box search (downloads/bimanual/2026-11-20_grasp_alternatives/04_search.py + 05_summary.py + 06_owner_check.py), generalised by --task
-{box_stand, tray6_behind}, with two additions: stage 1 (grasp alternatives at the nominal base through the public API nyu_hold.hold_report) and the claw-vs-mug column.
+{box_stand}, with one addition: stage 1 (grasp alternatives at the nominal base through the public API nyu_hold.hold_report).
 
 Stages (per world; --stages picks, default 0,1,2,3):
   0  default grasp at the nominal base (decomposition below, diag) + the box-search base0 alternatives (jaw sign only, tab swap) + reproduction check vs nyu_hold.solve.
@@ -9,15 +9,13 @@ Stages (per world; --stages picks, default 0,1,2,3):
   2  (only when stage 0 fails) base grid (dx, dy, dyaw) x {default tabs, swapped tabs}: GRID_D x GRID_D x GRID_YAW, the same 9 x 9 x 7 grid as the box table.
   3  (only when a grid cell passes) the cell with the largest base clearance re-solved by hold_report(world, grasp, base_pose=cell) (the planner path): agree / disagree.
 Decomposition (exact, same threshold as solve): the min clearance of a pair (qL, qR) = min(single_L, single_R, arm_arm), single_s = arm s vs world / floor / object /
-jaw-vs-object-body / claw-vs-mug; the lift pose of arm s depends on q_s only.  Scene = the one nyu_hold.hold_pose builds in the planner path (plain fixed-base scene + pick counter).
-cup_clear_min_m (diagnostic, information only; the 5 mm claw-vs-mug row is in clearance.report since 11-20): min GJK distance of the claw geoms (and, separately, all robot geoms) vs
-the `cup*` geoms at the hold and lift pose of every passing result of stages 0, 1, 3.
+jaw-vs-object-body; the lift pose of arm s depends on q_s only.  Scene = the one nyu_hold.hold_pose builds in the planner path (plain fixed-base scene + pick counter).
 
 Verdict classes.  Box-comparable (stage 1 ignored; 04_search.verdict): "reachable (default)" | "B: ..." (a base-0 alternative or a base move works) | "A: no feasible grasp under any
 tried alternative".  Full: reachable (default) | reachable (grasp choice at base0: <specs>) | base_move (<n> cells[, swap]) | unreachable (all tried).
 Unreachable reason (at the default grasp): finger-vs-counter (hold clearance, pair finger vs counter) | joint-7 limit | other.
 
-usage: python -m world_model.v2.runs.carry.grasp_search --task {box_stand,tray6_behind} --worlds 0-49 --procs N --out DIR [--stages 0,1,2,3] [--max-cells K] [--no-grid]
+usage: python -m world_model.v2.runs.carry.grasp_search --task box_stand --worlds 0-49 --procs N --out DIR [--stages 0,1,2,3] [--max-cells K] [--no-grid]
        python -m world_model.v2.runs.carry.grasp_search --task ... --out DIR --summary [--md FILE]
 Per-world JSON w<NN>.json is written atomically on completion; a rerun skips the worlds already done.  Hold results are host-dependent (CPU tag in every file).
 """
@@ -100,7 +98,6 @@ class Ctx:
         self.Ro = d.xmat[m.body("obj").id].reshape(3, 3).copy()
         self.site = {t: d.site_xpos[m.site(f"obj_grasp_{t}").id].copy() for t in SIDES}
         self.robot, self.worldg, self.obj = CL.classify(m, "obj")
-        self.cups = CL.cup_geoms(m, "obj")
         self.obj_body = [g for g in self.obj if not nn(m, g).startswith("tab")]
         self.bid = m.body("base").id
         self.p0, self.q0 = m.body_pos[self.bid].copy(), m.body_quat[self.bid].copy()
@@ -134,7 +131,7 @@ class Ctx:
         return best
 
     def single(self, s, q):
-        """arm s alone at q: min over world(+floor), object (non-welded-grip geoms), jaw/palm vs object body, claw vs mug.  -> (min, pair)"""
+        """arm s alone at q: min over world(+floor), object (non-welded-grip geoms), jaw/palm vs object body.  -> (min, pair)"""
         m, d = self.m, self.d
         d.qpos[self.ik[s].qa] = q
         mujoco.mj_kinematics(m, d)
@@ -153,11 +150,6 @@ class Ctx:
                 v = CL._dist(m, d, g, o)
                 if v < best[0]:
                     best = (v, (nn(m, g), nn(m, o)))
-            if grip:
-                for c in self.cups:
-                    v = CL._dist(m, d, g, c)
-                    if v < best[0]:
-                        best = (v, (nn(m, g), nn(m, c)))
         return best
 
     def arm_arm(self, qL, qR):
@@ -317,55 +309,14 @@ def evaluate(ctx, tabs, dls_seeds, jaw_signs=(1, -1), diag=False, check_base=Fal
     return out
 
 
-# ------------------------------------------------------------------------------------------------------------------------------ world info, mug column
+# ------------------------------------------------------------------------------------------------------------------------------ world info
 def world_info(i, w, task):
-    """per-world description: the geometry draw (GP.draw), the object footprint / height and the mug count."""
+    """per-world description: the geometry draw (GP.draw) and the object footprint / height."""
     dr = GP.draw(task, i)
-    if TK.task(task).kind == "box":                         # a box task (crate); the others carry a tray with mugs
-        size = [float(v) for v in w.box_outer]
-        n_cups = 0
-    else:
-        size = [float(w.tray_lx), float(w.tray_ly), float(w.base_t + w.rim_h)]      # tray body (base plate + rim); the mugs stand above it
-        n_cups = int(w.n_cups)
+    size = [float(v) for v in w.box_outer]
     yaw = float(np.rad2deg(w.obj_yaw))
     return dict(world=i, task=task, obj_yaw_deg=yaw, crate_yaw_deg=yaw, obj_dx=dr.get("obj_dx"), obj_dy=dr.get("obj_dy"), obj_xy=list(map(float, w.obj_xy)),
-                crate_size=size, counter_dz=dr.get("counter_dz"), n_cups=n_cups)
-
-
-def cup_clear(world, q, grasp=None, base_pose=None):
-    """MODEL diagnostic: min GJK distance [m] of the claw geoms, and of all robot geoms, vs the `cup*` geoms at the hold pose q ({side: q7}) and at the lift pose (PoseIK, +LIFT, as solve),
-    in the hold scene (nyu_hold._model of the world, base moved by base_pose, claws at the hold opening of the grasp's pitch).  None when the world has no mugs."""
-    gs = NH._grasp_norm(grasp)
-    pitch = 0.0 if gs is None else gs[2]
-    m, d = NH._model(world) if base_pose is None else NH._model(world, base_pose)
-    cups = CL.cup_geoms(m, "obj")
-    if not cups:
-        return None
-    NH.set_grip(m, d, shift=NH.SHIFT_M, world=world, pitch=pitch) if pitch != 0.0 else NH.set_grip(m, d, shift=NH.SHIFT_M, world=world)
-    ik = {s: ArmIK(m, s) for s in SIDES}
-    robot, _, _ = CL.classify(m, "obj")
-    out = {}
-    qs = {"hold": {s: np.asarray(q[s], float) for s in SIDES}}
-    pik = {s: K.PoseIK(m, s) for s in SIDES}
-    ql = {}
-    for s in SIDES:
-        p0, R0 = pik[s].ik.pose(qs["hold"][s])
-        ql[s], _ = pik[s].solve(p0 + [0, 0, LIFT], R0, qs["hold"][s], q_post=qs["hold"][s], k_post=0.1, iters=200, tol=1e-9)
-    qs["lift"] = ql
-    for at, qq in qs.items():
-        for s in SIDES:
-            d.qpos[ik[s].qa] = qq[s]
-        mujoco.mj_forward(m, d)
-        claw, anyg = CL._DMAX, CL._DMAX
-        for s in SIDES:
-            for g in robot[s]:
-                for c in cups:
-                    v = CL._dist(m, d, g, c)
-                    anyg = min(anyg, v)
-                    if CL._is_grip(m, g):
-                        claw = min(claw, v)
-        out[at] = dict(claw_m=float(claw), robot_m=float(anyg))
-    return dict(claw_min_m=min(out["hold"]["claw_m"], out["lift"]["claw_m"]), robot_min_m=min(out["hold"]["robot_m"], out["lift"]["robot_m"]), at=out)
+                crate_size=size, counter_dz=dr.get("counter_dz"))
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ one world
@@ -461,7 +412,6 @@ def run_world(i, task, stages=(0, 1, 2, 3), alt_dls_seeds=0, grid=True, assert_r
     if de["ok"] and ref:
         rep = NH.hold_report(w)
         res["default_hold_report"] = dict(clear_min_m=rep["clear_min_m"], pair=rep["pair"])
-        res["cup_clear"] = cup_clear(w, rep["q"])
     res["t_default_s"] = time.time() - t0
     if de["ok"]:
         res["verdict"] = res["verdict_full"] = "reachable (default)"
@@ -484,7 +434,6 @@ def run_world(i, task, stages=(0, 1, 2, 3), alt_dls_seeds=0, grid=True, assert_r
             row = dict(spec=sp, spec_name=spec_name(sp), ok=bool(rep["ok"]), step=(rep.get("evidence") or {}).get("step"))
             if rep["ok"]:
                 row.update(clear_min_m=rep["clear_min_m"], margin_min=float(min(min(v) for v in rep["margin_by_joint"].values())), pair=rep["pair"])
-                row["cup_clear"] = cup_clear(w, rep["q"], grasp=sp)
             else:
                 ev = rep.get("evidence") or {}
                 row["evidence"] = ev          # JSON-safe by construction (nyu_hold._NoHold.evidence)
@@ -521,8 +470,6 @@ def run_world(i, task, stages=(0, 1, 2, 3), alt_dls_seeds=0, grid=True, assert_r
             _, key, sp, off = best
             rep = NH.hold_report(w, grasp=sp, base_pose=tuple(off))
             res["stage3"] = dict(grid=key, cell=off, grasp=sp, base_clear_m=best[0], agree=bool(rep["ok"]), clear_min_m=rep["clear_min_m"], evidence=rep.get("evidence"))
-            if rep["ok"]:
-                res["stage3"]["cup_clear"] = cup_clear(w, rep["q"], grasp=sp, base_pose=tuple(off))
         else:
             res["stage3"] = None
     res["verdict"] = verdict(res)
@@ -577,8 +524,8 @@ def summarize(out_dir):
     mism = [r["world"] for r in ok_rows if r.get("repro_match") is False]
     cpus = sorted({r.get("cpu_tag") for r in rows})
     P(f"worlds read: {len(rows)}; default-reachable: {len(reach)}; refusing: {len(ref)}; errors: {len(err)}; repro mismatches vs nyu_hold.solve: {mism or 'none'}; cpu: {cpus}\n")
-    P("| world | yaw deg | dx cm | dy cm | obj LxWxH cm | cups | dz cm | step | detail | reason | best hold clr mm | box-comparable | full | cup clr mm (claw) |")
-    P("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    P("| world | yaw deg | dx cm | dy cm | obj LxWxH cm | dz cm | step | detail | reason | best hold clr mm | box-comparable | full |")
+    P("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     f = lambda x, n=1, k=1.0: "-" if x is None else f"{x*k:.{n}f}"
     cnt_box, cnt_full, cnt_step, cnt_reason, cnt_joint = (collections.Counter() for _ in range(5))
     for r in ref:
@@ -594,14 +541,10 @@ def summarize(out_dir):
                 cnt_joint[j.split("(")[0]] += 1
         else:
             det = f"{d.get('best_hold_pair') or d.get('best_lift_pair')}"
-        cc = None
-        for sec in (r.get("stage3") or {}).get("cup_clear"), *[(x.get("cup_clear")) for x in r.get("stage1", {}).get("specs", []) if x["ok"]]:
-            if sec:
-                cc = sec["claw_min_m"] if cc is None else min(cc, sec["claw_min_m"])
         sz = "x".join(f"{x*100:.0f}" for x in r["crate_size"])
         vb, vf = r.get("verdict", "(alternatives not run)"), r.get("verdict_full", "-")
-        P(f"| {r['world']} | {r['obj_yaw_deg']:.1f} | {f(r['obj_dx'],1,100)} | {f(r['obj_dy'],1,100)} | {sz} | {r.get('n_cups', 0)} | {f(r['counter_dz'],1,100)} | {d.get('step')} | {det} | {r.get('unreachable_reason', '-')} | "
-          f"{f(d.get('best_hold_clear_m'),1,1e3)} | {vb} | {vf} | {f(cc,1,1e3)} |")
+        P(f"| {r['world']} | {r['obj_yaw_deg']:.1f} | {f(r['obj_dx'],1,100)} | {f(r['obj_dy'],1,100)} | {sz} | {f(r['counter_dz'],1,100)} | {d.get('step')} | {det} | {r.get('unreachable_reason', '-')} | "
+          f"{f(d.get('best_hold_clear_m'),1,1e3)} | {vb} | {vf} |")
         cnt_box["B" if vb.startswith("B") else "A" if vb.startswith("A") else vb] += 1
         cnt_full[vf.split(" (")[0] if vf.startswith(("reachable", "base_move", "unreachable")) else vf] += 1
         cnt_step[d.get("step")] += 1
@@ -616,9 +559,6 @@ def summarize(out_dir):
     P(f"joints over the limit at the default (side:joint): {dict(cnt_joint)}")
     s3 = [r["stage3"] for r in ok_rows if r.get("stage3")]
     P(f"stage 3 (planner-path re-solve of the best cell): n={len(s3)}, agree {sum(1 for s in s3 if s['agree'])}, disagree {sum(1 for s in s3 if not s['agree'])}")
-    cl = [x["claw_min_m"] for r in ok_rows for x in ([r.get("cup_clear")] + [r.get("stage3", {}) and r["stage3"].get("cup_clear")] + [y.get("cup_clear") for y in r.get("stage1", {}).get("specs", []) if y["ok"]]) if x]
-    if cl:
-        P(f"claw-vs-mug min distance over passing hold/lift poses (stages 0, 1, 3): n={len(cl)}, min {min(cl)*1e3:.1f} mm, p50 {float(np.median(cl))*1e3:.1f} mm (information; the 5 mm row is in clearance.report)")
     t = [r["t_s"] for r in rows if "t_s" in r]
     if t:
         P(f"runtime per world: min {min(t):.0f} s, mean {sum(t)/len(t):.0f} s, max {max(t):.0f} s")

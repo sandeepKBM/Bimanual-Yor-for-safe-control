@@ -9,9 +9,11 @@ place_pose_xy, support_tops_behind), are backends/scenes/base_scene.py.
 from __future__ import annotations
 
 import functools
+import types
 
 import numpy as np
 
+from world_model.v2.core import task_load as _TL
 from world_model.v2.core import tasks as _TK
 
 
@@ -93,7 +95,7 @@ PAN_TABLE = "pan_table"            # MODEL: the contents scene's table plate (si
 
 
 def support_geom_names(sup):
-    """the collidable named static geoms the scene builder makes for support `sup` (its own geom first): counter / wall_shelf = the one geom; mirror_counter = its geom + the table top
+    """the collidable named static geoms the scene builder makes for support `sup` (its own geom first): counter = the one geom; mirror_counter = its geom + the table top
     under it (backends/scenes/base_scene._add_mirror_counter: `counter2` -> `table2_top`)."""
     t = sup["type"]
     if sup.get("asset"):                                       # a MolmoSpaces piece: named by its top box (its other parts belong to the same piece)
@@ -138,6 +140,8 @@ START_GEOM = _one_geom("start")        # the geom of the support every carry tas
 @functools.lru_cache(maxsize=None)
 def _base_scene(support_asset):
     cands = {n: sc for n, sc in _all_scenes().items() if _TK.TASKS[n].base and str(dict(_TK.TASKS[n].world_kw).get("support_asset", "")) == support_asset}
+    if not cands and support_asset == "":
+        return scene_of(types.SimpleNamespace(scene=_TL.load_plain_scene()))          # a world with no furniture: envs/table_behind/plain_scene.yaml (used by the fixed-base tasks; no task has this scene)
     if not cands:
         raise ValueError(f"no table-behind task scene with support_asset={support_asset!r}")
     first_n = sorted(cands)[0]

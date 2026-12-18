@@ -10,8 +10,6 @@ CARRY = tuple(TK.task_set("proposer"))
 
 # task -> the reason item 4 fails today (base tasks at core/base_box.ROUTE_CMD = 0.1)
 KNOWN_MOCK_FAILS = {
-    "tray6_behind": "PlanRejected plan_rejected[compile] reason=missing_card: no MEASURED path deviation for loaded:tray6_behind/0.1 in the end-error card (CARD_end_error.json)",
-    "box_behind": "PlanRejected plan_rejected[compile] reason=missing_card: no MEASURED path deviation for loaded:box_behind/0.1 in the end-error card (CARD_end_error.json)",
 }
 
 

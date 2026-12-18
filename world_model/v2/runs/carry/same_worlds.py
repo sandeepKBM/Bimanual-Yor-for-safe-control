@@ -47,7 +47,7 @@ THEIRS_CMD = 1.0              # ASSUMED: AgentChord's base speed cap = the highe
 
 
 def _plan_map(spec, tasks):
-    """--agentchord-plan: one DIR (or plan.json) for every task, or a per-task mapping "tray6_behind=DIR,box_behind=DIR"."""
+    """--agentchord-plan: one DIR (or plan.json) for every task, or a per-task mapping "box_stand=DIR,pot=DIR"."""
     if "=" not in spec:
         return {t: spec for t in tasks}
     m = dict(kv.split("=", 1) for kv in spec.split(","))
@@ -198,10 +198,10 @@ def main(argv=None):
     import multiprocessing as mp
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["run", "summary"])
-    ap.add_argument("--tasks", default="box,tray6")
+    ap.add_argument("--tasks", default="box_stand,pot")
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--procs", type=int, default=4)
-    ap.add_argument("--agentchord-plan", help="dir (or plan.json) of AgentChord's cached compiled graph; with several tasks a mapping \"tray6_behind=DIR,box_behind=DIR\" (one plan per task)")
+    ap.add_argument("--agentchord-plan", help="dir (or plan.json) of AgentChord's cached compiled graph; with several tasks a mapping \"box_stand=DIR,pot=DIR\" (one plan per task)")
     ap.add_argument("--theirs-cmd", type=float, default=THEIRS_CMD, help="table-behind tasks: AgentChord's base command cap (ASSUMED 1.0; they have no speed reasoning)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)

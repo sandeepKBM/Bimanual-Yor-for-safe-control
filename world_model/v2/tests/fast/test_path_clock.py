@@ -104,3 +104,30 @@ def test_stop_keeps_limits_and_ends_at_rest_or_T():
                 break
         assert worst <= 1.0 + HP.RATIO_TOL, (case, worst)
         assert r <= 0.0 or tau >= T, (case, tau, r)
+
+
+def test_stop_never_brakes_harder_than_the_per_sample_level_box():
+    """round 5 item 3: refs["lim_a_t"] (n, nd) = the accel limits of the box of the level allowed at each sample: a stop keeps |rdot y_d + r^2 y_dd| <= lim_a_t at the step's sample, which can be far below the
+    plan's constant lim_a; the constant-limit clock would break it (so the per-sample array changes the clock).  Without lim_a_t the old behaviour is unchanged (test_bit_equal_to_old_on_random_refs)."""
+    rng = np.random.default_rng(5)
+    n_broken_by_const = 0
+    for case in range(12):
+        refs = _smooth_refs(rng)
+        lat = np.maximum(0.35 * refs["lim_a"], 1.05 * np.abs(refs["y_dd"]))          # the plan at r = 1 sits inside its level's box everywhere
+        T = (len(refs["y_d"]) - 1) * DT
+        for with_lat in (True, False):
+            rr = dict(refs, lim_a_t=lat) if with_lat else refs
+            tau, r, worst = float(rng.uniform(0, 0.5 * T)), 1.0, 0.0
+            for _ in range(4 * len(refs["y_d"])):
+                r0, tb = r, tau
+                tau, r = PC.clock_step(rr, tau, r, 0.0, T)
+                yd, ydd, lim = _at(refs["y_d"], tb), _at(refs["y_dd"], tb), _at(lat, tb)
+                for q in (r0, r):
+                    worst = max(worst, float(np.max(np.abs((r - r0) / DT * yd + q * q * ydd) / lim)))
+                if r <= 0.0 or tau >= T:
+                    break
+            if with_lat:
+                assert worst <= 1.0 + HP.RATIO_TOL, (case, worst)
+            else:
+                n_broken_by_const += worst > 1.0 + HP.RATIO_TOL
+    assert n_broken_by_const >= 1

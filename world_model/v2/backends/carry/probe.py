@@ -82,7 +82,7 @@ FF_T_HOLD = float(os.environ.get("PL_FF_T_HOLD", T_HOLD_POSLIFT))   # ASSUMED (n
 _RESULTS = pathlib.Path(__file__).resolve().parents[2] / "nero" / "results"
 JUMP_FILE = _RESULTS / "probe_jump_2026-11-12" / "JUMP.json"       # MEASURED per-task max per-rung load jump of the height ladder (kstep_calib_2026-11-09, n=20/task); not a bound
 NEW_CALIB = {"poslift_ff": _RESULTS / "probe_calib_poslift_ff_2026-11-12" / "CALIB.json",          # poslift_ff: not copied into the repo (run copy under bimanual_data/contents/probe_fix_2026-11-12/)
-             "claw_guard": pathlib.Path(RS.PROBE_CALIB_CLAW_GUARD)}   # MEASURED n=20/task: box, tray2, tray4, tray6, pot (USER 2026-12-03); README next to it
+             "claw_guard": pathlib.Path(RS.PROBE_CALIB_CLAW_GUARD)}   # MEASURED n=20/task: box_stand, pot; README next to it
 PL_ENV = ("PL_DZ", "PL_Z_MAX", "PL_FREE_TOL", "PL_T_HOLD", "PL_DZ_MIN", "PL_DM_FINE", "PL_FF_FREE_RATIO", "PL_FF_T_HOLD", "PL_CLAW_CALIB", "PL_JUMP_FILE")   # every env override the probe reads
 
 
@@ -139,8 +139,9 @@ def interval_spec(task, c_lo, c_hi, com=None, world=None):
         from world_model.v2.backends import contents_specs as _CS
         if _CS.is_set_world(world):
             raise ValueError("interval_spec: set world; use contents_specs.vertex_specs")
-    if com is not None and task != "box":
-        raise NotImplementedError(f"a point COM (oracle_theta) is built for the box only, not {task!r}")
+    kind = _taskdef(task).kind
+    if com is not None and kind != "box":                                       # the boxed tasks (TaskDef.kind "box") take a point COM
+        raise NotImplementedError(f"a point COM (oracle_theta) is built for the boxed tasks only, not {task!r}")
     if task == "pot":
         return SC.pot_spec(c_lo, c_hi)                       # solid puck: no spill row; the loose-lid slide limit (mu_lid_min g) is the open-content row
     if not task.startswith("tray"):
@@ -776,8 +777,50 @@ def claw_load_truth(ep, s):
     return fz / G
 
 
-def _claw_calib_file():
-    return pathlib.Path(os.environ.get("PL_CLAW_CALIB") or NEW_CALIB["claw_guard"])      # PL_CLAW_CALIB: read-only override (reported by pl_overrides)
+def claw_calib_file(task=None):
+    """the claw_guard CALIB.json read for `task`: env PL_CLAW_CALIB (read-only override, reported by pl_overrides), else the first file of RS.PROBE_CALIB_CLAW_GUARD_EXTRA whose own
+    top-level `per_task` names `task`, else the 2026-12-14 file.  A task is never mapped onto another task's calibration: a file serves only the tasks it measured."""
+    if os.environ.get("PL_CLAW_CALIB"):
+        return pathlib.Path(os.environ["PL_CLAW_CALIB"])
+    if task is not None:
+        for f in RS.PROBE_CALIB_CLAW_GUARD_EXTRA:
+            if str(task) in _calib_tasks(f):
+                return pathlib.Path(f)
+    return NEW_CALIB["claw_guard"]
+
+
+_CALIB_TASKS: dict = {}
+
+
+class CalibFileError(ValueError):
+    """a claw_guard calibration file exists but cannot be read or parsed (corrupt JSON, permission, per_task not an object).  A named refusal: it never reads as "this file serves no task"
+    (which would silently route the task to another file's calibration)."""
+
+
+def _calib_tasks(f):
+    """the task names a calibration file measured (its top-level per_task keys).  A file that does not exist serves no task (documented in core/results.py: its tasks are then refused by claw_guard's
+    fail-closed lookup); a file that exists but is unreadable or corrupt raises CalibFileError naming it.  Cached by (path, mtime_ns, size): a rewritten file is read again."""
+    f = str(f)
+    try:
+        st = os.stat(f)
+    except FileNotFoundError:
+        return frozenset()
+    except OSError as e:
+        raise CalibFileError(f"claw_guard calibration file {f} cannot be read ({e!r}); refused, not treated as serving no task") from e
+    key = (f, st.st_mtime_ns, st.st_size)
+    if key not in _CALIB_TASKS:
+        try:
+            pt = json.loads(pathlib.Path(f).read_text()).get("per_task") or {}
+            if not isinstance(pt, dict):
+                raise ValueError(f"per_task is a {type(pt).__name__}, not an object")
+            _CALIB_TASKS[key] = frozenset(pt)
+        except (OSError, ValueError, AttributeError) as e:
+            raise CalibFileError(f"claw_guard calibration file {f} is unreadable or corrupt ({e!r}); refused, not treated as serving no task") from e
+    return _CALIB_TASKS[key]
+
+
+def _claw_calib_file(task=None):
+    return claw_calib_file(task)
 
 
 def _claw_entry(c, task, f):
@@ -800,8 +843,8 @@ def _claw_entry(c, task, f):
 def _claw_calib(task):
     """MEASURED per-claw values {EPS_CLAW, K_STEP_CLAW: (value, source)} of the claw_guard calibration for `task`.  Fails closed: no file, or no entry for
     the task, raises ValueError naming the task and the file (no pooled / eps_lo / total-K_STEP stand-in).  Env PL_CLAW_CALIB: read-only file override."""
-    f = _claw_calib_file()
     tk = _base_key(task)                                     # a base task is probed on its fixed-base task's world ("box_behind" -> "box"): same object, same hidden parameters
+    f = claw_calib_file(tk)
     if not f.exists():
         raise ValueError(f"claw_guard: calibration file {f} is missing; task {task!r} is refused (run probe_run calibrate --method claw_guard)")
     ent = _claw_entry(json.loads(f.read_text()), tk, f)
@@ -960,11 +1003,15 @@ def _new_method_assumptions(method):
                  ff_precheck="MODEL quasi-static: a feed-forward step dm adds <= dm to the arms' load while the object rests on the counter; ramp transient MEASURED in calibration only")
     elif method == "claw_guard":
         f = _claw_calib_file()
-        c = json.loads(f.read_text()) if f.exists() else {}
-        tasks = sorted(t for t in TK.TASKS if _claw_entry(c, t, f) is not None)
-        per = {t: _claw_entry(c, t, f) for t in tasks}
+        per, files = {}, {str(f)}
+        for t in sorted(TK.TASKS):                       # each task in the file it is read from (claw_calib_file(t): its own file for box_shelf)
+            ft = claw_calib_file(t)
+            e = _claw_entry(json.loads(ft.read_text()), t, ft) if ft.exists() else None
+            if e is not None:
+                per[t] = e
+                files.add(str(ft))
         a.update(claw_cap="MODEL: per-claw F_cap / g of the static rows ((3 kg NERO payload rating, MEASURED-spec) - gripper mass)",
-                 claw_calib_file=str(f),
+                 claw_calib_file=str(f) if len(files) == 1 else sorted(files),
                  EPS_CLAW=({t: f"{e['EPS_CLAW'][0]} kg {e['EPS_CLAW'][1]}" for t, e in per.items()} or f"no entry in {f}: every task is refused"),
                  K_STEP_CLAW=({t: f"{e['K_STEP_CLAW'][0]} kg/mm {e['K_STEP_CLAW'][1]}" for t, e in per.items()} or f"no entry in {f}: every task is refused"),
                  tasks_without_entry="refused (ValueError); no pooled, eps_lo or total-K_STEP stand-in",
@@ -991,12 +1038,14 @@ def method_of(pr):
     return getattr(pr, "method", "ladder")
 
 
-def default_calib(method=None):
+def default_calib(method=None, task=None):
     """CALIB.json of the method's eps (the eps must match the method): poslift -> the repo copy; ladder -> the 11-03 file; poslift_ff / claw_guard ->
-    NEW_CALIB (claw_guard: RS.PROBE_CALIB_CLAW_GUARD)."""
+    NEW_CALIB (claw_guard: RS.PROBE_CALIB_CLAW_GUARD; with `task` that has its own file, claw_calib_file(task): box_shelf)."""
     m = PROBE_METHOD if method is None else method
     if m == "poslift":
         return str(POSLIFT_CALIB)
+    if m == "claw_guard" and task is not None:
+        return str(claw_calib_file(_base_key(task)))
     return str(NEW_CALIB[m]) if m in NEW_CALIB else LADDER_CALIB
 
 

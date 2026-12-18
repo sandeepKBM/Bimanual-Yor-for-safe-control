@@ -13,7 +13,7 @@ from world_model.v2.proposer import propose as PP
 from world_model.v2.proposer import prompt as PR
 from world_model.v2.proposer import schema as S
 
-TASKS = ("box", "tray6", "pot")
+TASKS = ("pot",)
 
 
 @pytest.fixture(autouse=True)
@@ -43,23 +43,23 @@ def bad(task, mut):
 
 
 def test_validator_rejects_every_class_of_bad_reply():
-    e = bad("box", lambda d: d["steps"].__setitem__(1, dict(skill="teleport", args={}, why="x")))
+    e = bad("pot", lambda d: d["steps"].__setitem__(1, dict(skill="teleport", args={}, why="x")))
     assert e.stage == "schema" and any("unknown skill 'teleport'" in r for r in e.reasons)
-    assert any("extra" in r or "unknown keys" in r for r in bad("box", lambda d: d.update(notes="hi")).reasons)
-    assert any("missing keys" in r for r in bad("box", lambda d: d.pop("fallback")).reasons)
-    assert any("outside [0.02, 0.2]" in r for r in bad("box", lambda d: d["steps"][0]["args"].update(dz=0.5)).reasons)          # no clipping
-    assert any("finite number" in r for r in bad("box", lambda d: d["steps"][0]["args"].update(dz="0.1")).reasons)
-    assert any("must be release()" in r for r in bad("box", lambda d: d["steps"].pop()).reasons)
-    assert any("not a support" in r for r in bad("tray6", lambda d: d["steps"][2]["args"].update(support="shelf")).reasons)
-    assert any("needs at least one recovery" in r for r in bad("box", lambda d: d["recoveries"].pop("1")).reasons)
-    assert any("unknown recovery skill" in r for r in bad("box", lambda d: d["recoveries"]["0"].__setitem__(0, dict(skill="dance", args={}))).reasons)
-    assert any("no arguments" in r for r in bad("box", lambda d: d["recoveries"]["0"].__setitem__(0, dict(skill="hold", args=dict(t=1)))).reasons)
-    assert any("must be the index of a motion step" in r for r in bad("box", lambda d: d["recoveries"].update({"3": [dict(skill="hold", args={})]})).reasons)
-    assert any("1..3 recovery" in r for r in bad("box", lambda d: d.update(fallback=[])).reasons)
+    assert any("extra" in r or "unknown keys" in r for r in bad("pot", lambda d: d.update(notes="hi")).reasons)
+    assert any("missing keys" in r for r in bad("pot", lambda d: d.pop("fallback")).reasons)
+    assert any("outside [0.02, 0.2]" in r for r in bad("pot", lambda d: d["steps"][0]["args"].update(dz=0.5)).reasons)          # no clipping
+    assert any("finite number" in r for r in bad("pot", lambda d: d["steps"][0]["args"].update(dz="0.1")).reasons)
+    assert any("must be release()" in r for r in bad("pot", lambda d: d["steps"].pop()).reasons)
+    assert any("not a support" in r for r in bad("pot", lambda d: d["steps"][2]["args"].update(support="shelf")).reasons)
+    assert any("needs at least one recovery" in r for r in bad("pot", lambda d: d["recoveries"].pop("1")).reasons)
+    assert any("unknown recovery skill" in r for r in bad("pot", lambda d: d["recoveries"]["0"].__setitem__(0, dict(skill="dance", args={}))).reasons)
+    assert any("no arguments" in r for r in bad("pot", lambda d: d["recoveries"]["0"].__setitem__(0, dict(skill="hold", args=dict(t=1)))).reasons)
+    assert any("must be the index of a motion step" in r for r in bad("pot", lambda d: d["recoveries"].update({"3": [dict(skill="hold", args={})]})).reasons)
+    assert any("1..3 recovery" in r for r in bad("pot", lambda d: d.update(fallback=[])).reasons)
 
 
 def test_parse_takes_last_json_and_never_repairs():
-    d = MK.fixture_plan_v3("box")
+    d = MK.fixture_plan_v3("pot")
     assert S.parse_reply("thinking {\"a\": 1} then final:\n```json\n" + json.dumps(d) + "\n```") == d
     for t in ("", "   ", "no json here"):
         with pytest.raises(S.PlanRejected) as e:
@@ -69,20 +69,20 @@ def test_parse_takes_last_json_and_never_repairs():
         S.parse_reply('{"total_mass_kg": 1.2, "parts": {"cup": {"m": [1, 2]}}, "p_cover": ')
     assert e.value.stage == "parse" and "cut at the token cap" in e.value.reasons[0]
     with pytest.raises(S.PlanRejected):                                       # truncated reply: only an inner fragment decodes; it cannot pass the schema
-        S.validate_reply("{\"belief\": {\"contents_kg\": [0, 5]}, \"steps\": [ lift", "box")
+        S.validate_reply("{\"belief\": {\"contents_kg\": [0, 5]}, \"steps\": [ lift", "pot")
 
 
 # ------------------------------------------------------------------------------------------------------------------ prompt
 def test_prompt_has_no_hidden_truth():
     w = SC.BoxWorld(contents_kg=3.1234, contents_xy=(0.0123, -0.0456))
-    txt = PR.SYSTEM + PR.user_prompt("box", world=w)
+    txt = PR.SYSTEM + PR.user_prompt("pot", world=w)
     for needle in ("3.1234", "0.0123", "-0.0456", "contents_mu"):
         assert needle not in txt
     tw = SC.TrayWorld(n_cups=6, fills_kg=[0.0777] * 6)
-    assert "0.0777" not in PR.user_prompt("tray6", world=tw)
+    assert "0.0777" not in PR.user_prompt("pot", world=tw)
     assert "(0.5, 5.0)" not in txt and "0.5, 5.0" not in txt                      # the prior box is not shown
-    f = PR.scene_facts("box")
-    assert f["task"]["goal_xy"] == [0.18, -0.22] and f["task"]["goal_support"] == "shelf"
+    f = PR.scene_facts("pot")
+    assert f["task"]["goal_xy"] == [0.28, -0.22] and f["task"]["goal_support"] == "counter"
     assert {x["name"]: x for x in f["robot"]["limits"]}["arm_payload_kg_per_arm"]["value"] == 3.0          # 11-20 (A1b): the robot text is the robot card; limits are {name, value, unit, tag, src}
     assert "teleport" not in txt and set(f["vocabulary"]["recoveries"]) == set(S.RECOVERY_SKILLS)
     assert PR.user_prompt("pot") == PR.user_prompt("pot")                          # deterministic (cache replay)
@@ -91,25 +91,25 @@ def test_prompt_has_no_hidden_truth():
 # ------------------------------------------------------------------------------------------------------------------ propose / reask (mock backend)
 def test_propose_writes_cache_then_replays_offline(tmp_path):
     cache = tmp_path / "c"
-    plan, rec = PP.propose("box", backend_spec="mock:fixture", cache_dir=cache)
+    plan, rec = PP.propose("pot", backend_spec="mock:fixture", cache_dir=cache)
     assert plan["status"] == "ok" and rec["status"] == "ok" and rec["cached"] is False
     assert rec["model"] == "scripted" and rec["spec"] == "mock:fixture" and rec["request_hash"] and os.path.exists(rec["raw_reply_path"])
     assert rec["caveats"] and rec["reasoning"] is not None and rec["plan_id"] == plan["plan_id"]
     saved = json.load(open(rec["raw_reply_path"]))
-    assert "TASK_ID: box" in saved["request"]["text"] and saved["request"]["system"]
-    plan2, rec2 = PP.propose("box", backend_spec="mock:fixture", cache_dir=cache, offline=True)       # replay
+    assert "TASK_ID: pot" in saved["request"]["text"] and saved["request"]["system"]
+    plan2, rec2 = PP.propose("pot", backend_spec="mock:fixture", cache_dir=cache, offline=True)       # replay
     assert rec2["cached"] is True and plan2 == plan and rec2["request_hash"] == rec["request_hash"]
     with pytest.raises(PP.ProposerCacheMiss):                                                         # a miss offline fails loudly
-        PP.propose("pot", backend_spec="mock:fixture", cache_dir=cache, offline=True)
+        PP.propose("box_stand", backend_spec="mock:fixture", cache_dir=cache, offline=True)
 
 
 def test_offline_real_spec_never_builds_a_network_backend(tmp_path, monkeypatch):
     import world_model.v2.proposer.pan.llm as LLM
     monkeypatch.setattr(LLM, "make", lambda *a, **k: (_ for _ in ()).throw(AssertionError("network backend built")))
     with pytest.raises(PP.ProposerCacheMiss):
-        PP.propose("box", backend_spec="codex:gpt-5.6-sol:high", cache_dir=tmp_path / "c", offline=True)
+        PP.propose("pot", backend_spec="codex:gpt-5.6-sol:high", cache_dir=tmp_path / "c", offline=True)
     with pytest.raises(PP.ProposerCacheMiss):                                                         # env BIMANUAL_NO_NETWORK=1 (autouse) does the same without offline=
-        PP.propose("box", backend_spec="codex:gpt-5.6-sol:high", cache_dir=tmp_path / "c")
+        PP.propose("pot", backend_spec="codex:gpt-5.6-sol:high", cache_dir=tmp_path / "c")
     # a recorded codex reply replays: write it through a mock-made CachedVLM entry keyed like the real one
     from world_model.v2.proposer.house.lang.backend import CachedVLM
     be = PP.make_backend("codex:gpt-5.6-sol:high", tmp_path / "c2", offline=True)
@@ -117,14 +117,14 @@ def test_offline_real_spec_never_builds_a_network_backend(tmp_path, monkeypatch)
 
 
 def test_bad_replies_are_plan_rejected_not_repaired(tmp_path):
-    p, rec = PP.propose("box", backend_spec="mock:malformed", cache_dir=tmp_path / "m")
+    p, rec = PP.propose("pot", backend_spec="mock:malformed", cache_dir=tmp_path / "m")
     assert p["status"] == "plan_rejected" and p["stage"] in ("parse", "schema") and rec["status"] == "plan_rejected" and rec["reply_head"]
-    p, rec = PP.propose("box", backend_spec="mock:unknown_skill", cache_dir=tmp_path / "u")
+    p, rec = PP.propose("pot", backend_spec="mock:unknown_skill", cache_dir=tmp_path / "u")
     assert p["status"] == "plan_rejected" and p["stage"] == "schema" and any("teleport" in r for r in p["reasons"])
     assert rec["reasons"] == p["reasons"]
 
 
-@pytest.fixture(scope="module", params=("box", "pot"))          
+@pytest.fixture(scope="module", params=("pot",))          
 def compiled(request):
     task = request.param
     plan = dict(MK.fixture_plan_v3(task), status="ok", task=task)
@@ -146,23 +146,22 @@ def test_compile_rejections_name_the_reason():
         assert e.value.stage == "compile"
         return e.value.reasons
 
-    assert any("tolerance" in r for r in comp("tray6", lambda d: d["steps"][1]["args"].update(dx=-0.25)))                  # ends 15 cm past the goal
+    assert any("tolerance" in r for r in comp("pot", lambda d: d["steps"][1]["args"].update(dx=-0.25)))                  # ends 15 cm past the goal
 
     def drag(d):                                                                                                           # slides along the counter without lifting
         d["steps"] = [dict(skill="move", args=dict(dx=-0.1, dy=0.0, dz=0.0), why="slide"), d["steps"][2], d["steps"][3]]
         d["recoveries"] = {"0": [dict(skill="hold", args={})], "1": [dict(skill="hold", args={})]}
-    assert any("no dragging" in r for r in comp("tray6", drag))
+    assert any("no dragging" in r for r in comp("pot", drag))
 
     def below(d):
         d["steps"][1]["args"].update(dx=0.0, dz=-0.03)                                                                      # lift 5 cm, then down 3 cm, then place: fine ...
         d["steps"][0]["args"].update(dz=0.02)                                                                               # ... but 2 cm lift then -3 cm goes below the start support
-    assert any("below it" in r for r in comp("tray6", below))
-    assert any("not over the support" in r for r in comp("tray6", lambda d: d["steps"][1]["args"].update(dy=0.25, dx=-0.1)))   # centre off the counter
-    assert any("task goal is on 'shelf'" in r for r in comp("box", lambda d: d["steps"][2]["args"].update(support="counter")))
+    assert any("below it" in r for r in comp("pot", below))
+    assert any("not over the support" in r for r in comp("pot", lambda d: d["steps"][1]["args"].update(dy=0.25, dx=-0.1)))   # centre off the counter
 
 
 # ------------------------------------------------------------------------------------------------------------------ schema v2 (11-09)
-BEHIND = ("tray6_behind", "box_behind")
+BEHIND = ("box_stand",)
 ALL_V2 = TASKS + BEHIND
 
 
@@ -181,7 +180,7 @@ def bad2(task, mut, plan=None):
 
 @pytest.mark.parametrize("kind,frag", [("wrong_skill", "does not measure any of depends_on ['PH2']"), ("numeric", "belief: not part of this format")])
 def test_v2_mock_variants_through_propose(tmp_path, kind, frag):
-    p, rec = PP.propose("box", backend_spec=f"mock:{kind}", cache_dir=tmp_path / kind)
+    p, rec = PP.propose("pot", backend_spec=f"mock:{kind}", cache_dir=tmp_path / kind)
     assert p["status"] == "plan_rejected" and p["stage"] == "schema" and any(frag in r for r in p["reasons"]) and rec["status"] == "plan_rejected"
 
 
@@ -205,10 +204,10 @@ def test_v2_prompt_has_no_contents_prior_no_sanity_range_no_truth():
         assert f"[{lo}, {hi}]" not in txt and f"({lo}, {hi})" not in txt
         assert PR.user_prompt(task) == PR.user_prompt(task)                                     # deterministic
     w = SC.BoxWorld(contents_kg=3.1234, contents_xy=(0.0123, -0.0456))
-    t = PR.SYSTEM + PR.user_prompt("box", world=w)
+    t = PR.SYSTEM + PR.user_prompt("pot", world=w)
     for needle in ("3.1234", "0.0123", "-0.0456", "contents_mu"):
         assert needle not in t
-    assert "0.5, 5.0" not in t and "(0.0, 20.0)" not in t and "20.0" not in PR.user_prompt("box")
+    assert "0.5, 5.0" not in t and "(0.0, 20.0)" not in t and "20.0" not in PR.user_prompt("pot")
 
 
 def test_v2_behind_prompt_keeps_base_move_and_scene_facts():
@@ -220,13 +219,13 @@ def test_v2_behind_prompt_keeps_base_move_and_scene_facts():
         v = json.dumps(f["vocabulary"])
         assert "base_move" in v and '\\"line\\"' in v and '\\"turn\\"' in v and "line_m" not in v and f["phenomena"]
         assert "Known-good" not in txt and "Turning in place" not in txt and "routes_known_good" not in json.dumps(f["task"]["base"])
-    assert "base_move" not in json.dumps(PR.scene_facts("tray6")["vocabulary"])
+    assert "base_move" not in json.dumps(PR.scene_facts("pot")["vocabulary"])
 
 
 def test_v2_reask_prompt_is_built_and_rejection_prompt_uses_v2_keys(tmp_path):
-    plan, _ = PP.propose("box", backend_spec="mock:fixture", cache_dir=tmp_path / "c")
-    assert PR.REASK_MARK in PR.reask_prompt("box", plan, dict(trigger="T2", readings=[]))          # build step 6 (11-09); full tests in test_coverage.py
-    txt = PR.rejection_prompt("box", [dict(plan=plan, reply="r", stage="planner", reasons=["x"])])
+    plan, _ = PP.propose("pot", backend_spec="mock:fixture", cache_dir=tmp_path / "c")
+    assert PR.REASK_MARK in PR.reask_prompt("pot", plan, dict(trigger="T2", readings=[]))          # build step 6 (11-09); full tests in test_coverage.py
+    txt = PR.rejection_prompt("pot", [dict(plan=plan, reply="r", stage="planner", reasons=["x"])])
     assert '"failure_modes"' in txt and '"belief"' not in txt and "REJECTION 1: stage=planner" in txt
 
 
@@ -266,10 +265,10 @@ def test_grasp_step_schema():
     bad(lambda d: (d["steps"].insert(1, dict(d["steps"][0])), d["recoveries"].update({"6": [dict(skill="hold", args={})]})), "exactly one grasp")
     bad(lambda d: d["steps"][0]["args"].update(side="left"), "side")
     bad(lambda d: d["steps"][0]["args"].update(roll_deg=90), "roll_deg")
+    bad(lambda d: d["steps"][0]["args"].update(pitch_deg=0.0), "pitch_deg")                                                 # the claw tilt is the planner's (USER 2026-12-15): not an argument, whatever the value
     bad(lambda d: d["steps"][0]["args"].update(pitch_deg=10.5), "pitch_deg")
-    bad(lambda d: d["steps"][0]["args"].update(pitch_deg=True), "pitch_deg")
     bad(lambda d: d["steps"][0]["args"].pop("roll_deg"), "missing keys")
-    bad(lambda d: d["steps"][2].update(skill="grasp", args=dict(side="same", roll_deg=0, pitch_deg=0.0)), "exactly one grasp")   # a second grasp in the carry part
+    bad(lambda d: d["steps"][2].update(skill="grasp", args=dict(side="same", roll_deg=0)), "exactly one grasp")   # a second grasp in the carry part
     bad(lambda d: d["steps"][1]["args"].update(arms="tucked"), "unknown keys")                                              # arms on a non-base_move step
     d = copy.deepcopy(pre)
     d["steps"][0]["args"].pop("arms")
@@ -294,9 +293,9 @@ def test_grasp_step_schema():
         S.validate(d, BK, sup)
     assert any("at most one base_move" in r for r in e.value.reasons)
     # non-grasp tasks reject the grasp step and keep their schema
-    for task in ("box", "tray6_behind", "box_behind"):
+    for task in ("pot",):
         d = MK.fixture_plan_v3(task)
-        d["steps"].insert(0, dict(skill="grasp", args=dict(side="same", roll_deg=None, pitch_deg=0.0), why="x"))
+        d["steps"].insert(0, dict(skill="grasp", args=dict(side="same", roll_deg=None), why="x"))
         d["recoveries"] = {str(i): [dict(skill="hold", args={})] for i in range(len(d["steps"]))}
         with pytest.raises(S.PlanRejected) as e:
             S.validate(d, task, sup2(task))
@@ -304,5 +303,5 @@ def test_grasp_step_schema():
         assert "grasp" not in S.step_skills(task) and "arms" not in S.vocabulary(None, base=True)["steps"]["base_move"]
         with pytest.raises(ValueError):
             MK.fixture_plan_v3(task, "pregrasp")
-    assert "grasp" in S.step_skills(BK) and S.vocabulary(None, base=True, grasp=True)["steps"]["grasp"]["pitch_deg"] == S.GRASP_PITCH_DEG
-    assert "grasp" in S.motion_skills(BK) and "grasp" not in S.motion_skills("box_behind")
+    assert "grasp" in S.step_skills(BK) and "pitch_deg" not in S.vocabulary(None, base=True, grasp=True)["steps"]["grasp"] and "pitch_deg" not in S.GRASP_STEP_SKILLS["grasp"]
+    assert "grasp" in S.motion_skills(BK) and "grasp" not in S.motion_skills("pot")

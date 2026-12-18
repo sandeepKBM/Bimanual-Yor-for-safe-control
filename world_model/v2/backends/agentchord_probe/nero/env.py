@@ -3,7 +3,7 @@
 Surface used (what THEIR monitor_functions / monitor_utils read): env.sim.get_rigid_object_uid_list(), env.sim.get_rigid_object(n).get_local_pose
 (to_matrix=True) -> torch (1,4,4); env.obj_info[n]["pose"] (refreshed by update_obj_info() every monitor sample); env.get_current_qpos(name=
 "left_eef"|"right_eef") -> finger joint positions of the MuJoCo model (their get_gripper_distance averages |q|).
-Names the planner may use: the carried object ("tray" | "box"), "counter", "shelf" (box task), "mug_<i>" (tray task).  Poses are WORLD frame (their
+Names the planner may use: the carried object ("tray" | "box"), "counter", "mug_<i>" (tray task).  Poses are WORLD frame (their
 prompt says "robot base frame"; the base frame is not modelled -- recorded deviation).  counter/shelf pose = centre of the top face.
 
 Physics driving (used by atoms.drive): every control step is CarryEpisode._step() (FL-MPC torques, 5 ms control step as in carry.py); the monitors are
@@ -17,7 +17,6 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from world_model.v2.core import tasks as TK
 
 from world_model.v2.backends.agentchord_probe.nero.sim_imports import CR, E, SC, mujoco   # noqa: F401  (re-export)
 
@@ -60,7 +59,7 @@ class NeroEnv:
         self.carried = ep.task                                       # "tray" | "box"
         m = ep.m
         self.mugs = [f"mug_{i}" for i in range(len(ep.cups))]
-        self.names = [self.carried, "counter"] + (["shelf"] if TK.of_kind(ep.task).goal_support == "shelf" and getattr(ep.world, "shelf", False) else []) + self.mugs
+        self.names = [self.carried, "counter"] + self.mugs
         self.sim = _Sim(self)
         self.mon_period_steps = max(1, int(round(mon_period / CR.DT)))
         self.obj_info = {}

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import time
 
 import mujoco
 import numpy as np
@@ -58,20 +59,55 @@ def _moved_model(world, base_pose):
     return PS.apply_sim_defaults(spec.compile())
 
 
+FREE = "free"           # pitch_deg value: the claw tilt of EACH claw is free in TILT_RANGE_DEG (searched on TILT_STEP_DEG), as the HPP planner solves it
+TILT_RANGE_DEG = (-10.0, 30.0)   # ASSUMED, USER 2026-12-14 (= backends/hpp_scene.TILT_RANGE_DEG, the range HPP accepts): + = both claw tips down; - = up
+FREE_PASS_CAP = 6       # ASSUMED search budget of the free tilt: the best-margin IK pairs of a tilt pair are tried until this many pass hold AND lift clearance (each costs ~0.5 s of lift IK); the fixed-tilt solve tries every pair
+TILT_STEP_DEG = 1.0     # USER 2026-12-15 ("1 degree is best"): the grid of the free tilt; HPP's tilt is continuous, so a refusal over it is `sampled` (41 tilts per claw), not a proof
+TILT_COARSE_STEP_DEG = 5.0   # ASSUMED: the first (coarse) pass of the free-tilt search; 1 deg only around its near-misses (or everywhere when it finds nothing)
+FREE_CAND_CAP = 4       # ASSUMED search budget: IK candidates per claw and tilt kept (best joint margin) in the 1 deg passes
+
+
+def tilt_grid(step=None):
+    """the tilts [deg] a free claw is tried at: TILT_RANGE_DEG on `step` (default TILT_STEP_DEG = 1 deg), 0 always a member."""
+    lo, hi = TILT_RANGE_DEG
+    n = int(round((hi - lo) / (TILT_STEP_DEG if step is None else step)))
+    return [float(lo + i * (hi - lo) / n) for i in range(n + 1)]
+
+
+def _fast_opening(world, shift, p):
+    """hold_opening at tilt p with the jitted scan of robots/nero_arm/jaw_opening (identical angle, tests/fast/test_jaw_opening.py): dict(frac, nut, theta, pitch_deg).  RuntimeError when no jaw angle keeps the gap."""
+    ng = G._nyu()
+    kw = {} if world is None else dict(tab_outer=getattr(world, "tab_outer_y", 0.21), grasp_y=world.grasp_y)
+    th = hold_theta(p, shift=shift, **kw)
+    u = G.theta_to_nut(th)
+    return dict(frac=1.0 - u / ng.NUT_TRAVEL_M, nut=u, theta=float(th), pitch_deg=float(p))
+
+
+def _opening_kw(world, p):
+    """the hold_opening keywords of set_grip for `world` at claw tilt p (the world's own tab depth; pitch only when non-zero)."""
+    kw = {} if world is None else dict(tab_outer=getattr(world, "tab_outer_y", 0.21), grasp_y=world.grasp_y)
+    if float(p) != 0.0:
+        kw["pitch"] = p
+    return kw
+
+
 def _grasp_norm(grasp):
     """grasp (None | dict | object with side / roll_deg / pitch_deg, duck-typed) -> (side, roll_deg, pitch_deg) or None when it is the default
-    (side "same", roll None, pitch 0).  side in {"same", "swap"}, roll_deg in {None, 0, 180}."""
+    (side "same", roll None, pitch 0).  side in {"same", "swap"}, roll_deg in {None, 0, 180}; pitch = a number | {"left": deg, "right": deg} | "free"."""
     if grasp is None:
         return None
     g = (lambda k, dflt: grasp.get(k, dflt)) if isinstance(grasp, dict) else (lambda k, dflt: getattr(grasp, k, dflt))
     side, roll, pitch = g("side", "same"), g("roll_deg", None), g("pitch_deg", 0.0)
     roll = None if roll is None else int(round(float(roll)))
-    pitch = 0.0 if pitch is None else float(pitch)
+    if isinstance(pitch, dict):
+        pitch = {s: float(pitch[s]) for s in ("left", "right")}
+    else:
+        pitch = 0.0 if pitch is None else (FREE if pitch == FREE else float(pitch))
     if side not in ("same", "swap"):
         raise ValueError(f"grasp side {side!r}: expected 'same' or 'swap'")
     if roll not in (None, 0, 180):
         raise ValueError(f"grasp roll_deg {roll!r}: expected None, 0 or 180")
-    if side == "same" and roll is None and pitch == 0.0:
+    if side == "same" and roll is None and not isinstance(pitch, dict) and pitch == 0.0:
         return None
     return (side, roll, pitch)
 
@@ -117,6 +153,23 @@ def hold_opening(w=SC.TAB_Z, shift=None, z_far=JAW_Z_FAR, clearance=None, tab_ou
     u = G.theta_to_nut(best)
     return dict(frac=1.0 - u / ng.NUT_TRAVEL_M, nut=u, theta=float(best), target=target, z_lo=float(z_lo), z_hi=float(z_far),
                 gap_min_over_tab=float(min(G.jaw_gap_m(best, z) for z in zs)))
+
+
+def jaw_params(w=SC.TAB_Z, shift=None, z_far=JAW_Z_FAR, clearance=None, tab_outer=0.21, grasp_y=None):
+    """the constants of hold_opening as the dict robots/nero_arm/jaw_opening.theta_hold takes (the HPP problem carries it so the server computes the SAME opening at the solved tilt).
+    Tags: pivot / inner edge MEASURED (nyu_gripper), clearance ASSUMED 2 mm per side (nyu_gripper.GRASP_CLEARANCE_M), z range MODEL (hold_opening), theta grid MODEL (0.002 rad, hold_opening)."""
+    ng = G._nyu()
+    cl = ng.GRASP_CLEARANCE_M if clearance is None else float(clearance)
+    shift = SHIFT_M if shift is None else float(shift)
+    return dict(pivot_y=float(ng.JAW_PIVOT_YZ_M[0]), pivot_z=float(ng.JAW_PIVOT_YZ_M[1]), inner_angle=float(ng.JAW_INNER_ANGLE_RAD), y160=float(ng.JAW_INNER_Y160_M),
+                z_lo=float(G.tcp_offset() + ((SC.GRASP_Y if grasp_y is None else grasp_y) + shift - tab_outer)), z_hi=float(z_far), z_c=float(G.tcp_offset() + shift),
+                target=float(w) + 2.0 * float(cl), theta_step=0.002, theta_max=float(ng.THETA_MAX_RAD), n_z=12)
+
+
+def hold_theta(pitch=0.0, **kw):
+    """the closed jaw angle [rad] of hold_opening(pitch=) from the jitted scan (robots/nero_arm/jaw_opening); identical to hold_opening(...)["theta"] (tests/fast/test_jaw_opening.py)."""
+    from world_model.v2.robots.nero_arm import jaw_opening as JO
+    return JO.theta_hold(jaw_params(**kw), pitch)
 
 
 def hold_finger_frac(w=SC.TAB_Z):
@@ -249,6 +302,14 @@ def _srs_candidates(m, d, side, tgt, app, ik, n=12, n_psi=360, jaw=None, signs=(
     return out
 
 
+class HoldTimeout(Exception):
+    """solve(deadline=...) ran past its deadline (time.monotonic()): no answer, neither a hold nor a refusal.  Not a RuntimeError, so hold_report / hold_pose do not turn it into a refusal."""
+
+
+def _expired(deadline):
+    return deadline is not None and time.monotonic() > deadline
+
+
 class _NoHold(RuntimeError):
     """solve() found no hold pose: the message of the old RuntimeError, plus .evidence (a JSON-safe dict naming the binding limit)."""
 
@@ -292,100 +353,193 @@ def _limit_evidence(m, d, side, tgt, app, jaw, signs, n_psi=180):
                 jaw_sign=best[3], psi_deg=float(np.rad2deg(best[4])), basis="SRS psi grid 2 deg, all branches, sampled")
 
 
-def solve(world=None, n_sol=12, seeds=80, verbose=False, shift=None, grasp=None, base_pose=None):
+def solve(world=None, n_sol=12, seeds=80, verbose=False, shift=None, grasp=None, base_pose=None, deadline=None):
     """-> dict(q={side: q7}, clear=report, opening=..., cands=(nL, nR)).  Raises RuntimeError (_NoHold, .evidence) when there is no pose.
 
     grasp (None | dict | object with side / roll_deg / pitch_deg; None = today's grasp; all three at their defaults = None):
       side "same": each claw on its own side's tab (left arm on obj_grasp_left, approach -y; right arm on obj_grasp_right, approach +y).
            "swap": the left arm takes the RIGHT tab (target = site obj_grasp_right, approach +y from the -y side) and vice versa (arms cross over).
       roll_deg: None = both jaw signs are searched (today); 0 = jaw axis +z only, 180 = -z only (both the DLS and the SRS candidates).
+      pitch_deg "free" (the planners' model, HPP): each claw's tilt is searched on tilt_grid() (-10..+30 deg in 1 deg steps, + = tip down; coarse 5 deg first, 1 deg around its near-misses or everywhere when it finds nothing) independently, the finger opening of each at the exact hold_opening of its tilt;
+           the first tilt pair (smallest |tilts| first) with a hold of >= CLEARANCE_MIN is returned (the coarse pass finds a hold, not the margin optimum; 1 deg is searched when the coarse pass finds none) (r["tilt_deg"] = {side: deg}).  pitch_deg {"left": a, "right": b}: those tilts fixed.
       pitch_deg p: MODEL definition: each claw's approach and jaw vectors are rotated about the OBJECT x axis (the tab's horizontal edge across the approach; through the tab
            centre, the pivot, so the site target is the tab centre minus shift along the pitched approach) by a = +p for the claw on the left tab and -p for the claw on the
            right tab, so that positive p = both claw tips point DOWN by p (tip z component = -sin p), negative = up.  The pads are then tilted p against the tab plane; the
            jaw opening for it is hold_opening(pitch=p).  p = 0 keeps today's vectors.
     base_pose = (dx, dy, dyaw_deg): the robot base moved relative to its nominal pose (spec edit, rotation about the base geometry centre, see _model); then the base geoms
-           (_base_clear) are added to the clearance check at hold and lift.  None = nominal base, base geoms not checked (today)."""
+           (_base_clear) are added to the clearance check at hold and lift.  None = nominal base, base geoms not checked (today).
+    deadline (None | time.monotonic() value): checked between tilt pairs, IK cells and clearance poses; past it solve raises HoldTimeout.  None = no limit, the result is unchanged."""
     world = world or SC.TrayWorld()
     gs = _grasp_norm(grasp)
     side_mode, roll, pitch = ("same", None, 0.0) if gs is None else gs
+    free = pitch == FREE
     base_pose = _base_pose_norm(base_pose)
     m, d = _model(world) if base_pose is None else _model(world, base_pose)
     shift = SHIFT_M if shift is None else float(shift)
-    try:
-        op = set_grip(m, d, shift=shift, world=world) if pitch == 0.0 else set_grip(m, d, shift=shift, world=world, pitch=pitch)
-    except RuntimeError as e:
-        raise _NoHold(f"no hold pose: {e}", dict(step="opening", msg=str(e), pitch_deg=pitch))
+    ops = {}                                          # tilt -> hold_opening (exact finger angle of that tilt)
+
+    def opening(p):
+        if p not in ops:
+            ops[p] = _fast_opening(world, shift, p) if free else hold_opening(SC.TAB_Z, shift, **_opening_kw(world, p))
+        return ops[p]
+    fixed = None if free else {s: [pitch] if not isinstance(pitch, dict) else [float(pitch[s])] for s in C.SIDES}
+    if not free:
+        try:
+            for s in C.SIDES:
+                opening(fixed[s][0])
+        except RuntimeError as e:
+            raise _NoHold(f"no hold pose: {e}", dict(step="opening", msg=str(e), pitch_deg=pitch))
+
+    def grip(pp):
+        """set both claws' finger opening for the tilts pp = {side: tilt} (the exact hold_opening of each)."""
+        for s in C.SIDES:
+            G.set_opening(m, d, s, opening(pp[s])["frac"])
     ik = {s: ArmIK(m, s) for s in C.SIDES}
     # ee_grasp site goes `shift` outside the tab centre (along -approach): the tab then lies `shift` deeper along the pads
     Ro = d.xmat[m.body("obj").id].reshape(3, 3)       # 11-19: the approach follows the object's start yaw (tab frame); Ro = I at yaw 0 (the captured pose)
     tab = {s: s for s in C.SIDES} if side_mode == "same" else {"left": "right", "right": "left"}
-    app, jaw = {}, {}
-    for s in C.SIDES:
-        if pitch == 0.0:
-            app[s], jaw[s] = Ro @ APPROACH[tab[s]], JAW
-        else:
-            a = np.deg2rad(pitch) * (1.0 if tab[s] == "left" else -1.0)       # MODEL: positive pitch = tip down for both claws (docstring)
-            Rx = np.array([[1.0, 0.0, 0.0], [0.0, np.cos(a), -np.sin(a)], [0.0, np.sin(a), np.cos(a)]])
-            app[s], jaw[s] = Ro @ (Rx @ APPROACH[tab[s]]), Ro @ (Rx @ JAW)
     signs = (1.0, -1.0) if roll is None else ((1.0,) if roll == 0 else (-1.0,))
-    tgt = {s: d.site_xpos[m.site(f"obj_grasp_{tab[s]}").id].copy() - shift * app[s] for s in C.SIDES}
-    sols = {s: _tips_toward_object(ik[s], ik[s].collect(tgt[s], app[s], jaw[s], n_sol=n_sol, seeds=seeds, seed=i), app[s]) for i, s in enumerate(C.SIDES)}
-    if roll is not None:     # keep only the DLS solutions whose jaw axis has the forced sign
-        for s in C.SIDES:
-            keep = []
-            for q, e in sols[s]:
-                ik[s].set_q(q)
-                if signs[0] * float(ik[s].d.xmat[ik[s].gb].reshape(3, 3)[:, 1] @ jaw[s]) > 0:
-                    keep.append((q, e))
-            sols[s] = keep
+    cells = {}                                        # (side, tilt) -> dict(app, jaw, tgt, sols, srs): the IK candidates of one claw at one tilt, computed when first needed
+
+    def cell(s, p):
+        c = cells.get((s, p))
+        if c is None:
+            if _expired(deadline):
+                raise HoldTimeout("nyu_hold.solve: deadline passed (IK cell)")
+            if p == 0.0:
+                ap, jw = Ro @ APPROACH[tab[s]], JAW
+            else:
+                a_ = np.deg2rad(p) * (1.0 if tab[s] == "left" else -1.0)       # MODEL: positive pitch = tip down for both claws (docstring)
+                Rx = np.array([[1.0, 0.0, 0.0], [0.0, np.cos(a_), -np.sin(a_)], [0.0, np.sin(a_), np.cos(a_)]])
+                ap, jw = Ro @ (Rx @ APPROACH[tab[s]]), Ro @ (Rx @ JAW)
+            tg = d.site_xpos[m.site(f"obj_grasp_{tab[s]}").id].copy() - shift * ap
+            i = C.SIDES.index(s)
+            sl = _tips_toward_object(ik[s], ik[s].collect(tg, ap, jw, n_sol=n_sol, seeds=seeds, seed=i), ap)
+            if roll is not None:     # keep only the DLS solutions whose jaw axis has the forced sign
+                keep = []
+                for q, e in sl:
+                    ik[s].set_q(q)
+                    if signs[0] * float(ik[s].d.xmat[ik[s].gb].reshape(3, 3)[:, 1] @ jw) > 0:
+                        keep.append((q, e))
+                sl = keep
+            c = cells[s, p] = dict(app=ap, jaw=jw, tgt=tg, sols=sl, srs=False)
+        return c
+
+    def cands(s, p, stage):
+        c = cell(s, p)
+        if stage == 1 and not c["srs"]:             # stage 1: + exact SRS candidates (one rule for every world)
+            c["sols"] = c["sols"] + [x for x in _srs_candidates(m, d, s, c["tgt"], c["app"], ik[s], jaw=c["jaw"], signs=signs) if all(np.abs(x[0] - o[0]).max() > 0.08 for o in c["sols"])]
+            c["srs"] = True
+        return c["sols"]
     base = None if base_pose is None else _base_clear(m, d)
-    best = None
-    best_hold = (-1e9, None, None)       # evidence: the largest pair-min at the grasp pose (value, category, pair)
-    best_lift = (-1e9, None, None)       # ... and, among the pairs that pass at the grasp pose, at the lift pose
-    n_hold_pass = 0
-    for stage in (0, 1):     # stage 0: the DLS candidates only (reproduces capture_nyu.json at the nominal world); stage 1 (only if no pair passed): + exact SRS candidates (one rule for every world)
-        if stage == 1:
-            for s in C.SIDES:
-                sols[s] = sols[s] + [c for c in _srs_candidates(m, d, s, tgt[s], app[s], ik[s], jaw=jaw[s], signs=signs) if all(np.abs(c[0] - o[0]).max() > 0.08 for o in sols[s])]
-        for qa, _ in sols["left"]:
-            for qb, _ in sols["right"]:
-                q = {"left": qa, "right": qb}
-                rep = _pose_clear(m, d, ik, q) if base is None else _pose_clear(m, d, ik, q, base=base)
-                if rep["min"] < CL.CLEARANCE_MIN:
-                    if rep["min"] > best_hold[0]:
-                        best_hold = (float(rep["min"]),) + _min_cat(rep)[1:]
+    st = dict(best=None, best_hold=(-1e9, None, None), best_lift=(-1e9, None, None), n_hold_pass=0)   # evidence: the largest pair-min at the grasp pose, and (among the pairs that pass there) at the lift pose
+
+    def search(tl, tr, stage, cand_cap=None, first=True):
+        """the tilt pairs tl x tr, the smallest tilts first (a fixed tilt = one pair): the first pair with a passing hold ends the search when `first` (free tilt: HPP's tilt is free in the range, so ANY passing
+        pair is a hold); else every pair is tried and the best joint margin is kept.  -> True when st["best"] is set."""
+        combos = sorted(((pl, pr) for pl in tl for pr in tr), key=lambda c: (abs(c[0]) + abs(c[1]), c))
+        for pl, pr in combos:
+            if _expired(deadline):
+                raise HoldTimeout("nyu_hold.solve: deadline passed (tilt search)")
+            pp = {"left": pl, "right": pr}
+            if free:
+                try:
+                    opening(pl), opening(pr)
+                except RuntimeError:              # no jaw angle at this tilt: the pair is not a hold
                     continue
-                n_hold_pass += 1
-                ql = {}
-                for s in C.SIDES:
-                    pik = K.PoseIK(m, s)
-                    p0, R0 = pik.ik.pose(q[s])
-                    qq, err = pik.solve(p0 + [0, 0, LIFT], R0, q[s], q_post=q[s], k_post=0.1, iters=200, tol=1e-9)
-                    ql[s] = qq
-                rl = _pose_clear(m, d, ik, ql) if base is None else _pose_clear(m, d, ik, ql, base=base)
-                if rl["min"] < CL.CLEARANCE_MIN:
-                    if rl["min"] > best_lift[0]:
-                        best_lift = (float(rl["min"]),) + _min_cat(rl)[1:]
-                    continue
-                score = min(ik[s].margin(q[s]) for s in C.SIDES)
-                if best is None or score > best[0]:
-                    best = (score, q, rep, rl)
-        if best is not None:
-            break
+            cand = {"left": cands("left", pl, stage), "right": cands("right", pr, stage)}
+            if not cand["left"] or not cand["right"]:
+                continue
+            grip(pp)
+            if free:                                  # best joint margin first, so the caps keep the well-conditioned pairs
+                cand = {s: sorted(cand[s], key=lambda c, s=s: -ik[s].margin(c[0])) for s in C.SIDES}
+                if cand_cap:
+                    cand = {s: cand[s][:cand_cap] for s in C.SIDES}
+            n_ok = 0
+            for qa, _ in cand["left"]:
+                if free and n_ok >= FREE_PASS_CAP:
+                    break
+                for qb, _ in cand["right"]:
+                    if free and n_ok >= FREE_PASS_CAP:
+                        break
+                    if _expired(deadline):
+                        raise HoldTimeout("nyu_hold.solve: deadline passed (clearance poses)")
+                    q = {"left": qa, "right": qb}
+                    rep = _pose_clear(m, d, ik, q) if base is None else _pose_clear(m, d, ik, q, base=base)
+                    if rep["min"] < CL.CLEARANCE_MIN:
+                        if rep["min"] > st["best_hold"][0]:
+                            st["best_hold"] = (float(rep["min"]),) + _min_cat(rep)[1:]
+                        continue
+                    st["n_hold_pass"] += 1
+                    ql = {}
+                    for s in C.SIDES:
+                        pik = K.PoseIK(m, s)
+                        p0, R0 = pik.ik.pose(q[s])
+                        qq, err = pik.solve(p0 + [0, 0, LIFT], R0, q[s], q_post=q[s], k_post=0.1, iters=200, tol=1e-9)
+                        ql[s] = qq
+                    rl = _pose_clear(m, d, ik, ql) if base is None else _pose_clear(m, d, ik, ql, base=base)
+                    if rl["min"] < CL.CLEARANCE_MIN:
+                        if rl["min"] > st["best_lift"][0]:
+                            st["best_lift"] = (float(rl["min"]),) + _min_cat(rl)[1:]
+                        continue
+                    n_ok += 1
+                    score = min(ik[s].margin(q[s]) for s in C.SIDES)
+                    if st["best"] is None or score > st["best"][0]:
+                        st["best"] = (score, q, rep, rl, dict(pp))
+            if st["best"] is not None and first:
+                return True
+        return st["best"] is not None
+
+    searched = []                                     # free tilt: the tilt sets tried (evidence)
+    if not free:
+        for stage in (0, 1):     # stage 0: the DLS candidates only (reproduces capture_nyu.json at the nominal world); stage 1 (only if no pair passed): + exact SRS candidates
+            if search(fixed["left"], fixed["right"], stage):
+                break
+    else:
+        coarse = tilt_grid(TILT_COARSE_STEP_DEG)
+        has = lambda s: [p for p in coarse if cells.get((s, p)) and cells[s, p]["sols"]]
+        found = False
+        for stage in (0, 1):                          # the coarse 5 deg pass, DLS then DLS + SRS candidates
+            searched.append(f"coarse {TILT_COARSE_STEP_DEG:g} deg, stage {stage}")
+            if search(coarse, coarse, stage):
+                found = True
+                break
+        if not found:
+            near_ = lambda s: sorted({x for p in has(s) for x in tilt_grid() if abs(x - p) <= TILT_COARSE_STEP_DEG / 2 + 1e-9})
+            tl, tr = near_("left"), near_("right")    # 1 deg around every coarse cell with an IK candidate (the cells that came within reach of a hold)
+            searched.append("fine 1 deg around the coarse cells with IK candidates")
+            for stage in (0, 1):
+                if search(tl, tr, stage, cand_cap=FREE_CAND_CAP):
+                    found = True
+                    break
+            if not found:
+                allt = tilt_grid()
+                searched.append("1 deg everywhere")
+                for stage in (0, 1):
+                    if search(allt, allt, stage, cand_cap=FREE_CAND_CAP):
+                        break
+    best, best_hold, best_lift, n_hold_pass = st["best"], st["best_hold"], st["best_lift"], st["n_hold_pass"]
+    ncount = lambda s: sum(len(c["sols"]) for (s_, _), c in cells.items() if s_ == s)
     if best is None:
-        msg = f"no hold pose with >= {CL.CLEARANCE_MIN*1e3:.0f} mm clearance ({len(sols['left'])}/{len(sols['right'])} IK solutions incl. exact SRS)"
-        ncand = {s: len(sols[s]) for s in C.SIDES}
+        msg = f"no hold pose with >= {CL.CLEARANCE_MIN*1e3:.0f} mm clearance ({ncount('left')}/{ncount('right')} IK solutions incl. exact SRS" + (f", claw tilt searched {tilt_grid()[0]:g}..{tilt_grid()[-1]:g} deg: {'; '.join(searched)}; sampled, not a proof" if free else "") + ")"
+        ncand = {s: ncount(s) for s in C.SIDES}
         if min(ncand.values()) == 0:
-            ev = dict(step="ik_joint_limit", n_candidates=ncand, sides=[_limit_evidence(m, d, s, tgt[s], app[s], jaw[s], signs) for s in C.SIDES if ncand[s] == 0])
+            ev_c = {s: cell(s, 0.0) for s in C.SIDES}
+            ev = dict(step="ik_joint_limit", n_candidates=ncand, sides=[_limit_evidence(m, d, s, ev_c[s]["tgt"], ev_c[s]["app"], ev_c[s]["jaw"], signs) for s in C.SIDES if ncand[s] == 0])
         elif n_hold_pass == 0:
             ev = dict(step="clearance_hold", n_candidates=ncand, clear_best_m=best_hold[0], category=best_hold[1], pair=best_hold[2])
         else:
             ev = dict(step="clearance_lift", n_candidates=ncand, n_hold_pass=n_hold_pass, clear_best_m=best_lift[0], category=best_lift[1], pair=best_lift[2])
         ev.update(clear_min_required_m=CL.CLEARANCE_MIN, grasp=dict(side=side_mode, roll_deg=roll, pitch_deg=pitch), base_pose=None if base_pose is None else list(base_pose))
+        if free:
+            ev["tilt_searched"] = searched
+            ev["guarantee"] = "sampled"
         raise _NoHold(msg, ev)
-    score, q, rep, rl = best
-    return dict(q=q, clear=rep, clear_lift=rl, margin=float(score), opening=op, shift=shift, cands=(len(sols['left']), len(sols['right'])), world=world,
-                tcp=tgt)
+    score, q, rep, rl, pp = best
+    grip(pp)
+    op = opening(pp["left"])
+    return dict(q=q, clear=rep, clear_lift=rl, margin=float(score), opening=op, openings={s: opening(pp[s]) for s in C.SIDES}, tilt_deg=dict(pp), shift=shift,
+                cands=(ncount('left'), ncount('right')), world=world, tcp={s: cell(s, pp[s])["tgt"] for s in C.SIDES})
 
 
 from world_model.v2.core.types import PlanRefused      # noqa: E402  (a refusal for the planners: outcome refused_planner)
@@ -480,7 +634,8 @@ def _hold_key(world, grasp=None, base_pose=None):
     key = type(world).__name__ + "_" + hashlib.sha1(repr(sorted(d.items())).encode()).hexdigest()[:16] + "_" + solver_fingerprint()[:16]
     gs = _grasp_norm(grasp)
     if gs is not None:
-        key += f"_g{gs[0]}-{'auto' if gs[1] is None else gs[1]}-{gs[2]:g}"
+        pk = gs[2] if isinstance(gs[2], str) else (f"L{gs[2]['left']:g}R{gs[2]['right']:g}" if isinstance(gs[2], dict) else f"{gs[2]:g}")
+        key += f"_g{gs[0]}-{'auto' if gs[1] is None else gs[1]}-{pk}"
     bp = _base_pose_norm(base_pose)
     if bp is not None:
         key += "_b{:.4f}_{:.4f}_{:.3f}".format(*bp)
@@ -557,15 +712,16 @@ def hold_pose(world, grasp=None, base_pose=None):
     return {s: np.array(v) for s, v in r.items()}
 
 
-def hold_report(world, grasp=None, base_pose=None):
+def hold_report(world, grasp=None, base_pose=None, deadline=None):
     """-> dict(ok, q, margin_by_joint, clear_min_m, pair, evidence); never raises for an unreachable grasp (not cached: it calls solve()).
-    ok: q = {side: list of 7}, margin_by_joint = {side: [7 normalised distances to the nearest URDF joint limit, 1 = mid-range, 0 = at a limit]}, clear_min_m = min over the
+    ok: tilt_deg = {side: the claw tilt of the hold, deg, + = tip down} (the searched one when pitch_deg is "free").  q = {side: list of 7}, margin_by_joint = {side: [7 normalised distances to the nearest URDF joint limit, 1 = mid-range, 0 = at a limit]}, clear_min_m = min over the
     hold and lift poses of all clearance categories (arms vs world / object / each other, jaws vs object body, base geoms if base_pose is given), pair = the geom pair of it,
     evidence = None.
     refused: q = margin_by_joint = None; evidence names the binding limit: step "ik_joint_limit" (per side without a candidate: joint (1-based) and over_rad = how far the
     closest exact SRS branch is outside the limit), "clearance_hold" / "clearance_lift" (clear_best_m = the best pair minimum, category, pair; clear_min_m / pair repeat them),
-    or "opening" (no jaw angle for the pitched claw)."""
-    kw = {}
+    or "opening" (no jaw angle for the pitched claw).
+    deadline: see solve(); raises HoldTimeout past it (None = no limit, results unchanged)."""
+    kw = {} if deadline is None else dict(deadline=deadline)
     if grasp is not None:
         kw["grasp"] = grasp
     if base_pose is not None:
@@ -581,15 +737,15 @@ def hold_report(world, grasp=None, base_pose=None):
     vl, cl_, pl = _min_cat(r["clear_lift"])
     v, c, p = (vh, ch, ph) if vh <= vl else (vl, cl_, pl)
     return dict(ok=True, q={s: [float(x) for x in r["q"][s]] for s in C.SIDES}, margin_by_joint=mb, clear_min_m=v, pair=dict(category=c, geoms=p, at="hold" if vh <= vl else "lift"),
-                evidence=None)
+                evidence=None, tilt_deg=dict(r["tilt_deg"]))
 
 
-def report_at(world, obj_pose, base_pose=None, grasp=None):
+def report_at(world, obj_pose, base_pose=None, grasp=None, deadline=None):
     """hold_report of `world` with its object moved to obj_pose = (x, y, yaw) [m, m, rad], world frame (MODEL: the world's obj_xy / obj_yaw fields replaced, nothing else;
     the scene is rebuilt from them).  base_pose / grasp as hold_report (base_pose = (dx m, dy m, dyaw deg) relative to the nominal base).  Never raises for an unreachable grasp."""
     import dataclasses
     x, y, yaw = (float(v) for v in obj_pose)
-    return hold_report(dataclasses.replace(world, obj_xy=(x, y), obj_yaw=yaw), grasp=grasp, base_pose=base_pose)
+    return hold_report(dataclasses.replace(world, obj_xy=(x, y), obj_yaw=yaw), grasp=grasp, base_pose=base_pose, deadline=deadline)
 
 
 def capture(world=None, **kw):

@@ -35,6 +35,28 @@ def _opt_str(s: str):                # unset or "" -> None
     return s or None
 
 
+def _unit_interval(name, s):
+    v = float(s)
+    if not 0.0 < v <= 1.0:
+        raise ValueError(f"{name} must be in (0, 1], got {s!r}")
+    return v
+
+
+def _one_of(name, s, allowed):
+    if s not in allowed:
+        raise ValueError(f"{name} must be one of {allowed}, got {s!r}")
+    return s
+
+
+FEEDBACK_MODES = ("text", "typed", "typed_images", "critic")
+
+
+def _feedback(s: str) -> str:        # text | typed | typed_images | critic
+    if s not in FEEDBACK_MODES:
+        raise ValueError(f"feedback must be one of {FEEDBACK_MODES}, got {s!r}")
+    return s
+
+
 def _f(env, default, parse=str, tag="ASSUMED", note=""):
     """a field: env = its variable; default = the raw string used when the variable is unset (None = unset); parse = str -> value."""
     return field(default=None, metadata=dict(env=env, raw_default=default, parse=parse, tag=tag, note=note))
@@ -45,6 +67,14 @@ class Config:
     # --- run selection
     planner: str = _f("BIMANUAL_PLANNER", "hpp", lambda s: s or "hpp", "USER",
                       "hpp (the only carry planner, USER 2026-12-09); the deleted closed_chain / scripted are refused with the commit that last ran them (carry.resolve_planner); a task HPP cannot plan is refused (PlanRefused)")
+    tube_error_model: str = _f("BIMANUAL_TUBE_ERROR_MODEL", "card", lambda s: _one_of("tube_error_model", s, ("card", "regression")), "USER",
+                               "the tube's tracking-error model e(v): card = the MEASURED card envelope (default, USER 2026-12-15 'card numbers'); regression = the fitted drift regression (core/results.base_drift_model_file), used ONLY when named here: a results file's existence never switches the model")
+    hpp_drift_grow: str = _f("BIMANUAL_HPP_DRIFT_GROW", "horizontal", lambda s: _one_of("hpp_drift_grow", s, ("horizontal", "isotropic")), "USER",
+                             "how HPP's base-drive env is grown by the drift bound e(level): horizontal = the user's ruling 2026-12-15 'Sideways grow' (local x, y of a vertical box); isotropic = every axis (what the tube's x >= e |n_h| needs by construction; "
+                             "hpp_scene._export_env states both)")
+    arm_scale_g1: float = _f("BIMANUAL_ARM_SCALE_G1", "0.35", lambda s: _unit_interval("arm_scale_g1", s), "USER",
+                             "USER 12-15 \"0.35\" (reach, part G1): TOPP-RA's arm joint velocity AND acceleration limits x this; the other parts x 1.0.  MEASURED max arm deviation 12.91 mm over n = 11 worlds at 0.35 against the 15.45 mm margin "
+                             "(arm_track_parts_2026-12-15, core/results.ARM_SPEED_CARD); NOT the card's proposed 0.4 (14.81 mm)")
     probe: str = _f("BIMANUAL_PROBE", "claw_guard", str, "USER", "probe method; claw_guard = USER 11-13; poslift = 11-09..11-13 runs")
     flmpc_impl: str | None = _f("BIMANUAL_FLMPC_IMPL", None, str, "ASSUMED", "FL-MPC implementation 'py' | 'rt'; None = unset (controllers.qp_safety.impl reads it as 'py')")
     coffee_variant: str = _f("BIMANUAL_COFFEE_VARIANT", "known", str, "ASSUMED", "coffee-tray variant")
@@ -73,6 +103,12 @@ class Config:
     f5_eps_a: float = _f("BIMANUAL_F5_EPS_A", "0.08", float, "MEASURED", "tray_rep filter eps_a; 0.08 = VAL calibration (tray_rep/sets README)")
     fl_residual: bool = _f("BIMANUAL_FL_RESIDUAL", "1", _not0, "ASSUMED", "nero/fl_log.py residual logging")
     geom_probe: bool = _f("BIMANUAL_GEOM_PROBE", "", _on1, "ASSUMED", "proposer prompt: geometry probe section")
+    feedback: str = _f("BIMANUAL_FEEDBACK", "text", _feedback, "ASSUMED",
+                       "what the re-ask after a rejected plan carries (actor-critic, 2026-12-15): text = the raw reason strings (today's prompt, byte-identical); typed = the code-computed failure record "
+                       "(backends/failure_record.py) JSON + summary; typed_images = typed + the failure renders attached to the re-ask; critic = typed + a second model's validated advice (proposer/critic.py)")
+    critic_spec: str | None = _f("BIMANUAL_CRITIC_SPEC", "", _opt_str, "ASSUMED", "the critic's model spec (proposer/pan/llm.py string or mock:critic:<variant>); read with feedback = critic")
+    critic_budget: int = _f("BIMANUAL_CRITIC_BUDGET", "8", int, "USER 2026-12-15", "critic requests per world (USER 2026-12-15: '8 actor + 8 critic'), counted apart from the actor's 8")
+    critic_replay: bool = _f("BIMANUAL_CRITIC_REPLAY", "0", _on1, "ASSUMED", "evaluation only: replay each advised edit of the critic through the checkers (geom_loop._Run.replay_advice); the result is recorded, never shown to the actor")
     proposer_schema: str = _f("BIMANUAL_PROPOSER_SCHEMA", "v3", str, "ASSUMED", "proposer reply schema: v3 (motion skills, default; old runs replay) | v4 (target states, proposer/schema_v4.py)")
 
 

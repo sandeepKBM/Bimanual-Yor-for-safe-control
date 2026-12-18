@@ -1,18 +1,6 @@
 [
  {
   "rule": "agentchord_nero_no_contents",
-  "importer": "proposer/agentchord_probe/nero/execute.py",
-  "imported": "world_model.v2.core.worlds.objects",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "agentchord_nero_no_contents",
-  "importer": "proposer/agentchord_probe/nero/execute.py",
-  "imported": "world_model.v2.backends.carry.probe",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "agentchord_nero_no_contents",
   "importer": "backends/agentchord_probe/nero/sim_imports.py",
   "imported": "world_model.v2.backends.carry.carry",
   "reason": "pre-unification 11-09; remove in switch step"
@@ -27,6 +15,18 @@
   "rule": "agentchord_nero_no_contents",
   "importer": "backends/agentchord_probe/nero/sim_imports.py",
   "imported": "world_model.v2.backends.scenes.contents",
+  "reason": "pre-unification 11-09; remove in switch step"
+ },
+ {
+  "rule": "agentchord_nero_no_contents",
+  "importer": "proposer/agentchord_probe/nero/execute.py",
+  "imported": "world_model.v2.backends.carry.probe",
+  "reason": "pre-unification 11-09; remove in switch step"
+ },
+ {
+  "rule": "agentchord_nero_no_contents",
+  "importer": "proposer/agentchord_probe/nero/execute.py",
+  "imported": "world_model.v2.core.worlds.objects",
   "reason": "pre-unification 11-09; remove in switch step"
  },
  {
@@ -73,63 +73,9 @@
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "runs/eval/harness.py",
-  "imported": "world_model.v2.backends.outcome_carry",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "stack_engine_no_episode",
-  "importer": "runs/eval/harness.py",
-  "imported": "world_model.v2.backends.carry.carry",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "stack_engine_no_episode",
-  "importer": "runs/eval/harness.py",
-  "imported": "world_model.v2.backends.carry.carry_cert",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "stack_engine_no_episode",
-  "importer": "executor/executor.py",
-  "imported": "world_model.v2.backends.carry.carry",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "stack_engine_no_episode",
-  "importer": "envs/producers.py",
-  "imported": "world_model.v2.core.object_state",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "stack_engine_no_episode",
-  "importer": "envs/producers.py",
-  "imported": "world_model.v2.core.worlds.objects",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "stack_engine_no_episode",
-  "importer": "envs/producers.py",
-  "imported": "world_model.v2.envs.universes.contents",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "stack_engine_no_episode",
-  "importer": "proposer/prompt.py",
-  "imported": "world_model.v2.backends.carry.carry_cert",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "stack_engine_no_episode",
-  "importer": "proposer/prompt.py",
-  "imported": "world_model.v2.core.worlds.objects",
-  "reason": "pre-unification 11-09; remove in switch step"
- },
- {
-  "rule": "stack_engine_no_episode",
-  "importer": "proposer/schema.py",
-  "imported": "world_model.v2.core.worlds.objects",
-  "reason": "pre-unification 11-09; remove in switch step"
+  "importer": "backends/skills/pregrasp.py",
+  "imported": "world_model.v2.backends.democ.kin",
+  "reason": "file predates the 11-09 unification (written 11-04; untracked until d98dc04: .gitignore hid skills/); move behind an adapter in the switch step"
  },
  {
   "rule": "stack_engine_no_episode",
@@ -140,14 +86,26 @@
  {
   "rule": "stack_engine_no_episode",
   "importer": "backends/skills/pregrasp.py",
-  "imported": "world_model.v2.backends.democ.kin",
+  "imported": "world_model.v2.robots.nero_arm.gripper",
   "reason": "file predates the 11-09 unification (written 11-04; untracked until d98dc04: .gitignore hid skills/); move behind an adapter in the switch step"
  },
  {
   "rule": "stack_engine_no_episode",
-  "importer": "backends/skills/pregrasp.py",
-  "imported": "world_model.v2.robots.nero_arm.gripper",
-  "reason": "file predates the 11-09 unification (written 11-04; untracked until d98dc04: .gitignore hid skills/); move behind an adapter in the switch step"
+  "importer": "executor/executor.py",
+  "imported": "world_model.v2.backends.carry.carry",
+  "reason": "pre-unification 11-09; remove in switch step"
+ },
+ {
+  "rule": "stack_engine_no_episode",
+  "importer": "proposer/prompt.py",
+  "imported": "world_model.v2.backends.carry.carry_cert",
+  "reason": "pre-unification 11-09; remove in switch step"
+ },
+ {
+  "rule": "stack_engine_no_episode",
+  "importer": "proposer/prompt.py",
+  "imported": "world_model.v2.core.worlds.objects",
+  "reason": "pre-unification 11-09; remove in switch step"
  },
  {
   "rule": "stack_pure_no_outside",

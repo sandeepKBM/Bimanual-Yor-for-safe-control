@@ -1,13 +1,13 @@
-"""tests/fast/test_hpp_scene_kinds.py -- the HPP scene / problem export of every carried-object kind (box, tray with mugs, pot) and of fixed-base tasks.  No HPP env, no server.
+"""tests/fast/test_hpp_scene_kinds.py -- the HPP scene / problem export of the carried-object kinds (tray with mugs, pot) and of fixed-base tasks.  No HPP env, no server.
 
   shapes    hpp_scene.geom_bbox: box, sphere, cylinder (bounding square), capsule, ellipsoid, mesh (vertex box) in the geom frame; a type it cannot bound raises by name
-  env       every collidable static geom of the task scenes (box, tray2, pot; the swerve tasks' scenes) is an obstacle link of env.urdf (none dropped); a synthetic scene with a
+  env       every collidable static geom of the task scenes (tray0, pot; the swerve task's scene) is an obstacle link of env.urdf (none dropped); a synthetic scene with a
             cylinder, a sphere and a mesh holds one box link each that contains the shape
   carried   hpp_scene.carried_parts: box = its boxes (no contents); tray = its boxes + one rigid box per mug at its start pose; pot = one bounding-square box + the two
             handles + the lid box (they contain every geom they stand for); the tab / handle geoms are named per side
-  problem   build_problem of the fixed-base tasks (box, tray2, pot; truth backend, grasp mode): fixed_base, base locked at the start pose in the goal and the grasp block, no
+  problem   build_problem of the fixed-base tasks (tray0, pot; truth backend, grasp mode): fixed_base, base locked at the start pose in the goal and the grasp block, no
             base region / guesses, the goal pose = start + goal_dxy on the goal support, the handles, the carried object's collision, one contact surface per support, a
-            margin of the MEASURED arm-track card; a swerve tray task (tray6_behind, card margin patched to a test value) keeps the base solve
+            margin of the MEASURED arm-track card
 """
 import json
 import pathlib
@@ -26,7 +26,7 @@ from world_model.v2.core import tasks as TK
 from world_model.v2.envs.table_behind.worlds import behind_world
 from world_model.v2.robots.nero_arm import travel_pose as AP
 
-FIXED = ("box", "tray2", "pot")
+FIXED = ("tray0", "pot")
 TOL = 1e-9
 
 
@@ -100,6 +100,9 @@ def test_env_boxes_hold_every_static_shape(tmp_path, mode):
 
 # ---------------------------------------------------------------------------------------------------------------------------- task scenes
 def _world(task):
+    if task == "tray0":                                            # a tray world WITH mugs: the carried-parts code keeps them (task tray0 = the tray scene)
+        from world_model.v2.backends.scenes import contents as SC
+        return SC.TrayWorld(n_cups=2)
     return behind_world(task, 0)[1]
 
 
@@ -107,7 +110,7 @@ def _static_names(m):
     return [HS._geom_name(m, g) for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] == 0 and (m.geom_contype[g] or m.geom_conaffinity[g])]
 
 
-@pytest.mark.parametrize("task", ["box", "tray2", "pot", "tray6_behind"])
+@pytest.mark.parametrize("task", ["tray0", "pot"])
 def test_every_static_geom_is_an_obstacle(tmp_path, task):
     w = _world(task)
     m = HS.fixed_scene(w, task) if not TK.task(task).base else BSW._episode(w).m
@@ -120,10 +123,9 @@ def test_every_static_geom_is_an_obstacle(tmp_path, task):
 
 
 def test_fixed_scene_has_no_second_table():
-    w = _world("tray2")
-    assert "counter2" not in _static_names(HS.fixed_scene(w, "tray2"))
-    assert "counter2" in _static_names(BSW._episode(_world("tray6_behind")).m)
-    assert "shelf" in _static_names(HS.fixed_scene(_world("box"), "box"))
+    w = _world("tray0")
+    assert "counter2" not in _static_names(HS.fixed_scene(w, "tray0"))
+    assert "counter2" in _static_names(BSW._episode(_world("box_stand")).m)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------- carried object
@@ -132,15 +134,8 @@ def _parts(task):
     return m, HS.carried_parts(m)
 
 
-def test_box_parts_are_the_crate_boxes_without_contents():
-    m, parts = _parts("box")
-    assert [p["name"] for p in parts] == ["box_floor", "box_lid", "box_wall_e", "box_wall_w", "box_wall_n", "box_wall_s", "tab_left", "tab_right"]
-    assert [p["role"] for p in parts].count("tab") == 2 and parts[0]["role"] == "floor"
-    assert HS.has_tabs(m)
-
-
 def test_tray_parts_hold_the_mugs_rigidly():
-    m, parts = _parts("tray2")
+    m, parts = _parts("tray0")
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
     T_obj = HS.obj_pose(m)
@@ -244,10 +239,7 @@ def test_fixed_problem_goal_is_start_plus_goal_dxy(built, task):
     assert gp[0] - cp[0] == pytest.approx(td.goal_dxy[0], abs=1e-9) and gp[1] - cp[1] == pytest.approx(td.goal_dxy[1], abs=1e-9)
     assert gp[3:] == pytest.approx(cp[3:])                                                  # the start orientation
     dz = gp[2] - cp[2]
-    if td.goal_support == td.start_support:
-        assert abs(dz) < 1e-9
-    else:
-        assert dz > 0.05                                                                    # the wall shelf is above the counter
+    assert td.goal_support == td.start_support and abs(dz) < 1e-9                           # the counter is start and goal support
     assert P["goal"]["goal_xy"] == pytest.approx(gp[:2])
 
 
@@ -255,7 +247,7 @@ def test_fixed_problem_goal_is_start_plus_goal_dxy(built, task):
 def test_fixed_problem_files(built, task):
     w, P, d = built[task]
     n_geom = len(P["pairs"]["crate_geoms"])
-    assert n_geom == {"box": 8, "tray2": 7 + 2, "pot": 4}[task]                             # tray: base plate, 4 rims, 2 tabs + 2 mugs; pot: box, 2 handles, lid
+    assert n_geom == {"tray0": 7 + 2, "pot": 4}[task]                             # tray: base plate, 4 rims, 2 tabs + 2 mugs; pot: box, 2 handles, lid
     crate = pathlib.Path(P["files"]["crate_urdf"]).read_text()
     assert crate.count("<collision>") == n_geom
     assert set(P["grasp"]["tabs"]) == {"left", "right"} and set(P["grasp"]["tabs"].values()) <= set(P["pairs"]["crate_geoms"])
@@ -265,15 +257,15 @@ def test_fixed_problem_files(built, task):
     for n in _static_names(HS.fixed_scene(w, task)):
         assert f'<link name="{n}"' in env, n
     cont = pathlib.Path(P["files"]["env_still_srdf"]).read_text().count("<contact ")
-    assert cont == (2 if task == "box" else 1)                                               # tray / pot: the counter is start and goal support
+    assert cont == 1                                                                         # tray / pot: the counter is start and goal support
     sup = P["envs"]["still"]["supports"]
-    assert (sup["start"]["geom"], sup["goal"]["geom"]) == (("counter", "shelf") if task == "box" else ("counter", "counter"))
+    assert (sup["start"]["geom"], sup["goal"]["geom"]) == ("counter", "counter")
 
 
 @pytest.mark.parametrize("task", FIXED)
 def test_welded_problem_of_the_nominal_world(tmp_path, task):
     """the tasks that start welded (TaskDef.grasp False): no grasp block, the robot starts at the sim's hold pose, the handles are the claw frames at it, the base is locked."""
-    w = behind_world(task, 0, nominal=True)[1]
+    w = behind_world(task, 0, nominal=True)[1] if task != "tray0" else _world(task)       # tray0 has no seed of its own (no world draws)
     pj = HPR.build_problem(tmp_path, w, BSW, cmd=None, task=task)
     P = json.loads(pathlib.Path(pj).read_text())
     assert "mode" not in P and "grasp" not in P and P["fixed_base"] is True and P["base_solve"] == "locked"
@@ -285,21 +277,126 @@ def test_welded_problem_of_the_nominal_world(tmp_path, task):
     assert re.findall(r'handle name="(\w+)"', srdf) == ["tab_left", "tab_right"]
 
 
-def test_swerve_tray_keeps_the_base_solve(tmp_path, monkeypatch):
-    """a table-behind tray (swerve base): not fixed, the base guesses stay, the mugs are in the carried collision.  The card margin is patched to a TEST value (the real card has no
-    loaded:tray6_behind entry, the build refuses missing_card)."""
-    monkeypatch.setattr(BR, "carry_tracking_margin", lambda cmd, task, route, card_path=None: (0.02, "TEST margin (no card)", "test"))
-    w = behind_world("tray6_behind", 0)[1]
-    pj = HPR.build_problem(tmp_path, w, BSW, cmd=0.25, grasp=True, start_arms=AP.TUCKED_Q, task="tray6_behind")
-    P = json.loads(pathlib.Path(pj).read_text())
-    assert "fixed_base" not in P and P["base_solve"] == "free" and "base_guesses" in P["goal"] and P["goal"]["base_region"]
-    assert len(P["pairs"]["crate_geoms"]) == 7 + 6                                         # tray_base, 4 rims, 2 tabs + 6 mugs
-    assert P["goal"]["base_pose"] != P["start_base_pose"]
+# ---------------------------------------------------------------------------------------------------------------------------- the drift (sideways) grow of a base-drive env (USER 2026-12-15)
+def _boxes_of_urdf(path):
+    """{link: (full extents, swept radius or None)} of the box links of an exported env.urdf."""
+    txt = pathlib.Path(path).read_text()
+    out = {}
+    for blk in txt.split("<link name=")[1:]:
+        nm = blk.split('"')[1]
+        m_ = re.search(r'<box size="([^"]+)"', blk.split("</link>")[0])
+        if m_:
+            out[nm] = np.array([float(v) for v in m_.group(1).split()])
+    return out
 
 
-def test_missing_card_refuses_a_swerve_task_by_name(tmp_path):
-    from world_model.v2.core.types import PlanRefused
-    w = behind_world("box_behind", 0)[1]
-    with pytest.raises(PlanRefused) as e:
-        HPR.build_problem(tmp_path, w, BSW, cmd=0.25, grasp=True, start_arms=AP.TUCKED_Q, task="box_behind")
-    assert e.value.info["reason"] == "missing_card"
+@pytest.mark.parametrize("mode", ["swept", "exact"])
+def test_hgrow_grows_a_vertical_box_in_x_and_y_only_and_a_tilted_box_on_every_axis(tmp_path, mode):
+    spec = mujoco.MjSpec()
+    W = spec.worldbody
+    W.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05])
+    W.add_geom(name="up", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.1, 0.2, 0.3], pos=[1, 0, 0.3], euler=[0, 0, 40])        # turned about z only
+    W.add_geom(name="tilt", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.1, 0.2, 0.3], pos=[-1, 0, 0.5], euler=[0, 25, 0])
+    m = spec.compile()
+    e, g = 0.05, 0.02
+    hxy, hz = HS.drift_grow_extents(e, g)
+    assert hxy == e and e * HS.H_FLOOR_M <= hz < 0.02                                # hz >= e h_floor, a few mm
+    base = _boxes_of_urdf(HS._export_env(tmp_path / "a", m, g, contact_geoms=["up"], grow_mode=mode, hgrow_m=0.0)[0])
+    hor = _boxes_of_urdf(HS._export_env(tmp_path / "b", m, g, contact_geoms=["up"], grow_mode=mode, hgrow_m=e, hgrow_mode="horizontal")[0])
+    iso = _boxes_of_urdf(HS._export_env(tmp_path / "c", m, g, contact_geoms=["up"], grow_mode=mode, hgrow_m=e, hgrow_mode="isotropic")[0])
+    if mode == "swept":
+        assert np.allclose(hor["up"] - base["up"], [2 * hxy, 2 * hxy, 2 * hz]) and np.allclose(iso["up"] - base["up"], 2 * e)
+        assert np.allclose(hor["tilt"] - base["tilt"], 2 * e)                       # a tilted box: isotropic whatever the mode
+    else:
+        assert all(np.allclose(hor[k] - base[k], [2 * hxy, 2 * hxy, 2 * hz]) for k in ("up", "up__sy", "up__sz"))          # every slab of the exact sum is the grown box's
+    assert "up__real" in hor and np.allclose(hor["up__real"], base["up__real"])    # the real contact box is never grown
+    assert "floor" in hor and np.allclose(hor["floor"], base["floor"])             # the floor is not grown by a horizontal shift
+    assert HS.H_FLOOR_M == HP_H_FLOOR()
+
+
+def HP_H_FLOOR():
+    from world_model.v2.planners import hpp_plan as HP
+    return HP.H_FLOOR
+
+
+def _dist_box(p, half):
+    return float(np.linalg.norm(np.maximum(np.abs(p) - half, 0.0)))
+
+
+def test_the_sideways_grow_makes_the_tube_row_hold_at_every_admitted_point():
+    """MODEL (hpp_scene.drift_grow_extents, docstring of _export_env): over random boxes (about z) and random points outside the grown set (+) ball(g), (a) every horizontal shift |d| <= e keeps the point >= g from the REAL box, and
+    (b) the tube's row x = d - g >= e max(|n_h|, h_floor) holds with the better of the witness normal and the vertical gap (base_sweep vertical_ref).  Sampled (n stated by the loop).  The plain grow (e, e, 0) with the witness
+    normal alone violates (b): shown, so the extra delta and the vertical direction are needed, not decoration."""
+    rng = np.random.default_rng(5)
+    e, g, H = 0.0467, 0.02045, HS.H_FLOOR_M
+    hxy, hz = HS.drift_grow_extents(e, g)
+    worst, n_ok, bad_plain = 1e9, 0, 0
+    for _ in range(300):
+        half = rng.uniform(0.05, 0.4, 3)
+        yaw = rng.uniform(0, np.pi)
+        c, s = np.cos(yaw), np.sin(yaw)
+        R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+        for _ in range(80):
+            pl = rng.uniform(-1, 1, 3) * (half + 0.2)
+            d = _dist_box(pl, half)
+            if d < 1e-6:
+                continue
+            nz = (pl - np.clip(pl, -half, half)) / d
+            h = float(np.linalg.norm((R @ nz)[:2]))
+            gz = abs(pl[2]) - half[2]
+            rw = (d - g) / max(h, H)
+            if _dist_box(pl, half + np.array([e, e, 0.0])) >= g and rw < e - 1e-12 and not (gz > g and (gz - g) / H >= e):
+                bad_plain += 1                                                   # the plain (e, e, 0) grow: the row fails at this admitted point
+            if _dist_box(pl, half + np.array([hxy, hxy, hz])) < g:
+                continue
+            n_ok += 1
+            for a in np.linspace(0, 2 * np.pi, 16, endpoint=False):             # (a) every horizontal shift of norm e
+                sh = R.T @ (e * np.array([np.cos(a), np.sin(a), 0.0]))
+                assert _dist_box(pl + sh, half) >= g - 1e-9
+            r = max(rw, (gz - g) / H if gz > 0 else -1e9)                        # (b) the tube radius with both directions
+            worst = min(worst, r - e)
+    assert n_ok > 2000 and worst >= -1e-9 and bad_plain > 0, (n_ok, worst, bad_plain)
+
+
+def test_crate_extra_links_are_the_load_margin_copies_of_every_obstacle_and_the_robot_pairs_keep_g(tmp_path):
+    """round 9: crate_extra_m adds '<B>__cx' (same box, grown like B at g + lm, swept radius g + lm) for every non-floor obstacle; the plain links keep radius g; the floor gets none."""
+    spec = mujoco.MjSpec()
+    W = spec.worldbody
+    W.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05])
+    W.add_geom(name="up", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.1, 0.2, 0.3], pos=[1, 0, 0.3], euler=[0, 0, 40])
+    W.add_geom(name="tilt", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.1, 0.2, 0.3], pos=[-1, 0, 0.5], euler=[0, 25, 0])
+    m = spec.compile()
+    e, g, lm = 0.05, 0.02, 0.009
+    path, info = HS._export_env(tmp_path / "a", m, g, contact_geoms=["up"], grow_mode="swept", hgrow_m=e, hgrow_mode="horizontal", crate_extra_m=lm)
+    assert sorted(info["crate_only"]) == ["tilt__cx", "up__cx"] and "floor__cx" not in _boxes_of_urdf(path)
+    sw = info["swept"]
+    assert sw["up"] == pytest.approx(g) and sw["up__cx"] == pytest.approx(g + lm) and sw["tilt__cx"] == pytest.approx(g + lm)
+    bx = _boxes_of_urdf(path)
+    hxy, hz = HS.drift_grow_extents(e, g + lm)
+    hxy0, hz0 = HS.drift_grow_extents(e, g)
+    real = _boxes_of_urdf(HS._export_env(tmp_path / "b", m, g, contact_geoms=["up"], grow_mode="swept", hgrow_m=0.0)[0])
+    assert np.allclose(bx["up"] - real["up"], [2 * hxy0, 2 * hxy0, 2 * hz0]) and np.allclose(bx["up__cx"] - real["up"], [2 * hxy, 2 * hxy, 2 * hz])
+    assert np.allclose(bx["tilt__cx"] - real["tilt"], 2 * e)
+    with pytest.raises(ValueError):
+        HS._export_env(tmp_path / "c", m, g, grow_mode="exact", crate_extra_m=lm)
+
+
+def test_pair_class_terms_are_the_terms_the_tube_subtracts_per_class(monkeypatch):
+    """one source per pair class: robot vs scene = CLEARANCE_MIN + e_arm (travel for P2, hold for G0); crate vs scene = + load_margin.  The tube's x for the same pair (hpp_plan.attach_tube with the sweep's load_margin on the crate pair)
+    is d - lm - CLEARANCE_MIN - e_arm_k: at d = the HPP term the row is exactly zero for both classes."""
+    from world_model.v2.backends import hpp_problem as HPR
+    from world_model.v2.backends import tube_clearance as TCL
+    from world_model.v2.planners import hpp_plan as HP
+
+    class BE:
+        CLEARANCE_MIN = 0.005
+    monkeypatch.setattr(TCL, "arm_deviation", lambda card_path=None: (0.01545, "travel"))
+    monkeypatch.setattr(TCL, "arm_hold", lambda part, card_path=None: (0.00154, "hold"))
+    lm = 0.0089
+    for part, e_arm in (("P2", 0.01545), ("G0", 0.00154)):
+        t = HPR.pair_class_terms(BE(), part, lm)
+        assert t["robot"] == pytest.approx(0.005 + e_arm) and t["crate"] == pytest.approx(0.005 + e_arm + lm)
+        x_robot = HP.tube_radius(t["robot"], e_arm, 0.005) if hasattr(HP, "tube_radius") else None
+        assert x_robot is None or float(np.asarray(x_robot)) == pytest.approx(0.0, abs=1e-12)
+        x_crate = HP.tube_radius(t["crate"] - lm, e_arm, 0.005)                      # the sweep subtracted lm from d
+        assert float(np.asarray(x_crate)) == pytest.approx(0.0, abs=1e-12)

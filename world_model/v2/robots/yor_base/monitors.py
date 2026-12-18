@@ -9,6 +9,10 @@
   load_world_contact MODEL: the carried object / a mug / the contents penetrate a world geom.  `load_ok` = world geoms the load may touch right now
                      (the episode passes the support tops while the base stands still; the G0 smoke passes none)
   route_unfinished   (drive.py, post-route) ASSUMED tolerance ROUTE_TOL_M / ROUTE_TOL_DEG
+  base_clearance_low (USER 2026-12-15, STELA-style; the second, independent stop) MODEL: during a base drive the hull distance of the robot (base, arms, the welded load) to the scene the robot BELIEVES (the
+                     measured set model the plan was made on, NOT the MuJoCo truth) is < C_STOP_M (clearance_probe, ASSUMED 2 mm), 20 Hz.  A U flag: the episode stops as for the others.  Emitted by
+                     check_clearance(), which drive.BaseDriver calls after every driven step; needs `probe` (clearance_probe.ClearanceProbe; None = not checked).
+  base_tube_exit     (drive.py, same date) the base left the planner's tube: tube-row slack > 0 for STOP_SLACK_STEPS or the measured deviation > r (controllers/base_mpc; planners/hpp_plan.tube_radius).
 BaseMonitors.step(t, flag, load_ok) is read-only; `flag(kind, t, **kw)` emits a flag (once per kind until reset()).
 """
 from __future__ import annotations
@@ -16,6 +20,7 @@ from __future__ import annotations
 import numpy as np
 import mujoco
 
+from world_model.v2.robots.yor_base import clearance_probe as CP
 from world_model.v2.robots.yor_base import swerve as SW
 
 EDGES = ((0, 2), (1, 3), (0, 1), (2, 3))   # MODEL: swerve.MODULES = (front_left, back_left, front_right, back_right): front axle, back axle, left side, right side
@@ -43,6 +48,8 @@ class BaseMonitors:
         self.max_off = 0
         self.n_hover_steps = 0                     # steps with an edge off and the base below LIFTOFF_TILT_DEG (recorded, not a flag)
         self.hover_tilt_max_deg = 0.0
+        self.probe = None                          # clearance_probe.ClearanceProbe of the believed scene (set by the episode); None = base_clearance_low is not checked
+        self.clear_min_m = float("inf")            # recording only: the smallest believed-scene clearance seen during a drive [m] (capped at 0.10 m)
 
     def reset(self):
         """new window (CarryEpisode.reset_track): flags may be emitted again; the wheel debounce counters keep running."""
@@ -50,12 +57,21 @@ class BaseMonitors:
 
     def state(self):
         return dict(off_floor=self.off_floor.copy(), flagged=set(self.flagged), flagged_ever=set(self.flagged_ever), max_off=self.max_off,
-                    n_hover_steps=self.n_hover_steps, hover_tilt_max_deg=self.hover_tilt_max_deg)
+                    n_hover_steps=self.n_hover_steps, hover_tilt_max_deg=self.hover_tilt_max_deg, clear_min_m=getattr(self, "clear_min_m", float("inf")))
 
     def set_state(self, s):
         self.off_floor, self.flagged, self.max_off = s["off_floor"].copy(), set(s["flagged"]), s["max_off"]
         self.flagged_ever = set(s.get("flagged_ever", s["flagged"]))
-        self.n_hover_steps, self.hover_tilt_max_deg = int(s.get("n_hover_steps", 0)), float(s.get("hover_tilt_max_deg", 0.0))     # in the state so a backup branch's flags do not leak into the nominal run's record
+        self.n_hover_steps, self.hover_tilt_max_deg = int(s.get("n_hover_steps", 0)), float(s.get("hover_tilt_max_deg", 0.0))
+        self.clear_min_m = float(s.get("clear_min_m", float("inf")))     # in the state so a backup branch's flags do not leak into the nominal run's record
+
+    def check_clearance(self, t, flag):
+        """base_clearance_low: flag when the believed-scene hull clearance of the robot (+ welded load) is < C_STOP_M (ASSUMED 2 mm).  Reads the BELIEVED scene through the probe, never the MuJoCo truth contacts."""
+        dmin, w = self.probe.min_clearance()
+        self.clear_min_m = min(self.clear_min_m, float(dmin))
+        if dmin < CP.C_STOP_M:
+            flag("base_clearance_low", t, clearance_mm=1e3 * float(dmin), need_mm=1e3 * CP.C_STOP_M, robot=None if w is None else w[0], obstacle=None if w is None else w[1],
+                 tag="believed scene, hull distance; C_STOP_M ASSUMED")
 
     def step(self, d, t, flag, load_ok=frozenset(), base_tilt_deg=float("nan")):
         m = self.m

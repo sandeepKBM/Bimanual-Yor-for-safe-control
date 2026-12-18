@@ -92,7 +92,7 @@ def test_truth_com_hand():
 def test_no_arm_contact_with_supports():
     for name in ("tray2", "box5"):
         w, m, d = run(name)
-        sup = {m.geom("counter").id} | ({m.geom("shelf").id} if name.startswith("box") else set())
+        sup = {m.geom("counter").id}
         for k in range(d.ncon):
             g1, g2 = d.contact[k].geom1, d.contact[k].geom2
             if g1 in sup or g2 in sup:
@@ -108,7 +108,7 @@ def test_no_arm_contact_with_supports():
 
 def test_support_tops():
     s = S.support_tops(S.BoxWorld())
-    assert abs(s["counter"]["top"] - 0.82) < 1e-9 and abs(s["shelf"]["top"] - 0.97) < 1e-9
+    assert abs(s["counter"]["top"] - 0.82) < 1e-9
 
 
 def test_sample_fits_six():

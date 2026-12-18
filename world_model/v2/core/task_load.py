@@ -13,7 +13,7 @@ Pair-list fields (list of one-key mappings -> tuple of pairs):
   moves                          : `- segment: [dx, dy, dz]`
   routes                         : `- name: [[kind, arg], ...]`
   world_kw                       : `- field: value` (a list -> tuple, a mapping -> tuple of pairs)
-Task-set fields (step 3.2): grasp (bool), fixed_of (task name | null), seed_id (int | null), sets (list of set names: proposer, contents, rule1, grasp_search).  They INHERIT
+Task-set fields (step 3.2): grasp (bool), fixed_of (task name | null), seed_id (int | null), sets (list of set names: proposer, rule1, grasp_search).  They INHERIT
 like every scalar / list, so a child that must not share its parent's value sets it (null / []).
 Other: prior = one Bound mapping; geom_tags = list of {fact, tag, src}; shape = {type: Rect, lx, ly} | {type: Disc, r}.
 """
@@ -169,7 +169,7 @@ def _prompt(path, v):
     return tuple(out)
 
 
-SUPPORT_TYPES = ("counter", "mirror_counter", "wall_shelf")    # the parametric support types the scene builders know (code); an arrangement of them is YAML only
+SUPPORT_TYPES = ("counter", "mirror_counter")    # the parametric support types the scene builders know (code); an arrangement of them is YAML only
 _FLAT_TYPES = SUPPORT_TYPES[:2]                                    # a flat top: the furniture models (`asset`) stand for these
 _SCENE_KEYS = {"supports", "draws", "groups"}
 _SUPPORT_PLAIN = {"name", "type", "geom", "goal", "of", "levels", "world_flag", "asset"}          # non-parameter keys of a support; every other key is a parameter {v, tag, src, unit?}
@@ -360,6 +360,12 @@ def _convert(path, name, d):
         else:                                                    # pragma: no cover (every field is handled above)
             _fail(path, k, "no loader rule")
     return TaskDef(**kw)
+
+
+def load_plain_scene(envs_dir=None) -> tuple:
+    """the `scene:` of envs/table_behind/plain_scene.yaml in TaskDef.scene form: the swerve scene of a world with no furniture (not a task)."""
+    path = (Path(envs_dir) if envs_dir is not None else Path(ENVS_DIR)) / "table_behind" / "plain_scene.yaml"
+    return _scene(path, _read(path)["scene"])
 
 
 def load_tasks(envs_dir=None) -> dict:

@@ -134,7 +134,7 @@ def _model_cached(task: str):
 
 
 def mass_model(task: str, world=None, q=None, with_object=True, scene=None) -> MassModel:
-    """task: a table-behind task (tray6_behind | box_behind) or its fixed-base twin; world None = the task's default world.
+    """task: a table-behind task (box_stand); world None = the task's default world.
     q (11-20 B5, default None): {side: q (7,)} the arm pose of the model (None = the hold pose of the world).  with_object=False: the UNLOADED travel (the pre-grasp drive: the object stays on its
     support) = the robot bodies only; the model has no object mass, `MassModel.obj_*` is still the object frame (unused by a zero contents).
     scene: one of held_scenes(world, poses): the robot and the object at a planned carry configuration."""
@@ -163,7 +163,7 @@ def shift_mass_model(mm: MassModel, shift) -> MassModel:
     return MassModel(np.array(mm.m), p, mm.obj_R, mm.obj_p, dict(mm.labels, com_shift=[round(float(v), 6) for v in shift]))
 
 
-def polygons(task: str = "box_behind") -> dict:
+def polygons(task: str = "box_stand") -> dict:
     sb = _model_cached(task)[1]
     out = {}
     for kind in KINDS:

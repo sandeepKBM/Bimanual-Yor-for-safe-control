@@ -1,4 +1,4 @@
-"""proposer/agentchord_probe/nero/behind.py -- AgentChord's pipeline on the table-behind tasks tray6_behind / box_behind / box_stand (swerve base) in the NERO sim.  SIMULATION ONLY
+"""proposer/agentchord_probe/nero/behind.py -- AgentChord's pipeline on the table-behind tasks box_stand (swerve base) in the NERO sim.  SIMULATION ONLY
 (the only network call is the owner-run Codex plan generation through the loopback gateway; execution is offline; tests use plan.Canned).  New module in the coffee.py
 pattern: atoms.py / execute.py / tasks.py / plan.py are NOT edited (design docs/status/table_behind_design_2026-11-09.md section 5).
 
@@ -36,7 +36,7 @@ from world_model.v2.proposer.agentchord_probe.nero import tasks as T
 from world_model.v2.backends.agentchord_probe.nero.env import SIDES, NeroEnv
 from world_model.v2.backends.agentchord_probe.nero.sim_imports import CR, E, SC
 
-TASKS_BEHIND = ("tray6_behind", "box_behind", "box_stand")
+TASKS_BEHIND = ("box_stand",)
 CMD = 1.0                    # ASSUMED: default cell cap = the highest command of the grid (design section 6; box_of(1.0) = v 1, a 1, w 1.57, alpha 1.57); the CLI passes the cell's cap
 MONITOR_FRAME = "base"       # ASSUMED deviation: "base" (poses in the robot base frame, see module doc) | "world"
 STOP_MAX_S = 4.0             # ASSUMED s: budget of the deceleration loop after a monitor abort (cap 0.25: v/a = 1 s, cap 1.0: 1 s; bounded so a bug cannot loop)
@@ -74,7 +74,7 @@ def install(cmd=None):
 
 
 def base_task(task):
-    """the fixed-base task with the same object ("tray6_behind" -> "tray6", "box_behind" / "box_stand" -> "box")."""
+    """the task whose world the table-behind task uses (TaskDef.fixed_of; the task itself when it has none)."""
     return TK.fixed_task(task)
 
 
@@ -85,7 +85,7 @@ def goal_name(task):
 
 # ------------------------------------------------------------------------------------------------------------------ prompt
 def rep_world(task):
-    """representative world for the planner's facts: seed 0 over the full prior box (as tasks.rep_world), with the task's world_kw (box_behind: shelf=False)."""
+    """representative world for the planner's facts: seed 0 over the full prior box (as tasks.rep_world), with the task's world_kw."""
     from dataclasses import replace
     from world_model.v2.envs.table_behind import base_episode as SM
     from world_model.v2.envs.table_behind import worlds as SMW
@@ -113,7 +113,7 @@ def task_prompt(task, world=None):
             f"z = {c1['top']:.2f} m, spanning x = {c1['x'][0]:.2f}..{c1['x'][1]:.2f} m, y = {c1['y'][0]:.2f}..{c1['y'][1]:.2f} m) to counter 2 BEHIND the robot (object name 'counter2', "
             f"top surface at z = {c2['top']:.2f} m, spanning x = {c2['x'][0]:.2f}..{c2['x'][1]:.2f} m, y = {c2['y'][0]:.2f}..{c2['y'][1]:.2f} m). The object's reference point is now at "
             f"x = {sp['start_xy'][0]:.2f} m, y = {sp['start_xy'][1]:.2f} m on counter 1. Set it down on counter 2 with its reference point at x = {sp['goal_xy'][0]:.2f} m, "
-            f"y = {sp['goal_xy'][1]:.2f} m, then let go of it.{' Do not spill.' if td.kind == 'tray' else ''}\n"
+            f"y = {sp['goal_xy'][1]:.2f} m, then let go of it.\n"
             f"The robot can drive: the atom move_base(robot_name, route) moves the whole robot with the same route given to both arms; the arms hold still and keep carrying the object "
             f"during it, and the robot's +x axis turns with the base (after a 180 degree turn the robot faces -x). The base starts at x = {sp['base']['start_pose_xy_yaw_deg'][0]:.2f} m, "
             f"y = {sp['base']['start_pose_xy_yaw_deg'][1]:.2f} m, yaw {sp['base']['start_pose_xy_yaw_deg'][2]:.0f} deg (rotation centre; in-place turns turn about it). "
@@ -459,7 +459,7 @@ def _world(task, i):
 
 def run_world(args):
     """args: dict(plan, task, i, cmd, mon_period, edge_settle, world=(seed, w) | None, m_hat_kg).  -> record dict (never raises).  World = probe._seed('e2e', base task, i) over the prior box
-    (as the other tasks' same-worlds list; the box_behind world has shelf=False); feedforward mass = prior mid-contents (the planner has no estimate); strict_claw=True (claw overload in U)."""
+    (as the other tasks' same-worlds list; the box_stand world is the stand scene); feedforward mass = prior mid-contents (the planner has no estimate); strict_claw=True (claw overload in U)."""
     from world_model.v2.proposer.agentchord_probe.nero import shim
     shim.install(scratch_dir=pathlib.Path(args["plan"]).parent / "_unused_db")           # registers atoms.ATOMS_MODULE: agent_graph binds atoms.drive at its first import; run_world rebinds it for the run
     t0 = time.time()

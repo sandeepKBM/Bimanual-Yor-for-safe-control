@@ -104,8 +104,11 @@ def _run_wb(ep, refs, dur, branch, r_goal_fn, t0, tau=0.0, r=1.0, until_rest=Fal
     ep.wb_clock(t0, dur, tau, r)
     ep._clock["refs"] = refs
     while tau < dur - 1e-12 and i < cap:
-        if until_rest and clocked and r <= 0.0:
+        stopping = ep.driver.stop_requested() is not None            # a base stop monitor fired (drive.BaseDriver.request_stop): track_gate() is 0 from then on, the clock rests, the loop ends
+        if (until_rest or stopping) and clocked and r <= 0.0:
             break
+        if stopping and not clocked:
+            break                                                    # no path clock (no lim_a in the refs): nothing to brake on, the piece ends here and the driver aborts
         tau_b = tau
         if clocked:
             tau, r = clock_step(refs, tau, r, r_goal_fn(), dur)
@@ -130,8 +133,16 @@ def _wb_piece(ep, refs, dur, branch=None):
     t = ep.k * DT
     for s in SIDES:
         ep._add_joint_path(s, t, t + dur, refs[s])
+    ep.driver.clock_step = clock_step                        # the tube factor of the clock previews the clock's own stop with this one implementation (drive.BaseDriver._stop_run_ahead)
     ep.base_track_start(refs, BX.from_dict(refs["box"]))     # the admitted command box rides in the refs (planners/hpp_plan.segments)
-    tau, r, i, capped = _run_wb(ep, refs, dur, branch, lambda: ep.driver.track_gate(), t)
+    tau, r, i, capped = _run_wb(ep, refs, dur, branch, lambda: ep.driver.track_gate(), t, clear=False)
+    sreq = ep.driver.stop_requested()
+    if sreq is not None and tau < dur - 1e-9:                    # the drive ENDS ALONG ITS PATH on a stop monitor (base_tube_exit / base_clearance_low, review 12-15 #3): same end as _wb_stop
+        k_rest = ep.k
+        _settle_base(ep, refs, tau, dur)                         # the clock has rested; the base (follower lag, its own accel limit) comes to rest on the reference before the tracker ends
+        sreq = dict(sreq, settle_s=(ep.k - k_rest) * DT)
+        return _finish_stop(ep, refs, tau, r, i, capped, t, dur, ep.k - i, sreq)
+    ep.wb_clock(None, None, None, None)
     rec = ep.base_track_stop()
     rec.update(clock_T_s=dur, wall_T_s=i * DT, clock_capped=bool(capped))
     return rec
@@ -149,6 +160,27 @@ def _wb_stop(ep):
         raise RuntimeError("wb_stop: the reference has no lim_a (no path clock to stop on)")
     k0 = ep.k
     tau, r, i, capped = _run_wb(ep, refs, dur, None, lambda: 0.0, t0, tau=c["tau"], r=c["r"], until_rest=True, clear=False)
+    return _finish_stop(ep, refs, tau, r, i, capped, t0, dur, k0)
+
+
+def _settle_base(ep, refs, tau, dur):
+    """after a base stop monitor: keep the clock at rest (r_goal = 0, tau frozen) and step until the measured base speed and yaw rate are below carry.BASE_STOP_TOL_MPS / _RADPS (ASSUMED there) or BASE_STOP_MAX_S
+    (ASSUMED there) ran out.  The tracker is still on: the base follows the resting reference."""
+    dof = ep.m.jnt_dofadr[ep.m.joint("floating_base").id]
+    t0 = ep._clock["t0"]
+    for _ in range(int(round(float(CR.CarryEpisode.BASE_STOP_MAX_S) / DT))):
+        v, w = float(np.hypot(*ep.d.qvel[dof:dof + 2])), abs(float(ep.d.qvel[dof + 5]))
+        if v < CR.CarryEpisode.BASE_STOP_TOL_MPS and w < CR.CarryEpisode.BASE_STOP_TOL_RADPS:
+            break
+        if not ep.wb_clock(t0, dur, tau, 0.0, update=True):
+            break
+        ep._clock["refs"] = refs
+        ep._step()
+
+
+def _finish_stop(ep, refs, tau, r, i, capped, t0, dur, k0, sreq=None):
+    """the end of a path-clock stop (the clock rests at tau): freeze the arm commands at the clock's command, end the base tracker, record ep._wb_rest (+ stop_log mode "wb_path").  sreq = the driver's stop
+    request (base_tube_exit / base_clearance_low): recorded in ep._wb_rest["u_stop"] and in the returned base record; the caller ends the drive (run_phases returns)."""
     t = ep.k * DT
     for s in SIDES:
         ep._trim(s, t)                                           # the command at the clock's tau (the clock is still on here); _trim clears the clock
@@ -157,10 +189,13 @@ def _wb_stop(ep):
     s_t = refs.get("s_t")
     s_end = None if s_t is None else float(np.interp(tau / DT, np.arange(len(s_t)), s_t))
     ep._wb_rest = dict(part=refs.get("part"), tau_end=float(tau), s_end=s_end, r_end=float(r), t=t, T=float(dur), finish=bool(tau >= dur - 1e-9), capped=bool(capped),
-                       stop_s=(ep.k - k0) * DT, base=base)
+                       stop_s=(ep.k - k0) * DT, base=base, u_stop=sreq)
     if getattr(ep, "stop_log", None) is None:
         ep.stop_log = []
-    ep.stop_log.append(dict(t=k0 * DT, mode="wb_path", tau_end=float(tau), s_end=s_end, dur=(ep.k - k0) * DT))
+    ep.stop_log.append(dict(t=k0 * DT, mode="wb_path", tau_end=float(tau), s_end=s_end, dur=(ep.k - k0) * DT, u_stop=None if sreq is None else sreq.get("kind")))
+    if sreq is not None:
+        base.update(clock_T_s=dur, wall_T_s=i * DT, clock_capped=bool(capped), u_stop=sreq, tau_end=float(tau), s_end=s_end)
+        return base
     return ep._wb_rest
 
 
@@ -249,7 +284,9 @@ def run_phases(ep, phases, branch=None):
         elif ph[0] == "wb_track":                               # H5 (HPP planner): both arms' planned joint refs and the base's SE2 ref at once (planners/hpp_plan.wb_refs)
             refs, dur = ph[1], float(ph[2])
             if int(round(dur / DT)) >= 1:
-                _wb_piece(ep, refs, dur, branch)
+                rec_ = _wb_piece(ep, refs, dur, branch)
+                if isinstance(rec_, dict) and rec_.get("u_stop") is not None:
+                    return                                       # a base stop monitor ended the drive along its path (the U flag is raised): the rest of the phases is dropped
             continue
         elif ph[0] == "track":                                  # the planned joint trajectory of segment ph[1] (no continuation IK)
             pc = ep.cc.segment(ph[1])

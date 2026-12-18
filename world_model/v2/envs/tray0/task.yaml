@@ -1,0 +1,46 @@
+# coffee tray (nero/coffee_run.py, envs/coffee/coffee.py): a tray with no mugs (n_cups 0) carrying a hidden load; the capsule must end inside the tray's inner footprint.
+# goal_terms, prior, variant_priors, rows, U, R and the task name for both coffee goal sets (tray0, tray0_general) are built in core/tasks.py (_tray0).  Not a member of a task set; no seed of its own here (envs/coffee adds one).
+extends: carry_defaults
+kind: "tray"
+world_ref: "world_model.v2.backends.scenes.contents:TrayWorld"
+n_cups: 0
+spec_ref: "world_model.v2.core.worlds.objects:coffee_tray"
+goal_support: "counter"
+goal_dxy: [-0.1, 0.0]
+shape: {type: "Rect", lx: 0.22, ly: 0.33}
+geom_tags:
+  - {fact: "shape", tag: "MODEL", src: "core/worlds/objects.py:100 TRAY lx, ly (from agentchord_probe/coffee_tray/build.py geometry; ly 0.33 after 11-02)"}
+  - {fact: "empty_mass", tag: "MODEL", src: "objects.py:100 TRAY mass"}
+  - {fact: "empty_com", tag: "MODEL", src: "objects.py coffee_tray(): ObjectSpec com (0, 0, 0.004)"}
+empty_com: [0.0, 0.0, 0.004]
+moves:
+  - lift: [0, 0, 0.05]
+  - carry: [-0.1, 0, 0]
+  - place: [0, 0, -0.05]
+# step 3.2: task-set fields (were name tuples in the library; see core/task_load.py)
+seed_id: null
+fixed_of: null
+grasp: false
+sets: []
+
+# proposer prompt wording ({n} = n_cups)
+prompt:
+  object_name: "serving tray with {n} mugs of coffee"
+  grasp: "end tabs on the +y and -y sides, tab centre {grasp_z:.4f} m above the support"
+  instruction: "Carry the serving tray with {n} mugs of coffee (the fill of each mug is hidden) from where it stands on the counter to the counter at xy = ({goal_x}, {goal_y}) (object centre) and set it down there, then let go.  Do not spill."
+  goal_text:
+    text: "Move the serving tray with {n} mugs of coffee (the fill of each mug is hidden) 10 cm toward the robot on the counter in front of it, set it down, and let go. Do not spill."
+    src: "USER 2026-12-06 approved"
+  support_aliases:
+    - counter: start_support
+    - counter: goal_support
+
+# step 3.3: the environment as data.  supports: core/worlds/base_scene.py + backends/scenes/base_scene.py read them; draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).
+scene:
+  supports:
+    - {name: "counter", type: "counter", geom: "counter", goal: true}
+  draws:
+    - obj_dx: {lo: -0.05, hi: 0.05, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - obj_dy: {lo: -0.05, hi: 0.05, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}
+    - obj_yaw_deg: {lo: -10.0, hi: 10.0, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "deg"}
+    - counter_dz: {lo: -0.03, hi: 0.03, tag: "USER 2026-12-06", src: "approved for those assumed numbers update their headings", unit: "m"}

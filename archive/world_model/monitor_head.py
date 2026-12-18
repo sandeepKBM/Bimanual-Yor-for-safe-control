@@ -5,7 +5,7 @@ The FAILURE-MONITOR head (SCAFFOLD + SMOKE ONLY -- see world_model/README.md).
 A small MLP classifier on the WM latent z_t (= `dynamics.get_feat(post)`,
 i.e. `[stoch, deter]` from a *frozen, already-trained* WorldModel's
 posterior) -> P(spill), P(collision). Input is ONLY the latent -- per
-docs/design/state_spaces.md's sim2real line, object pose / spill / collision
+the sim2real line, object pose / spill / collision
 are LABEL fields, never WM inputs, and this file never feeds them to the
 classifier's input (they are read purely as targets, from the RAW
 `collection/` episode -- not from anything the WM encoder ever saw).

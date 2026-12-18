@@ -60,7 +60,7 @@ STEP_ARRAY_KEYS is shared with the box-pickup task and is NOT modified here):
                 that must NOT leak into the world model's `proprio` --
                 world_model/dataset_adapter.py now routes it to a separate
                 `object_pose` label field instead (see docs/design/
-                state_spaces.md's object-pose-leak fix).
+                the object-pose-leak fix).
   - "dropped"    repurposed to carry the per-step SPILL flag
                  (count_spilled(t) > 0) instead of "box fell".
   - metadata "spilled_count" is the real final-step count_spilled(...) value.

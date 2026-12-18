@@ -29,7 +29,7 @@ proprio_dim: 26            # left_q(6)+left_qd(6)+right_q(6)+right_qd(6)+
                             # (object/cup pose is a separate "object_pose"
                             # LABEL field, NOT in proprio -- see
                             # world_model/dataset_adapter.py's object-pose-leak
-                            # fix and docs/design/state_spaces.md)
+                            # fix)
 num_actions: 16             # left_action(8) + right_action(8)
 
 encoder:

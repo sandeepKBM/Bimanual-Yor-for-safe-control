@@ -13,7 +13,7 @@ from world_model.v2.backends.carry import carry_cert as CC
 
 def _ep(monkeypatch):
     monkeypatch.setenv("BIMANUAL_NO_NETWORK", "1")
-    w = CC.sample_world("box", (0.5, 1.0), np.random.default_rng(1117050000))
+    w = CC.sample_world("box_stand", (0.5, 1.0), np.random.default_rng(1117050000))
     ep = CR.CarryEpisode(w, a_plan=0.5)
     ep.set_belief(0.75, a_plan=0.5)
     ep.run_phases([("hold", 0.3)])                                   # box resting on the counter, both welds on

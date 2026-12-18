@@ -1,6 +1,6 @@
 """Pluggable safety-stack interfaces for the eval harness (eval/run_eval.py).
 
-Two roles, matching docs/design/state_spaces.md's layer split:
+Two roles, matching the S1-S3 layer split:
 
   - GeometricSafety  (S1/S2): state (q, qdot of both arms) -> safe torque
     correction. REAL system later = the learned HJ value V(q) (DeepReach,
@@ -15,8 +15,8 @@ Two roles, matching docs/design/state_spaces.md's layer split:
 
   - SemanticSafety (S3): observation -> failure risk / veto. REAL system
     later = a trained DreamerV3 (RSSM) failure head reading z_t = RSSM(o<=t)
-    where o_t = {image, proprio(26D), action} PER docs/design/
-    state_spaces.md -- NEVER object pose or ground-truth flags. PLACEHOLDER
+    where o_t = {image, proprio(26D), action} --
+    NEVER object pose or ground-truth flags. PLACEHOLDER
     here = an ORACLE that uses scripts/cup_task_utils.count_spilled plus a
     ground-truth ball-velocity extrapolation to flag imminent spill; this
     intentionally breaks the sim2real proprio rule (it IS the ground truth)
@@ -55,7 +55,7 @@ from scripts import cup_task_utils as ct  # noqa: E402  (read-only import; do no
 # ---------------------------------------------------------------------------
 @dataclass
 class GeometricInputs:
-    """S1/S2-only inputs (docs/design/state_spaces.md): joint state of both
+    """S1/S2-only inputs (S1/S2): joint state of both
     arms + the ego's already-payload-coupled dynamics + its nominal task
     torque. Deliberately excludes anything semantic/visual."""
     model: mujoco.MjModel
@@ -166,7 +166,7 @@ class AnalyticHOCBFQPGeometricSafety:
 @dataclass
 class SemanticObservation:
     """S3-restricted observation the REAL monitor may use (image + proprio +
-    action only -- see docs/design/state_spaces.md). `model`/`data` are
+    action only). `model`/`data` are
     passed through only so the oracle placeholder can cheat; a real
     implementation must read ONLY image/proprio/action fields, never these."""
     model: mujoco.MjModel
@@ -213,7 +213,7 @@ class OracleSpillMonitor:
     Real system later: same `assess(obs)->SemanticVerdict` interface, but
     `risk` comes from a trained DreamerV3 P(spill) head on
     z_t=RSSM(o_{<=t}) with o_t restricted to {image, proprio(26D), action}
-    (docs/design/state_spaces.md S3) -- no object pose, no ground truth.
+    (S3) -- no object pose, no ground truth.
     """
 
     def __init__(self, horizon_s: float = 0.35, risk_threshold: float = 0.12):

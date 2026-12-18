@@ -1,5 +1,5 @@
 {
-  "_doc": "One source for the bimanual file layout. Read by the layout hook (.claude/hooks/layout_guard.py), tests/fast/test_layout.py and stack/tests/depcheck.py (layer_order). Paths are relative to world_model/v2/. To rename a folder, change it here and in the bimanual-layout skill.",
+  "_doc": "One source for the bimanual file layout. Read by the layout hook (.claude/hooks/layout_guard.py), tests/fast/test_layout.py and stack/tests/depcheck.py (layer_order). Paths are relative to world_model/v2/, except in short_lived_docs, whose paths are relative to the repo root. To rename a folder, change it here and in the bimanual-layout skill.",
   "allowed_prefixes": [
     "core/",
     "robots/__init__.py",
@@ -15,6 +15,7 @@
     "planners/",
     "executor/",
     "runs/",
+    "data/",
     "tests/__init__.py",
     "tests/fast/",
     "tests/sim/",
@@ -87,5 +88,19 @@
     [
       "runs"
     ]
-  ]
+  ],
+  "short_lived_docs": {
+    "dir": "docs/status/",
+    "globs": [
+      "*handoff*",
+      "*owner_notes*",
+      "*session_notes*",
+      "goals_*",
+      "overnight_*",
+      "*_diff_*",
+      "*todo*"
+    ],
+    "hint": "short-lived file: write it to `cdx-agent --ephemeral path` (one folder per repo, outside git; trashed 3 days after its last edit)",
+    "baseline": []
+  }
 }

@@ -9,7 +9,7 @@ CARRY = tuple(TK.task_set("proposer"))
 
 
 def test_carry_tasks():
-    assert set(CARRY) == {"box", "tray2", "tray4", "tray6", "pot", "box_behind", "tray6_behind", "box_stand"}
+    assert set(CARRY) == {"pot", "box_stand", "box_shelf"}
 
 
 @pytest.mark.parametrize("task", CARRY)

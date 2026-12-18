@@ -32,6 +32,30 @@ MOTION_KEY_S = 0.05      # USER 2026-12-06 (approved in session): spacing of the
 BOUNDARY_HOLD_S = 0.4    # USER 2026-12-06 (approved in session): the hold that ends the lift and carry parts when the boundary read is armed (segments(boundary_hold=True))
 FF_RAMP_S = 0.3          # USER 2026-12-06 (approved in session): the payload feedforward ramp after a valid read (not used by this module)
 S_EDGE = 1e-6            # MODEL: a path parameter this close to a part end counts as AT the end (no piece for a zero-length slice)
+PART_OF_SKILL = dict(lift="P1", place="P3")        # a step's HPP carry part: lift -> P1, place -> P3, every other motion step (move, base_move) -> P2 (MODEL: the HPP parts are lift / carry / place)
+
+
+def part_of_step(st):
+    """the HPP carry part (P1 / P2 / P3) of a compiled step dict (skill, phase), or None for a step of the grasp phase (pre-grasp base move, grasp: the free parts hold nothing, no HPP recovery)."""
+    if st.get("phase") in ("pre_grasp", "grasp") or st["skill"] in ("grasp",):
+        return None
+    return PART_OF_SKILL.get(st["skill"], "P2")
+
+
+def recovery_conflicts(steps):
+    """the carry parts whose steps name different recovery skills (an HPP plan stores ONE backup per part; the one rule of runs/carry/hpp_carry.recovery_backups and of the compile checks).
+    steps = compiled step dicts (index, skill, backup, phase).  -> [dict(part, steps=[(index, skill, backup), ...], backups=[distinct recovery skills in step order])] in part order; [] = no conflict."""
+    per = {}
+    for st in steps:
+        part = part_of_step(st)
+        if part is not None:
+            per.setdefault(part, []).append((st.get("index"), st["skill"], st["backup"]))
+    out = []
+    for part in sorted(per):
+        backups = list(dict.fromkeys(b for _, _, b in per[part]))
+        if len(backups) > 1:
+            out.append(dict(part=part, steps=per[part], backups=backups))
+    return out
 
 
 @dataclasses.dataclass(frozen=True)

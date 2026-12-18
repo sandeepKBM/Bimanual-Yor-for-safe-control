@@ -1,5 +1,5 @@
 """CarryEpisode(base="swerve", goal_support="counter2"): constructor rules, snapshot/restore of the base, base_move + world-frame arm moves after a turn
-(box_behind, route R1; ~1 min).  The fixed-base default stays bit-identical (tests/test_carry.py + the A/B run in the build report)."""
+(box_stand, route R1; ~1 min).  The fixed-base default stays bit-identical (tests/test_carry.py + the A/B run in the build report)."""
 import numpy as np
 import pytest
 
@@ -26,7 +26,7 @@ def test_constructor_rules():
 
 @pytest.fixture(scope="module")
 def ep():
-    w = CS.build_world("box_behind")
+    w = CS.build_world("box_stand")
     e = CR.CarryEpisode(w, base="swerve", goal_support="counter2")
     e.set_belief(float(e.truth0["contents_mass"]))
     e.run_phases([("hold", 0.4), ("move", (0, 0, 0.05), 1.0), ("hold", 0.5)])
@@ -59,7 +59,7 @@ def test_base_move_then_world_frame_place(ep):
     assert "x" in ep.contents_poses                           # box world: the loose contents block is recorded
     assert ep.track["viol"] is None
     ep.run_phases([("move", (0, 0, -0.05), 1.0), ("hold", 0.7), ("weld", False), ("retreat", CR.RETREAT, 0.8), ("hold", 1.0)])
-    goal = np.array(w.obj_xy) + np.array(TK.task("box_behind").goal_dxy)     # recomputed from the TaskDef (was the tray number [-1.76, 0.0209])
+    goal = np.array(w.obj_xy) + np.array(TK.task("box_stand").goal_dxy)     # recomputed from the TaskDef (was the tray number [-1.76, 0.0209])
     assert ep.track["viol"] is None, ep.track["viol"]
     assert np.linalg.norm(ep.d.xpos[ep.obj][:2] - goal) < 0.02
     assert abs(ep.d.xpos[ep.obj][2] - ep.z0) < 0.005

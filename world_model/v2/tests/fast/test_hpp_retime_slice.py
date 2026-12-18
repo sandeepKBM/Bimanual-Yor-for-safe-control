@@ -16,9 +16,20 @@ from world_model.v2.tests.fast.test_hpp_plan import BASE, _part
 A_PLAN = 1.0
 
 
+@pytest.fixture(autouse=True)
+def _no_swing(monkeypatch):
+    """these tests check the slicing (same curve, reversal, limits, rest) on a synthetic part whose module directions swing far faster than any real plan: the steer-swing limit
+    (hpp_plan.STEER_SWING_RATE, tested in test_stela_tube.py) would decide the durations; it is off here."""
+    monkeypatch.setattr(HP, "STEER_SWING_RATE", 0.0)
+
+
 @pytest.fixture(scope="module")
 def tp():
-    return HP.time_part(_part(), "P2", BASE, a_plan=A_PLAN)
+    HP.STEER_SWING_RATE, old = 0.0, HP.STEER_SWING_RATE
+    try:
+        return HP.time_part(_part(), "P2", BASE, a_plan=A_PLAN)
+    finally:
+        HP.STEER_SWING_RATE = old
 
 
 def _y(t):

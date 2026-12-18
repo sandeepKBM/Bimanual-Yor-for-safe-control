@@ -4,14 +4,14 @@ Method: the four room cameras, one capture
 per (world, noise, seed), the noise models `clean` / `zed2i_lab` (perception/carry/geom_probe.lab_clouds), the box fit measure_box (min-area upright rectangle in the top band) inside
 measure_scene, the error = measured - truth, the half-width = max |error| over n.  Truth is read here (study only), never by the probe.
 
-  run:        python -m world_model.v2.runs.geom_noise_study --task tray6 --worlds 0:50 --seeds 0,1,2,3 --noise clean,zed2i_lab --out DIR [--targets crate,counter] [--shard K/N]
+  run:        python -m world_model.v2.runs.geom_noise_study --task box_stand --worlds 0:50 --seeds 0,1,2,3 --noise clean,zed2i_lab --out DIR [--targets crate,counter] [--shard K/N]
   aggregate:  python -m world_model.v2.runs.geom_noise_study --aggregate DIR [--train 0:40]
 
 --worlds A:B is half-open (A-B = inclusive); --shard K/N takes the worlds A+K, A+K+N, ... of the range.  One JSON per (task, world, noise, seed) in DIR/runs/, written atomically, skipped
 if present (resume); clean is deterministic: seed 0 only.  The world list is the one the e2e runs use: probe._seed("e2e", task, i) -> the task's sampled world, + the TaskDef world_kw, + the
-geom_prior draw of the task (an empty draw for the tray / pot / box tasks: they have no GEOM_PRIOR entry; only the hidden-contents prior varies).
+geom_prior draw of the task (an empty draw for a task without a GEOM_PRIOR entry: only the hidden-contents prior varies).
 Targets: the entities of the task's own scene (perception GP.entity_names: crate = the carried
-body `obj`, pan_table, counter, and the wall `shelf` / `counter2` / `table2_top` where the scene has them); mug bodies excluded.
+body `obj`, pan_table, counter, and `counter2` / `table2_top` where the scene has them); mug bodies excluded.
 The carried body is measured with support_top_z = the MEASURED counter top_z (C8, as in measure_scene).  Mug bodies (cup*) are task data, never measured (USER 12-06).
 
 Truth: a support = the union of its boxes (a furniture piece: one solid block); the carried body ('crate') = the union of the body's geoms except the grasp tabs, in the body frame.  A body with cylinder geoms (the pot): the
@@ -19,8 +19,7 @@ footprint = the bounding SQUARE of its cylinder geoms (USER 12-06 "Bounding squa
 body's non-tab geoms, handles included) for information; no error is computed against it.
 
 KEYS of halfwidth_<noise>.json (format of err_table_from_study: {key: {field: {"max": half-width, "n": n observed}}}; yaw in radians; top_z included):
-  "<kind>:<target>" with kind = geom_probe_run.scene_kind(task): tray (tray2 + tray4 + tray6, pooled), pot, box, stand (box_stand).  E.g. "tray:crate", "pot:crate", "box:shelf",
-                                   "box:counter".  The carried body is "crate" in every scene, so the key names the scene; the loader reads only the keys of the
+  "<kind>:<target>" with kind = geom_probe_run.scene_kind(task): tray, pot, box, stand (box_stand), shelf (box_shelf: the entity counter / counter2 is BOARD 2, truth = that one box; C12).  E.g. "tray:crate", "pot:crate", "stand:counter2".  The carried body is "crate" in every scene, so the key names the scene; the loader reads only the keys of the
                                    task's own scene kind (backends.geom_probe_run.scene_tables).
 Bounds: MEASURED (this study's raw runs, n per field in the table, max over n; guarantee `sampled`); synthetic noise on a virtual camera; the segmentation is the privileged sim one (ASSUMED stand-in)."""
 from __future__ import annotations
@@ -128,7 +127,7 @@ def _scene(task, i):
 
 
 def default_targets(task, m):
-    """the entities the study measures: the entities of the task's own scene (GP.entity_names: the carried body, the tables, and the wall shelf / counter 2 / its table where the scene has
+    """the entities the study measures: the entities of the task's own scene (GP.entity_names: the carried body, the tables, and counter 2 / its table where the scene has
     them), mug bodies excluded (task data)."""
     from world_model.v2.perception.carry import geom_probe as GP
     return tuple(e for e in GP.entity_names(task) if not GR._task_data(e))
@@ -166,7 +165,7 @@ def run_world(task, i, noises, seeds, targets, runs):
         t0 = time.time()
         clouds = GP.lab_clouds(m, d, w, noise=nz, rng=np.random.default_rng(s))
         t1 = time.time()
-        der, info = GR.measure_scene(clouds, m, tg, scene_entities=GR.SCENE_ENTITIES)
+        der, info = GR.measure_scene(clouds, m, tg, scene_entities=GR.SCENE_ENTITIES, boards=GR.shelf_boards(task))
         ents = {}
         for e, fl in der.items():
             ents[e] = {f: dict(value=rec["value"], how=rec["how"], truth=float(tr[e][f]), error=_err(f, rec["value"], tr[e][f])) for f, rec in fl.items() if f in tr[e]}

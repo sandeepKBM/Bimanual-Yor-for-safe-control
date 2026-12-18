@@ -21,8 +21,8 @@ from world_model.v2.proposer import mock as MK
 @pytest.fixture(scope="module")
 def views(tmp_path_factory):
     d = tmp_path_factory.mktemp("img")
-    a = PI.render_views("box_behind", 0, "zed+wrist", d / "a")
-    b = PI.render_views("box_behind", 0, "zed+wrist", d / "b")
+    a = PI.render_views("box_stand", 0, "zed+wrist", d / "a")
+    b = PI.render_views("box_stand", 0, "zed+wrist", d / "b")
     return a, b
 
 
@@ -38,10 +38,10 @@ def test_render_shape_and_deterministic(views):
 
 
 def test_mode_none_and_bad_mode(tmp_path):
-    r = PI.render_views("box_behind", 0, "none", tmp_path)
+    r = PI.render_views("box_stand", 0, "none", tmp_path)
     assert r.paths == [] and r.proposer_cfg() == {} and not list(tmp_path.iterdir())
     with pytest.raises(ValueError):
-        PI.render_views("box_behind", 0, "stereo", tmp_path)
+        PI.render_views("box_stand", 0, "stereo", tmp_path)
 
 
 class Rec(Backend):
@@ -52,7 +52,7 @@ class Rec(Backend):
 
     def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
         self.calls.append(dict(text=text, images=list(images)))
-        return dict(texts=[json.dumps(MK.fixture_plan_v3("box"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
+        return dict(texts=[json.dumps(MK.fixture_plan_v3("pot"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
 
 
 @pytest.fixture
@@ -69,44 +69,44 @@ def _png(tmp_path, name, data=b"\x89PNGfake"):
 
 
 def test_flag_off_text_and_key_unchanged(rec, tmp_path):
-    plan, r = PP.propose("box", backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
-    assert rec.calls[0]["text"] == PR.user_prompt("box", PR.scene_facts("box", None)) and rec.calls[0]["images"] == [] and r["image"] is None
-    old_key = CachedVLM(rec, str(tmp_path / "c2")).key(PR.user_prompt("box", PR.scene_facts("box", None)), [], PR.SYSTEM, PP.MAX_NEW_TOKENS, 0.0, 1)
+    plan, r = PP.propose("pot", backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    assert rec.calls[0]["text"] == PR.user_prompt("pot", PR.scene_facts("pot", None)) and rec.calls[0]["images"] == [] and r["image"] is None
+    old_key = CachedVLM(rec, str(tmp_path / "c2")).key(PR.user_prompt("pot", PR.scene_facts("pot", None)), [], PR.SYSTEM, PP.MAX_NEW_TOKENS, 0.0, 1)
     assert r["request_hash"] == old_key
     # images=[] / image_note given but no image: still text-only
-    _, r2 = PP.propose("box", backend_spec="fake:x", cache_dir=str(tmp_path / "c3"), images=[], image_note="IMAGES: x")
+    _, r2 = PP.propose("pot", backend_spec="fake:x", cache_dir=str(tmp_path / "c3"), images=[], image_note="IMAGES: x")
     assert r2["request_hash"] == old_key and rec.calls[1]["text"] == rec.calls[0]["text"]
 
 
 def test_flag_on_key_differs_and_images_passed(rec, tmp_path):
     im = _png(tmp_path, "a.png")
     note = PI.image_note("zed")
-    _, r0 = PP.propose("box", backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
-    _, r1 = PP.propose("box", backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
+    _, r0 = PP.propose("pot", backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    _, r1 = PP.propose("pot", backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
     assert r1["request_hash"] != r0["request_hash"] and rec.calls[1]["images"] == [im]
     assert rec.calls[1]["text"] == rec.calls[0]["text"] + "\n\n" + note and r1["image"] == [im]
     assert r1["raw_reply_path"].endswith(r1["request_hash"] + ".json") and not r1["cached"]
     # other bytes -> other key (a text-only cache entry is never replayed for an image request, and a changed image is a new request)
     im2 = _png(tmp_path, "b.png", b"\x89PNGother")
-    _, r2 = PP.propose("box", backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im2], image_note=note)
+    _, r2 = PP.propose("pot", backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im2], image_note=note)
     assert r2["request_hash"] not in (r0["request_hash"], r1["request_hash"])
     # same images again -> cache hit
-    _, r3 = PP.propose("box", backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
+    _, r3 = PP.propose("pot", backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
     assert r3["request_hash"] == r1["request_hash"] and r3["cached"] and len(rec.calls) == 3
     # offline replay of a text-only cache never answers an image request
-    PP.propose("box", backend_spec="fake:x", cache_dir=str(tmp_path / "t"))
+    PP.propose("pot", backend_spec="fake:x", cache_dir=str(tmp_path / "t"))
     with pytest.raises(PP.ProposerCacheMiss):
-        PP.propose("box", backend_spec="fake:x", cache_dir=str(tmp_path / "t"), offline=True, images=[im], image_note=note)
+        PP.propose("pot", backend_spec="fake:x", cache_dir=str(tmp_path / "t"), offline=True, images=[im], image_note=note)
 
 
 def test_reasks_carry_the_same_images(rec, tmp_path):
     im = _png(tmp_path, "a.png")
     note = PI.image_note("zed")
-    plan, _ = PP.propose("box", backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
+    plan, _ = PP.propose("pot", backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
     n = len(rec.calls)
     ev = dict(trigger="T1", readings={}, probes_skipped=[], failing_rows=[])
-    PP.reask("box", plan, ev, backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
-    PP.reask_rejected("box", [dict(plan=plan, reply="{}", stage="schema", reasons=["x"])], backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
+    PP.reask("pot", plan, ev, backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
+    PP.reask_rejected("pot", [dict(plan=plan, reply="{}", stage="schema", reasons=["x"])], backend_spec="fake:x", cache_dir=str(tmp_path / "c"), images=[im], image_note=note)
     assert [c["images"] for c in rec.calls[n:]] == [[im], [im]] and all(c["text"].endswith(note) for c in rec.calls[n:])
 
 

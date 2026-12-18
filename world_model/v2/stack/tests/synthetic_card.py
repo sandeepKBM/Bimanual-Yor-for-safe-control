@@ -7,7 +7,7 @@ import pytest
 from world_model.v2.backends import base_route as BR
 from world_model.v2.core import base_box as BX
 
-TASKS = ("box_stand", "box_behind", "tray6_behind")
+TASKS = ("box_stand",)
 DEV_M = 0.0
 END_BOX_M = 0.0           # SYNTHETIC: half-width of the loaded entries' end-pose error box (dx_m, dy_m); 0 = no base end-error in the goal check
 PRE_BOX_M = 0.001         # SYNTHETIC: half-width of the PRE-GRASP entries' end-pose error box (dx_m, dy_m): the +-1 mm of the grasp-rows tests' TEST_BOX

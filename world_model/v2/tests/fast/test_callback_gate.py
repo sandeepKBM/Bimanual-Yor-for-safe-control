@@ -11,7 +11,7 @@ from world_model.v2.proposer import mock as MK
 from world_model.v2.proposer import propose as PP
 from world_model.v2.proposer import prompt as PR
 
-TASK = "box"
+TASK = "pot"
 
 
 @pytest.fixture(autouse=True)

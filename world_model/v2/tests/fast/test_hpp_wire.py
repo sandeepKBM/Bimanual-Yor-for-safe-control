@@ -68,7 +68,7 @@ def test_rows_lists_are_stated():
 
 # ---- the geometry loop's run step
 def test_refusal_codes_and_planner_reason():
-    for c in ("hpp_timed_clearance", "hpp_error", "hpp_recovery_not_covered", "static", "base_cmd", "planner_refused"):
+    for c in ("hpp_timed_clearance", "claw_tilt_violation", "hpp_error", "hpp_recovery_not_covered", "static", "base_cmd", "planner_refused"):
         assert c in GL.REFUSAL_CODES
     assert GL._planner_reason(["x", "reason=hpp_no_path", "part=P2"]) == "hpp_no_path" and GL._planner_reason(["x"]) is None
 
@@ -90,6 +90,9 @@ def _run_stubs(monkeypatch, pick=(0.1, None), admit=None):
         why: str = ""
     monkeypatch.setattr(BE, "pick_command_held", lambda task, spec, poses, cmds, src, world=None: (pick[0] if pick[1] is None else None, {cmds[0]: {"base_tip": R(ok=pick[1] is None, why="stub")}}))
     monkeypatch.setattr(HS, "held_poses", lambda segs: ["POSE"])
+    monkeypatch.setattr(HS, "weld_continuity", lambda parts: 0.0)
+    monkeypatch.setattr(HC, "lift_reach_row", lambda parts: types.SimpleNamespace(ok=True, why="stub", side=None, joint=None, margin_min=None, index=None, guarantee="sampled"))      # the lift row has its own tests (test_shelf_review_1215)
+    monkeypatch.setattr(HC, "problem_key_error", lambda pj, key: None)         # the stub plan has no problem.json on disk (review 2026-12-15, item 22)
     monkeypatch.setattr(CS, "upper_spec", lambda *a, **k: "SPEC")
     monkeypatch.setattr(GW, "point_world", lambda gw: "POINT")
     monkeypatch.setattr(P, "prior_contents", lambda t: (0.5, 5.0))
@@ -199,6 +202,33 @@ def test_time_part_refuses_a_waypoint_jump_in_a_carry_part():
         HP._knots(dict(q=qj, hpp_q=np.zeros((40, 27))), "P2")
     assert ei.value.info["reason"] == "hpp_waypoint_jump"
     HP._knots(dict(q=q, hpp_q=np.zeros((40, 27))), "P2")        # the same part without the jump passes
+
+
+def test_waypoint_step_needs_the_absolute_floor_to_be_a_jump():
+    """USER-approved ASSUMED 2026-12-15: > JUMP_FACTOR x median AND > JUMP_ABS_RAD.  Median step 1e-4 rad: a 0.002 rad step passes, a 0.3 rad step is refused."""
+    import numpy as np
+    from world_model.v2.planners import hpp_plan as HP
+    assert HP.JUMP_ABS_RAD == 0.05
+    q = np.zeros((40, 18))
+    q[:, 4:18] = (np.arange(40) * 1e-4)[:, None]
+    q[:, 3] = 0.3
+    for step, ok in ((0.002, True), (0.3, False)):
+        qj = q.copy()
+        qj[20:, 4] += step
+        if ok:
+            HP._knots(dict(q=qj, hpp_q=np.zeros((40, 27))), "P2")
+        else:
+            with pytest.raises(PlanRefused) as ei:
+                HP._knots(dict(q=qj, hpp_q=np.zeros((40, 27))), "P2")
+            assert ei.value.info["reason"] == "hpp_waypoint_jump"
+
+
+def test_server_jump_abs_floor_is_the_planner_one():
+    import pathlib
+    import re
+    from world_model.v2.planners import hpp_plan as HP
+    src = (pathlib.Path(HP.__file__).parent / "hpp" / "server.py").read_text()
+    assert float(re.search(r"^JUMP_ABS_RAD = ([0-9.]+)", src, re.M).group(1)) == HP.JUMP_ABS_RAD
 
 
 def test_server_jump_factor_is_the_planner_one():

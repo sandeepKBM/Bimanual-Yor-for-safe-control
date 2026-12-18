@@ -102,6 +102,6 @@ def test_bound_inverses_take_the_com_corners_of_the_set_world(monkeypatch):
     monkeypatch.setattr(BE.TK, "task", lambda t: type("T", (), dict(kind="box"))())
     c = BE.OB.Contents(0.5, 1.0, np.zeros((1, 3)), {})
     spec = type("S", (), dict(contents=c))()
-    labs = [k for k in BE.bound_inverses("box_behind", spec, setw) if k.startswith("base_tip|")]
+    labs = [k for k in BE.bound_inverses("box_stand", spec, setw) if k.startswith("base_tip|")]
     n_corner = len(BE.OB.com_shifts(np.array([0.01, 0.02, 0.0])))
     assert n_corner > 1 and len(labs) == len(verts) * n_corner

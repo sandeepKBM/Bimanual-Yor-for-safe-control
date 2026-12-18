@@ -12,8 +12,7 @@ from world_model.v2.backends.carry import probe as PR
 
 # ------------------------------------------------------------------------------------------------- task keys (B11)
 def test_n_cups_parses_behind_keys_and_keeps_old_values():
-    assert PR.n_cups("tray6_behind") == 6
-    assert [PR.n_cups(t) for t in ("tray6", "tray4", "tray0", "box", "pot", "box_behind")] == [6, 4, 0, 0, 0, 0]
+    assert [PR.n_cups(t) for t in ("tray0", "pot", "box_stand")] == [0, 0, 0]
 
 
 def test_methods_registered_and_poslift_default():
@@ -26,10 +25,9 @@ def test_methods_registered_and_poslift_default():
 
 
 def test_jump_is_per_task_measured_with_pooled_fallback():
-    jb, src = PR.jump_max("box_behind")
+    jb, src = PR.jump_max("box_stand")
     assert jb == pytest.approx(0.7104) and "MEASURED" in src
-    assert PR.jump_max("tray6")[0] == pytest.approx(0.5964)
-    v, src = PR.jump_max("tray4")
+    v, src = PR.jump_max("tray0")
     assert v == pytest.approx(0.7104) and "ASSUMED" in src
 
 
@@ -46,7 +44,7 @@ def _ff(monkeypatch, reads, M_lo=2.2, M_hi=5.25, eps_lo=0.08, eps_free=0.03, nb=
     """a PosLiftFFProbe whose rung() returns scripted reads; u(L) = L / 3 (synthetic static row: L_admit = 3 kg)."""
     monkeypatch.setattr(PR, "rung_torque_u", lambda task, L, world=None: L / 3.0)
     pr = object.__new__(PR.PosLiftFFProbe)
-    pr.ep, pr.task = _Ep(), "box"
+    pr.ep, pr.task = _Ep(), "box_stand"
     pr.eps_lo, pr.eps_free, pr.M_lo, pr.M_hi, pr.m_ff = eps_lo, eps_free, M_lo, M_hi, M_lo
     pr.rungs, pr.guard_events, pr.sim_abort, pr.u_read_max, pr.peak_u, pr._z_rest = [], [], None, 0.0, 0.0, 0.0
     pr.dm_fine, pr.ff_free_ratio, pr.ff_t_hold, pr.jump, pr.jump_src, pr.ff = 0.1, 0.2, 1.2, 0.71, "test", None
@@ -119,7 +117,7 @@ def test_claw_guard_admissible_and_headroom_on_synthetic_reads(monkeypatch):
     monkeypatch.setattr(PR, "rung_tau_u", lambda task, L, world=None: 0.1)
     monkeypatch.setattr(PR, "l_tau_admit_max", lambda task, hi=30.0, world=None: 30.0)
     pr = object.__new__(PR.ClawGuardProbe)
-    pr.task, pr.eps_lo, pr.eps_claw, pr.cap_kg, pr.M_lo = "box", 0.08, 0.08, 2.55, 3.4
+    pr.task, pr.eps_lo, pr.eps_claw, pr.cap_kg, pr.M_lo = "box_stand", 0.08, 0.08, 2.55, 3.4
     pr._last_sides = dict(L=dict(left=1.7, right=1.75), nb=dict(left=0.04, right=0.04), truth=dict(left=0, right=0))
     ok, rows = pr.admissible(3.4)                                              # centred 3.45 kg: today's worst-COM row (l_admit 3.28) would refuse
     assert ok and rows["u_claw"] == pytest.approx((1.75 + 0.12) / 2.55, abs=1e-4)
@@ -130,7 +128,7 @@ def test_claw_guard_admissible_and_headroom_on_synthetic_reads(monkeypatch):
 
 
 # ------------------------------------------------------------------------------------------------- per-claw guard vs the static row (MODEL)
-@pytest.mark.parametrize("task", ["box"])
+@pytest.mark.parametrize("task", ["box_stand"])
 def test_claw_guard_equals_static_row_at_worst_com_and_is_below_it_elsewhere(task):
     """On the model's own lever split, the per-claw payload utilisation at any COM in P is <= the worst-COM row rung_torque_u, with equality at the worst
     COM (payload row binding).  So reading the per-claw loads can only admit what the row would admit at the TRUE COM; it is not weaker as long as the read

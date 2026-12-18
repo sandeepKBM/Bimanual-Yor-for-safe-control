@@ -1,7 +1,7 @@
 """GEO_SYSTEM / geo_system(): the system prompt of every geometry request (USER 11-20; one text for Sonnet and Codex).
 
   test_deterministic_one_text     geo_system() is the same string on every call; no unfilled placeholder
-  test_ids_from_cards_and_schema  the allowed probe ids are the probe cards' ids, the query ids are geo_schema.QUERY_SKILLS
+  test_ids_from_cards_and_schema  the allowed probe ids are the probe cards' ids, the query ids are geo_schema.ACTOR_QUERY_SKILLS
   test_no_advice_words            no advice word (the skill-cards lint of test_skill_cards_gate)
   test_no_scene_number            no number derived from the scene truth, no number at all except what the contract states
   test_not_the_plan_prompt        it is not the plan system prompt (a different reply contract)
@@ -24,8 +24,10 @@ def test_ids_from_cards_and_schema():
     t = PR.geo_system()
     for pid in GSC._probe_ids():
         assert pid in t
-    for q in GSC.QUERY_SKILLS:
+    for q in GSC.ACTOR_QUERY_SKILLS:
         assert q in t
+    for q in GSC.QUERY_SKILLS[4:]:                 # the critic's what-if skills are not offered to the actor
+        assert q not in t
     assert "ONE JSON object" in t and "lo <= hi" in t and "costs one request" in t
 
 

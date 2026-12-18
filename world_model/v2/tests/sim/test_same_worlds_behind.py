@@ -11,7 +11,7 @@ from world_model.v2.backends.carry import probe as P
 from world_model.v2.backends.carry import carry_cert as CC
 from world_model.v2.core import tasks as TK
 
-BEHIND = ("tray6_behind", "box_behind")
+BEHIND = ("box_stand",)
 
 
 @pytest.mark.parametrize("task", BEHIND)
@@ -21,23 +21,11 @@ def test_one_world_list_for_both_methods(task):
     for i in range(3):
         s1, w1 = SM.behind_world(task, i)
         s2, w2 = BH._world(task, i)                                     # AgentChord's runner builds its world through the same function
-        assert s1 == s2 == P._seed("e2e", task[:-len("_behind")], i) and repr(w1) == repr(w2)
+        assert s1 == s2 == P._seed("e2e", TK.fixed_task(task), i) and repr(w1) == repr(w2)
     assert repr(SM.behind_world(task, 0)[1]) != repr(SM.behind_world(task, 1)[1])
-    if task == "box_behind":
-        assert SM.behind_world(task, 0)[1].shelf is False
 
 
-def test_pick_command_refuses_on_the_nominal_tray():
-    """11-21: the nominal tray's default hold refuses (claw-vs-mug 5 mm), so the tray6_behind base-command pick cannot build its mass model."""
-    from world_model.v2.backends.carry.nyu_hold import GraspUnreachable
-    lo, hi = P.prior_contents("tray6")
-    with pytest.raises(GraspUnreachable) as e:
-        BE.pick_command("tray6_behind", P.interval_spec("tray6", lo, lo))
-    ev = e.value.evidence
-    assert ev["category"] == "cup" and any("cup" in g for g in ev["pair"]) and ev["clear_best_m"] < 0.005
-
-
-@pytest.mark.parametrize("task,bt", [("box_behind", "box")])
+@pytest.mark.parametrize("task,bt", [("box_stand", "box_stand")])
 def test_pick_command_rows_and_monotone_in_mass(task, bt):
     lo, hi = P.prior_contents(bt)
     lv_lo, rows_lo = BE.pick_command(task, P.interval_spec(bt, lo, lo))
@@ -55,17 +43,13 @@ def test_pick_command_rows_and_monotone_in_mass(task, bt):
 
 
 def test_support_row_is_on_counter2_for_behind_tasks():
-    w = SM.task_world("tray6")
-    spec = P.interval_spec("tray6", *P.prior_contents("tray6"))
-    row = CC.support_row("tray6_behind", spec, spec.contents, w, None)
+    w = SM.task_world("box_stand")
+    spec = P.interval_spec("box_stand", *P.prior_contents("box_stand"))
+    row = CC.support_row("box_stand", spec, spec.contents, w, None)
     from world_model.v2.backends.scenes import base_scene as BS
     c2 = BS.support_tops_behind(w)["counter2"]
     assert row["support"]["x"] == c2["x"] and row["support"]["y"] == c2["y"]       # counter 2, not counter 1
     assert row["ok"] in (True, False) and "margin_m" in row
-    # box_behind: no shelf, no KeyError
-    wb = SM.task_world("box")
-    sb = P.interval_spec("box", *P.prior_contents("box"))
-    assert "margin_m" in CC.support_row("box_behind", sb, sb.contents, wb, None)
 
 
 def test_plan_map_and_summary_columns(tmp_path):
@@ -76,12 +60,12 @@ def test_plan_map_and_summary_columns(tmp_path):
     import json
     rec = lambda m, t, lv, ok: dict(task=t, method=m, i=0, any_U=False, outcome="carried", base_cmd=lv, theta_sound=True,
                                     result=dict(success=ok, unsafe=False, in_R=True, safe_success=ok, refused=False))
-    (tmp_path / "trials.jsonl").write_text("\n".join(json.dumps(r) for r in [rec("ours", "tray6_behind", 0.5, True), rec("theirs", "tray6_behind", 1.0, False),
-                                                                          rec("ours", "tray6_behind", None, False)]) + "\n")
+    (tmp_path / "trials.jsonl").write_text("\n".join(json.dumps(r) for r in [rec("ours", "box_stand", 0.5, True), rec("theirs", "box_stand", 1.0, False),
+                                                                          rec("ours", "box_stand", None, False)]) + "\n")
     SW.summary(tmp_path)
     txt = (tmp_path / "SUMMARY.md").read_text()
     assert "base command (count)" in txt and "{'0.5': 1, 'none': 1}" in txt and "{'1.0': 1}" in txt
-    assert TK.task("tray6_behind").base
+    assert TK.task("box_stand").base
 
 
 def test_summary_new_columns_dash_for_old_records_values_for_new(tmp_path):
@@ -90,7 +74,7 @@ def test_summary_new_columns_dash_for_old_records_values_for_new(tmp_path):
     seg_old = dict(seg="lift", nominal=dict(viol=None), family={"0.0": dict(n=3, n_bad=0)})
     seg_new = dict(seg="lift", nominal=dict(viol=dict(kind="obj_tilt", t=1.0), viol_all=dict(obj_tilt=dict(n=2), tau_sat=dict(n=1)), fl_n_infeas_torque=0, fl_n_infeas_speed_only=4),
                    family={"0.0": dict(n=3, n_bad=1)})
-    base = dict(task="box_behind", method="ours", i=0, seed=1, outcome="carried", any_U=False, theta_sound=True, result=dict(success=True, safe_success=True, unsafe=False, in_R=True, refused=False))
+    base = dict(task="box_stand", method="ours", i=0, seed=1, outcome="carried", any_U=False, theta_sound=True, result=dict(success=True, safe_success=True, unsafe=False, in_R=True, refused=False))
     old = dict(base, carry=dict(segments=[seg_old], end_in_R=[True, ""], pre_hold_viol=None))
     new = dict(base, i=1, any_U=True, recovery=dict(lift=dict(n=3, n_bad=1)), recovery_bad=True, base=dict(U_flags_ever=["wheel_liftoff"]),
                carry=dict(segments=[seg_new], end_in_R=[True, ""], pre_hold_viol=None))
@@ -99,8 +83,8 @@ def test_summary_new_columns_dash_for_old_records_values_for_new(tmp_path):
         d.mkdir()
         (d / "trials.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
         SW.summary(d)
-    row_old = [l for l in (tmp_path / "old" / "SUMMARY.md").read_text().splitlines() if l.startswith("| box_behind | ours")][0]
-    row_new = [l for l in (tmp_path / "new" / "SUMMARY.md").read_text().splitlines() if l.startswith("| box_behind | ours")][0]
+    row_old = [l for l in (tmp_path / "old" / "SUMMARY.md").read_text().splitlines() if l.startswith("| box_stand | ours")][0]
+    row_new = [l for l in (tmp_path / "new" / "SUMMARY.md").read_text().splitlines() if l.startswith("| box_stand | ours")][0]
     assert row_old.endswith("| - | - | - |"), row_old
     assert "contents 1 (obj_tilt 1); base 1 (wheel_liftoff 1); rating 1 (tau_sat 1); other 0 [of 1]" in row_new
     assert row_new.endswith("| 1/1 | 0 / 1 [of 1] |"), row_new

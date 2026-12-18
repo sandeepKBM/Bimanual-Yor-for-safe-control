@@ -88,9 +88,9 @@ def test_info_records_model_effort_caveats():
 
 
 def test_classify_and_select():
-    assert PCmp.classify("TASK_ID: box_behind\nTASK: x\n\nReturn the JSON object now.") == ("box_behind", "plan")
-    assert PCmp.classify("TASK_ID: box_behind\nYOUR PREVIOUS PLAN (JSON):\n{}")[1] == "rule2"
-    assert PCmp.classify("TASK_ID: tray6_behind\nREJECTED PLAN 1 (JSON):\n{}") == ("tray6_behind", "rejected")
+    assert PCmp.classify("TASK_ID: box_stand\nTASK: x\n\nReturn the JSON object now.") == ("box_stand", "plan")
+    assert PCmp.classify("TASK_ID: box_stand\nYOUR PREVIOUS PLAN (JSON):\n{}")[1] == "rule2"
+    assert PCmp.classify("TASK_ID: pot\nREJECTED PLAN 1 (JSON):\n{}") == ("pot", "rejected")
     items = [dict(task="a", kind="plan", key=str(i)) for i in range(6)]
     assert [x["key"] for x in PCmp.select(items, {"plan"}, (1, 2), 0)] == ["1", "3", "5"]
     assert len(PCmp.select(items, {"plan"}, (0, 1), 2)) == 2

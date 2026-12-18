@@ -46,9 +46,9 @@ def test_support_row_nan_fails():
     from world_model.v2.core import tasks as TK
     from world_model.v2.core.worlds.objects import Contents
     c = Contents(1.0, 2.0, np.array([[0.0, 0.0, 0.05]]))
-    ok = SUP.support_row(TK.task("box"), np.array([0.0, 0.0]), (-1.0, 1.0), (-1.0, 1.0), 0.5, (0, 0, 0), c)
+    ok = SUP.support_row(TK.task("box_stand"), np.array([0.0, 0.0]), (-1.0, 1.0), (-1.0, 1.0), 0.5, (0, 0, 0), c)
     assert ok.ok
-    r = SUP.support_row(TK.task("box"), np.array([float("nan"), 0.0]), (-1.0, 1.0), (-1.0, 1.0), 0.5, (0, 0, 0), c)
+    r = SUP.support_row(TK.task("box_stand"), np.array([float("nan"), 0.0]), (-1.0, 1.0), (-1.0, 1.0), 0.5, (0, 0, 0), c)
     assert not r.ok
 
 

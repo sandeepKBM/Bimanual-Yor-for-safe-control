@@ -126,7 +126,7 @@ class ClaudeCodeVLM(Backend):
     @staticmethod
     def parse(stdout):
         """stream-json lines -> (text, meta).  Raises RuntimeError for an error result or a reply cut at the token cap (no answer)."""
-        res, stop = None, None
+        res, stop, init = None, None, {}
         for ln in stdout.splitlines():
             ln = ln.strip()
             if not ln.startswith("{"):
@@ -135,6 +135,8 @@ class ClaudeCodeVLM(Backend):
                 o = json.loads(ln)
             except ValueError:
                 continue
+            if o.get("type") == "system" and o.get("subtype") == "init":
+                init = o
             if o.get("type") == "assistant":
                 stop = (o.get("message") or {}).get("stop_reason") or stop
             if o.get("type") == "result":
@@ -142,7 +144,8 @@ class ClaudeCodeVLM(Backend):
         if res is None:
             raise RuntimeError("claude: no result line in the output")
         meta = dict(stop_reason=res.get("stop_reason") or stop, usage=res.get("usage"), cost_usd=res.get("total_cost_usd"), duration_ms=res.get("duration_ms"),
-                    duration_api_ms=res.get("duration_api_ms"), num_turns=res.get("num_turns"), subtype=res.get("subtype"), is_error=res.get("is_error"), session_id=res.get("session_id"))
+                    duration_api_ms=res.get("duration_api_ms"), num_turns=res.get("num_turns"), subtype=res.get("subtype"), is_error=res.get("is_error"), session_id=res.get("session_id"),
+                    served_model=init.get("model"), served_models=sorted((res.get("modelUsage") or {}).keys()) or None, cli_version=init.get("claude_code_version"))        # the model id the CLI served, and the CLI's own version (stream-json system/init line)
         if res.get("is_error") or str(res.get("subtype", "success")) != "success":
             raise RuntimeError(f"claude error result: {res.get('subtype')}: {str(res.get('result'))[:500]}")
         if meta["stop_reason"] == "max_tokens":

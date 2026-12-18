@@ -1,6 +1,6 @@
 #!/bin/bash
-# One-shot Rutgers Box archive of the data made on the OLD physics (before the pin_cup fix of 2026-10-08;
-# docs/status/pin_cup_fix_2026-10-08.md, docs/status/stale_inventory_2026-10-08.md). User request 2026-10-08:
+# One-shot Rutgers Box archive of the data made on the OLD physics (before the pin_cup fix of 2026-10-08).
+# User request 2026-10-08:
 # "delete that old cache and data stuff or send it all to BOX storage" -> archive to Box, verify, THEN delete local bulk data.
 # Same bundle format and lock as scripts/box_backup_watcher.sh: tar | zstd | split 4 GB parts + .sha256 + file manifest,
 # rclone copy --checksum, rclone check --one-way; one rclone at a time (flock on the watcher's lock).

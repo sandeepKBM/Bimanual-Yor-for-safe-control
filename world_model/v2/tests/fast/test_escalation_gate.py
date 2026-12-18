@@ -14,7 +14,7 @@ from world_model.v2.proposer import escalate as ES
 from world_model.v2.proposer import mock as MK
 from world_model.v2.proposer import propose as PP
 
-TASK = "box"
+TASK = "pot"
 
 
 @pytest.fixture(autouse=True)

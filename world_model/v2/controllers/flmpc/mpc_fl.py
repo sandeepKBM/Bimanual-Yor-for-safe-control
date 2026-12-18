@@ -1,6 +1,6 @@
 """Feedback-linearized cooperative MPC (prototype).
 
-Motivation (see docs/design/mpc_formulation.md §5 + review 2026-09-08): the
+Motivation (review 2026-09-08): the
 torque-space MPC (mpc7) must LINEARIZE the nonlinear dynamics q̈=M(q)^-1(τ-c)
 over the horizon, and that linearization is only valid on the near horizon
 (open-loop response ~doubles every 40ms), so a long horizon injected 3.4-rad

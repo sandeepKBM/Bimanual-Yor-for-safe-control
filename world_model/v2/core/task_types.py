@@ -44,7 +44,7 @@ class TaskDef:
     kind: str                              # "tray" | "box" | "pot" | "pan" | "coffee_tray"
     backend: str                           # sim backend: "carry" | "pan" | "embodichain"
     world_ref: str = ""                    # "module:Class" of the carry world (lazy import via build_world)
-    world_kw: tuple = ()                   # ((field, value), ...) passed to the world class (box_behind: shelf=False)
+    world_kw: tuple = ()                   # ((field, value), ...) passed to the world class (box_stand: the stand scene sizes)
     n_cups: int = 0                        # tray: number of mugs (visible, ASSUMED)
     spec_ref: str = ""                     # "module:callable" building the ObjectSpec (contents set) -- see checks/admit.spec_for
     start_support: str = ""
@@ -78,7 +78,7 @@ class TaskDef:
     grasp: bool = False                    # the plan STARTS with the grasp step (the crate stands on its start support, the claws open); False = starts welded
     fixed_of: str | None = None            # a base task: the fixed-base task with the same object and hidden parameters (None = this task is itself fixed-base)
     seed_id: int | None = None             # integer that seeds this task's world draws (carry_cert.cell_seed, probe seeds); None = no seeded draws
-    sets: tuple = ()                       # named task sets this task belongs to ("proposer", "contents", "rule1", "grasp_search"; any string; core.tasks.in_set / task_set)
+    sets: tuple = ()                       # named task sets this task belongs to ("proposer", "rule1", "grasp_search"; any string; core.tasks.in_set / task_set)
 
     # step 3.4 fields
     prompt: tuple = ()                     # proposer prompt wording as data: ((key, value), ...); keys object_name, grasp, instruction, goal_text, support_aliases, base_block (core/task_load.py; read by proposer/prompt.py)

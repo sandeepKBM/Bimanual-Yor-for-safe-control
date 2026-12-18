@@ -17,10 +17,11 @@ from world_model.v2.core import tasks as TK                                     
 
 RGB = np.full((480, 640, 3), 90, np.uint8)
 L, R = CN.L, CN.R
-R1 = [list(s) for s in TK.task("tray6_behind").routes[0][1]]
+BC = "box_stand"
+R1 = [list(s) for s in TK.task(BC).routes[0][1]]
 
 
-def _edges(task, route_r=None, lift=0.05):
+def _edges(task, route_r=None, lift=0.03):
     td = TK.task(task)
     w = BH.rep_world(task)
     gx, gy = float(w.obj_xy[0] + td.goal_dxy[0]), float(w.obj_xy[1] + td.goal_dxy[1])
@@ -41,7 +42,7 @@ def _plan(tmp_path, task, name, recovery=None, **kw):
     return BH.make_plan(task, tmp_path / f"plan_{name}", backend="canned", canned=str(cf), rgb=RGB)
 
 
-def _run(meta, task, i=2, cmd=0.5, **kw):      # world 0 of the list is grasp-unreachable for box_behind (geometry draw); world 2 is the fixture world
+def _run(meta, task, i=2, cmd=0.5, **kw):      # world 0 of the list may be grasp-unreachable (geometry draw); world 2 is the fixture world
     return BH.run_world(dict(plan=str(pathlib.Path(meta["graph"]).parent / "plan.json"), task=task, i=i, cmd=cmd, **kw))
 
 
@@ -52,19 +53,19 @@ def test_prompt_and_deviations(tmp_path):
     text = BH.atom_actions_text()
     theirs = (pathlib.Path(__import__("world_model.v2.proposer.agentchord_probe.nero.shim", fromlist=["x"]).THEIR_SRC) / "embodichain/agents/prompts/atom_actions.txt").read_text().strip()
     assert text.startswith(theirs) and '"move_base":' in text and "def move_base(robot_name: str, route: list" in text
-    meta = _plan(tmp_path, "tray6_behind", "tray")
-    assert (tmp_path / "plan_tray" / "atom_actions.txt").read_text() == text
+    meta = _plan(tmp_path, BC, "stand")
+    assert (tmp_path / "plan_stand" / "atom_actions.txt").read_text() == text
     tp = meta["task_prompt"]
     assert BH.TURN_FACT in tp and json.dumps(R1) in tp and "counter2" in tp and "Known facts about the load:" in tp
     assert meta["behind"]["monitor_frame"] == "base" and any("move_base" in s for s in meta["setup_deviations"])
     # the model-facing request carries the new atom + the facts (what the gateway got)
-    rows = [json.loads(l) for l in open(tmp_path / "plan_tray" / "llm_log.jsonl")]
+    rows = [json.loads(l) for l in open(tmp_path / "plan_stand" / "llm_log.jsonl")]
     assert "move_base" in json.dumps(rows[0]["messages"]) and BH.TURN_FACT in json.dumps(rows[0]["messages"])
 
 
-@pytest.mark.parametrize("task", ["tray6_behind", "box_behind"])
-def test_canned_move_base_plan_runs_light_world(tmp_path, task):
-    meta = _plan(tmp_path, task, "ok", lift=(0.05 if task.startswith("tray") else 0.03))
+def test_canned_move_base_plan_runs_light_world(tmp_path):
+    task = BC
+    meta = _plan(tmp_path, task, "ok")
     r = _run(meta, task, cmd=0.5)
     assert r["outcome"] == "completed", (r.get("reason"), r.get("tb"))
     assert [e["status"] for e in r["edges"]] == ["executed"] * 4 and r["n_rejected"] == 0
@@ -76,8 +77,8 @@ def test_canned_move_base_plan_runs_light_world(tmp_path, task):
 
 
 def test_arm_mismatch_rejected(tmp_path):
-    meta = _plan(tmp_path, "tray6_behind", "mm", route_r=[["line", -0.4], ["turn", 180.0], ["line", 0.4]])
-    r = _run(meta, "tray6_behind")
+    meta = _plan(tmp_path, BC, "mm", route_r=[["line", -0.4], ["turn", 180.0], ["line", 0.4]])
+    r = _run(meta, BC)
     assert r["outcome"] == "plan_rejected" and r["reason"] == "rejected_arm_mismatch"
     assert r["n_edges_executed"] == 2 and r["base"]["n_base_edges"] == 0            # grasp + lift ran, the base edge did not
 
@@ -88,9 +89,9 @@ def test_monitor_abort_brakes_then_recovery(tmp_path, monkeypatch):
 
     def rec(g):
         return dict(task=g["task"], recovery_bindings=[dict(edge_id=g["edges"][2]["id"], failure_name="moved", monitors=[
-            dict(type="object_moved", objects=["tray"], threshold=0.02)], recovery=[dict(type="retry_failed_edge")], merge="target", repeat_until_success=False)])
-    meta = _plan(tmp_path, "tray6_behind", "mon", recovery=rec)
-    r = _run(meta, "tray6_behind", cmd=0.5)
+            dict(type="object_moved", objects=["box"], threshold=0.02)], recovery=[dict(type="retry_failed_edge")], merge="target", repeat_until_success=False)])
+    meta = _plan(tmp_path, BC, "mon", recovery=rec)
+    r = _run(meta, BC, cmd=0.5)
     fired = [e for e in r["edges"] if e.get("monitor")]
     assert fired and fired[0]["edge_id"].endswith("base") and fired[0]["status"] == "aborted_by_monitor"
     b0 = r["base_log"][0]
@@ -99,8 +100,7 @@ def test_monitor_abort_brakes_then_recovery(tmp_path, monkeypatch):
     assert r["n_recoveries_run"] >= 1 and r["outcome"] in ("budget", "completed", "graph_error")
 
 
-# ---- box_stand (two furniture stands)
-BC = "box_stand"
+# ---- box_stand: the full plan (grasp, lift, base, place, open, home)
 
 
 def _bc_plan(tmp_path, name):
@@ -122,8 +122,8 @@ def _bc_plan(tmp_path, name):
 
 
 def test_stand_task_mapping_and_prompt(tmp_path):
-    assert BC in BH.TASKS_BEHIND and BH.base_task(BC) == "box" and BH.base_task("tray6_behind") == "tray6" and BH.base_task("box_behind") == "box"
-    assert BH.goal_name(BC) == "counter2" and BH.goal_name("box_behind") == "counter2"
+    assert BC in BH.TASKS_BEHIND and BH.base_task(BC) == BC
+    assert BH.goal_name(BC) == "counter2"
     BH.install()
     text, facts = BH.task_prompt(BC)
     w = BH.rep_world(BC)
@@ -132,19 +132,6 @@ def test_stand_task_mapping_and_prompt(tmp_path):
     sp = PRM.task_spec(BC, w)
     assert f"x = {sp['goal_xy'][0]:.2f} m" in text and f"x = {sp['start_xy'][0]:.2f} m" in text and f"z = {sp['goal_top']:.2f} m" in text      # the numbers our proposer's prompt gets
     assert "contents_kg" not in text and "truth" not in text.lower()
-
-
-PROMPT_SHA256 = {
-    "tray6_behind": "f59c508beb1ed31498055b50ff22f87cad1b4669f0a14596b52e8cc25e7df37e",
-    "box_behind": "525eb029ceac7a815d62650a746cbe702d880943475fe29c9a8283422421198f"
-}
-
-
-def test_behind_prompts_unchanged_for_tray_and_box():
-    import hashlib
-    BH.install(1.0)          # the hashes were taken at the default cap; the cap numbers (box_of(1.0)) are in the text
-    got = {t: hashlib.sha256(BH.task_prompt(t)[0].encode()).hexdigest() for t in ("tray6_behind", "box_behind")}
-    assert got == PROMPT_SHA256          # computed at 2d2d92e
 
 
 def test_stand_canned_plan_runs_world(tmp_path):

@@ -68,6 +68,7 @@ def set_task(name):
 
 WORLDS_BY_TASK = {                                   # ASSUMED: task -> the drawn worlds whose crate, grasp and contents the jobs drive (the first seven that have a hold pose at the scene's base pose: world 4 has none)
     "box_stand": (0, 1, 2, 3, 5, 6, 7),
+    "box_shelf": (0, 2, 7, 10, 11, 13, 16),          # ASSUMED (2026-12-15, v2): the first seven drawn worlds that (1) have a hold pose at the scene's base pose, (2) pass the loaded sweep at 5 mm on the nominal carry route and (3) have an IK-reachable lift (path_unreachable = 0 in the lift-only check); world 9 drops (lift_unreachable), world 16 joins. base_end_error_shelf_t6s4_v2_2026-12-15/selection/world_scan.jsonl
 }
 CELLS = ((0.05, 0, 0), (0, 0, 5), (0, 0, -5))        # ASSUMED: pre-grasp base offsets (dx_m, dy_m, dyaw_deg) of the families C / C_open
 
@@ -281,7 +282,7 @@ def loaded_jobs(families, cmds, g_sample=None, r_sample=None) -> list:
     from world_model.v2.core import tasks as TK
     out = []
     LW = loaded_worlds()
-    mk = lambda fam, tag, wc, route, cell, ix, v, stops: dict(job_id=f"L{fam}-{tag}-{v}", family=fam, world=wc[0], wcell=list(wc[1]), cell=cell, route=route, arms="loaded", pose_ix=ix, open=True, stops=stops, variant=v,
+    mk = lambda fam, tag, wc, route, cell, ix, v, stops: dict(job_id=f"L{fam}-{tag}-w{wc[0]:02d}-{v}" if fam != "T" else f"L{fam}-{tag}-{v}", family=fam, world=wc[0], wcell=list(wc[1]), cell=cell, route=route, arms="loaded", pose_ix=ix, open=True, stops=stops, variant=v,
                                                               cmds=list(cmds), task=TASK)
     if "T" in families:
         rt = [list(x) for x in TK.task(TASK).routes[0][1]]
@@ -333,11 +334,11 @@ def jobs(families=FAMILIES, arms=ARMS, cmds=CMDS, g_sample=None, r_sample=None) 
         elif fam == "G":
             for j, cell in enumerate(grid_offsets()):
                 for a in (x for x in arms if x in ARMS):
-                    out.append(dict(job_id=f"G-{j:04d}-{a}", family="G", world=base_move_worlds(TASK)[j % len(base_move_worlds(TASK))], cell=list(cell), route=None, arms=a, pose_ix=j, open=True, stops=False, cmds=list(cmds), task=TASK))
+                    out.append(dict(job_id=f"G-{j:04d}-w{base_move_worlds(TASK)[j % len(base_move_worlds(TASK))]:02d}-{a}", family="G", world=base_move_worlds(TASK)[j % len(base_move_worlds(TASK))], cell=list(cell), route=None, arms=a, pose_ix=j, open=True, stops=False, cmds=list(cmds), task=TASK))
         else:
             for j, r in enumerate(random_routes()):
                 for a in (x for x in arms if x in ARMS):
-                    out.append(dict(job_id=f"R-{j:03d}-{a}", family="R", world=base_move_worlds(TASK)[j % len(base_move_worlds(TASK))], cell=None, route=[list(s) for s in r], arms=a, pose_ix=j, open=True, stops=False, cmds=list(cmds), task=TASK))
+                    out.append(dict(job_id=f"R-{j:03d}-w{base_move_worlds(TASK)[j % len(base_move_worlds(TASK))]:02d}-{a}", family="R", world=base_move_worlds(TASK)[j % len(base_move_worlds(TASK))], cell=None, route=[list(s) for s in r], arms=a, pose_ix=j, open=True, stops=False, cmds=list(cmds), task=TASK))
     if "loaded" in arms:
         out = loaded_jobs(families, cmds, g_sample, r_sample) + out
     return out
@@ -362,7 +363,7 @@ def _route_stats(routes) -> dict:
                 turn_deg_max=max((abs(float(v)) for r in routes for k, v in r if k == "turn"), default=0.0))
 
 
-REFUSED_STATUSES = ("sweep_refused", "range_refused", "approach_refused")     # approach_refused: only in stored records of the deleted pregrasp poses
+REFUSED_STATUSES = ("sweep_refused", "range_refused", "approach_refused", "lift_unreachable")     # approach_refused: only in stored records of the deleted pregrasp poses
 
 
 def aggregate(records, card_dir=None) -> tuple:
@@ -382,7 +383,7 @@ def aggregate(records, card_dir=None) -> tuple:
             n_ref_ = sum(1 for r in allr if r.get("status") in REFUSED_STATUSES)
             drops = dict(n_total=len(allr), n_error=n_err_, n_refused=n_ref_)          # a dropped drive is never silent: any error / refusal makes the key invalid
             e = dict(n=len(R), valid=bool(R) and set(U) <= OK_KINDS and not (n_err_ or n_ref_), counts=drops, U_kinds=U, n_hover=sum(1 for r in R if "wheel_liftoff" in r["U_kinds"]), n_sweep_refused=cnt("sweep_refused"), n_range_refused=cnt("range_refused"), n_error=cnt("error"),
-                     n_approach_refused=cnt("approach_refused"))
+                     n_approach_refused=cnt("approach_refused"), n_lift_unreachable=cnt("lift_unreachable"))
             if arms == "loaded":                                                  # population = the drives the checker admits (owner 11-21): not_admitted jobs were not driven
                 NA = [r for r in allr if r.get("status") == "not_admitted"]
                 vcount = lambda rr: {v: n for v in LOADED_VARIANTS for n in [sum(1 for r in rr if r.get("variant") == v)] if n}
@@ -398,8 +399,8 @@ def aggregate(records, card_dir=None) -> tuple:
             if pdv is not None:
                 e["path_dev"] = pdv
             lx = sorted({r["lift_extra_m"] for r in R if r.get("lift_extra_m") is not None})
-            if arms == "loaded" and lx:
-                e["inputs"] = dict(task=TASK, lift_extra_m=lx[0] if len(lx) == 1 else lx, tag="ASSUMED (USER 11-23 approved layout T7CY3): the carry is driven at zc + lift_extra_m")
+            e["inputs"] = dict(task=TASK, worlds=list(WORLDS_BY_TASK.get(TASK, ())), worlds_in_records=sorted({int(r["world"]) for r in allr}),         # the drawn-world list the jobs used (ASSUMED, WORLDS_BY_TASK)
+                               **(dict(lift_extra_m=lx[0] if len(lx) == 1 else lx, tag="ASSUMED (USER 11-23 approved layout T7CY3): the carry is driven at zc + lift_extra_m") if arms == "loaded" and lx else {}))
             per[key_of(arms, cmd)] = e
             # ---- unloaded card entry: ALL driven runs kept (as G0b); stop fields from the stops of the runs that had them
             if R and arms != "loaded":                                            # the loaded drive has its own keys; the UNLOADED card stays unloaded
@@ -510,12 +511,9 @@ def _setup(job) -> dict:
 
 
 def _lift_zc(world) -> float:
-    """lift height of the carry plan, MODEL, for a point world: max(goal support top, start top) + CLEAR_M[box] - start top (truth backend).  Computed here,
-    not by calling the planner (that plans the whole route, which fails from the compiled start pose; the lift does not depend on it)."""
-    sup = BSW.supports(world)
-    gs = float(sup[TK.task(TASK).goal_support]["top"])
-    t0 = float(sup["counter"]["top"])
-    return max(gs, t0) + float(CLEAR_M["box"]) - t0
+    """lift height of the carry plan INCLUDING the task's extra lift (backends/lift_reach.lift_height, the one function the admission row uses too)."""
+    from world_model.v2.backends import lift_reach as LR
+    return LR.lift_height(world, TASK, float(CLEAR_M[TK.task(TASK).kind]))
 
 
 def _setup_loaded(job, w_scene) -> dict:
@@ -529,7 +527,7 @@ def _setup_loaded(job, w_scene) -> dict:
     if errs:
         return dict(S, status="range_refused", why="; ".join(errs))
     S["lift_extra_m"] = float(TK.task(TASK).lift_extra_m or 0.0)                  # the task's own plan lift above zc
-    S["zc"] = _lift_zc(world) + S["lift_extra_m"]
+    S["zc"] = _lift_zc(world)
     be = BR.default_backend()
     p0 = be.start_pose(world)
     p0 = (p0[0] + OPEN_DPOSE[0], p0[1] + OPEN_DPOSE[1], p0[2])
@@ -547,7 +545,7 @@ def _contents_spec(world):
     """ObjectSpec of the variant as a POINT (c, c) with the sim block's COM (contents_xy, wall + half height) = the one the checker's rows evaluate."""
     from world_model.v2.backends.carry import probe as PR_
     com = (float(world.contents_xy[0]), float(world.contents_xy[1]), float(world.wall_t) + float(world.contents_half[2]))
-    return PR_.interval_spec("box", float(world.contents_kg), float(world.contents_kg), com=com, world=world)
+    return PR_.interval_spec(TASK, float(world.contents_kg), float(world.contents_kg), com=com, world=world)
 
 
 def admission(world, zc=None, cmd=None) -> dict | None:
@@ -674,8 +672,12 @@ def run_one(job, cmd, setup=None) -> dict:
         state["tilt"] = max(state["tilt"], base_tilt_deg(R0, e.d.xmat[body].reshape(3, 3)))
     ep.step_hooks.append(hook)
     pre = [("move", [0.0, 0.0, S["zc"]], CR.move_time(S["zc"], CR.E.A_NOM)), ("hold", 0.5)] if loaded else ([("jpath", S["jpath"][0], S["jpath"][1])] if S["jpath"] is not None else [])
-    phases = pre + [("base_move", dict(route=[[k, v] for k, v in route], box=BX.as_dict(BX.box_of(cmd))))]
+    phases = [("base_move", dict(route=[[k, v] for k, v in route], box=BX.as_dict(BX.box_of(cmd))))]
     branch = _stop_branch(state, cmd) if job["stops"] else None
+    EX.run_phases(ep, pre)                                      # the lift (and the hold), run alone: the lift's IK path is checked before the drive
+    if loaded and int(ep.track.get("path_unreachable", 0)) > 0:    # 2026-12-15: world 9 of box_shelf: the right arm's lift path reached a joint limit (margin 0), the IK reference jumped 0.34 rad in one 10 ms waypoint and the claw Fz hit 39 N > F_cap 25 N before the base moved
+        return dict(base, status="lift_unreachable", variant=job["variant"], contents_kg=S["contents_kg"], contents_xy=S["contents_xy"],
+                    why=f"lift path IK unreachable ({int(ep.track['path_unreachable'])} move(s)); smallest joint-limit margin {ep.track.get('path_q_margin_min'):.4f} rad, IK miss {ep.track.get('path_ik_err_max'):.4f} m (MODEL: carry._add_path, not in U)")
     EX.run_phases(ep, phases, branch)
     r = ep.base_log[-1]
     end = [float(a) for a in r["end"]]
@@ -861,7 +863,7 @@ def print_table(end, unl):
     print("key        valid   n  n_ref  dx_mm   dy_mm   dyaw_deg  U_kinds")
     for k, e in end["per"].items():
         b = e.get("box")
-        nref = sum(sum(v.values()) for v in (e["n_sweep_refused"], e["n_range_refused"]))
+        nref = int(e["counts"]["n_refused"])                       # every kind aggregate() counts (sweep, range, approach, lift_unreachable)
         print(f"{k:10s} {str(e['valid']):5s} {e['n']:4d} {nref:4d}  " + (f"{1e3 * b['dx_m'][1]:6.2f}  {1e3 * b['dy_m'][1]:6.2f}  {b['dyaw_deg'][1]:7.3f}" if b else "   -       -        -") + f"  {e['U_kinds']}  err={sum(e['n_error'].values())}")
     pc = end["position_check"]
     print(f"position_check n_pairs={pc['n_pairs']} max_abs_diff={pc['max_abs_diff']}")

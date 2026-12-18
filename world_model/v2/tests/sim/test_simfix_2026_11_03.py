@@ -127,7 +127,7 @@ def test_one_success_rule_goal_and_pre_hold():
     from world_model.v2.backends import goal as GL
     from world_model.v2.checks import outcome as OC
     from world_model.v2.checks.row import Row
-    g = GL.Goal("box", tuple(GL.GoalTerm(q, b) for q, b in __import__("world_model.v2.core.tasks", fromlist=["x"]).task("box").goal_terms))
+    g = GL.Goal("box_stand", tuple(GL.GoalTerm(q, b) for q, b in __import__("world_model.v2.core.tasks", fromlist=["x"]).task("box_stand").goal_terms))
     def goal(xy, z, tilt=0.0):
         now = dict(xy_err=xy, z_err=z, obj_tilt_deg=tilt)
         return GL.check_goal(g, GL.StepState(0.0, now, now))

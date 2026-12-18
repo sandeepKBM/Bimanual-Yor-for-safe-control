@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
-# ---- Theta: (lo, hi, label).  Raised to the user 11-01 (demos_2026-11-01.md sec. 3); USER said "get that running" 11-01.
+# ---- Theta: (lo, hi, label).  Raised to the user 11-01; USER said "get that running" 11-01.
 THETA = {
     "dx": (-0.015, 0.015, "ASSUMED (prior box, unchanged)"),
     "dy": (-0.015, 0.015, "ASSUMED (prior box, unchanged)"),

@@ -29,11 +29,11 @@ def test_winkler_and_conformal():
 
 def test_score_and_mock_roundtrip(tmp_path, capsys):
     recs = []
-    for i, task in enumerate(["tray2", "tray2", "tray2", "tray2", "box", "box"]):
+    for i, task in enumerate(["box_stand"] * 6):
         t = 1.0 + 0.3 * i
         recs.append(dict(id=f"r{i}", task=task, view="torso", image="", facts="f", contents_def="c",
-                         truth=dict(total_mass_kg=t, contents_kg=0.5 * t, total_fill_ml=None if task == "box" else 100.0),
-                         prior=dict(total_mass_kg=[0.5, 5.0], contents_kg=[0.1, 4.0], total_fill_ml=None if task == "box" else [0, 500])))
+                         truth=dict(total_mass_kg=t, contents_kg=0.5 * t, total_fill_ml=None),
+                         prior=dict(total_mass_kg=[0.5, 5.0], contents_kg=[0.1, 4.0], total_fill_ml=None)))
     rp = tmp_path / "rec.jsonl"; rp.write_text("\n".join(map(json.dumps, recs)))
     ap = tmp_path / "ans.jsonl"
     CE.main(["ask", "--mock", "--records", str(rp), "--out", str(ap)])
@@ -47,19 +47,14 @@ def test_score_and_mock_roundtrip(tmp_path, capsys):
 
 def test_render_tiny(tmp_path):
     pytest.importorskip("mujoco")
-    CE.main(["render", "--n-per-task", "1", "--tasks", "box", "--out", str(tmp_path)])
+    CE.main(["render", "--n-per-task", "1", "--tasks", "box_stand", "--out", str(tmp_path)])
     r = [json.loads(l) for l in open(tmp_path / "records.jsonl")]
     assert len(r) == 2 and (tmp_path / "img").exists()
     assert r[0]["truth"]["total_mass_kg"] > 0.75
 
 
-def test_compose_v2_invisible_fill_is_full_range_and_box_product():
+def test_compose_v2_box_product():
     from world_model.v2.proposer.vlm import contents_eval as CE
-    o = CE.compose_v2("tray4", {"n_mugs": 4, "fill_visible": False, "fill_frac": [0.2, 0.3]})
-    assert o["total_fill_ml"] == [0.0, 1000.0]                       # not visible -> 0..capacity, whatever fill_frac says
-    assert abs(o["total_mass_kg"][0] - 1.5) < 1e-9 and abs(o["total_mass_kg"][1] - 2.5) < 1e-9
-    o = CE.compose_v2("tray2", {"n_mugs": 2, "fill_visible": True, "fill_frac": [0.5, 0.25]})
-    assert abs(o["total_fill_ml"][0] - 125.0) < 1e-9 and abs(o["total_fill_ml"][1] - 250.0) < 1e-9
-    o = CE.compose_v2("box", {"n_items": [6, 12], "item_mass_kg": [0.4, 0.3]})
+    o = CE.compose_v2("box_stand", {"n_items": [6, 12], "item_mass_kg": [0.4, 0.3]})
     assert abs(o["contents_kg"][0] - 1.8) < 1e-9 and abs(o["contents_kg"][1] - 4.8) < 1e-9
-    assert CE.compose_v2("box", {"n_items": "many"}) is None
+    assert CE.compose_v2("box_stand", {"n_items": "many"}) is None

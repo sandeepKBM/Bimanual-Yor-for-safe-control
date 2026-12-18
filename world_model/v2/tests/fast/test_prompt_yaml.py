@@ -5,16 +5,10 @@ from world_model.v2.core import task_load as TL
 from world_model.v2.core import tasks as TK
 from world_model.v2.proposer import prompt as PR
 
-CARRY = ("box", "tray2", "tray4", "tray6", "pot", "tray6_behind", "box_behind", "box_stand")
+CARRY = ("pot", "box_stand")
 OK = "kind: box\nbackend: carry\n"
 GOALS = {
-    "box": "Put the closed crate (it holds hidden contents) from the counter in front of the robot onto the wall shelf above the counter, and let go.",
-    "tray2": "Move the serving tray with 2 mugs of coffee (the fill of each mug is hidden) 10 cm toward the robot on the counter in front of it, set it down, and let go. Do not spill.",
-    "tray4": "Move the serving tray with 4 mugs of coffee (the fill of each mug is hidden) 10 cm toward the robot on the counter in front of it, set it down, and let go. Do not spill.",
-    "tray6": "Move the serving tray with 6 mugs of coffee (the fill of each mug is hidden) 10 cm toward the robot on the counter in front of it, set it down, and let go. Do not spill.",
     "pot": "Move the covered pot (it holds hidden contents; the lid is loose) 10 cm toward the robot on the counter in front of it, set it down, and let go. Do not let the lid slide off.",
-    "box_behind": "Put the closed crate (it holds hidden contents) from the counter in front of the robot onto the second counter behind the robot, and let go.",
-    "tray6_behind": "Put the serving tray with 6 mugs of coffee (the fill of each mug is hidden) from the counter in front of the robot onto the second counter behind the robot, and let go. Do not spill.",
     "box_stand": "Put the closed cardboard box (it holds hidden contents) from the stand in front of the robot onto the second stand behind the robot, and let go.",
 }
 
@@ -73,4 +67,3 @@ def test_geometry_gate_needs_goal_text():
 
 def test_support_aliases_per_task():
     assert PR.support_aliases("box_stand") == [("counter", "start_support"), ("counter2", "goal_support")]
-    assert PR.support_aliases("box_behind") == [("counter", "start_support"), ("counter2", "goal_support")]

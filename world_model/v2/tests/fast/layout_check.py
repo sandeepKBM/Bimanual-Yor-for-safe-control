@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import subprocess
 import sys
@@ -52,6 +53,28 @@ def check() -> tuple[list[str], list[str]]:
     base = set(read_baseline())
     new = [f for f in files if not allowed(f) and f not in base]
     stale = sorted(base - set(files))
+    return new, stale
+
+
+def is_short_lived(rel_repo: str) -> bool:
+    """True when a repo-relative path is a short-lived doc by name (rules key short_lived_docs)."""
+    sl = rules()["short_lived_docs"]
+    if not rel_repo.startswith(sl["dir"]):
+        return False
+    name = rel_repo.rsplit("/", 1)[-1]
+    return any(fnmatch.fnmatch(name, g) for g in sl["globs"])
+
+
+def short_lived_check() -> tuple[list[str], list[str]]:
+    """(new, stale): files under short_lived_docs.dir matching a glob and not in its baseline; baseline files that are gone.
+    Short-lived files belong in `cdx-agent --ephemeral path`; the baseline may only shrink."""
+    sl = rules()["short_lived_docs"]
+    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--cached", "--others", "--exclude-standard", "-z",
+                          "--", sl["dir"]], check=True, capture_output=True).stdout.decode()
+    files = {p for p in out.split("\0") if p}
+    base = set(sl["baseline"])
+    new = sorted(f for f in files if is_short_lived(f) and f not in base)
+    stale = sorted(base - files)
     return new, stale
 
 

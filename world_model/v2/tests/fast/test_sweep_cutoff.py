@@ -48,7 +48,7 @@ def test_capped_pair_cannot_flip_ok():
 def test_early_return_is_a_lower_bound_for_arm_pairs():
     """clearance._dist skips GJK only when |origin_a - origin_b| - ra - rb > dmax (each hull lies within its radius of its geom origin); arm-vs-arm
     pairs, whose hull means sit up to 0.098 m off their origins, get the true distance (safety-math review 2026-12-03)."""
-    m = BSW._episode(BSW.world_default("box_behind")).m
+    m = BSW._episode(BSW.world_default("box_stand")).m
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
     names = [m.geom(g).name for g in range(m.ngeom)]

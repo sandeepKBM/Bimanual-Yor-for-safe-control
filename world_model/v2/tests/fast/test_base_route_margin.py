@@ -43,15 +43,17 @@ def test_pre_margin_read_from_card(tmp_path):
     card = _card(tmp_path, {"tucked/0.25": dict(covered=COV, path_dev=PD), "tucked/0.5": dict(covered=COV, path_dev=dict(PD, dev_max_m=0.05))})
     be = Backend()
     info = BR.check_pre(None, _wp("tucked", 0.5), backend=be, card_path=card)
-    assert info["tracking_margin_m"] == 0.05 and info["tracking_margin_tag"].startswith("MEASURED ") and "tucked/0.5" in info["tracking_margin_tag"] and info["tracking_margin_src"] == card
-    assert be.calls[0]["clearance_min"] == pytest.approx(0.005 + 0.05)                    # the margin enters the sweep threshold
-    assert BR.check_pre(None, _wp("tucked", 0.25), backend=Backend(), card_path=card)["tracking_margin_m"] == 0.02
+    # USER 2026-12-15 (STELA-style): the card is READ (key tucked/0.5: 0.05 m, recorded in the tag) but the plan clearance is CLEARANCE_MIN only
+    assert info["tracking_margin_m"] == 0.0 and BR.BASE_DRIVE_RULE in info["tracking_margin_tag"] and "0.0500" in info["tracking_margin_tag"] and info["tracking_margin_src"] == card
+    assert be.calls[0]["clearance_min"] == pytest.approx(0.005)                           # no drift in the sweep threshold
+    assert "0.0200" in BR.check_pre(None, _wp("tucked", 0.25), backend=Backend(), card_path=card)["tracking_margin_tag"]
 
 
 def test_pre_margin_refuses_when_sweep_inside_margin(tmp_path):
     card = _card(tmp_path, {"tucked/0.25": dict(covered=COV, path_dev=PD)})
+    BR.check_pre(None, _wp(), backend=Backend(min_dist=0.02), card_path=card)             # 20 mm >= 5 mm: the card drift (20 mm) is not added (USER 2026-12-15)
     with pytest.raises(PlanRefused) as e:
-        BR.check_pre(None, _wp(), backend=Backend(min_dist=0.02), card_path=card)         # 20 mm < 5 mm + 20 mm
+        BR.check_pre(None, _wp(), backend=Backend(min_dist=0.004), card_path=card)        # 4 mm < 5 mm
     assert e.value.info["reason"] == "base_sweep_pre"
 
 
@@ -97,7 +99,7 @@ def test_carry_margin_fails_closed(tmp_path, kw, frag):
 
 def test_carry_margin_missing_key_or_card(tmp_path):
     assert BR.carry_tracking_margin(0.5, "box_stand", ROUTE, _loaded_card(tmp_path))[0] is None            # command not measured
-    assert BR.carry_tracking_margin(0.25, "tray6_behind", ROUTE, _loaded_card(tmp_path))[0] is None             # other task
+    assert BR.carry_tracking_margin(0.25, "pot", ROUTE, _loaded_card(tmp_path))[0] is None             # other task
     assert BR.carry_tracking_margin(0.25, "box_stand", ROUTE, str(tmp_path / "nope.json"))[0] is None
     assert BR.carry_tracking_margin(0.25, "box_stand", ROUTE, _card(tmp_path, {"tucked/0.25": dict(path_dev=PD)}))[0] is None   # a pre-grasp key does not serve the loaded drive
 
@@ -116,8 +118,9 @@ def test_continuation_uses_loaded_margin(tmp_path):
     card = _loaded_card(tmp_path)
     be = Backend(min_dist=1.0)
     r = BR.check_continuation(None, Geo(), "s0", (0.0, 0.0, 0.0), ROUTE, backend=be, card_path=card)
-    assert r["ok"] and r["tracking_margin_m"] == 0.02 and be.calls[0]["clearance_min"] == pytest.approx(0.005 + 0.02) and r["tracking_margin_tag"].startswith("MEASURED ")
-    assert not BR.check_continuation(None, Geo(), "s0", (0.0, 0.0, 0.0), ROUTE, backend=Backend(min_dist=0.02), card_path=card)["ok"]      # inside 5 mm + 20 mm
+    assert r["ok"] and r["tracking_margin_m"] == 0.0 and be.calls[0]["clearance_min"] == pytest.approx(0.005) and BR.BASE_DRIVE_RULE in r["tracking_margin_tag"]      # USER 2026-12-15: the card drift (20 mm) is not added
+    assert BR.check_continuation(None, Geo(), "s0", (0.0, 0.0, 0.0), ROUTE, backend=Backend(min_dist=0.02), card_path=card)["ok"]            # 20 mm >= 5 mm
+    assert not BR.check_continuation(None, Geo(), "s0", (0.0, 0.0, 0.0), ROUTE, backend=Backend(min_dist=0.004), card_path=card)["ok"]     # 4 mm < 5 mm
 
 
 def test_continuation_fails_closed(tmp_path):

@@ -77,7 +77,9 @@ def test_a_set_with_a_wide_yaw_goes_through_the_consumers():
 def test_replay_of_the_study_records_no_yaw_truth_outside_the_interval():
     from world_model.v2.backends import geom_probe_run as GPR
     from world_model.v2.runs.carry import geom_loop as GL
+    from world_model.v2.core import tasks as TK
     recs = [json.load(open(p)) for p in sorted(glob.glob(str(STUDY / "runs" / "*.json")))]
+    recs = [r for r in recs if r["task"] in TK.TASKS]                 # the stored study also holds records of tasks that no longer exist
     tabs = {}
     for nz in ("clean", "zed2i_lab"):
         for task in sorted({r["task"] for r in recs}):
@@ -101,5 +103,5 @@ def test_replay_of_the_study_records_no_yaw_truth_outside_the_interval():
             out_linear[key] += not (lin.interval.lo - 1e-9 <= rec["truth"] <= lin.interval.hi + 1e-9)
             out_fold[key] += not (fold.interval.lo - 1e-9 <= rec["truth"] <= fold.interval.hi + 1e-9)
     print("\nyaw truth outside the reading interval (linear -> folded), by (noise, kind), n yaw readings:", {k: (out_linear[k], out_fold[k], n[k]) for k in sorted(n)})
-    assert sum(n.values()) > 1000 and sum(out_linear.values()) > 0
+    assert sum(n.values()) > 500 and sum(out_linear.values()) > 0                  # 736 yaw readings of the remaining study tasks (pot)
     assert sum(out_fold.values()) == 0, dict(out_fold)

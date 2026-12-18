@@ -21,8 +21,11 @@ def planner_order(task, planners=None) -> tuple:
     return order
 
 
+FAILURE_INFO_KEYS = ("refused_info", "workers", "parts_done", "detail")   # JSON-safe failure information kept whole (backends/failure_record.py reads it); every other non-scalar is dropped
+
+
 def _info(e):
-    return {k: v for k, v in (getattr(e, "info", None) or {}).items() if isinstance(v, (str, int, float, bool, type(None)))}
+    return {k: v for k, v in (getattr(e, "info", None) or {}).items() if isinstance(v, (str, int, float, bool, type(None))) or k in FAILURE_INFO_KEYS}
 
 
 def plan_with(task, goals, *, ws=None, sim=None, theta=None, opts=None, planners=None, make=None):

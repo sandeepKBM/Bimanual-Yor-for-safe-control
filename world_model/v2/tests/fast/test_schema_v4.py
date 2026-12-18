@@ -153,7 +153,7 @@ def test_mock_v4_oracle_backend_and_candidate_ids_from_the_stub_tools():
     tools["placements"] = lambda a: dict(candidates=[dict(id="rg_other")], best="rg_other")      # the fixture follows the tool map, not constants
     assert S4.validate_v4(M4.oracle_reply(TASK, tools), TASK).steps[1].target.region == "rg_other"
     with pytest.raises(ValueError):
-        M4.oracle_reply("tray6")
+        M4.oracle_reply("tray0")
 
 
 def test_prompt_v4_is_deterministic_and_reads_the_contract():

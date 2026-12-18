@@ -367,7 +367,7 @@ def _gw(gs=None):
 def test_compile_set_mode_refuses_non_base_task():
     from world_model.v2.proposer import compile as PC
     with pytest.raises(S.PlanRejected) as e:
-        PC.compile_plan(MK.fixture_plan_v3("box") | {"status": "ok"}, "box", world=_FakeSet(_gs_priors()), build=False)
+        PC.compile_plan(MK.fixture_plan_v3("pot") | {"status": "ok"}, "pot", world=_FakeSet(_gs_priors()), build=False)
     assert e.value.stage == "compile" and "set world" in e.value.reasons[0]
 
 
@@ -396,7 +396,7 @@ def test_compile_set_mode_on_real_set():
         fix = copy.deepcopy(plan)
         at = next(i for i, st in enumerate(fix["steps"]) if st["skill"] == "place")
         fix["steps"].insert(at, dict(skill="move", args=dict(dx=round(gx - ex, 4), dy=round(gy - ey, 4), dz=0.0), why="to the goal of this set"))
-        fix["recoveries"] = {str(k): fix["recoveries"][str(min(k, at))] for k in range(at + 2)}        # the inserted move and the place behind it both hold
+        fix["recoveries"] = {str(k): fix["recoveries"][str(k if k < at else k - 1)] for k in range(at + 2)}        # the inserted move takes the recovery of the base_move before it (one carry part, one recovery); the place keeps its own
         cp = PC.compile_plan(fix, TASK, world=gw, build=False, cmd=0.25)
         assert BR._BACKEND_OVERRIDE is GW
         bad = copy.deepcopy(plan)
@@ -444,3 +444,35 @@ from world_model.v2.stack.tests.synthetic_card import synthetic_loaded_card_modu
 def _synthetic_loaded_card(synthetic_loaded_card_module):
     """step 5: BASE_END_ERROR_CARD is None until re-measured; stand-in card (test data, not a measurement): margin 0, tagged SYNTHETIC TEST FIXTURE (stack/tests/synthetic_card.py)."""
     return synthetic_loaded_card_module
+
+
+def test_compile_set_mode_refuses_two_recoveries_in_one_carry_part():
+    """the S6 smoke world 2 shape: the base_move and the move after the grasp are ONE HPP part (P2) and name different recoveries -> PlanRejected("compile") before HPP, naming the steps; the same
+    plan with one recovery for both compiles (build=False), and so does the scripted oracle plan."""
+    from world_model.v2.backends import geom_world as GW
+    from world_model.v2.backends import base_route as BR
+    from world_model.v2.proposer import compile as PC
+    gs = _gs_set()
+    gw = _gw(gs)
+    plan = PR.canonical_plan(_plan_for(gs), gs, "box_stand")
+    with BR.use_backend(GW):
+        with pytest.raises(S.PlanRejected) as e0:
+            PC.compile_plan(plan, TASK, world=gw, build=False, cmd=0.25)
+        ex, ey, gx, gy = (float(v) for v in re.search(r"ends at world xy \((-?[\d.]+), (-?[\d.]+)\), .*from the goal \((-?[\d.]+), (-?[\d.]+)\)", e0.value.reasons[0]).groups())
+        fix = copy.deepcopy(plan)
+        at = next(i for i, st in enumerate(fix["steps"]) if st["skill"] == "place")
+        fix["steps"].insert(at, dict(skill="move", args=dict(dx=round(gx - ex, 4), dy=round(gy - ey, 4), dz=0.0), why="to the goal of this set"))
+        fix["recoveries"] = {str(k): fix["recoveries"][str(k if k < at else k - 1)] for k in range(at + 2)}      # the move takes the base_move's recovery (one carry part)
+        PC.compile_plan(fix, TASK, world=gw, build=False, cmd=0.25)                      # one recovery per part: passes
+        part = [i for i, st in enumerate(fix["steps"]) if st["skill"] in ("base_move", "move") and i > 0]
+        assert len(part) >= 2
+        bad = copy.deepcopy(fix)
+        bad["recoveries"][str(part[0])] = [dict(skill="retrace", args={})]
+        bad["recoveries"][str(part[1])] = [dict(skill="set_down", args={})]
+        with pytest.raises(S.PlanRejected) as e1:
+            PC.compile_plan(bad, TASK, world=gw, build=False, cmd=0.25)
+        msg = " ".join(e1.value.reasons)
+        assert e1.value.stage == "compile" and "carry part P2" in msg and f"steps[{part[0]}]" in msg and f"steps[{part[1]}]" in msg and "reason=recovery_per_part" in msg, e1.value.reasons
+        with pytest.raises(S.PlanRejected) as e2:                                         # also when no base command is given: the base-level search is not asked for a plan that cannot run
+            PC.compile_plan(bad, TASK, world=gw, build=False)
+        assert e2.value.stage == "compile" and "reason=recovery_per_part" in " ".join(e2.value.reasons)

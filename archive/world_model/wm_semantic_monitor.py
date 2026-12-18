@@ -5,7 +5,7 @@ REAL trained-WM failure monitor -- drop-in replacement for
 same `SemanticSafety` Protocol (`reset()`/`assess(obs) -> SemanticVerdict`)
 structurally (duck-typed; eval/ is only ever imported here, never edited).
 
-Pipeline, matching docs/design/state_spaces.md's S3 restriction (image +
+Pipeline, matching the S3 restriction (image +
 proprio(26D) + action ONLY, never object pose / ground-truth spill flags):
 
   1. Render the ZED workspace camera (`zed_cam`) from `obs.model`/`obs.data`

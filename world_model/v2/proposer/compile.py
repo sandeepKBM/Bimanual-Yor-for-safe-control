@@ -34,6 +34,7 @@ import numpy as np
 
 from world_model.v2.backends import base_route as BR
 from world_model.v2.core.types import PlanRefused
+from world_model.v2.planners import hpp_recovery as HR
 from world_model.v2.planners import waypoint_plan as WP
 from world_model.v2.proposer import prompt as PR
 from world_model.v2.proposer import schema as S
@@ -128,6 +129,31 @@ def _abs_rot(hw, a):
 
 def _reject(reasons):
     raise S.PlanRejected("compile", reasons)
+
+
+PART_MEANS = dict(P1="the lift step", P2="the move and base_move steps after the grasp", P3="the place step")
+
+
+def recovery_part_errors(steps):
+    """set mode (HPP plans per carry part and stores ONE recovery per part, runs/carry/hpp_carry.recovery_backups): one reason per carry part whose steps name different recovery skills, each
+    naming the steps, the part, the recoveries and what to change; [] = none.  Same rule, same part map (planners/hpp_recovery.recovery_conflicts) as the run-phase refusal, asked before HPP runs.
+    The reason ends with `(reason=recovery_per_part part=<P>)` so the failure record reads the part (backends/failure_record)."""
+    errs = []
+    for c in HR.recovery_conflicts(steps):
+        sts = c["steps"]
+        names = ", ".join(f"steps[{i}] ({sk}) names recovery {b!r}" for i, sk, b in sts)
+        fix = " or ".join(repr(b) for b in c["backups"])
+        errs.append(f"{names}; these steps form carry part {c['part']} ({PART_MEANS[c['part']]}) and one carry part has one recovery: give them the same recovery (all {fix}), "
+                    f"i.e. set {', '.join(f'recoveries[{i}]' for i, _, _ in sts)} to one skill (reason=recovery_per_part part={c['part']})")
+    return errs
+
+
+def grasp_side_errors(task, args, where):
+    """review 2026-12-15, item 21: the reasons (a schema-kind rejection naming the field) why a grasp step's `side` is not accepted for `task`: hpp_scene ignores the grasp of the pot (one fixed 6-D grasp), so
+    side "swap" would change nothing and look as if it had.  [] = accepted."""
+    if args.get("side") == "swap" and S._kind(task) == "pot":
+        return [f"{where}.side: 'swap' is not accepted for the pot task {task!r} (its grasp is fixed and the planner ignores the side): use 'same'"]
+    return []
 
 
 def compile_plan(plan, task, world=None, build=True, cmd=None, cmd_pre=None, hpp=None):
@@ -230,6 +256,8 @@ def _compile_plan(plan, task, world=None, build=True, cmd=None, cmd_pre=None, hp
     if goal["miss_m"] + e_goal > spec["goal_tol_m"]:
         errs.append(f"the plan ends at xy ({end[0]:.3f}, {end[1]:.3f}), {goal['miss_m']:.3f} m from the goal ({spec['goal_xy'][0]}, {spec['goal_xy'][1]})"
                     + (f" (+{e_goal:.4f} m for the crate position set)" if e_goal > 0.0 else "") + f"; tolerance {spec['goal_tol_m']} m")
+    if setm:                                        # HPP stores one recovery per carry part: refuse a mismatch here, before the solve (it would refuse in the run phase)
+        errs += recovery_part_errors(steps)
     if errs:
         _reject(errs)
     wp = WP.WaypointPlan(tuple(names), tuple(deltas), tuple(backups), True)
@@ -237,6 +265,16 @@ def _compile_plan(plan, task, world=None, build=True, cmd=None, cmd_pre=None, hp
     if build:
         build_geometry(cp, world, hpp=hpp, cmd=cmd)
     return cp
+
+
+def behind_rejection(errs, rec_errs, base_level):
+    """the PlanRejected of a table-behind compile with errors `errs` (rec_errs = the recovery-per-part ones among them).  base_level (no base command given and the plan has base moves): a planner-stage rejection that
+    lists the base-command errors first and carries `reason=base_level`, so the search over commands reads it as a base-level failure; the tag stays when recovery-per-part errors are present too, provided a
+    base-command error is (review 2026-12-15, item 24); recovery-per-part errors alone are a compile-stage rejection."""
+    base_errs = [e for e in errs if "base command" in e]
+    if base_level and (base_errs or not rec_errs):
+        return S.PlanRejected("planner", base_errs + ["reason=base_level"] + [e for e in errs if "base command" not in e])
+    return S.PlanRejected("compile", errs)
 
 
 def _compile_behind(tp, task, world, build, cmd, pid, spec, cmd_pre=None, hpp=None):
@@ -276,6 +314,9 @@ def _compile_behind(tp, task, world, build, cmd, pid, spec, cmd_pre=None, hpp=No
         if i0 < len(steps_all) and steps_all[i0].call.skill == "grasp":
             st, rc = steps_all[i0], steps_all[i0].recoveries
             a = st.call.args
+            side_errs = grasp_side_errors(task, a, f"steps[{i0}].args")
+            if side_errs:
+                raise S.PlanRejected("schema", side_errs)
             grasp_wp = ((a["side"], a["roll_deg"], a["pitch_deg"]),)
             pre_steps.append(dict(index=i0, name=f"s{i0}_grasp", skill="grasp", args=dict(a), delta=[0.0, 0.0, 0.0], backup=rc[0].skill, why=st.why,
                                   alternatives=[dict(skill=r.skill, covers=r.covers) for r in rc], unexecuted=[dict(skill=r.skill, covers=r.covers) for r in rc[1:]], phase="grasp"))
@@ -371,10 +412,10 @@ def _compile_behind(tp, task, world, build, cmd, pid, spec, cmd_pre=None, hpp=No
     if goal["miss_m"] + e_goal + e_base > spec["goal_tol_m"]:
         errs.append(f"the plan ends at world xy ({end[0]:.3f}, {end[1]:.3f}), {goal['miss_m']:.3f} m from the goal ({spec['goal_xy'][0]}, {spec['goal_xy'][1]})"
                     + (f" (+{e_goal:.4f} m for the crate position set)" if e_goal > 0.0 else "") + (f" (+{e_base:.4f} m MEASURED base end-error)" if e_base > 0.0 else "") + f"; tolerance {spec['goal_tol_m']} m")
+    rec_errs = recovery_part_errors(steps) if setm else []      # HPP stores one recovery per carry part: refuse a mismatch here, before the solve (it would refuse in the run phase)
+    errs += rec_errs
     if errs:
-        if cmd is None and bases:
-            raise S.PlanRejected("planner", [e for e in errs if "base command" in e] + ["reason=base_level"] + [e for e in errs if "base command" not in e])
-        _reject(errs)
+        raise behind_rejection(errs, rec_errs, cmd is None and bool(bases))
     wp = WP.WaypointPlan(tuple(names), tuple(deltas), tuple(backups), True, tuple(bases), grasp_wp, pre_wp)
     cp = CompiledPlan(task, wp, steps, tuple(r.skill for r in tp.fallback), tp.belief, goal, pid)
     cp.assumptions = dict(cp.assumptions, base_route=dict(tag="ASSUMED", value=dict(MAX_SEGMENTS=BR.MAX_SEGMENTS, MAX_LINE_M=BR.MAX_LINE_M, MAX_TURN_DEG=BR.MAX_TURN_DEG,
@@ -423,6 +464,20 @@ def goal_spec_of_plan(cp, gw):
                                                                               support_entity=sup, note="region = the placements candidate nearest the compiled end xy"))
 
 
+def grasp_plan_of(cp):
+    """the plan's grasp choices that enter the HPP problem (2026-12-15, actor-critic) -> dict(base_pose [x, y, yaw] | None, side, roll_deg) or None when the plan states none (HPP then picks all of them).
+    base_pose = the end of the pre-grasp base_move route (the step with phase "pre_grasp": the base rotation centre in the world frame); side / roll_deg = the grasp step's.  pitch_deg is not passed: the tilt is solved by HPP."""
+    base_pose, side, roll = None, "same", None
+    for st in cp.steps:
+        if st.get("phase") == "pre_grasp" and st.get("base_end_pose") is not None:
+            base_pose = [float(v) for v in st["base_end_pose"]]
+        elif st.get("phase") == "grasp":
+            side, roll = st["args"].get("side") or "same", st["args"].get("roll_deg")
+    if base_pose is None and side == "same" and roll is None:
+        return None
+    return dict(base_pose=base_pose, side=side, roll_deg=roll)
+
+
 def build_hpp(cp, gw, hpp=None, cmd=None):
     """set mode: plan the compiled plan's goal with the task's planner list (planners/select.plan_with; hpp) on the planning point world of the set `gw`.  -> cp (cp.hpp, cp.planner set).
     The HPP grasp mode takes a SIM world (hpp_problem.build_problem: "grasp mode needs the truth backend"), so the problem is built on geom_world.point_world(gw) (the set's midpoints, crate at its midpoint
@@ -437,7 +492,8 @@ def build_hpp(cp, gw, hpp=None, cmd=None):
     cmd = float(BX.ROUTE_CMD if cmd is None else cmd)                  # USER 2026-12-04 ("Always 0.1"): the route command (core/base_box.ROUTE_CMD)
     try:
         goal = goal_spec_of_plan(cp, gw)
-        opts = dict(world=GW.point_world(gw), cmd=cmd, seed=int(hpp.get("seed", 0)), a_plan=hpp.get("a_plan"), timeout_s=hpp.get("timeout_s"), out_dir=hpp.get("out_dir"))
+        opts = dict(world=GW.point_world(gw), cmd=cmd, seed=int(hpp.get("seed", 0)), a_plan=hpp.get("a_plan"), timeout_s=hpp.get("timeout_s"), out_dir=hpp.get("out_dir"), grasp_plan=grasp_plan_of(cp),
+                    clearance_world=GW.grown_scene_world(gw), load_margin_m=GW.load_margin(gw))   # USER 2026-12-15 "Both": the obstacles (HPP's problem and the tube's sweep) are the set's GROWN scene; the crate pose spread is load_margin; NO map-error scalar
         opts = {k: v for k, v in opts.items() if v is not None}
         try:
             plan, rec = SEL.plan_with(cp.task, [goal], opts=opts)
@@ -458,7 +514,7 @@ def build_hpp(cp, gw, hpp=None, cmd=None):
     pj = plan.provenance["problem"]
     parts = HPL.run(pj)                                                 # the solve just made: a cache hit (planners/hpp_planner.run); the part arrays hpp_static reads
     cp.hpp = dict(plan=plan, parts=parts, goal=goal, cmd=cmd, select=rec)
-    cp.planner = dict(planner="hpp", key=(plan.provenance.get("meta") or {}).get("key"), cmd=cmd, a_plan=plan.provenance.get("a_plan"), problem=str(pj), goal_candidate=goal.provenance.get("candidate", {}).get("id"),
+    cp.planner = dict(planner="hpp", key=(plan.provenance.get("meta") or {}).get("key"), cmd=cmd, grasp_plan=opts.get("grasp_plan"), a_plan=plan.provenance.get("a_plan"), problem=str(pj), goal_candidate=goal.provenance.get("candidate", {}).get("id"),
                       candidate_miss_m=goal.provenance.get("candidate_miss_m"), cached=(plan.provenance.get("meta") or {}).get("cached"), total_s=(plan.provenance.get("meta") or {}).get("total_s"))
     return cp
 

@@ -264,10 +264,10 @@ def _prep(ep, sb, loaded):
 
 
 def _noload_ep(dz):
-    w = SC.TrayWorld(n_cups=6)
-    ep = make_ep(w)
+    from world_model.v2.backends import contents_specs as CS
+    ep = make_ep(CS.build_world("box_stand"))
     m, d = ep.m, ep.d
-    for s in C.SIDES:                         # no load: let go and move the tray + mugs out of the way (arms stay at the hold pose, FL-MPC holds q)
+    for s in C.SIDES:                         # no load: let go and move the object out of the way (arms stay at the hold pose, FL-MPC holds q)
         ep.weld(s, False)
     ep.ctl.on = False
     for b in [ep.obj] + ep.cups:

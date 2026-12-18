@@ -162,7 +162,7 @@ CORRIDOR_X = 2.13449            # h5 out_route corridor centreline (door2 -> caf
 
 def _h5_with_stand(offset_m):
     """h5 SceneSpec factory with p_stand moved to `offset_m` from the corridor centreline (same y = 3.5, same side, -x).
-    Scenario 2 of docs/paper/experiment_plan_2026-10-16.md (livelock curve vs offset).  Default h5 = offset 1.03 m."""
+    Scenario 2: livelock curve vs offset.  Default h5 = offset 1.03 m."""
     import numpy as np
     from world_model.v2.backends.house.teleop import scene as SC
     base = SC._h5

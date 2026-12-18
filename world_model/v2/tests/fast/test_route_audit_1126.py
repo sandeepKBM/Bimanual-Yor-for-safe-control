@@ -66,13 +66,14 @@ class _BE:
 
 
 def test_path_clear_uses_plan_rule(monkeypatch):
-    """the plan's rule: sweep min distance >= CLEARANCE_MIN + the card's tracking margin (a stand-in margin: the MPC end-error card is not measured yet)."""
+    """the plan's base-drive rule (USER 2026-12-15, STELA-style): sweep min distance >= CLEARANCE_MIN only; the card's tracking margin is read for validity and NOT added (drift is handled at run time)."""
     monkeypatch.setattr(BR, "query_tracking_margin", lambda task, cmds, card_path=None: (0.030, "MEASURED (test stand-in)", "test", 0.25))
     be = _BE(0.020)
     q = dict(skill="path_clear", args=dict(waypoints=[[0, 0, 0], [0.5, 0, 0]], carrying=True))
     a = MQ.answer(q, "box_stand", be, "w")
-    assert a["status"] == "limit", a                                                           # 20 mm < 5 mm + card margin
-    thr, _ = BR.sweep_threshold(be, a["rule"]["tracking_margin_m"])
-    assert be.thr == thr == a["clearance_min_m"] and thr > 0.020 and a["rule"]["name"].startswith("base_route.check")
-    ok = MQ.answer(q, "box_stand", _BE(thr + 1e-4), "w")
-    assert ok["status"] == "ok"
+    assert a["status"] == "ok", a                                                              # 20 mm >= 5 mm: the 30 mm card margin is not added
+    assert a["rule"]["tracking_margin_m"] == 0.0 and a["rule"]["card_path_dev_m"] == 0.030 and BR.BASE_DRIVE_RULE in a["rule"]["name"]
+    thr, _ = BR.base_drive_threshold(be)
+    assert be.thr == thr == a["clearance_min_m"] == 0.005
+    bad = MQ.answer(q, "box_stand", _BE(0.004), "w")
+    assert bad["status"] == "limit", bad                                                       # 4 mm < 5 mm

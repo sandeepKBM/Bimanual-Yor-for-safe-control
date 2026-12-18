@@ -1,4 +1,4 @@
-"""state readers against the old backends' own monitors: tray4 hold with forced first violations, a pot hold with the lid nudged, a pan hold (R v1 and v2
+"""state readers against the old backends' own monitors: a pot hold with the lid nudged, a pan hold (R v1 and v2
 against segments.Episode.in_R), the coffee-tray detail reader.  Each fixture is a few seconds of sim."""
 import mujoco
 import pytest

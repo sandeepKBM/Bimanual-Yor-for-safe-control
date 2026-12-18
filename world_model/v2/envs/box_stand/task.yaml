@@ -6,37 +6,60 @@
 #   counter_half MODEL (asset file).  counter_centre z = floor (0.00715, MODEL: the swerve base's lowest wheel point) + stand height - top half thickness (MODEL).
 #   counter_centre x 0.40 ASSUMED: the robot base stands clear of the stand (48 mm with the stand at x 0.38, 8 mm at 0.34; MODEL, nominal base pose).
 # grasp_z 0.10 ASSUMED: the tabs sit 10 cm above the box's base, so the arms stay above a wide flat top (at 0.0355 the gripper enters the stand by 10 mm; MODEL, nyu_hold.solve).
-# goal_dxy MODEL, NOMINAL world only: the 180-deg mirror of the start pose about the route's mid-point (as box_behind); readers use backends/base_sweep.goal(world).
-extends: box_behind
+# goal_dxy MODEL, NOMINAL world only: the 180-deg mirror of the start pose about the route's mid-point; readers use backends/base_sweep.goal(world).
+# table-behind (docs/status/table_behind_design_2026-11-09.md): the base moves the box to the stand BEHIND the robot; moves = none, the base route carries it, plans come from the planner.
+# rows = torque_payload, support_dest + base_tip (checks/base_tip.py: ZMP in the wheel polygon, measured base card).
+extends: carry_defaults
+kind: "box"
+world_ref: "world_model.v2.backends.scenes.contents:BoxWorld"
+spec_ref: "world_model.v2.core.worlds.objects:boxed"
 world_kw:
-  - shelf: false
   - support_asset: "TV_Stand_223_1"
   - counter_centre: [0.4, -0.22, 0.672888]
   - counter_half: [0.1757467, 0.508151, 0.0477844]
   - box_outer: [0.1805, 0.2378, 0.2178]
   - grasp_z: 0.1
 goal_support: "counter2"
+goal_dxy: [-1.76, 0.0209]
 shape: {type: "Rect", lx: 0.1805, ly: 0.2378}
 geom_tags:
   - {fact: "shape", tag: "MODEL", src: "MolmoSpaces Box_28, flaps closed (backends/scenes/molmo_asset.closed_box)"}
   - {fact: "empty_mass", tag: "ASSUMED", src: "objects.py BOX mass (the asset's 2.0 kg is not used)"}
   - {fact: "empty_com", tag: "ASSUMED", src: "objects.py boxed(): COM at lz / 2 (uniform empty crate)"}
+empty_mass: 0.25
 empty_com: [0.0, 0.0, 0.1089]
+prior: {lo: 0.5, hi: 5.0, tag: "ASSUMED", src: "prior box moved here 11-09 from probe.PRIOR = probe_trace.PRIOR = agentchord tasks.PRIOR (the three agreed); user-approved 11-02 (OB.BOX_CONTENTS_KG)", unit: "kg"}
+rows: ["torque_payload", "support_dest", "base_tip"]
+moves: []
+base: "swerve"
+routes:
+  - R1: [["line", -0.5], ["turn", 180.0], ["line", 0.5]]
 planners: [hpp]                    # USER 2026-12-09 "HPP only": a goal HPP cannot plan is refused by name
+phenomena: ["PH1", "PH2", "PH3"]
 note: "two identical MolmoSpaces TV stands, the goal stand behind the robot; moves = none: the base route carries the box, plans come from the planner"
-seed_id: null
-fixed_of: "box"
+seed_id: 9
+fixed_of: null
 grasp: true
 sets: ["proposer", "rule1", "grasp_search"]
 truth_classes: null
 
-# proposer prompt wording (goal only, no skill / step hints).  Inherits object_name and grasp from box, base_block from box_behind.
+# proposer prompt wording (goal only, no skill / step hints; proposer/prompt.py fills the {fields}).  base_block: "@base_start" = base start pose, "@support:<name>" = a support's top / extents.
 prompt:
   object_name: "closed cardboard box"
+  grasp: "end tabs on the +y and -y sides, tab centre {grasp_z:.4f} m above the support"
   instruction: "Carry the closed cardboard box (it holds hidden contents) from stand 1 in front of the robot, where it stands at xy = ({start_x}, {start_y}) (object centre), to stand 2 BEHIND the robot, at xy = ({goal_x}, {goal_y}) (object centre), on the support named \"{goal_support}\", and let go."
   goal_text:
     text: "Put the closed cardboard box (it holds hidden contents) from the stand in front of the robot onto the second stand behind the robot, and let go."
-    src: "wording of box_behind (USER 2026-12-06 approved) with the new object and support names"
+    src: "wording of the earlier crate prompt (USER 2026-12-06 approved) with the new object and support names"
+  support_aliases:
+    - counter: start_support
+    - counter2: goal_support
+  base_block:
+    - start_pose_xy_yaw_deg: "@base_start"
+    - note: "pose of the base rotation centre"
+    - supports_world_frame_xy_m:
+        - counter_1: "@support:counter"
+        - counter_2: "@support:counter2"
 
 # the environment as data.  draws: nero/base/geom_prior.py (the ORDER of the keys fixes the random numbers).  Sizes and heights are not drawn: the furniture is standard.
 scene:

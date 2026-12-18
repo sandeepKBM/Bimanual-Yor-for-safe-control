@@ -37,7 +37,8 @@ GRIPPER_EFFORT = 10.0   # N (URDF) -- forcerange written into the base arm MJCF 
 # OFFICIAL = NERO_USER_MANUAL.pdf, "Download Full Specs" on global.agilex.ai/products/nero (fetched 2026-11-01), sec. 2.1 table;
 # its footnote: "test results ... in a controlled test environment".  No joint torque rating and no gripper force in it.
 MANUAL = dict(
-    payload_kg=3.0, mass_kg=4.8, reach_m=0.58, repeat_mm=0.1, max_power_W=150.0,
+    payload_kg=3.0,  # per arm (USER 2026-12-15); two arms carry up to 6 kg; task contents prior up to 5.0 kg kept
+    mass_kg=4.8, reach_m=0.58, repeat_mm=0.1, max_power_W=150.0,
     # max joint speed [deg/s]; URDF_VEL 5 rad/s (286 deg/s) is a placeholder above these
     joint_speed_deg_s=(180.0, 180.0, 180.0, 225.0, 225.0, 225.0, 225.0),
     # joint ranges [deg]; within ~3 deg of URDF_LIMITS except J2, whose manual zero differs (-15..190 vs URDF +-99.7, both ~205 deg span)

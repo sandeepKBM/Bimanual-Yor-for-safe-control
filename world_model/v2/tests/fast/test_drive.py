@@ -33,7 +33,9 @@ def test_driver_dt_is_the_carry_dt():
 
 def test_support_tops_behind_mirrors_the_counter():
     from world_model.v2.backends.scenes import contents as SC
-    w = SC.TrayWorld(n_cups=6)
+    from dataclasses import replace
+    from world_model.v2.core import tasks as TK
+    w = replace(SC.BoxWorld(), **dict(TK.task("box_stand").world_kw))                      # the scene of a swerve world is the one of its table-behind task
     t = BS.support_tops_behind(w)
     assert t["counter"]["top"] == t["counter2"]["top"] == w.counter_top
     cx = 0.5 * sum(t["counter2"]["x"])

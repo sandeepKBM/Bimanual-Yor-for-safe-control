@@ -2,7 +2,7 @@
 UNCHANGED check1 + check2.  SIMULATION ONLY.  Opt-in (run_tamp --hop ...); nothing here is imported by the default code path.
 
 Why: with a person just outside the frozen radius every library move (T_S >= 0.1 s + a cup-safe backup) moves longer than the admissible hop, so the ladder waits/retreats.
-The hop lemma (docs/paper/theorems_T3_T4_draft_2026-10-16.md, T4(c)): a rest-to-rest bang-bang translation of duration t passes C1-person iff
+The hop lemma (T4(c)): a rest-to-rest bang-bang translation of duration t passes C1-person iff
         rho_i0 + g_i(t) + sw(t) + a_r t^2 / 4  <=  d_i     for every person i  (worst case: straight at the person),
 so for d_i > rho_i0 + sw_0 some t > 0 is admissible; hop -> re-observe at rest (the person sets reset) -> hop repeats.
 

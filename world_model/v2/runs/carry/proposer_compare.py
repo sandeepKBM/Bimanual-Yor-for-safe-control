@@ -15,7 +15,7 @@ Reported separately per (task, kind).
 
 Resume: a request already in the Sonnet cache is skipped; a failed call (cut at the cap, CLI error, timeout) is appended to DIR/errors.jsonl and retried next time.
 Per-call CLI meta (usage, cost, stop reason, wall) is appended to DIR/cli_meta.jsonl (CachedVLM does not store it).
-Not computed here: the static verdict on a world's Theta (it needs the per-world carry harness: runs/carry/hpp_carry.py); stage 2 is in SONNET_COMPARE_RUN.md.
+Not computed here: the static verdict on a world's Theta (it needs the per-world carry harness: runs/carry/hpp_carry.py).
 Bounds rule 9: results carry model, effort and the caveats of pan/llm.info(spec); the Codex side is whatever its cache record says.
 """
 from __future__ import annotations
@@ -222,7 +222,7 @@ def summary(rows, a, out):
          f"- Claude: model `{inf['model']}`, effort `{inf['reasoning']}`, backend `{inf['backend']}`, cache `{out}`.",
          f"- Caveats (bounds rule 9): {inf['caveats']}.",
          "- Same request = same text, system, max_new_tokens, temperature, n; no image (the cache holds none). Re-ask kinds embed CODEX's previous plan / the checker evidence of a Codex run, sent verbatim.",
-         "- Static verdict on a world's Theta: NOT computed here (needs the per-world carry; see SONNET_COMPARE_RUN.md stage 2). Agreement rows are over requests where both replies parse.",
+         "- Static verdict on a world's Theta: NOT computed here (needs the per-world carry). Agreement rows are over requests where both replies parse.",
          "- n is small for the plan kind (one request per task). Examples, not rates.", "",
          "| task | kind | n codex | n sent | claude errors/cut | parse codex | parse claude | compile codex | compile claude | phenomena Jaccard | handles Jaccard | probes equal | steps equal | wall s codex | wall s claude | claude out tokens | claude cost USD |",
          "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]

@@ -15,6 +15,54 @@ BASE_END_ERROR_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error
 # the loaded keys of the furniture task (loaded:box_stand/<cmd:g>), same protocol, PREREG.md there; read through backends/base_route.END_CARDS_EXTRA.
 # Measured with the segment limit and settle wait of robots/yor_base/swerve.py today (code 2945e08d: SEG_TIMEOUT_S 6 s, SETTLE_MAX_S 4 s).
 BASE_END_ERROR_STAND_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_stand_t6s4_2026-12-14/CARD_end_error.json"
+# the loaded keys of box_shelf (loaded:box_shelf/<cmd:g>): its own card, same protocol and swerve limits as the stand card (SEG_TIMEOUT_S 6 s, SETTLE_MAX_S 4 s), PREREG.md there.  The card exists (v2, 2026-12-15).
+# A missing or unreadable file = no keys for this card = missing_card (fail closed); box_shelf never reads the stand card (its keys are "loaded:box_stand/..").
+BASE_END_ERROR_SHELF_CARD = "/common/users/ss5772/bimanual_data/results/base_end_error_shelf_t6s4_v2_2026-12-15/CARD_end_error.json"
+
+# low-speed loaded levels (core/base_box.TUBE_LOW_GRID) of the tube's e(v), per task: HELD 2026-12-15 (the user may replace per-level cards by a data-driven drift model); the files do not exist, a missing file = no keys =
+# those levels are not available (fail closed), tube_clearance.card_levels skips them.  Folder names reserved by the coordinator: base_end_error_lowspeed_<task>_2026-12-15.
+# the arm HOLD card (G0: the arm tracker's deviation while the planned arms are still): built by runs/arm_hold_card.py from runs/hpp_wb_smoke --hold-dev 1; read by tube_clearance.arm_hold
+ARM_HOLD_CARD = "/common/users/ss5772/bimanual_data/results/arm_hold_2026-12-15/CARD.json"
+# the arm SPEED-SCALE card (2026-12-15, "Measure + limit"): per HPP part the largest arm speed scale (x the TOPP-RA joint velocity and acceleration limits) whose MEASURED arm deviation (max over n worlds, every control step) stays
+# within the margin HPP used; built by runs/arm_track_parts_card.py from runs/arm_track_parts outputs.  Read by robots/nero_arm/arm_track_card.speed_scale; NOT used by the planner yet (the owner of planners/hpp_plan wires it).
+ARM_SPEED_CARD = "/common/users/ss5772/bimanual_data/results/arm_track_parts_2026-12-15/CARD.json"
+
+
+def base_end_error_lowspeed_card(task):
+    return f"/common/users/ss5772/bimanual_data/results/base_end_error_lowspeed_{task}_2026-12-15/CARD_end_error.json"
+
+
+# the fitted base-drift regression (backends/base_drift_model; data: data/base_drift_data.py, folder base_drift_data_2026-12-15): the file exists only once it is fitted.  When it exists,
+# backends/tube_clearance.error_model returns its e(v) for the carry parts, else the card envelope.  Written by `python -m world_model.v2.data.base_drift_data fit`.
+BASE_DRIFT_DIR = "/common/users/ss5772/bimanual_data/results/base_drift_data_2026-12-15"
+# the HPP solutions the TRACK drives of data/base_drift_data.py use (box_stand drawn worlds 0..4, complete G0-G2 / P1-P3, not re-planned): <dir>/box_stand_w0<k>_clean/solution.json
+BASE_DRIFT_PLANS = "/common/users/ss5772/bimanual_data/results/box_stand_pipeline_v2_2026-12-14/drawn/hpp"
+
+
+def base_drift_model_file():
+    return f"{BASE_DRIFT_DIR}/MODEL.json"
+
+
+# the tube-ON carry-like drift data (data/base_drift_tubeon.py): HPP plans of box_stand worlds run through hpp_wb_smoke with the tube rows on.  PLAN_ROOTS = (hpp folder, nominal scene?): each holds box_stand_w<kk>_clean/solution.json
+BASE_DRIFT_TUBEON_DIR = "/common/users/ss5772/bimanual_data/results/base_drift_data_tubeon_2026-12-15"
+BASE_DRIFT_TUBEON_PLAN_ROOTS = (       # plan set "grown" (erratum 2, kept as it was): the 12-15 solutions after the G0 fix (wp-stela-1215 @ 9f7e094e), nominal scene + drawn worlds 0-9; each folder has plan_meta.json
+    (BASE_DRIFT_TUBEON_DIR + "/plans_grown/nom0", True),
+) + tuple((BASE_DRIFT_TUBEON_DIR + f"/plans_grown/dr{k}", False) for k in range(10))
+BASE_DRIFT_TUBEON_PLAN_ROOTS_S6 = (    # plan set "grown_s6" (erratum 3): round 9 plans after the sideways grow (wp-stela-1215 @ 39dbf643), the 8 of 11 worlds HPP solved (drawn 4, 5, 6: no_junction in G1); copied from box_stand_work/tmp/g0fix/s6/hpp_*
+    (BASE_DRIFT_TUBEON_DIR + "/plans_grown_s6/nom", True),
+) + tuple((BASE_DRIFT_TUBEON_DIR + f"/plans_grown_s6/dr{k}", False) for k in (0, 1, 2, 3, 7, 8, 9))
+BASE_DRIFT_TUBEON_PLAN_SETS = {"grown": BASE_DRIFT_TUBEON_PLAN_ROOTS, "grown_s6": BASE_DRIFT_TUBEON_PLAN_ROOTS_S6}
+
+
+# the Koopman predictor of the base (runs/koopman_eval.py output folder; model.npz), fitted on the tube-off drives of BASE_DRIFT_DIR
+BASE_KOOPMAN_MODEL = "/common/users/ss5772/bimanual_data/results/base_koopman_2026-12-15/model.npz"
+
+
+def base_kino_caps_file():
+    """the kinodynamic caps by mass (backends/base_kino_caps; written by `data/base_drift_data caps`): the planner limits a, w, alpha of the base box by them when the file exists."""
+    return f"{BASE_DRIFT_DIR}/KINO_CAPS.json"
+
+
 
 # the restructure golden store runs/goldens.py checks against by default (OSMesa; README.txt there names the commit, and per smoke the cause and ruling of each change).
 GOLDEN_STORE = "/common/users/ss5772/bimanual_data/results/restructure_goldens_2026-12-05_optc"
@@ -24,10 +72,16 @@ GOLDEN_STORE = "/common/users/ss5772/bimanual_data/results/restructure_goldens_2
 GEOM_NOISE_SCENES = "/common/users/ss5772/bimanual_data/results/geom_noise_scenes_2026-12-07"
 # the same study for the furniture scene (box_stand), keys "stand:<target>" (crate, counter, counter2).
 GEOM_NOISE_STAND = "/common/users/ss5772/bimanual_data/results/geom_noise_stand_2026-12-14"
+# the same study for the shelf scene (box_shelf; the entity is board 2 of the shelf, C12 of backends/geom_probe_run.py), keys "shelf:<target>" (crate, counter, counter2).
+GEOM_NOISE_SHELF = "/common/users/ss5772/bimanual_data/results/geom_noise_shelf_top3_2026-12-15"
 
 # the stored HPP solution of the nominal box_stand world, seed 0, all six parts (problem.json + solution.json, read-only): tests/fast/test_hpp_registered.py, tests/sim/test_hpp_recovery_sim.py
 HPP_SOLUTION_STAND = "/common/users/ss5772/bimanual_data/results/hpp_box_stand_2026-12-14/nominal_s0"
-PROBE_CALIB_CLAW_GUARD = "/common/users/ss5772/bimanual_data/results/probe_calib_claw_guard_2026-12-03/CALIB.json"   # MEASURED n=20/task, every probe task (USER 2026-12-03); README next to it
+PROBE_CALIB_CLAW_GUARD = "/common/users/ss5772/bimanual_data/results/probe_calib_claw_guard_2026-12-14/CALIB.json"   # MEASURED n=20/task: box_stand, pot (code 0bd5450e); PREREG.md and README.md next to it
+# further claw_guard calibration files, each measured in its own folder (the 2026-12-14 folder is not modified).  A file serves exactly the tasks named in its own
+# top-level `per_task` (backends/carry/probe.claw_calib_file); a task listed in none of them reads PROBE_CALIB_CLAW_GUARD.  A missing file serves no task, so its tasks then find no
+# entry in PROBE_CALIB_CLAW_GUARD and are refused (fail closed).  probe_calib_claw_guard_shelf_2026-12-15: the shelf task, MEASURED n=20 (PREREG.md and README.md there).
+PROBE_CALIB_CLAW_GUARD_EXTRA = ("/common/users/ss5772/bimanual_data/results/probe_calib_claw_guard_shelf_2026-12-15/CALIB.json",)
 
 
 # ----------------------------------------------------------------------------------------------------------------------- result folders

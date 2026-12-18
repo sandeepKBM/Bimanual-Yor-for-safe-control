@@ -1,5 +1,5 @@
 """F2 (11-13): base_stop recovery, execute-and-continue (executor interrupt), continuation route.  SIMULATION ONLY.  Pure tests first; the MuJoCo ones
-build the swerve scene (box_behind; 11-21: the nominal tray default hold refuses, claw-vs-mug 5 mm) and run a ~2 s base line."""
+build the swerve scene (box_stand) and run a ~2 s base line."""
 import copy
 import math
 
@@ -27,7 +27,7 @@ def test_continuation_route_pure():
 
 
 def _ep():
-    e = CR.CarryEpisode(CS.build_world("box_behind"), base="swerve", goal_support="counter2")
+    e = CR.CarryEpisode(CS.build_world("box_stand"), base="swerve", goal_support="counter2")
     e.set_belief(float(e.truth0["contents_mass"]))
     e.run_phases([("hold", 0.4), ("move", (0, 0, 0.05), 1.0), ("hold", 0.5)])
     return e

@@ -25,7 +25,7 @@ class Fake(Backend):
         if k == 0:
             reply = "here is a plan: {\"belief\": [lift"
         else:
-            d = MK.fixture_plan_v3("box")
+            d = MK.fixture_plan_v3("pot")
             if k >= 2:
                 d["steps"][0]["args"]["dz"] = 0.17                    # a different step => a different plan id (schema v2 has no belief)
             reply = json.dumps(d)
@@ -51,7 +51,7 @@ def be(monkeypatch, tmp_path):
 
 
 def test_fails_twice_then_passes(be, tmp_path):
-    plan, acc, rec, info = PP.propose_until_accepted("box", _check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    plan, acc, rec, info = PP.propose_until_accepted("pot", _check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
     assert info["final"] == "accepted" and info["n_reasks"] == 2 and acc == ("compiled", plan["plan_id"])
     assert [a["attempt"] for a in info["attempts"]] == [1, 2] and info["attempts"][0]["stage"] in ("parse", "schema")
     assert info["attempts"][1]["stage"] == "planner" and info["attempts"][1]["reasons"][1] == "reason=unreachable"
@@ -60,11 +60,11 @@ def test_fails_twice_then_passes(be, tmp_path):
 
 
 def test_feedback_has_reasons_and_no_truth(be, tmp_path):
-    PP.propose_until_accepted("box", _check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    PP.propose_until_accepted("pot", _check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
     p1, p2 = be.prompts[1], be.prompts[2]
     assert "REJECTION 1: stage=" in p1 and "here is a plan" in p1                      # the raw unparsable reply is shown back
     assert "REJECTION 2: stage=planner" in p2 and "arm=right" in p2 and "REJECTED PLAN 2" in p2 and "REJECTED PLAN 1" in p2
-    base = PR.user_prompt("box").rsplit("\n\nReturn the JSON object now.", 1)[0]
+    base = PR.user_prompt("pot").rsplit("\n\nReturn the JSON object now.", 1)[0]
     assert p1.startswith(base) and "Return a COMPLETE" not in p1
     low = (p1 + p2)[len(base) * 2:].lower()
     assert not any(w in low for w in TRUTH_WORDS)
@@ -73,15 +73,15 @@ def test_feedback_has_reasons_and_no_truth(be, tmp_path):
 
 def test_offline_replay_is_deterministic(be, tmp_path):
     c = str(tmp_path / "c")
-    r1 = PP.propose_until_accepted("box", _check, backend_spec="fake:x", cache_dir=c)
+    r1 = PP.propose_until_accepted("pot", _check, backend_spec="fake:x", cache_dir=c)
     n = len(be.prompts)
     CHECKED.clear()
-    r2 = PP.propose_until_accepted("box", _check, backend_spec="fake:x", cache_dir=c, offline=True)
+    r2 = PP.propose_until_accepted("pot", _check, backend_spec="fake:x", cache_dir=c, offline=True)
     assert len(be.prompts) == n                                                        # nothing asked again: every request incl. the feedback ones came from the cache
     assert r2[0]["plan_id"] == r1[0]["plan_id"] and r2[3]["n_reasks"] == 2
     CHECKED.clear(); CHECKED.append("x")                                               # a different rejection history => different request => offline miss, loudly
     with pytest.raises(PP.ProposerCacheMiss):
-        PP.propose_until_accepted("box", lambda pl: (_ for _ in ()).throw(S.PlanRejected("planner", ["other"])), backend_spec="fake:x", cache_dir=c, offline=True)
+        PP.propose_until_accepted("pot", lambda pl: (_ for _ in ()).throw(S.PlanRejected("planner", ["other"])), backend_spec="fake:x", cache_dir=c, offline=True)
 
 
 def test_proposer_error_ends_loop(monkeypatch, tmp_path):
@@ -91,7 +91,7 @@ def test_proposer_error_ends_loop(monkeypatch, tmp_path):
         def ask(self, *a, **k):
             raise RuntimeError("codex exited 1")
     monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(Boom(), cache_dir, mode="rw"))
-    plan, acc, rec, info = PP.propose_until_accepted("box", _check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    plan, acc, rec, info = PP.propose_until_accepted("pot", _check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
     assert acc is None and plan["stage"] == "proposer" and info["final"] == "proposer_error" and "codex exited 1" in info["proposer_error"]
 
 
@@ -110,7 +110,7 @@ def test_planner_or_grasp_refusal_is_not_a_proposer_error(monkeypatch, tmp_path,
         def ask(self, *a, **k):
             raise (PlanRefused("no base route") if exc == "planner" else GraspUnreachable("no hold pose"))
     monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(Refuse(), cache_dir, mode="rw"))
-    plan, acc, rec, info = PP.propose_until_accepted("box", _check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    plan, acc, rec, info = PP.propose_until_accepted("pot", _check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
     assert acc is None and plan["stage"] == kind and rec["kind"] == kind
     assert info["final"] == kind and info["failure_kind"] == kind and info["proposer_error"] is None
     assert PP.failure_kind(RuntimeError("x")) == "proposer_error"
@@ -129,7 +129,7 @@ class _Same(Backend):
     name, model = "same", "same"
 
     def ask(self, text, images=(), system=None, max_new_tokens=512, temperature=0.0, n=1):
-        return dict(texts=[json.dumps(MK.fixture_plan_v3("box"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
+        return dict(texts=[json.dumps(MK.fixture_plan_v3("pot"))] * n, seconds=0.0, wall_s=0.0, cached=False, backend=self.name)
 
 
 def _refusing_check(kind):
@@ -145,7 +145,7 @@ def _refusing_check(kind):
 def test_repeated_planner_refusal_ends_with_the_refusal_kind(monkeypatch, tmp_path, kind):
     """USER 11-28: check() raises PlanRejected("planner") from a PlanRefused and the model repeats the same reply: the run ends with the refusal's kind, never proposer_error."""
     monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(_Same(), cache_dir, mode="rw"))
-    plan, acc, rec, info = PP.propose_until_accepted("box", _refusing_check(kind), backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    plan, acc, rec, info = PP.propose_until_accepted("pot", _refusing_check(kind), backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
     assert acc is None and plan["stage"] == kind and rec["kind"] == kind
     assert info["final"] == kind and info["failure_kind"] == kind and info["proposer_error"] is None
     assert info["n_reasks"] == PP.MAX_IDENTICAL_REJECTED and kind != "proposer_error" and info["refusal_reason"]
@@ -155,9 +155,9 @@ def test_repeated_planner_refusal_ends_with_the_refusal_kind(monkeypatch, tmp_pa
 @pytest.mark.parametrize("kind", ["planner_refused", "grasp_unreachable"])
 def test_repeated_planner_refusal_rule2_loop(monkeypatch, tmp_path, kind):
     monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(_Same(), cache_dir, mode="rw"))
-    plan0 = MK.fixture_plan_v3("box")
-    plan0.update(status="ok", task="box")
-    plan, acc, rec, info = PP.reask_rule2_until_accepted("box", plan0, dict(trigger="T2"), _refusing_check(kind), backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    plan0 = MK.fixture_plan_v3("pot")
+    plan0.update(status="ok", task="pot")
+    plan, acc, rec, info = PP.reask_rule2_until_accepted("pot", plan0, dict(trigger="T2"), _refusing_check(kind), backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
     assert acc is None and plan["stage"] == kind
     assert info["failure_kind"] == kind and info["proposer_error"] is None and info["refusal_reason"]
 
@@ -166,7 +166,7 @@ def test_repeated_planner_refusal_rule2_loop(monkeypatch, tmp_path, kind):
 def test_request_cap_after_planner_refusal_ends_with_the_refusal_kind(monkeypatch, tmp_path, kind):
     monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(_Same(), cache_dir, mode="rw"))
     monkeypatch.setattr(PP, "MAX_IDENTICAL_REJECTED", 99)
-    plan, acc, rec, info = PP.propose_until_accepted("box", _refusing_check(kind), backend_spec="fake:x", cache_dir=str(tmp_path / "c"), budget=PP.RequestBudget(2))
+    plan, acc, rec, info = PP.propose_until_accepted("pot", _refusing_check(kind), backend_spec="fake:x", cache_dir=str(tmp_path / "c"), budget=PP.RequestBudget(2))
     assert acc is None and info["final"] == kind and info["failure_kind"] == kind and info["proposer_error"] is None and plan["stage"] == kind
 
 
@@ -174,6 +174,6 @@ def test_non_refusal_rejection_repeated_stays_proposer_error(monkeypatch, tmp_pa
     def check(pl):
         raise S.PlanRejected("planner", ["no lift"])
     monkeypatch.setattr(PP, "make_backend", lambda spec, cache_dir, offline=False: CachedVLM(_Same(), cache_dir, mode="rw"))
-    plan, acc, rec, info = PP.propose_until_accepted("box", check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
+    plan, acc, rec, info = PP.propose_until_accepted("pot", check, backend_spec="fake:x", cache_dir=str(tmp_path / "c"))
     assert info["final"] == "proposer_error" and info["failure_kind"] == "proposer_error" and info["proposer_error"]
     assert PP.failure_kind(S.PlanRejected("planner", ["x"])) == "proposer_error"

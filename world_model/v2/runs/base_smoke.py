@@ -1,9 +1,8 @@
 """runs/base_smoke.py -- smokes of the swerve base (SIMULATION ONLY, CPU).
 
   python -m world_model.v2.runs.base_smoke nl       # (a) no load: rest drift, turn 180 deg, drive 0.5 m
-  python -m world_model.v2.runs.base_smoke light|heavy [seed] [--task tray6|box] [--cmd X] [--g0 [--video out.mp4]]   # G0: loaded route R1 + monitor
-      --task box = the crate of task box_behind (BoxWorld(shelf=False), core/tasks.py); light = prior low end, heavy = heaviest of 40 e2e seeds
-  python -m world_model.v2.runs.base_smoke loaded   # (b) tray6 welded, lifted 2 cm, base turns 180 deg  (+ (c) fixed-vs-floating hold comparison)
+  python -m world_model.v2.runs.base_smoke light|heavy [seed] [--task box_stand] [--cmd X] [--g0 [--video out.mp4]]   # G0: loaded route R1 + monitor
+      --task box_stand = the box of task box_stand (core/tasks.py); light = prior low end, heavy = heaviest of 40 e2e seeds
 """
 from __future__ import annotations
 
@@ -33,7 +32,7 @@ if __name__ == "__main__":
     if CMD_S is None:
         sys.exit("base_smoke: --cmd X is required (a base command; card grid: %s)" % (BX.CARD_GRID,))
     CMD = float(CMD_S)
-    TASK = _opt("--task", "tray6")                     # tray6 | box
+    TASK = _opt("--task", "box_stand")
     G0 = "--g0" in sys.argv
     if G0:
         sys.argv.remove("--g0")

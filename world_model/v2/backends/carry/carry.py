@@ -3,8 +3,7 @@
 Tasks (scenes.py geometry; grasp points = the pot's, so the arms' pot grasp q is reused):
   tray  coffee tray with n mugs (hidden fill 0..250 ml each, hidden placement): lift 5 cm, carry 10 cm toward the robot, place on
         the counter.  (AgentChord's "setup coffee tray" places the tray 10 cm forward; +x 10 cm is out of the right arm's reach.)
-  box   closed box with hidden contents (0.5..5 kg block, anywhere on the floor): lift 18 cm, carry 20 cm toward the robot over the
-        shelf, lower 3 cm onto the shelf (top 15 cm above the counter).
+  box   closed box with hidden contents (0.5..5 kg block): task box_stand (base route; plans come from the planner, no scripted moves).
 Grasp: rigid weld of both claws to the object from t = 0 (ASSUMED, user 11-01: wrist cameras + low-level control handle grasping).
 Controller: FL-MPC with the payload model on both arms (pan/handle_grasp.TwoCtl, share 0.5), torque box = config.tau_limit() (MJCF 100 Nm since USER 11-05; was 16 Nm MIT command range,
 MEASURED-spec), payload mass = empty object + the belief's contents centre (the robot does not know the contents).
@@ -69,9 +68,8 @@ TAU_PRESET = None      # None = config.tau_limit() (MJCF 100 Nm since USER 11-05
 CAP_FILE = E.CAP_FILE
 PLANS = {   # ASSUMED (user-confirmed 11-02); (segment, common TCP delta [m])
     "tray": [("lift", (0, 0, 0.05)), ("carry", (-0.10, 0, 0)), ("place", (0, 0, -0.05))],
-    "box": [("lift", (0, 0, 0.18)), ("carry", (-0.20, 0, 0)), ("place", (0, 0, -0.03))],
 }
-PLANS_EXTRA = {   # 11-05, not in PLANS (the 11-02 user-confirmed legacy set stays {tray, box}); use plan_moves(task)
+PLANS_EXTRA = {   # 11-05, not in PLANS (the 11-02 user-confirmed legacy set stays {tray}); use plan_moves(task)
     "pot": [("lift", (0, 0, 0.05)), ("carry", (-0.10, 0, 0)), ("place", (0, 0, -0.05))],   # ASSUMED: the tray's plan; destination = counter, 10 cm toward the robot (open user item, demos 11-01 sec. 4 item 4)
 }
 
@@ -279,7 +277,7 @@ class CarryEpisode(CT.Episode):
         self.check_world = None                                 # 11-20 G5: None = the run world (truth); a GeomWorld (geometry mode) = the planning inputs / plan key come from the measured set; physics keeps `world`
         self.world_run, self.world_plan = world, None           # the run world; the planning world after set_hold (base at the pre-grasp end pose; None before the grasp)
         self.base, self.goal_support = base, goal_support
-        self.sb = self.driver = self.bmon = None
+        self.sb = self.driver = self.bmon = self.clearance_probe = None
         self.step_hooks = []                                    # per-step callbacks hook(ep), run at the end of _step (see _step)
         self.planner = carry_planner(planner)                 # "hpp" (the only carry planner, USER 2026-12-09)
         self.wp = wp                                            # planners/waypoint_plan.WaypointPlan written by the proposer (proposer/compile.py) | None; HPP uses its goal, the episode its grasp and pre-grasp base move
@@ -419,6 +417,18 @@ class CarryEpisode(CT.Episode):
             tops = BS.support_tops_behind(self.world)
             # a drop = below the start resting height, or below the goal support's resting height when that is lower (counter2 = counter height, MODEL)
             self.z_drop_ref = self.z0 + min(0.0, tops[self.goal_support]["top"] - tops["counter"]["top"])
+
+    def set_believed_scene(self, believed):
+        """USER 2026-12-15 (STELA-style): hand the episode the scene the ROBOT BELIEVES (robots/yor_base/clearance_probe.Believed: the measured set model the plan was made on, e.g.
+        clearance_probe.believed_from_model(geom_world._episode(gw).m, .d); never the MuJoCo truth scene).  The base monitor then flags base_clearance_low (believed hull clearance < C_STOP_M, 20 Hz) and the
+        driver reads the probe's load group for RHO_MAX.  None removes it.  No-op on a fixed-base episode (no swerve base)."""
+        if self.sb is None:
+            return None
+        from world_model.v2.robots.yor_base import clearance_probe as CP
+        probe = None if believed is None else CP.ClearanceProbe.for_episode(self, believed)
+        self.clearance_probe = probe
+        self.bmon.probe = probe
+        return probe
 
     def _obj_world_pairs(self):
         """(world geom, load geom) pairs of the object-world clearance row (USER 11-16 D9).  Load = every collidable geom of the carried bodies
@@ -565,9 +575,6 @@ class CarryEpisode(CT.Episode):
         """the full task name (tasks.py) of this episode: the TaskDef of the same kind and goal support (the episode's own `task` is the object kind)."""
         from world_model.v2.core import tasks as TK
         cand = [(n, td) for n, td in TK.TASKS.items() if getattr(td, "base", "") and td.kind == self.task and td.goal_support == self.goal_support]
-        if len(cand) > 1:                                      # tasks of one kind and goal support (box_behind, box_stand) differ by world_kw: the one whose every field the world has
-            fit = [(n, td) for n, td in cand if all(getattr(self.world, k, None) == v for k, v in td.world_kw)]
-            cand = sorted(fit, key=lambda t: -len(t[1].world_kw)) or cand
         return cand[0][0] if cand else self.task
 
     def tcp_error(self, q_hold):
@@ -946,7 +953,7 @@ class CarryEpisode(CT.Episode):
             from world_model.v2.backends.scenes import base_scene as BS
             sup = {m.geom("counter").id, m.geom(BS.goal_geom(self.goal_support)).id}
         else:
-            sup = {m.geom("counter").id} | ({m.geom("shelf").id} if self.task == "box" and getattr(self.world, "shelf", False) else set())
+            sup = {m.geom("counter").id}
         if not any((int(c.geom1) in sup and m.geom_bodyid[c.geom2] == self.obj) or
                    (int(c.geom2) in sup and m.geom_bodyid[c.geom1] == self.obj) for c in d.contact[:d.ncon]):
             why.append("not_supported")

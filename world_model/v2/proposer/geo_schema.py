@@ -4,6 +4,7 @@ validate_geo_reply(d) -> (GeometrySet, probes, queries)
     d = the geometry reply (dict or JSON string): the entities as core/geometry.parse_priors reads them, plus
       "probes":  [{"probe": <probe card id>, "entity": <an entity name of the reply>, ...}]          (as GEO_REPLY_FORMAT)
       "queries": [{"skill": "arm_room"|"reach_room"|"grasp_room"|"path_clear", "args": {...}}]       (optional; {"query": name, ...} is read as the same thing)
+      the critic's what-if skills (S2, 12-15) are NOT valid in the actor's reply (ACTOR_QUERY_SKILLS; _check_query(allowed=QUERY_SKILLS) for the critic's side): base_shift {dx, dy, dyaw (deg)}, roll_flip {}, lead_arm {arm: left|right}, approach_from {dir: front|back|left|right}
     Structure and types only; the ranges of the arguments are checked by backends/model_query.answer (status "invalid" with the reason).  ValueError names the first bad item.
 check_caps(round_i, queries, budget) -> (ok, reason)
 query_answers_block(answers) -> str        the text appended to the next prompt: numbers and statuses of model_query.answer dicts, no advice.
@@ -19,12 +20,16 @@ import math
 
 from world_model.v2.core import geometry as GM
 
-QUERY_SKILLS = ("arm_room", "reach_room", "grasp_room", "path_clear")
+QUERY_SKILLS = ("arm_room", "reach_room", "grasp_room", "path_clear", "base_shift", "roll_flip", "lead_arm", "approach_from")
+ACTOR_QUERY_SKILLS = QUERY_SKILLS[:4]                   # the four the geometry stage offers the actor (proposer/prompt.geo_system); the what-if skills are the critic's, so the actor's prompt is unchanged
+APPROACH_DIRS = ("front", "back", "left", "right")      # the same list as backends/model_query.APPROACH_DIRS (this module imports no physics)
 MAX_QUERIES_PER_ROUND = 4  # ASSUMED (owner default 11-20)
 MAX_GEO_ROUNDS = 3  # ASSUMED (owner default 11-20)
 _ARGS = {"arm_room": {"object_pose", "base_pose", "grasp"}, "reach_room": {"object_pose", "base_pose"},
-         "grasp_room": {"base_pose", "side", "roll_deg", "pitch_deg"}, "path_clear": {"waypoints", "carrying", "object_pose"}}
-_REQUIRED = {"arm_room": {"object_pose"}, "reach_room": {"object_pose"}, "grasp_room": {"side"}, "path_clear": {"waypoints", "carrying"}}
+         "grasp_room": {"base_pose", "side", "roll_deg", "pitch_deg"}, "path_clear": {"waypoints", "carrying", "object_pose"},
+         "base_shift": {"dx", "dy", "dyaw"}, "roll_flip": set(), "lead_arm": {"arm"}, "approach_from": {"dir"}}
+_REQUIRED = {"arm_room": {"object_pose"}, "reach_room": {"object_pose"}, "grasp_room": {"side"}, "path_clear": {"waypoints", "carrying"},
+             "base_shift": set(), "roll_flip": set(), "lead_arm": {"arm"}, "approach_from": {"dir"}}
 
 
 def _is_num(v):
@@ -39,13 +44,15 @@ def _check_pose(v, where):
         raise ValueError(f"{where}: expected {{x, y, yaw}} or [x, y, yaw] with finite numbers (got {v!r})")
 
 
-def _check_query(i, q):
+def _check_query(i, q, allowed=None):
+    """structure check of one query.  allowed = the skill names it may use: ACTOR_QUERY_SKILLS by default (the actor's geometry reply); the critic's what-if tools pass QUERY_SKILLS."""
     where = f"queries[{i}]"
+    allowed = ACTOR_QUERY_SKILLS if allowed is None else tuple(allowed)
     if not isinstance(q, dict):
         raise ValueError(f"{where}: not an object")
     name = q.get("skill", q.get("query"))
-    if name not in QUERY_SKILLS:
-        raise ValueError(f"{where}: unknown skill {name!r}; have {list(QUERY_SKILLS)}")
+    if name not in allowed:
+        raise ValueError(f"{where}: unknown skill {name!r}; have {list(allowed)}")
     args = q["args"] if isinstance(q.get("args"), dict) else ({} if "args" in q else {k: v for k, v in q.items() if k not in ("skill", "query")})
     if "args" in q and not isinstance(q["args"], dict):
         raise ValueError(f"{where}: args must be an object")
@@ -68,6 +75,16 @@ def _check_query(i, q):
             raise ValueError(f"{where}.carrying: expected true or false")
     if name == "arm_room" and args.get("grasp") is not None and not isinstance(args["grasp"], dict):
         raise ValueError(f"{where}.grasp: expected an object {{side, roll_deg, pitch_deg}}")
+    if name == "base_shift":
+        if not args:
+            raise ValueError(f"{where} (base_shift): give at least one of dx, dy, dyaw")
+        for k, v in args.items():
+            if not _is_num(v):
+                raise ValueError(f"{where}.{k}: expected a finite number (metres for dx, dy; degrees for dyaw)")
+    if name == "lead_arm" and args["arm"] not in ("left", "right"):
+        raise ValueError(f"{where}.arm: expected 'left' or 'right' (got {args['arm']!r})")
+    if name == "approach_from" and args["dir"] not in APPROACH_DIRS:
+        raise ValueError(f"{where}.dir: expected one of {list(APPROACH_DIRS)} (got {args['dir']!r})")
     if name == "grasp_room":
         if args["side"] not in ("same", "swap"):
             raise ValueError(f"{where}.side: expected 'same' or 'swap' (got {args['side']!r})")
@@ -149,7 +166,9 @@ def query_answers_block(answers):
         args = q.get("args") if isinstance(q, dict) and isinstance(q.get("args"), dict) else (
             {k: v for k, v in q.items() if k not in ("skill", "query")} if isinstance(q, dict) else {})
         lines.append(f"Q{i} {name} {json.dumps(args, sort_keys=True)}")
-        lines.append(f"  status={a.get('status')}; guarantee={a.get('guarantee')}; set_guarantee={a.get('set_guarantee')}")
+        lines.append(f"  status={a.get('status')}; guarantee={a.get('guarantee')}; set_guarantee={a.get('set_guarantee')}" + (f"; verdict={a.get('verdict')}" if "verdict" in a else ""))
+        if isinstance(a.get("evidence"), dict) and a["evidence"]:                  # a what-if answer: its evidence numbers
+            lines.append("  evidence: " + _g(a["evidence"]))
         vals = "; ".join(f"{k}={_g(a[k])}" for k in _NUM_KEYS if a.get(k) is not None)
         if vals:
             lines.append("  " + vals)

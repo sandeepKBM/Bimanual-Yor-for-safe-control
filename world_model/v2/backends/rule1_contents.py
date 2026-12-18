@@ -1,6 +1,6 @@
 """backends/rule1_contents.py -- the physics callables of Rule 1 (checks/rule1.admit_step) for the contents carry tasks.  SIMULATION ONLY.
 
-Tasks: box, tray2/4/6, box_behind, tray6_behind (not pot).  Planner: the paths of the retired closed_chain planner (base tasks and any WaypointPlan);
+Tasks: box_stand (not pot).  Planner: the paths of the retired closed_chain planner (base tasks and any WaypointPlan);
 these rows are not run on HPP plans, the only plans a carry executes (USER 2026-12-09).
 
 What is checked (all STATIC rows are proof under MODEL = the rows of checks/admit: torque / payload u <= U_ADMIT of the lever split on the arm
@@ -14,7 +14,7 @@ Programs per step (D4): `stored_backup` (the fixed one-bin program = the planner
 `read_then_retrace` (prefix = stop + hold, reading = claw load at hold, bins = equal-width total-mass bins, plan = the stored retrace at the highest acceleration
 admitted on that bin, capped at A_BACKUP).  The theta set is the TOTAL carried mass (field `total_kg`, kg), the quantity the claw-load reading measures.
 
-    python -m world_model.v2.backends.rule1_contents --task box --cells 1.0-1.5,4.5-5.0 [--n-sampled 0] --out DIR
+    python -m world_model.v2.backends.rule1_contents --task box_stand --cells 1.0-1.5,4.5-5.0 [--n-sampled 0] --out DIR
 (cells in the prior's unit of carry_cert.cells(task): box = contents kg, tray = fill per mug kg).
 """
 from __future__ import annotations
@@ -109,9 +109,11 @@ def claw_read_spec(task: str, nb: float) -> TH.ReadingSpec:
                 free-hanging at the probe pose).  Its transfer to a mid-carry read at another pose is ASSUMED.
       nb        ASSUMED: the probe's propagated joint-torque noise, TAU_NOISE (0.05 Nm per joint, ASSUMED, probe.py) through |pinv(J^T)_z| of both arms, summed over joints and arms,
                 = probe.read()'s nb formula, here the MAX over this task's path samples (Ctx.read_nb).
-    The calibration must contain the task (per_task): box, tray6, pot today; tray2 / tray4 / *_behind have none -> NoCalibration."""
+    The calibration must contain the task (per_task) or the reading program is not offered (NoCalibration)."""
     from world_model.v2.backends.carry import probe as PR
-    path = pathlib.Path(PR.NEW_CALIB["claw_guard"])
+    path = PR.claw_calib_file(PR._base_key(task))
+    if not path.exists():
+        raise NoCalibration(f"{path}: the claw_guard calibration file of task {task!r} does not exist; the reading program is not offered")
     cal = json.loads(path.read_text())
     if task not in cal.get("per_task", {}):
         raise NoCalibration(f"{path}: no claw_guard calibration for task {task!r} (has {sorted(cal.get('per_task', {}))}); the reading program is not offered")
@@ -272,7 +274,7 @@ class Ctx:
         self.task = task
         self.td = TK.task(task)
         if self.td.kind == "pot":
-            raise ValueError("rule1_contents: the pot is not built here (box, tray, *_behind)")
+            raise ValueError("rule1_contents: the pot is not built here (box, tray)")
         self.planner = "closed_chain" if (self.td.base or wp is not None) else CR.carry_planner(planner)
         self.em, self.ec = CS.empty_props(task)
         self.backend = _SharedBackend(task=task)
@@ -1371,7 +1373,7 @@ def _summ(rec) -> str:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--task", required=True, help="comma list of: box, tray2, tray4, tray6, box_behind, tray6_behind")
+    ap.add_argument("--task", required=True, help="comma list of: box_stand")
     ap.add_argument("--cells", default=None, help="comma list lo-hi in carry_cert's prior unit (box: contents kg; tray: fill per mug kg); default = every carry_cert cell")
     ap.add_argument("--n-sampled", type=int, default=0, help="worlds per theta set for the optional sampled row (default 0 = static only)")
     ap.add_argument("--procs", type=int, default=1)

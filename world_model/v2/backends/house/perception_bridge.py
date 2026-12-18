@@ -2,7 +2,7 @@
 MolmoSpaces house model (build.compose).  SIMULATION ONLY: ray casting on the MuJoCo model, CPU, no GL, no camera driver, no
 hardware, no network.  Never imports YOR/robot or YOR/extra.  Nothing outside this file is edited.
 
-What it adds (docs/status/molmospaces_integration_plan.md 3.5, 9.3):
+What it adds:
   * `HouseScene`   adapter over a `build.Composed`: same `m`, `d`, `radius`, `gid_tray`, `gid_ball` fields as `depth_sim.Scene`.
                    Reassigns tray, ball and the house floor to a free geom group (G_TRAY = 5; they default to group 0, like the
                    house visuals) so a cheap group mask {3, 4, 5} sees walls + collision hulls + robot collision geoms + tray +

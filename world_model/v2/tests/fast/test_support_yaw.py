@@ -22,10 +22,10 @@ def _rot(a):
 
 def test_yaw_zero_unchanged():
     c = _one_point(0.05, 0.0)
-    r0 = SUP.support_row(TK.task("box"), (0.0, 0.0), SX, SY, 0.0, (0, 0, 0), c)
-    r1 = SUP.support_row(TK.task("box"), (0.0, 0.0), SX, SY, 0.0, (0, 0, 0), c,
-                         geo=dict(sup_yaw=0.0, obj_yaw=0.0, sup_centre=(0.0, 0.0), sup_half=(1.0, 1.0), footprint=(0.20, 0.30)))
-    assert abs(r0.margin - (0.20 / 2 - 0.05)) < 1e-12
+    r0 = SUP.support_row(TK.task("box_stand"), (0.0, 0.0), SX, SY, 0.0, (0, 0, 0), c)
+    r1 = SUP.support_row(TK.task("box_stand"), (0.0, 0.0), SX, SY, 0.0, (0, 0, 0), c,
+                         geo=dict(sup_yaw=0.0, obj_yaw=0.0, sup_centre=(0.0, 0.0), sup_half=(1.0, 1.0), footprint=(0.1805, 0.2378)))
+    assert abs(r0.margin - (0.1805 / 2 - 0.05)) < 1e-12
     assert abs(r1.margin - r0.margin) < 1e-12
 
 
@@ -33,7 +33,7 @@ def test_point_row_turns_offset_with_object():
     """object 0.20 x 0.30 turned 90 deg, COM 0.08 m along its own x: 0.10 - 0.08 = 0.02 m from its own face (the unturned offset gave 0.07)."""
     c = _one_point(0.08, 0.0)
     geo = dict(sup_yaw=0.0, obj_yaw=math.pi / 2, sup_centre=(0.0, 0.0), sup_half=(1.0, 1.0), footprint=(0.20, 0.30))
-    r = SUP.support_row(TK.task("box"), (0.0, 0.0), SX, SY, 0.0, (0, 0, 0), c, geo=geo)
+    r = SUP.support_row(TK.task("box_stand"), (0.0, 0.0), SX, SY, 0.0, (0, 0, 0), c, geo=geo)
     assert abs(r.margin - 0.02) < 1e-9, r.margin
     assert r.guarantee == "proof"
 
@@ -44,7 +44,7 @@ def test_point_row_yaw10_hand_value():
     c = _one_point(0.10, 0.0)
     a = math.radians(10)
     geo = dict(sup_yaw=0.0, obj_yaw=a, sup_centre=(-0.44, 0.0), sup_half=(0.56, 1.0), footprint=(0.22, 0.30))
-    r = SUP.support_row(TK.task("box"), (0.0, 0.0), (-1.0, 0.12), SY, 0.0, (0, 0, 0), c, geo=geo)
+    r = SUP.support_row(TK.task("box_stand"), (0.0, 0.0), (-1.0, 0.12), SY, 0.0, (0, 0, 0), c, geo=geo)
     want = min(0.12 - 0.10 * math.cos(a), 0.11 - 0.10)
     assert abs(r.margin - want) < 1e-9, (r.margin, want)
 
@@ -63,7 +63,7 @@ def test_set_row_is_below_every_sampled_member():
              obj_yaw_hw=math.radians(12), footprint_lo=(0.20, 0.28))
     geo = dict(bounds=b, sup_centre=(0.05, 0.02), sup_yaw=math.radians(20), obj_yaw=math.radians(35), sup_half=(0.18, 0.16))
     dest = np.array([0.04, 0.03])
-    r = SUP.support_row(TK.task("box"), dest, (-1, 1), (-1, 1), em, ec, c, geo=geo)
+    r = SUP.support_row(TK.task("box_stand"), dest, (-1, 1), (-1, 1), em, ec, c, geo=geo)
     assert r.guarantee == "proof"
     hx, hy = 0.10, 0.14
     worst = np.inf
@@ -81,11 +81,11 @@ def test_set_row_is_below_every_sampled_member():
 
 def test_goal_yaw_not_folded_mod_pi():
     """safety-math review 2026-12-03: support_geo folded the object yaw mod pi, so a turned-by-pi crate turned its COM offset by 0.
-    box_behind turns the base by pi: the goal yaw is +-pi, and a one-sided COM set lands on the other side."""
+    box_stand turns the base by pi: the goal yaw is +-pi, and a one-sided COM set lands on the other side."""
     from world_model.v2.backends import base_sweep as BSW
     from world_model.v2.core.worlds import objects as OB
-    t = TK.task("box_behind")
-    w = BSW.world_default("box_behind")
+    t = TK.task("box_stand")
+    w = BSW.world_default("box_stand")
     g = BSW.support_geo(w, t.goal_support)
     turn = BSW.goal(w)["heading"] - BSW.start_pose(w)[2] + BSW.object_box(w)["yaw"]
     assert abs(math.remainder(g["obj_yaw"] - turn, 2 * math.pi)) < 1e-9
@@ -103,11 +103,11 @@ def test_carry_cert_support_row_turns_offset():
     from world_model.v2.backends import base_sweep as BSW
     from world_model.v2.backends.carry import carry_cert as CC
     from world_model.v2.core.worlds import objects as OB
-    w = BSW.world_default("box_behind")
+    w = BSW.world_default("box_stand")
     spec = OB.boxed()
     asym = Contents(0.5, 5.0, np.array([[0.07, 0.0, 0.05]]))
-    r = CC.support_row("box_behind", spec, asym, w)
-    g = BSW.support_geo(w, TK.task("box_behind").goal_support)
+    r = CC.support_row("box_stand", spec, asym, w)
+    g = BSW.support_geo(w, TK.task("box_stand").goal_support)
     be_goal = BSW.goal(w)["goal_xy"]
     sup = r["support"]
     hx, hy = w.box_outer[0] / 2, w.box_outer[1] / 2
@@ -127,7 +127,7 @@ def test_carry_cert_yawed_goal_stand_is_oriented():
     from world_model.v2.backends import base_route as BR
     from world_model.v2.backends import base_sweep as BSW
     w = dataclasses.replace(BSW.world_default("box_stand"), c2_yaw=0.15)
-    spec = PR.interval_spec("box", *PR.prior_contents("box"), world=w)
+    spec = PR.interval_spec("box_stand", *PR.prior_contents("box_stand"), world=w)
     r = CC.support_row("box_stand", spec, spec.contents, w)
     t = TK.task("box_stand")
     be = BR.default_backend()

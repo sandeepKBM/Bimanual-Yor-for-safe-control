@@ -2,9 +2,8 @@
 
 The VLM interval becomes the robot's prior Theta_0, so COVERAGE of the truth comes first, then width.
 Subcommands: render | ask | score | mock-server.   (see report / --help)
-Labels (AGENTS.md): truth = MODEL (sim masses); prior boxes = ASSUMED (tray fill 0..0.25 kg per mug, box contents 0.5..5 kg).
-Caveats: the sim mug is a SOLID cylinder with a hidden mass-only fill geom, and the box is closed -> the fill is NOT visible in any render
-(see `visible` field in records).  A model can only guess from priors; this measures calibration, not perception.
+Labels (AGENTS.md): truth = MODEL (sim masses); prior box = ASSUMED (box contents 0.5..5 kg).
+Caveats: the box is closed -> the contents are NOT visible in any render (see `visible` field in records).  A model can only guess from priors; this measures calibration, not perception.
 """
 from __future__ import annotations
 import argparse, base64, json, math, os, pathlib, re, sys, time, urllib.request
@@ -17,39 +16,27 @@ Known facts: {facts}
 Give a 90% interval for each quantity: a range [lo, hi] that you believe contains the true value with probability 0.9. Too narrow an interval that misses the truth is worse than a wide one.
 Reply with ONE JSON object and nothing after it:
 {{"total_mass_kg": [lo, hi], "total_fill_ml": [lo, hi] or null, "contents_kg": [lo, hi], "p_cover": <probability the true total mass is inside your interval>, "evidence": "<=20 words"}}
-total_mass_kg = everything lifted (object + mugs + contents). contents_kg = mass of what is carried on/in the object excluding the empty tray/box ({cdef}). total_fill_ml = total liquid over all mugs (trays only, else null)."""
+total_mass_kg = everything lifted (object + contents). contents_kg = mass of what is carried in the object excluding the empty box ({cdef}). total_fill_ml = null."""
 
 PROMPT_V2_VERSION = "v2-2026-11-03"
 # v2 (owner, 11-03 after v1 Nano: the model got the fill range right but did the mass arithmetic wrong, always low): ask ONLY for what the
-# image or the label can tell (counts, item kind, whether the fill is visible, fill level if visible).  The code composes the mass
+# image or the label can tell (item kind, counts, item mass).  The code composes the mass
 # interval from those answers and the known facts (compose_v2, MODEL); anything not visible is the full physical range.
 PROMPT_V2 = {
-    "tray": """A two-armed robot will lift the tray in the image. Known facts: {facts}
-Answer ONLY what the image shows. Reply with ONE JSON object and nothing after it:
-{{"n_mugs": <count of mugs you see>, "fill_visible": <true if you can see the liquid level inside the mugs, else false>,
-"fill_frac": [lo, hi] fraction of capacity per mug (0..1) if fill_visible else null, "evidence": "<=20 words"}}""",
     "box": """A two-armed robot will lift the closed box in the image. Known facts: {facts}
 Answer ONLY what the image or the label can tell. Reply with ONE JSON object and nothing after it:
 {{"contents_visible": <true if you can see what is inside, else false>, "item_kind": "<what is most likely inside, e.g. cans>",
 "n_items": [lo, hi] plausible count of such items that fit, "item_mass_kg": [lo, hi] mass of one such item,
 "evidence": "<=20 words"}}""",
 }
-TRAY_EMPTY, MUG_EMPTY, MUG_CAP_KG, BOX_EMPTY = 0.30, 0.30, 0.25, 0.25    # MODEL / ASSUMED as in core/worlds/objects.py
+BOX_EMPTY = 0.25    # ASSUMED as in core/worlds/objects.py
 
 
 def compose_v2(task, o):
-    """v2 answer -> the same interval fields the scorer uses (MODEL arithmetic; invisible -> full physical range)."""
+    """v2 answer -> the same interval fields the scorer uses (MODEL arithmetic)."""
     if not o:
         return None
     try:
-        if task.startswith("tray"):
-            n = int(o.get("n_mugs") or int(task[4:]))
-            fr = o.get("fill_frac") if o.get("fill_visible") else None
-            flo, fhi = (0.0, 1.0) if not fr else (max(0.0, float(min(fr))), min(1.0, float(max(fr))))
-            fill = [n * flo * MUG_CAP_KG, n * fhi * MUG_CAP_KG]
-            cont = [n * MUG_EMPTY + fill[0], n * MUG_EMPTY + fill[1]]
-            return dict(o, total_mass_kg=[TRAY_EMPTY + cont[0], TRAY_EMPTY + cont[1]], contents_kg=cont,
-                        total_fill_ml=[1000 * fill[0], 1000 * fill[1]], composed="v2")
         nl, nh = sorted(float(x) for x in o["n_items"])
         ml, mh = sorted(float(x) for x in o["item_mass_kg"])
         cont = [nl * ml, nh * mh]
@@ -64,33 +51,20 @@ VIEWS = {   # MuJoCo free camera (lookat, distance, azimuth, elevation); the obj
 }
 from world_model.v2.core import tasks as TK
 
-TASKS = TK.task_set("contents")      # TaskDef.sets (the seed below uses the index: TASKS order)
-# ASSUMED full-prior boxes (carry_cert cells): per-mug fill kg, box contents kg
-from world_model.v2.core import tasks as _TK
+TASKS = ("box_stand",)      # the tasks the render subcommand draws (the seed below uses the index)
 from world_model.v2.core.reply_json import last_json
-PRIOR_FILL, PRIOR_BOX = _TK.prior_box("tray2"), _TK.prior_box("box")      # one copy: core/tasks.py (11-09)
+PRIOR_BOX = TK.prior_box("box_stand")      # ASSUMED full-prior box (carry_cert cell), box contents kg; one copy: core/tasks.py (11-09)
 
 
 # ------------------------------------------------------------------ facts / truth
 def facts_and_truth(task, w):
-    from world_model.v2.core.worlds.objects import TRAY, CUP, BOX
-    if task.startswith("tray"):
-        n = w.n_cups
-        fills = [float(f) for f in w.fills_kg]
-        facts = (f"a coffee tray (empty {TRAY['mass']:.2f} kg) carrying {n} identical ceramic mugs (empty {CUP['empty']:.2f} kg each, capacity "
-                 f"{int(CUP['fill_max_kg']*1000)} ml, diameter {CUP['D']*100:.0f} cm, height {CUP['H']*100:.1f} cm). Each mug holds between 0 and its capacity of liquid (1 ml = 1 g).")
-        cdef = "mugs plus their liquid"
-        truth = dict(total_mass_kg=TRAY["mass"] + n * CUP["empty"] + sum(fills), contents_kg=n * CUP["empty"] + sum(fills),
-                     total_fill_ml=1000.0 * sum(fills), per_mug_fill_kg=fills)
-        prior = dict(total_mass_kg=[TRAY["mass"] + n * CUP["empty"] + n * PRIOR_FILL[0], TRAY["mass"] + n * CUP["empty"] + n * PRIOR_FILL[1]],
-                     contents_kg=[n * CUP["empty"], n * (CUP["empty"] + PRIOR_FILL[1])], total_fill_ml=[0.0, 1000.0 * n * PRIOR_FILL[1]])
-    else:
-        bx = w.box_outer
-        facts = (f"a closed cardboard box, outer size {bx[0]:.2f} x {bx[1]:.2f} x {bx[2]:.2f} m, empty mass {BOX['mass']:.2f} kg, "
-                 "holding hidden items (e.g. cans or jars) as one load.")
-        cdef = "the hidden items"
-        truth = dict(total_mass_kg=BOX["mass"] + w.contents_kg, contents_kg=float(w.contents_kg), total_fill_ml=None, per_mug_fill_kg=None)
-        prior = dict(total_mass_kg=[BOX["mass"] + PRIOR_BOX[0], BOX["mass"] + PRIOR_BOX[1]], contents_kg=list(PRIOR_BOX), total_fill_ml=None)
+    from world_model.v2.core.worlds.objects import BOX
+    bx = w.box_outer
+    facts = (f"a closed cardboard box, outer size {bx[0]:.2f} x {bx[1]:.2f} x {bx[2]:.2f} m, empty mass {BOX['mass']:.2f} kg, "
+             "holding hidden items (e.g. cans or jars) as one load.")
+    cdef = "the hidden items"
+    truth = dict(total_mass_kg=BOX["mass"] + w.contents_kg, contents_kg=float(w.contents_kg), total_fill_ml=None, per_mug_fill_kg=None)
+    prior = dict(total_mass_kg=[BOX["mass"] + PRIOR_BOX[0], BOX["mass"] + PRIOR_BOX[1]], contents_kg=list(PRIOR_BOX), total_fill_ml=None)
     return facts, cdef, truth, prior
 
 
@@ -110,7 +84,7 @@ def cmd_render(a):
     out = pathlib.Path(a.out); (out / "img").mkdir(parents=True, exist_ok=True)
     recs = []
     for task in a.tasks:
-        cell = PRIOR_BOX if task == "box" else PRIOR_FILL
+        cell = PRIOR_BOX
         for i in range(a.n_per_task):
             seed = int(np.random.SeedSequence([a.seed, TASKS.index(task), i]).generate_state(1)[0])
             w = CC.sample_world(task, cell, np.random.default_rng(seed))
@@ -125,7 +99,7 @@ def cmd_render(a):
                 iio.imwrite(p, r.render())
                 recs.append(dict(id=f"{task}_{i:03d}_{view}", task=task, view=view, seed=seed, image=str(p), truth=truth, prior=prior,
                                  facts=facts, contents_def=cdef, visible=dict(fill=False, contents=False,
-                                 note="mug = solid cylinder, fill = hidden mass-only geom; box closed")))
+                                 note="box closed")))
             r.close()
     with open(out / "records.jsonl", "w") as f:
         for r in recs:
@@ -189,7 +163,7 @@ def cmd_ask(a):
 
     def one(r):
         if a.prompt == "v2":
-            text = PROMPT_V2["tray" if r["task"].startswith("tray") else "box"].format(facts=r["facts"])
+            text = PROMPT_V2["box"].format(facts=r["facts"])
         else:
             text = PROMPT.format(facts=r["facts"], cdef=r["contents_def"])
         t0 = time.time()
@@ -216,7 +190,7 @@ def _mock_chat(r, text):
     """canned reply: centre = truth*0.9 (biased low), +-30%.  Deterministic from the id; no model, no network."""
     t = r["truth"]["total_mass_kg"]
     c = 0.9 * t
-    out = dict(total_mass_kg=[round(c * 0.7, 3), round(c * 1.3, 3)], total_fill_ml=None if t is None or r["task"] == "box" else [0, 400],
+    out = dict(total_mass_kg=[round(c * 0.7, 3), round(c * 1.3, 3)], total_fill_ml=None,
                contents_kg=[round(r["truth"]["contents_kg"] * 0.6, 3), round(r["truth"]["contents_kg"] * 1.4, 3)], p_cover=0.9, evidence="mock")
     return "thinking... {\"x\": 1}\n" + json.dumps(out), "stop", 0.0
 

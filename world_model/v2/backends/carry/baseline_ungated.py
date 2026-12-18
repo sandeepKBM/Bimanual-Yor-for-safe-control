@@ -84,7 +84,7 @@ def _trial(args):
 def main(argv=None):
     import multiprocessing as mp
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tasks", default="tray6,box")
+    ap.add_argument("--tasks", default="pot")
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--procs", type=int, default=10)
     ap.add_argument("--static", default="/data/local/ss5772/contents/carry_cert_2026-11-02/STATIC.json")

@@ -1,14 +1,12 @@
-"""tests/sim/test_hpp_problem_kinds.py -- world 0 of every carry task (box, tray2, tray4, tray6, pot, box_behind, tray6_behind, box_stand, box_stand) through
+"""tests/sim/test_hpp_problem_kinds.py -- world 0 of every carry task (pot, box_stand) through
 hpp_problem.build_problem and planners/hpp_planner.run with the existing budgets (hpp_problem.BUDGET_S), workers = 1.  The mode is the task's own (TaskDef.grasp): the tasks that
-start with the grasp step (box_stand, box_stand) plan it (grasp mode, free arms at approach.TUCKED_Q, parts G0 G1 G2 P1 P2 P3), the others start welded (the robot holds the
+start with the grasp step (box_stand) plan it (grasp mode, free arms at approach.TUCKED_Q, parts G0 G1 G2 P1 P2 P3), the others start welded (the robot holds the
 object at the sim's hold pose: parts P1 P2 P3).
 
 A task is either SOLVED (every part validated, its sampled stats ok; a fixed-base task keeps the base at the start pose in every part) or REFUSED BY NAME (PlanRefused reason
 missing_card | grasp_unreachable (no hold pose at the world's start) | hpp_no_path with the server's reason no_junction / no_path / invalid_path / stats_violation).  An exception,
 an "error" refusal of the server (hpp_error) or an unknown reason fails the test.  Each case prints one row: task, outcome, reason, part, solve time.
 
-The swerve tasks box_behind, tray6_behind and box_stand have no `loaded:<task>/<cmd>` entry in the base end-error card, so they refuse missing_card at the build.  The second
-test borrows the card margin of box_stand (a TEST value, not a margin of those tasks) to exercise their scenes through the server.
 Needs the HPP env (westeros, planners/hpp.HPP_PYTHON).
 """
 import pathlib
@@ -30,8 +28,7 @@ from world_model.v2.planners.hpp import HPP_PYTHON
 
 pytestmark = pytest.mark.skipif(not pathlib.Path(HPP_PYTHON).exists(), reason="the HPP env is not installed on this host")
 
-TASKS = ("box", "tray2", "tray4", "tray6", "pot", "box_behind", "tray6_behind", "box_stand")
-SWERVE_NO_CARD = ("box_behind", "tray6_behind")
+TASKS = ("pot", "box_stand")
 CMD = 0.25                                           # the base command of the swerve tasks (a CARD_GRID value; box_stand has its loaded card entry)
 SERVER_REASONS = ("no_path", "no_junction", "invalid_path", "stats_violation")
 
@@ -83,15 +80,4 @@ def _check(rec, task):
 @pytest.mark.parametrize("task", TASKS)
 def test_world0(task, tmp_path):
     rec = _case(task, tmp_path)
-    if task in SWERVE_NO_CARD:                         # the card has no loaded:<task>/<cmd> entry: the build refuses first (box_stand also has a world 0 without a hold pose)
-        assert rec["outcome"] == "refused" and rec["reason"] == "missing_card"
-    _check(rec, task)
-
-
-@pytest.mark.parametrize("task", SWERVE_NO_CARD)
-def test_world0_with_a_test_card_margin(task, tmp_path, monkeypatch):
-    orig = BR.carry_tracking_margin
-    monkeypatch.setattr(BR, "carry_tracking_margin", lambda cmd, t, route, card_path=None: orig(cmd, "box_stand", route, card_path))
-    rec = _case(task, tmp_path)
-    assert rec["reason"] != "missing_card"
     _check(rec, task)

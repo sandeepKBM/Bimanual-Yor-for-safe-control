@@ -1,4 +1,4 @@
-"""phase1.py -- Phase 1 acceptance 1-4 (docs/status/molmospaces_integration_plan.md section 4).  SIMULATION only.
+"""phase1.py -- Phase 1 acceptance 1-4.  SIMULATION only.
 
     python -m world_model.v2.backends.house.phase1 [--house 2] [--out results/phase1.json]
 

@@ -4,7 +4,7 @@ SIMULATION ONLY, CPU (osmesa), offline: no network, no proposer call (mock plan,
 How: `envs/` is copied to a temp dir, two scene parameters are edited in the COPY (the real YAML files are not touched), and the world of task + index 0 is observed in a FRESH python process
 whose `task_load.ENVS_DIR` points at the copy (core.tasks.TASKS, core/worlds/base_scene.py module constants and its lru_cache are built at import, so a process cannot re-read the YAML;
 a child process needs no library change).  The observations are compared between the unedited copy (the control, also equal to the real envs/) and the edited copy.
-  box_behind / box_stand: the goal support counter2 moved by DX_C2 = -0.3 m in x.  counter2 has no position key: it is the point mirror of counter 1 about the route mid-point
+  box_stand: the goal support counter2 moved by DX_C2 = -0.3 m in x.  counter2 has no position key: it is the point mirror of counter 1 about the route mid-point
       (retreat_m + advance_m), so `retreat_m` += 0.3 moves it by -0.3 in x.  The same edit is made in every task that has a mirror_counter: core/worlds/base_scene.py `_one` requires them equal.
 The test input (0.3 m) lives only in this file; the repo YAML is not edited.
 """
@@ -21,8 +21,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
-TASKS = ("box_behind", "box_stand")
-EDIT_C2 = dict(files=("box_behind", "tray6_behind", "box_stand"), key="retreat_m", new=0.8)           # 0.5 -> 0.8: counter2 moves by -0.3 in x
+TASKS = ("box_stand",)
+EDIT_C2 = dict(files=("box_stand",), key="retreat_m", new=0.8)           # 0.5 -> 0.8: counter2 moves by -0.3 in x
 TOL = 1e-9
 GW_TOL = {"box_stand": 2e-3}       # [m] a stand is 1 m wide: its clean reading is off by up to 0.8 mm per edit state (core/results.GEOM_NOISE_STAND, halfwidth_clean.json)
 GW_TOL_OTHER = 2e-4       # geometry-world numbers are readings of the clean scene probe (rendered segmentation), observed to differ from the model by <= 6e-5 m

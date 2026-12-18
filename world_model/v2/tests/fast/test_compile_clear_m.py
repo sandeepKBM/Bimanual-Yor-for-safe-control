@@ -7,7 +7,7 @@ from world_model.v2.proposer import robot_facts as RF
 def test_compile_reads_planner_clear_m():
     assert not hasattr(CMP, "MIN_CLEAR_M")
     assert CMP.clear_m("box_stand") == CCP.CLEAR_M["box"]
-    assert CMP.clear_m("tray6_behind") == CCP.CLEAR_M["tray"]
+    assert CMP.clear_m("tray0") == CCP.CLEAR_M["tray"]
     assert CMP.ASSUMPTIONS["CLEAR_M"]["value"] == CCP.CLEAR_M and "MIN_CLEAR_M" not in CMP.ASSUMPTIONS
 
 

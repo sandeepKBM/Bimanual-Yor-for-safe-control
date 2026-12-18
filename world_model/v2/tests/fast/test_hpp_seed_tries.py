@@ -10,7 +10,11 @@ MP = dict(x=0, y=1, cos=2, sin=3, lift=4, left=list(range(5, 12)), right=list(ra
 
 
 def _problem(d):
-    p = dict(seed=5, out_dir=str(d), files={}, margins=dict(move=0.04), budget_s=dict(P2=1.0), shortcut_s=1.0, mapping=MP)
+    files = {}
+    for k in ("robot_urdf", "robot_srdf", "crate_urdf", "crate_srdf"):           # the files the server needs (hpp_planner.problem_gaps): a problem without them is refused as stale
+        (d / k).write_text(k)
+        files[k] = str(d / k)
+    p = dict(seed=5, out_dir=str(d), files=files, margins=dict(move=0.04), budget_s=dict(P2=1.0), shortcut_s=1.0, mapping=MP)
     (d / "problem.json").write_text(json.dumps(p))
     return d / "problem.json"
 

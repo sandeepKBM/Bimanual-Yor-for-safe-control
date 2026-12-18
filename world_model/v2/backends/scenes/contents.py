@@ -23,7 +23,7 @@ def _base(spec_, c: Common):
     W.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05], contype=1, conaffinity=1)
     top = "counter"                                                     # the geom the object starts on
     if c.support_asset:
-        add_furniture(spec, top, c.support_asset, c.counter_centre, c.counter_half, 0.0, c.counter_mu, c.support_block)
+        add_furniture(spec, top, c.support_asset, c.counter_centre, c.counter_half, 0.0, c.counter_mu, c.support_block, c.support_top)
         return spec
     tab = np.array(c.table_half, float); cx, cy = c.table_centre_xy
     W.add_geom(name="pan_table_top", type=mujoco.mjtGeom.mjGEOM_BOX, size=list(tab), pos=[cx, cy, c.table_top_z - tab[2]],
@@ -37,12 +37,12 @@ def _base(spec_, c: Common):
     return spec
 
 
-def add_furniture(spec, name, model, top_centre, top_half, yaw, mu, block=False):
+def add_furniture(spec, name, model, top_centre, top_half, yaw, mu, block=False, support=0.0):
     """a MolmoSpaces piece as static box geoms: `<name>` = its top box at top_centre (world) with half sizes top_half, `<name>_part<i>` = its other collision boxes, rigidly placed
     relative to the top (backends/scenes/molmo_asset.furniture: width along y, front to -x at yaw 0).  ValueError when top_half is not the model's own (the piece is never resized).
     block=True: one solid box `<name>` of half sizes top_half at top_centre instead (a measured piece, any size)."""
     from world_model.v2.backends.scenes import molmo_asset as MA
-    parts = [("top", top_half, (0.0, 0.0, 0.0))] if block else MA.furniture(model)
+    parts = [("top", top_half, (0.0, 0.0, 0.0))] if block else MA.furniture(model, support)
     if not block and not np.allclose(top_half, parts[0][1], atol=1e-4):
         raise ValueError(f"{name}: top half sizes {tuple(top_half)} are not those of {model} {parts[0][1]}")
     cy, sy = float(np.cos(yaw)), float(np.sin(yaw))
@@ -148,11 +148,6 @@ def build_spec(world):
         cb.add_freejoint(name="contents_free")
         cb.add_geom(name="contents_geom", type=mujoco.mjtGeom.mjGEOM_BOX, size=list(ch), mass=w.contents_kg,
                     friction=[w.contents_mu, *FRIC], contype=1, conaffinity=1, rgba=[0.3, 0.3, 0.8, 1])
-        if w.shelf:
-            x0, x1 = w.shelf_x
-            W.add_geom(name="shelf", type=mujoco.mjtGeom.mjGEOM_BOX, size=[(x1 - x0) / 2, w.shelf_yhalf, w.shelf_t / 2],
-                       pos=[(x0 + x1) / 2, w.shelf_yc, w.shelf_top - w.shelf_t / 2], contype=1, conaffinity=1,
-                       friction=[w.shelf_mu, *FRIC], rgba=[0.6, 0.5, 0.4, 1])
     if tuple(float(v) for v in getattr(world, "base_dpose", (0.0, 0.0, 0.0))) != (0.0, 0.0, 0.0):
         apply_base_pose(spec, world.base_dpose)
     return spec

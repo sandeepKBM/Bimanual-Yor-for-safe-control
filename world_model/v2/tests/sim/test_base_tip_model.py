@@ -9,12 +9,6 @@ from world_model.v2.core import tasks as TK
 from world_model.v2.checks import base_tip as T
 
 
-def _assert_cup_refusal(exc):
-    """11-21 (user ruling, claw-vs-mug 5 mm kept): the nominal tray's default hold refuses; evidence = category 'cup', a cup geom in the pair, best clearance < 5 mm."""
-    ev = exc.evidence
-    assert ev["category"] == "cup" and any("cup" in g for g in ev["pair"]) and ev["clear_best_m"] < 0.005
-
-
 def test_polygon_from_pivots_and_offsets():
     """11-13 (c37b7a6): the wheel offset is measured from the tyre-mesh centre (about 1.1 mm), not the hub origin (21.3 mm); the wheel-floor contacts
     sit at |y| about 0.1556 m in the sim."""
@@ -25,39 +19,23 @@ def test_polygon_from_pivots_and_offsets():
 
 def test_mass_model_matches_sim_truth():
     from world_model.v2.backends.scenes import contents as SC
-    from world_model.v2.backends.carry.nyu_hold import GraspUnreachable
-    with pytest.raises(GraspUnreachable) as e:                                             # 11-21: the nominal tray's default hold refuses (claw-vs-mug 5 mm)
-        BT.mass_model("tray6_behind")
-    _assert_cup_refusal(e.value)
-    for task in ("box_behind",):
+    for task in ("box_stand",):
         mm = BT.mass_model(task)
         w = CS.build_world(task)
         ep = BT._episode(w)
         t = SC.object_truth(ep.m, ep.d)
-        spec = CS.spec_from_cell(task, *TK.prior_box(task))
         assert mm.m[-1] == pytest.approx(t["empty_mass"], rel=0.05)                        # spec empty mass = the sim shell
-        assert np.allclose(mm.obj_R.T @ (mm.p[-1] - mm.obj_p), spec.empty_com) and mm.labels["robot_mass"] > 30
-
-
-def test_measured_row_refuses_heavy_tray_hold_on_the_nominal_tray():
-    """11-21: was 'G0b 11-09: heaviest tray6 world lifted the back axle at L2 (and tipped at L3), level at L1' (best == L1).  The default hold of the nominal tray refuses
-    (claw-vs-mug 5 mm), so pick_command cannot build the tray model; pinned as the refusal."""
-    from world_model.v2.envs.table_behind import worlds as SM
-    from world_model.v2.backends.carry.nyu_hold import GraspUnreachable
-    w = SM.task_world("tray6", SM.heaviest_seed(task="tray6")[1])
-    with pytest.raises(GraspUnreachable) as e:
-        BT.pick_command("tray6_behind", type("S", (), {"contents": BT.true_contents("tray6_behind", w)})(), world=w)
-    _assert_cup_refusal(e.value)
+        assert np.allclose(mm.obj_R.T @ (mm.p[-1] - mm.obj_p), (0.0, 0.0, w.box_outer[2] / 2), atol=1e-6)      # the stand box: the task fixes its outer size and mm.labels["robot_mass"] > 30
 
 
 def test_measured_row_commands_for_the_heaviest_box():
     from world_model.v2.envs.table_behind import worlds as SM
-    w = SM.task_world("box", SM.heaviest_seed(task="box")[1])
-    best, rows = BT.pick_command("box_behind", type("S", (), {"contents": BT.true_contents("box_behind", w)})(), world=w)
+    w = SM.task_world("box_stand", SM.heaviest_seed(task="box_stand")[1])
+    best, rows = BT.pick_command("box_stand", type("S", (), {"contents": BT.true_contents("box_stand", w)})(), world=w)
     assert set(rows) == set(BT.card_commands()) and (best is None or rows[best].ok)
     assert rows[0.25].assumptions["accel"]["line"]["source"] == "measured"
     assert rows[0.25].guarantee == "sampled" and rows[0.25].n == BT.card()["commands"]["0.25"]["n"]        # max over n runs, not a bound (rules 6-7)
-    assert "base_tip" in TK.task("box_behind").rows and "base_tip" not in TK.task("box").rows
+    assert "base_tip" in TK.task("box_stand").rows and "base_tip" not in TK.task("pot").rows
 
 
 def _unloaded_card(tmp_path, **over):

@@ -1,6 +1,6 @@
 """pan/hardworlds.py -- systematic hard-world generation for demo D1 (covered pot, two side handles).  SIMULATION ONLY, CPU.
 
-Spec: docs/paper/demos_2026-11-01.md section 2 (USER 11-01: "get that running").  Stage 1 implemented here:
+Spec: the 11-01 pan demo set (USER 11-01: "get that running").  Stage 1 implemented here:
   1. Theta box (THETA, every range labelled) -> scrambled Sobol design, fixed seed (independent of any proposer).
   2. Corner plans of the plan menu: grasp_frac {0.45, 0.85} x grip force {10, 40} N x lift {v1 independent, v3 coupled}.
   3. Per (world, plan): continuous margins (slip mm / deg in each claw, lid, rise, reach) + torque vs the NERO MIT range.
@@ -28,7 +28,7 @@ import numpy as np
 
 from world_model.v2.robots.nero_arm import config as C
 
-# ---- Theta: (lo, hi, label).  Raised to the user 11-01 (demos_2026-11-01.md sec. 3); USER said "get that running" 11-01.
+# ---- Theta: (lo, hi, label).  Raised to the user 11-01; USER said "get that running" 11-01.
 THETA = {
     "dx": (-0.015, 0.015, "ASSUMED (prior box, unchanged)"),
     "dy": (-0.015, 0.015, "ASSUMED (prior box, unchanged)"),

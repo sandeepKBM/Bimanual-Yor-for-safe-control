@@ -7,8 +7,8 @@ from world_model.v2.core.task_load import load_tasks
 from world_model.v2.core.worlds import base_scene as CB
 from world_model.v2.nero.base import geom_prior as GP
 
-NINE = ("box", "box_behind", "box_stand", "pot", "tray2", "tray4", "tray6", "tray6_behind")
-FIXED = ("box", "tray2", "tray4", "tray6", "pot")
+NINE = ("box_stand", "pot")
+FIXED = ("pot",)
 COMMON = ("obj_dx", "obj_dy", "obj_yaw_deg", "counter_dz")
 BOX = ("box_x", "box_y", "box_z")
 
@@ -28,9 +28,7 @@ def test_derived_constants():
 
 def test_draw_key_order():
     for t in FIXED:
-        assert tuple(GP.GEOM_PRIOR[t]) == COMMON + (BOX if t == "box" else ())
-    assert tuple(GP.GEOM_PRIOR["box_behind"]) == COMMON + BOX + ("c2_dx", "c2_dy")
-    assert tuple(GP.GEOM_PRIOR["tray6_behind"]) == COMMON + ("c2_dx", "c2_dy")
+        assert tuple(GP.GEOM_PRIOR[t]) == COMMON
     assert tuple(GP.GEOM_PRIOR["box_stand"]) == ("obj_dx", "obj_dy", "obj_yaw_deg", "c2_dx", "c2_dy", "c2_yaw_deg")
 
 
@@ -40,22 +38,14 @@ def test_fixed_base_draws_new_user_2026_12_06(name):
                 box_x=(0.18, 0.26), box_y=(0.26, 0.34), box_z=(0.12, 0.18))
     for k, b in GP.BOUNDS[name].items():
         assert (b.lo, b.hi) == want[k] and b.tag == "USER 2026-12-06" and "approved for those assumed numbers update their headings" in b.src
-    assert set(GP.BOUNDS[name]) == set(COMMON + (BOX if name == "box" else ()))
+    assert set(GP.BOUNDS[name]) == set(COMMON)
     for i in range(50):
         d = GP.draw(name, i)
         assert list(d) == list(GP.GEOM_PRIOR[name]) and all(lo <= d[k] <= hi for k, (lo, hi) in GP.GEOM_PRIOR[name].items())
 
 
 def test_existing_tags_unchanged():
-    for t in ("box_behind", "tray6_behind", "box_stand"):
-        assert all(b.tag == "ASSUMED" for b in GP.BOUNDS[t].values()), t
-
-
-def test_box_draw_prefix_equals_box_behind():
-    """box and box_behind share the seed (fixed task box) and the first 7 keys: the same random numbers."""
-    for i in range(10):
-        a, b = GP.draw("box", i), GP.draw("box_behind", i)
-        assert all(a[k] == b[k] for k in a)
+    assert all(b.tag == "ASSUMED" for b in GP.BOUNDS["box_stand"].values())
 
 
 def test_draw_without_draws_raises():
@@ -81,7 +71,7 @@ def test_loader_rejects_bad_scene(tmp_path):
 
 def test_loader_rejects_untagged_parameter(tmp_path):
     with pytest.raises(ValueError, match="tag and src"):
-        load_tasks(_write(tmp_path, 'scene:\n  supports:\n    - {name: a, type: wall_shelf, geom: g, inner_w: {v: 1.0}}\n'))
+        load_tasks(_write(tmp_path, 'scene:\n  supports:\n    - {name: a, type: counter, geom: g, inner_w: {v: 1.0}}\n'))
 
 
 def test_loader_rejects_untagged_draw(tmp_path):

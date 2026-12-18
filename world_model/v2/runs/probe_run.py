@@ -1,9 +1,9 @@
 """runs/probe_run.py -- the probe ladder's runs: calibrate (eps), end-to-end (probe -> static admission -> carry or refuse) and the one-poke
 ablation, over seeded worlds in a process pool.  The probe itself is backends/carry/probe.py.  SIMULATION ONLY.
 
-    python -m world_model.v2.runs.probe_run calibrate --tasks box,tray6,tray4 --n 30 --procs 4 --out DIR
-    python -m world_model.v2.runs.probe_run e2e --tasks box,tray6 --n 30 --procs 4 --calib DIR/CALIB.json --out DIR2
-    python -m world_model.v2.runs.probe_run onepoke --tasks box,tray6 --n 10 --procs 4 --out DIR3     (ablation)
+    python -m world_model.v2.runs.probe_run calibrate --tasks box_stand,pot --n 30 --procs 4 --out DIR
+    python -m world_model.v2.runs.probe_run e2e --tasks box_stand,pot --n 30 --procs 4 --calib DIR/CALIB.json --out DIR2
+    python -m world_model.v2.runs.probe_run onepoke --tasks box_stand,pot --n 10 --procs 4 --out DIR3     (ablation)
 """
 from __future__ import annotations
 
@@ -153,7 +153,7 @@ def _pool_run(fn, jobs, procs, out_file):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["calibrate", "onepoke"])
-    ap.add_argument("--tasks", default="box,tray6")
+    ap.add_argument("--tasks", default="box_stand,pot")
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--procs", type=int, default=4)
     ap.add_argument("--method", choices=P.METHODS, default=None, help="probe method (default: env BIMANUAL_PROBE, else claw_guard)")

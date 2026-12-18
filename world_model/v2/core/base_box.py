@@ -20,6 +20,8 @@ K = 8                                   # MODEL: sides of the polygon inscribed 
 INSCRIBED = math.cos(math.pi / K)       # MODEL: the line reference runs at INSCRIBED v / INSCRIBED a, inside the polygon in every direction
 YAW_CAP = 1.57                          # MEASURED (read from the) YOR source: teleop yaw rate preset 1.57 rad/s (joystick.py:52-56); the grid's cap on w and alpha is USER 2026-12-03 (accepted)
 CARD_GRID = (0.1, 0.15, 0.25, 0.35, 0.5, 0.7, 1.0)    # USER 2026-12-03 (accepted): the command grid of the MPC cards (runs/base_accel_card.py); old L1 / L2 / L3 = 0.25 / 0.5 / 1.0
+TUBE_LOW_GRID = (0.025, 0.05, 0.075)    # ASSUMED (USER 2026-12-15): the loaded speeds below ROUTE_CMD whose tracking error e(v) the tube reads when a card for them exists (core/results.BASE_END_ERROR_LOWSPEED_CARDS; not measured yet)
+MODULE_OFFSETS_M = ((0.1048, 0.1556), (-0.1048, 0.1556), (0.1048, -0.1556), (-0.1048, -0.1556))   # MODEL: the 4 swerve module pivots in the robot frame (x, y) [m] from the MJCF of robots/yor_base (front_left, back_left, front_right, back_right), relative to the pivot centre; tests/fast/test_stela_tube.py checks them against the model
 ROUTE_CMD = 0.1                         # USER 2026-12-04 ("Always 0.1"): every loaded base route is checked at this command (ROUTE_CMD), and the
                                         # admitted carry command is capped at it (backends/base_envelope.pick_command): a route checked at 0.1 is not driven faster
 

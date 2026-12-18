@@ -53,7 +53,7 @@ def _u_carry(cups: bool, lid: bool):
 def _r_carry(cups: bool, lid: bool):
     r = [("obj_speed", ub(0.005, _ASM, f"{_CARRY} R_SPEED (linear speed of the object)", "m/s")),
          ("obj_tilt_deg", ub(3.0, _ASM, f"{_CARRY} R_TILT_OBJ", "deg")),
-         ("support_contact", lb(1.0, "MODEL", f"{_CARRY} in_R: object touches the goal support, the counter OR (box only, carry.py:628) the shelf (1/0)", "flag"))]
+         ("support_contact", lb(1.0, "MODEL", f"{_CARRY} in_R: object touches the goal support (or the start counter) (1/0)", "flag"))]
     if cups:
         r.append(("cup_tilt_deg", ub(5.0, _ASM, f"{_CARRY} R_TILT_CUP", "deg")))
     if lid:
@@ -126,7 +126,7 @@ _T0_KNOWN = Bound(0.0, 0.0, "MODEL", "variant known: nothing in the tray besides
 
 
 def _tray0(name, goal_terms, note):
-    t = replace(_LOADED["tray6"], n_cups=0, seed_id=None, sets=())      # not a member of tray6's task sets, no seed of its own
+    t = _LOADED["tray0"]
     return replace(t, name=name, goal_terms=goal_terms, prior=_T0_PRIOR, variant_priors=(("unknown", _T0_PRIOR), ("known", _T0_KNOWN)), empty_mass=0.312,
                    rows=("torque_payload", "support_dest"), U=_u_carry(False, False), R=_r_carry(False, False), note=note,
                    phenomena=())                      # coffee tray: out of this build (spec s.4: runs only where the task exists in the NERO sim); PH6 capsule is out of scope
@@ -135,7 +135,7 @@ def _tray0(name, goal_terms, note):
 _LOADED = load_tasks()                  # the carry tasks, from the YAML files
 
 TASKS: dict[str, TaskDef] = {t.name: t for t in (
-    _LOADED["tray2"], _LOADED["tray4"], _LOADED["tray6"], _LOADED["box"], _LOADED["pot"],
+    _LOADED["pot"],
     _tray0("tray0", (("xy_err", ub(0.03, _ASM, f"{_T0_SRC}: tray_at_target, xy <= 0.03 m of start + goal offset", "m")),) + _T0_CAPSULE + (_CT_TILT,),
            "coffee tray, STRICT goal set = coffee_tray_check numbers on our tray; the pipeline task name for both coffee variants"),
     _tray0("tray0_general", (_XY, _Z, _TILT_G) + _T0_CAPSULE, "coffee tray, GENERAL goal set = AgentChord's tray rule (xy <= 5 cm, z <= 2 cm, tilt < 45 deg) + capsule inside; evaluated only"),
@@ -161,13 +161,11 @@ TASKS: dict[str, TaskDef] = {t.name: t for t in (
 )}
 
 
-# ---- the carry tasks (box, tray2/4/6, pot, box_behind, tray6_behind, box_stand) are DATA: envs/<task>/task.yaml + envs/carry_defaults.yaml,
+# ---- the carry tasks (pot, box_stand; the coffee tray tray0) are DATA: envs/<task>/task.yaml + envs/carry_defaults.yaml,
 # loaded by core/task_load.py.  Their provenance comments live in those files.
-TASKS.update({n: _LOADED[n] for n in ("tray6_behind", "box_behind", "box_stand")})
+TASKS.update({n: t for n, t in _LOADED.items() if t.base})      # the base (swerve) carry tasks: one YAML file each
 
 # Names other modules import, derived from the loaded TaskDefs (not task data of their own):
-_BEHIND_DXY = TASKS["box_behind"].goal_dxy                    # NOMINAL world only (documentation / tests): readers take the world's goal from backends/base_sweep.goal
-
 # goal xy offset by kind: the ONE copy.  Fixed-base tasks only (the table-behind rows have their own goal_dxy).
 GOAL_DXY = {t.kind: t.goal_dxy for t in TASKS.values() if t.backend == "carry" and not t.base}
 
@@ -180,7 +178,7 @@ GRASP_TASKS = tuple(t.name for t in TASKS.values() if t.grasp)
 
 
 def task_set(set_name: str) -> tuple:
-    """the names of the tasks in a named set (TaskDef.sets: "proposer", "contents", "rule1", "grasp_search"), in TASKS order."""
+    """the names of the tasks in a named set (TaskDef.sets: "proposer", "rule1", "grasp_search"), in TASKS order."""
     return tuple(t.name for t in TASKS.values() if set_name in t.sets)
 
 
@@ -208,15 +206,6 @@ def task(name: str) -> TaskDef:
 def is_base_task(name) -> bool:
     """a table-behind task (its TaskDef has a base move)."""
     return bool(getattr(TASKS.get(str(name)), "base", ""))
-
-
-def kind_of(name) -> str:
-    """the object kind of a task name: a *_behind task's kind comes from its TaskDef (its goal is TaskDef.goal_dxy on goal_support, never the fixed-base
-    GOAL_DXY: the plan is a base WaypointPlan); otherwise "tray" for tray*, "pot" for pot, "box" for the rest."""
-    t = str(name)
-    if is_base_task(t):
-        return task(t).kind
-    return "tray" if t.startswith("tray") else ("pot" if t == "pot" else "box")
 
 
 def of_kind(kind: str, backend: str = "carry") -> TaskDef:

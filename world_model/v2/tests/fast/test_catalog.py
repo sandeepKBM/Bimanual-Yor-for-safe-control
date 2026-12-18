@@ -32,8 +32,8 @@ def test_fallbacks_carry_tag_and_status():
         assert kind in ("box", "tray", "pot") and ph in CAT.PHENOMENA
         assert fb.tag in ("MEASURED", "MODEL", "ASSUMED") and fb.src and fb.status in ("approved", "out_of_scope")
         assert (fb.status == "out_of_scope") == (ph in CAT.OUT_OF_SCOPE)
-    assert CAT.fallback("tray6_behind", "PH7").kind == "fill_max" and CAT.fallback("box_behind", "PH2").kind == "interior"
-    assert CAT.fallback("pot", "PH8").tag == "ASSUMED" and CAT.fallback("box", "PH1").kind == "prior_box"
+    assert CAT.fallback("tray0", "PH7").kind == "fill_max" and CAT.fallback("box_stand", "PH2").kind == "interior"
+    assert CAT.fallback("pot", "PH8").tag == "ASSUMED" and CAT.fallback("box_stand", "PH1").kind == "prior_box"
 
 
 @pytest.mark.parametrize("task", CARRY)
@@ -45,8 +45,8 @@ def test_phi_ids_exist_and_every_phi_has_an_approved_fallback(task):
 
 
 def test_phi_values():
-    assert CAT.phi("box") == ("PH1", "PH2", "PH3") and CAT.phi("box_behind") == CAT.phi("box")
-    assert CAT.phi("tray6") == CAT.phi("tray6_behind") == ("PH1", "PH2", "PH3", "PH7") == CAT.phi("tray2") == CAT.phi("tray4")
+    assert CAT.phi("box_stand") == ("PH1", "PH2", "PH3")
+    assert CAT.phi("tray0") == ()
     assert CAT.phi("pot") == ("PH1", "PH2", "PH3", "PH8")
     assert CAT.phi("pan_lift") == () and CAT.phi("coffee_tray") == ()
     assert set(CAT.OUT_OF_SCOPE) == {i for i, p in CAT.PHENOMENA.items() if not p.in_scope}

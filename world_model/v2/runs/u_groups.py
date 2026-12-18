@@ -9,7 +9,7 @@ from __future__ import annotations
 
 GROUPS = dict(
     contents=("obj_tilt", "obj_drop", "spill", "cup_tipped", "cup_off_tray", "lid_off", "lid_slide", "load_world_contact", "collision", "obj_world"),
-    base=("wheel_liftoff", "base_world_contact", "route_unfinished"),
+    base=("wheel_liftoff", "base_world_contact", "route_unfinished", "base_clearance_low", "base_tube_exit"),
     rating=("claw_payload", "tau_sat", "claw_twist"),
 )
 _GROUP_OF = {k: g for g, ks in GROUPS.items() for k in ks}

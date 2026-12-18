@@ -59,6 +59,11 @@ def _swerve():
     return SW
 
 
+def _hpp_scene():
+    from world_model.v2.backends import hpp_scene as HS
+    return HS
+
+
 def _schema():
     from world_model.v2.proposer import schema as S
     return S
@@ -164,7 +169,8 @@ FACTS = [
     ("step_move_dz_m", _step_range("move", "dz"), "m", "ASSUMED", "proposer/schema.py:STEP_SKILLS"),
     ("step_min_motion_m", lambda: _compile().MIN_MOVE_M, "m", "ASSUMED", "proposer/compile.py:MIN_MOVE_M"),
     ("step_min_height_above_start_support_m", lambda: dict(_wp().CLEAR_M), "m", "ASSUMED", "planners/waypoint_plan.py:CLEAR_M"),
-    ("grasp_pitch_range_deg", lambda: _schema().GRASP_PITCH_DEG, "deg", "ASSUMED", "proposer/schema.py:GRASP_PITCH_DEG"),
+    ("claw_tilt_down_deg", lambda: _hpp_scene().TILT_DOWN_MAX_DEG, "deg", "ASSUMED", "backends/hpp_scene.py:TILT_DOWN_MAX_DEG"),
+    ("claw_tilt_up_deg", lambda: _hpp_scene().TILT_UP_MAX_DEG, "deg", "ASSUMED", "backends/hpp_scene.py:TILT_UP_MAX_DEG"),
     ("recovery_stop_time_s", lambda: _types().STOP_T_S, "s", "ASSUMED", "core/types.py:STOP_T_S"),
     ("recovery_object_accel_m_s2", lambda: _carry().A_BACKUP, "m/s^2", "ASSUMED", "backends/carry/carry.py:A_BACKUP"),
     ("release_retreat_m", lambda: _carry().RETREAT, "m", "ASSUMED", "backends/carry/carry.py:RETREAT"),
@@ -187,3 +193,17 @@ def _carry():
 def facts():
     """-> {name: dict(value, unit, tag, src)}, every value read from its source now."""
     return {n: dict(value=g(), unit=u, tag=t, src=s) for n, g, u, t, s in FACTS}
+
+
+def weigh_residuals(task=None):
+    """{"EPS_LO", "EPS_FREE": dict(value, unit, tag, src)} of the weigh for `task` (the proposer/skills/catalog weigh card reads it through core/registry FACTS "weigh_residuals"): the `eps` of the
+    CALIB the probe itself reads (backends/carry/probe.default_calib(PROBE_METHOD, task): claw_guard -> claw_calib_file(task), the task's own file when it has one; hpp_carry gives the probe the same
+    eps).  Raises when the file or its eps is missing (no stand-in)."""
+    P = _probe()
+    f = P.default_calib(P.PROBE_METHOD, task)
+    c = P.load_calib(f, P.PROBE_METHOD)
+    pt = (c.get("per_task") or {}).get(P._base_key(task) if task is not None else None) or {}
+    n = pt.get("n", c.get("n_per_task"))
+    what = f"max over n = {n} worlds" + (f" of {P._base_key(task)}" if pt else " per task") + ", noise-free reads"
+    return {"EPS_LO": dict(value=float(c["eps"]["EPS_LO"]), unit="kg", tag="MEASURED", src=f"{f} eps.EPS_LO: {what}; lower-bound residual after lift-off"),
+            "EPS_FREE": dict(value=float(c["eps"]["EPS_FREE"]), unit="kg", tag="MEASURED", src=f"{f} eps.EPS_FREE: {what}; residual of a free interval")}

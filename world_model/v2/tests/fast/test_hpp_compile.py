@@ -26,6 +26,8 @@ def stubs(monkeypatch):
     from world_model.v2.backends import geom_world as GW
     monkeypatch.setattr(PC, "goal_spec_of_plan", lambda cp, gw: GOAL)
     monkeypatch.setattr(GW, "point_world", lambda gw: "POINT")
+    monkeypatch.setattr(GW, "grown_scene_world", lambda gw: "GROWN")      # the set's grown sim world the plan measures in (build_hpp passes it in the planner opts as clearance_world)
+    monkeypatch.setattr(GW, "load_margin", lambda gw: 0.0125)               # the crate pose spread (opts load_margin_m); no map-error scalar
 
 
 def _plan_with(monkeypatch, fn):

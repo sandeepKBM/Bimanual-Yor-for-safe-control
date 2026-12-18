@@ -1,6 +1,6 @@
 """runs/base_peak_diag.py -- where the achieved base acceleration peaks come from (SIMULATION ONLY, CPU; Part C step 1 diagnosis).
 
-  python -m world_model.v2.runs.base_peak_diag light|heavy --task tray6|box --cmd X --out DIR
+  python -m world_model.v2.runs.base_peak_diag light|heavy [--task box_stand] --cmd X --out DIR
   (the route is driven by controllers/base_mpc.MPCFollower; the command box is core/base_box.box_of(X))
 
 Runs the G0 loaded route of runs/base_smoke.py (envs/table_behind/base_episode.run_loaded, unchanged) with one extra read-only step hook that logs,
@@ -115,7 +115,7 @@ def main(argv):
             return v
         return default
 
-    cmd_s, task, out_dir = opt("--cmd", None), opt("--task", "tray6"), opt("--out", None)
+    cmd_s, task, out_dir = opt("--cmd", None), opt("--task", "box_stand"), opt("--out", None)
     if cmd_s is None:
         raise SystemExit("base_peak_diag: --cmd X is required (a base command; card grid: %s)" % (BX.CARD_GRID,))
     cmd = float(cmd_s)

@@ -39,7 +39,7 @@ class Weigh:
     id = "weigh"
 
     def __init__(self, ep, task, eps_lo, eps_free, rng=None, method=None, adaptive=True, noise=True, m_stop=None):
-        """task = the probe task key ("box" | "tray6" | "pot": a table-behind task passes its base task).  m_stop = empty mass + the heaviest admissible contents mass of the plan
+        """task = the probe task key ("box_stand" | "pot").  m_stop = empty mass + the heaviest admissible contents mass of the plan
         (Probe.run stops "decided_refuse" above it); settable before run (the plan may change at a re-ask)."""
         self.ep, self.task = ep, task
         self.e = P.empty_mass(task)

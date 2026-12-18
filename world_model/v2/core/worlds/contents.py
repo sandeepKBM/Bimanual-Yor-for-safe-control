@@ -36,7 +36,7 @@ FRIC = 0.005, 0.0001                                   # torsional, rolling (ASS
 GRASP_Y = 0.186        # MODEL: |y| of the grasp sites in the obj frame (matches the pot grasp points the arms reach)
 # (11-03 nyu: tried 0.220 so the closed jaw tips (66 mm past the TCP) stop at the tray base edge: the right arm cannot reach it, 0 of 4 IK solutions clear; kept 0.186)
 # 11-03 nyu jaw/body fix: the ee_grasp site sits nyu_hold.SHIFT_M (0.055 ASSUMED) outside the tab so the closed jaw tips stop short of the body.  The right arm
-# (far tab) cannot reach |y| = 0.186 + 0.055 at the old position; the whole contents scene (object, counter, shelf) moves +y by this (ASSUMED).  Scan 11-03: 0.06 -> 3/3 IK solutions, joint margin 0.04; 0.08 -> 5/5, 0.088.
+# (far tab) cannot reach |y| = 0.186 + 0.055 at the old position; the whole contents scene (object, counter) moves +y by this (ASSUMED).  Scan 11-03: 0.06 -> 3/3 IK solutions, joint margin 0.04; 0.08 -> 5/5, 0.088.
 SCENE_DY = 0.08
 GRASP_Z = 0.0355       # MODEL: tab centre height above the support top (pot handle centre height)
 TAB_X, TAB_Z = 0.024, PS.HANDLE_T  # MODEL: tab cross-section (x, z) = pot handle section (20 mm ASSUMED, config.HANDLE_T)
@@ -62,6 +62,7 @@ class Common:
     grasp_z: float = GRASP_Z                           # tab centre height above the object's base [m]: the height of the two grasp points (GRASP_Z = the low tabs of the tray / crate scenes)
     support_asset: str = ""                            # "" = the counter on the pan table; else the MolmoSpaces furniture model (backends/scenes/molmo_asset.py) that IS the counter (and counter 2):
                                                        # counter_centre / counter_half are then its top box, its other parts are added by the scene builder, and there is no pan table
+    support_top: float = 0.0                           # furniture only: 0 = the counter is the piece's highest box (a stand); > 0 = the counter is the board whose top face is this high [m] above the piece's lowest face (a shelf: MODEL, asset file)
     support_block: bool = False                        # True = the furniture stand as ONE solid box (counter_centre / counter_half = the whole block), as the measured-set scenes model it
     c2_yaw: float = 0.0                                # yaw [rad] of counter 2 about its centre, on top of the 180-deg mirror (base/geom_prior; 0 = nominal)
     c2_dxy: tuple = (0.0, 0.0)                         # counter2 offset [m] from the point mirror of the counter (table-behind tasks; base/geom_prior; 0 = nominal)
@@ -124,13 +125,6 @@ class BoxWorld(Common):
     box_outer: tuple = (0.20, 0.30, 0.15)   # ASSUMED crate (x, y, z)
     wall_t: float = 0.005             # ASSUMED
     box_mass: float = 0.25            # ASSUMED cardboard crate
-    shelf: bool = True
-    shelf_x: tuple = (0.06, 0.27)     # ASSUMED, wall-mounted (no post modelled)
-    shelf_yc: float = -0.30 + SCENE_DY   # ASSUMED
-    shelf_yhalf: float = 0.14         # ASSUMED (11-02: 0.09 -> 0.14; < box y half 0.15, claws at |dy| = 0.186 clear it)
-    shelf_top: float = 0.97           # ASSUMED (11-02: counter top + 0.15; a 20 cm lift misses the right arm by 18 mm, 18 cm reaches)
-    shelf_t: float = 0.02             # ASSUMED
-    shelf_mu: float = 0.6             # ASSUMED
 
     # tabs follow the crate end wall (USER 11-19; MODEL, the nominal offsets kept: box_y 0.30 -> 0.15 / 0.21 / 0.186 bit for bit)
     @property
@@ -277,10 +271,8 @@ def _qmul(a, b):
 
 
 def support_tops(world=None):
-    """support top heights and xy extents: {'counter': dict(top, x, y), 'shelf': ...} (shelf only for a BoxWorld with shelf)."""
+    """support top heights and xy extents: {'counter': dict(top, x, y)}."""
     c = world or Common()
     cx, cy, _ = c.counter_centre; hx, hy, _ = c.counter_half
     out = {"counter": dict(top=c.counter_top, x=(cx - hx, cx + hx), y=(cy - hy, cy + hy))}
-    if isinstance(c, BoxWorld) and c.shelf:
-        out["shelf"] = dict(top=c.shelf_top, x=tuple(c.shelf_x), y=(c.shelf_yc - c.shelf_yhalf, c.shelf_yc + c.shelf_yhalf))
     return out

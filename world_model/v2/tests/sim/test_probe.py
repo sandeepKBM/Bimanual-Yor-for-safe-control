@@ -7,27 +7,19 @@ from world_model.v2.backends.carry import probe as PR
 from world_model.v2.runs.probe_run import _rest_at_hold      # the probe rows on the arms the episode holds the object with
 
 
-def test_interval_spec_tray_one_mug_may_hold_all_fill():
-    sp = PR.interval_spec("tray6", 6 * 0.30 + 0.02, 6 * 0.30 + 0.10)       # total fill 0.02..0.10 kg
-    assert sp.contents.m_lo == pytest.approx(1.82) and sp.contents.m_hi == pytest.approx(1.90)
-    lim_small = sp.open_limits[0].a_max
-    lim_full = PR.interval_spec("tray6", 1.8, 1.8 + 1.5).open_limits[0].a_max
-    assert lim_small > lim_full                                         # less possible fill per mug -> looser spill limit
-
-
 def test_rung_torque_row_monotone_in_push():
-    w = CC.sample_world("box", (1.0, 1.0001), np.random.default_rng(3))
-    with _rest_at_hold("box", w, PR._episode(w)):
-        us = [PR.rung_torque_u("box", m) for m in (0.5, 1.5, 3.0, 5.0)]
+    w = CC.sample_world("box_stand", (1.0, 1.0001), np.random.default_rng(3))
+    with _rest_at_hold("box_stand", w, PR._episode(w)):
+        us = [PR.rung_torque_u("box_stand", m) for m in (0.5, 1.5, 3.0, 5.0)]
     assert all(b >= a - 1e-9 for a, b in zip(us, us[1:]))
 
 
 @pytest.fixture(scope="module")
 def probe_box():
-    w = CC.sample_world("box", (1.0, 1.0001), np.random.default_rng(3))
+    w = CC.sample_world("box_stand", (1.0, 1.0001), np.random.default_rng(3))
     ep = PR._episode(w)
-    with _rest_at_hold("box", w, ep):
-        yield PR.make_probe(ep, "box", eps_lo=0.05, eps_free=0.05, noise=False, method="ladder"), ep
+    with _rest_at_hold("box_stand", w, ep):
+        yield PR.make_probe(ep, "box_stand", eps_lo=0.05, eps_free=0.05, noise=False, method="ladder"), ep
 
 
 def test_first_rung_pushes_no_more_than_lightest_object(probe_box):
@@ -66,12 +58,12 @@ def test_poslift_light_pot_goes_free_truth_inside():
 
 def test_poslift_heavy_box_lower_bound_only():
     """a heavy box: no free read; the probe stops with a lower bound that stays <= the truth (never 'free', never an upper bound)."""
-    w = CC.sample_world("box", (4.9, 4.9001), np.random.default_rng(5))
+    w = CC.sample_world("box_stand", (4.9, 4.9001), np.random.default_rng(5))
     ep = PR._episode(w)
-    pr = PR.make_probe(ep, "box", eps_lo=0.0766, eps_free=0.0316, noise=False)
+    pr = PR.make_probe(ep, "box_stand", eps_lo=0.0766, eps_free=0.0316, noise=False, method="ladder")
     M = PR.true_mass(ep)
-    with _rest_at_hold("box", w, ep):
-        why = pr.run(M_stop=PR.empty_mass("box") + 3.0)
+    with _rest_at_hold("box_stand", w, ep):
+        why = pr.run(M_stop=PR.empty_mass("box_stand") + 3.0)
     assert why in ("decided_refuse", "rung_not_admissible", "z_cap", "abort"), why
     assert pr.M_lo <= M + 1e-9 and pr.M_hi >= M - 1e-9
 
@@ -81,7 +73,7 @@ def test_make_probe_methods():
     assert PR.poslift_k_step()[1] == "CALIB K_STEP"                     # the adaptive probe has a MEASURED K_STEP (no fallback)
     assert PR.default_calib("ladder").endswith("probe_calib_2026-11-03/CALIB.json")
     with pytest.raises(ValueError):
-        PR.make_probe(None, "box", 0, 0, method="nope")
+        PR.make_probe(None, "box_stand", 0, 0, method="nope")
 
 
 def test_adaptive_dz_shrinks_with_headroom_and_stops_at_dz_min():

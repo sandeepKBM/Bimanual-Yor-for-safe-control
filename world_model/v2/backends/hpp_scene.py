@@ -19,7 +19,8 @@ export_env     every collidable geom of a STATIC non-robot body (body_rootid == 
                bounding square, sphere, capsule, ellipsoid, mesh = vertex box): never dropped; a shape geom_bbox cannot bound raises by name.
 export_crate   the carried object (carried_parts) as a freeflyer-root URDF: crate = body 'obj' (8 boxes: floor, lid, 4 walls, 2 tabs), the 'contents' body (inside) left out;
                tray = its boxes + every mug as a box rigid on the tray; pot = the bounding-square box, the two handles and the lid box.  Handles tab_left / tab_right: the frame of the claw's grasp site (<side>_arm_ee_grasp) at the hold configuration, expressed
-               in the crate frame T_obj^-1 T_ee(side): at hold_q each claw frame equals its handle frame EXACTLY (fixed grasp).
+               in the crate frame T_obj^-1 T_ee(side): at hold_q each claw frame equals its handle frame EXACTLY (fixed grasp).  Grasp mode with tabs (claw tilt, 2026-12-15): the handle frame is at
+               the TAB CENTRE (the claw tilt pivot) and carries a <mask> that frees the rotation about the object x axis; the SRDF gripper frame is moved by nyu_hold.SHIFT_M along the approach to match.
                Contact surface "bottom" = the bottom face of box_floor (opposite winding to the supports).
 export_world   robot + env + crate + start / goal of one world, problem.json for planners/hpp/load_scene_check.py.  fixed=True (a task with no base move): the goal is
                fixed_goal_pose; the scene is fixed_scene (swerve robot, the task's own supports, no second table).
@@ -54,6 +55,12 @@ HANDLE_CLEARANCE_M = HE.CLAW_CLEARANCE_M   # USER 11-27 (HPP pre-grasp offset on
 # the jaw sign of the fixed tab grasp (gripper_base y = sign x nyu_hold.JAW): the sign nyu_hold.solve picks on worlds nominal, 2, 3, 9
 # (checked 2026-11-28: the hold-derived handles equal tab_handles() with these signs within 0.67 mm / 0.05 deg, the hold IK tolerance)
 GRASP_JAW_SIGN = {"left": 1.0, "right": -1.0}
+# claw tilt at the handle (claw-tilt 2026-12-15).  The grasp of a tab object keeps 5 of the 6 relative-pose components fixed; the rotation about the OBJECT x axis (the tab's horizontal edge across the approach)
+# through the TAB CENTRE is free: HPP solves it with the arm joints.  Same definition as backends/carry/nyu_hold.solve(grasp=dict(pitch_deg=)): + = both claw tips down.
+TILT_DOWN_MAX_DEG = 30.0   # ASSUMED, USER 2026-12-14 ("claw tips down up to 30 deg"): + = tips down
+TILT_UP_MAX_DEG = 10.0     # ASSUMED, USER 2026-12-14 ("up up to 10 deg")
+TILT_RANGE_DEG = (-TILT_UP_MAX_DEG, TILT_DOWN_MAX_DEG)   # ASSUMED, USER 2026-12-14: the solved tilt must lie in this range; + = tips down
+TILT_SIGN = {"left": 1.0, "right": -1.0}   # MODEL (nyu_hold.solve): the claw on the left tab is rotated by a = +p about the object x axis, the claw on the right tab by a = -p, so that p > 0 = both tips down
 
 
 # ---------------------------------------------------------------- model reading
@@ -67,7 +74,7 @@ def _geom_name(m, g):
 
 def goal_geom_name(model, task=None):
     """MODEL: the goal-support geom of the scene: task given = the geom of the scene support flagged `goal: true` (envs/<task>/task.yaml); else the goal geom (other than the start
-    support's) that the model holds (the table-behind scenes hold counter 2, the fixed box scene the wall shelf)."""
+    support's) that the model holds (the table-behind scenes hold counter 2)."""
     if task is not None:
         return next(s["geom"] for s in scene_of(task)["supports"] if s.get("goal"))
     here = [g for g in GOAL_GEOMS.values() if g != START_GEOM and mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, g) >= 0]
@@ -200,20 +207,90 @@ def export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact", ta
     return _export_env(out_dir, model, grow_m, contact_geoms, grow_mode, task)[0]
 
 
-def _export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact", task=None):
+H_FLOOR_M = 0.05      # MODEL: = planners/hpp_plan.H_FLOOR (the tube's floor on |n_h|; tests/fast/test_stela_tube.py checks they are equal); a backend does not import planners
+
+
+def drift_grow_extents(e, g, h_floor=H_FLOOR_M):
+    """-> (hxy, hz) [m]: the half-extent growth of a vertical box in its local x, y (hxy = e) and in z (hz >= e h_floor) for the drift grow e at margin g (CLEARANCE_MIN + e_arm), so that EVERY point outside
+    (box grown by (hxy, hxy, hz)) (+) ball(g) satisfies the tube's row x = d - g >= e max(|n_h|, h_floor) at its witness pair, or at the vertical separation (base_sweep vertical_ref).  MODEL, by cases (p = a point outside
+    the grown set; t = its height above the box's top; dh = its horizontal distance to the box's footprint; d, n = distance and unit witness normal to the REAL box, |n_h| = dh / d):
+      faces:         a point beside a vertical face (t <= 0) has dh >= g + e (the footprint grown by e), d = dh, |n_h| = 1: x = d - g >= e;
+      top, dh <= e:  t >= g + hz, and hz >= e h_floor, so the vertical direction u = e_z gives (t - g) / h_floor >= e;
+      edges / corners: dh >= e + sqrt(g^2 - (t - hz)^2) when t < g + hz, d = hypot(dh, t), |n_h| = dh / d: the row max((d - g) / max(|n_h|, h_floor), (t - g) / h_floor [t > g]) >= e is checked on the whole profile t in [0, g + hz] at the smallest valid dh (a 2-D
+                    profile: an edge of a vertical box; a corner is the same with dh the horizontal distance), and hz is the SMALLEST value (bisection, 3000 points) at which it holds there; t >= g + hz is the vertical case.
+    Why not hz = e h_floor alone: at an edge the witness normal tilts and the tangent-plane row is thinner than the exact geometry (the shifted point is still above the top); the extra height of a few mm closes that
+    gap (e = 46.7 mm, g = 20.45 mm: hz ~ 8 mm; e = 31.7, g = 6.5: hz ~ 5 mm) and costs nothing sideways.  Also brute-force sampled in tests/fast/test_hpp_scene_kinds.py."""
+    e, g = float(e), float(g)
+    if e <= 0.0:
+        return 0.0, 0.0
+
+    def slack(hz):
+        t = np.linspace(0.0, g + hz, 3000)
+        tt = np.clip(t - hz, 0.0, None)
+        dh = e + np.sqrt(np.maximum(g * g - tt * tt, 0.0))
+        d = np.hypot(dh, t)
+        rw = (d - g) / np.maximum(dh / d, h_floor)                               # the witness-normal radius
+        rv = np.where(t > g, (t - g) / h_floor, -np.inf)                          # the vertical direction (a point above the top by more than g)
+        return float(np.min(np.maximum(rw, rv) - e))
+    lo = e * float(h_floor)
+    if slack(lo) >= -1e-12:
+        return e, lo
+    hi = max(g, lo * 2)
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if slack(mid) < -1e-12 else (lo, mid)
+    return e, hi
+
+
+def _hgrow_vec(b, e, g, mode):
+    """the drift half-extent growth (3,) of the env box `b` (env_boxes entry) for e at margin g: (e, e, hz) on a vertical box in 'horizontal' mode (drift_grow_extents), e on every axis otherwise; 0 for the floor / e = 0."""
+    if b["is_floor"] or not float(e) > 0.0:
+        return np.zeros(3)
+    if mode == "isotropic" or not abs(abs(float(b["T"][2, 2])) - 1.0) < 1e-6:
+        return np.full(3, float(e))
+    hxy, hz = drift_grow_extents(e, g)
+    return np.array([hxy, hxy, hz])
+
+
+def _export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact", task=None, hgrow_m=0.0, hgrow_mode="horizontal", crate_extra_m=0.0):
     """-> (path of env.urdf, info = dict(links={obstacle: [link names of its grown pieces]}, real_link={support: link}, grow_mode)).  Writes
     <out_dir>/env.urdf, env.srdf -> the path of env.urdf.  contact_geoms: names of the supports that get a top contact surface (default
     START_GEOM and goal_geom_name(model)).  The surface of geom G is named "<G>_top".
     grow_mode "exact" (default): every box B grown by grow_m is the exact union of grown_pieces(B, grow_m), one fixed link per piece
       (link "<B>" = the first slab, "<B>__<tag>" the others); a support in `contact_geoms` also gets the link "<B>__real" = the REAL box (not grown),
       which the crate is judged against where it rests on the support (the server removes crate vs the grown pieces of that support in that part).
-    grow_mode "inflate" (H2): one box per obstacle, every half-size + grow_m (over-grows edges and corners)."""
+    grow_mode "inflate" (H2): one box per obstacle, every half-size + grow_m (over-grows edges and corners).
+    crate_extra_m = lm (USER 2026-12-15 "Both", round 9; swept mode only): the CARRIED CRATE's pose / size spread (geom_world.load_margin).  The tube subtracts lm on the pairs with the crate only, so every non-floor obstacle
+      gets a second link "<B>__cx" (the same box, grown like B, with the swept radius g + lm and its drift extents taken at g + lm) that the server lets collide with the crate geoms ONLY (planners/hpp/server.Ctx removes its pairs with
+      everything else): crate vs scene keeps g + lm, robot vs scene keeps g.  Sound by the same cases as drift_grow_extents with g -> g + lm; the crate geoms themselves are NOT grown, so no robot-vs-crate row changes.
+    hgrow_m = e (USER 2026-12-15 "Sideways grow"): the DRIFT grow of a base-drive env.  Every robot point can sit up to e off its planned place in the HORIZONTAL plane at run time (|dxy| + RHO_run |dpsi| <= e when
+      the point's lever <= RHO_run: the tube's e(level), core/tube_error), so an obstacle B must be avoided as B (+) disc(e) (+) ball(g) (g = grow_m).  MODEL, step by step:
+      (1) a base drift moves every robot point by a horizontal vector of norm <= |dxy| + lever |dpsi| <= e (the yaw turns a point at lever l about the base axis by l |dpsi|, horizontally);
+      (2) a box whose local z axis is the world z (every scene box here but a mesh bounding box with a tilt: tested by its rotation) turned about z by any angle has [-e, e]^2 (+) its local x, y extents
+          containing disc(e): |dx_local|, |dy_local| <= |d| <= e for any horizontal d in any rotation about z.  So B (+) disc(e) is inside B' = B with local half extents x, y grown by e (hgrow_mode 'horizontal'),
+          and B' (+) ball(g) (the swept sphere) contains B (+) disc(e) (+) ball(g): CONSERVATIVE (square corners over-grow by (sqrt(2) - 1) e at most), never smaller;
+      (3) any other box (tilted) takes hgrow_mode 'isotropic' as well: B (+) ball(e) is inside B grown by e on all three axes, a superset of B (+) disc(e);
+      (4) the floor plane is horizontal: a horizontal shift leaves it where it is, no grow.
+      The REAL box (the '__real' contact link, the crate's support surface) is never grown.  hgrow_mode 'isotropic' grows every box by e on all three axes (x >= e |n_h| holds by construction,
+      since |n_h| <= 1: dist(p, B) >= g + e >= g + e |n_h|).
+      'horizontal' is the ruling; step (2)'s square is e wide, but the tube's linear row x = d - g >= e max(|n_h|, h_floor) is thinner than the exact geometry at a TILTED witness normal (a top edge: the shifted point is
+      still above the top, the tube's tangent-plane bound does not know it), so 'horizontal' grows the vertical box by (e, e, hz) with hz ~ 5-8 mm (`drift_grow_extents`: proof by cases) and the
+      tube takes the better of the witness normal and the vertical direction u = e_z (base_sweep vertical_ref): then the row holds at every point outside the grown set (sampled in the tests) -- a path HPP admits at e(level)
+      has r >= e(level) in the tube."""
     if grow_mode not in GROW_MODES:
         raise ValueError(f"grow_mode {grow_mode!r} not in {GROW_MODES}")
     out = pathlib.Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     g = float(grow_m)
     boxes = env_boxes(model, g)
+    if hgrow_mode not in ("horizontal", "isotropic"):
+        raise ValueError(f"hgrow_mode {hgrow_mode!r} not in ('horizontal', 'isotropic')")
+    for b in boxes:                                                   # the drift grow (step 2 / 3 of the docstring)
+        if b["is_floor"] or not float(hgrow_m) > 0.0:
+            b["hgrow"] = np.zeros(3)
+            continue
+        b["hgrow"] = _hgrow_vec(b, hgrow_m, g, hgrow_mode)
+        b["half"] = b["real_half"] + b["hgrow"] + g
     names = [b["name"] for b in boxes]
     if len(set(names)) != len(names) or any(not n for n in names):
         raise ValueError(f"obstacle geoms need unique names: {names}")
@@ -226,13 +303,24 @@ def _export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact", t
     links = {}                                    # obstacle name -> [link names of its grown pieces]
     real_link = {}
     swept = {}                                    # link -> swept-sphere radius [m] the server sets on the link's coal Box (grow_mode "swept")
+    crate_only = []                               # the "__cx" links: they collide with the crate geoms only (crate_extra_m)
+    if float(crate_extra_m) > 0.0 and grow_mode != "swept":
+        raise ValueError("crate_extra_m needs grow_mode 'swept'")
     for b in boxes:
         n = b["name"]
         if grow_mode == "swept" and not b["is_floor"] and g > 0.0:
             urdf.append(f'<joint name="{n}_fix" type="fixed"><parent link="env_root"/><child link="{n}"/>{HE._origin(b["T"])}</joint>')
-            urdf.append(_box_link(n, b["real_half"]))
+            urdf.append(_box_link(n, b["real_half"] + b["hgrow"]))
             links[n] = [n]
             swept[n] = g
+            if float(crate_extra_m) > 0.0:
+                gc = g + float(crate_extra_m)
+                hv = _hgrow_vec(b, hgrow_m, gc, hgrow_mode)
+                ln = f"{n}__cx"
+                urdf.append(f'<joint name="{ln}_fix" type="fixed"><parent link="env_root"/><child link="{ln}"/>{HE._origin(b["T"])}</joint>')
+                urdf.append(_box_link(ln, b["real_half"] + hv))
+                swept[ln] = gc
+                crate_only.append(ln)
             if n in cg:
                 ln = f"{n}__real"
                 urdf.append(f'<joint name="{ln}_fix" type="fixed"><parent link="env_root"/><child link="{ln}"/>{HE._origin(b["T"])}</joint>')
@@ -245,7 +333,7 @@ def _export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact", t
             links[n] = [n]
             continue
         links[n] = []
-        for k, pc in enumerate(grown_pieces(b["real_half"], g)):
+        for k, pc in enumerate(grown_pieces(b["real_half"] + b["hgrow"], g)):
             ln = n if k == 0 else f"{n}__{pc['tag']}"
             urdf.append(f'<joint name="{ln}_fix" type="fixed"><parent link="env_root"/><child link="{ln}"/>{HE._origin(b["T"] @ pc["T"])}</joint>')
             urdf.append(_link(ln, _piece_xml(pc)))
@@ -264,7 +352,7 @@ def _export_env(out_dir, model, grow_m, contact_geoms=None, grow_mode="exact", t
                 "support"))      # polygon on the REAL top (link frame = box centre)
     srdf.append("</robot>")
     (out / "env.srdf").write_text("\n".join(srdf) + "\n")
-    return str(out / "env.urdf"), dict(links=links, real_link=real_link, grow_mode=grow_mode, swept=swept)
+    return str(out / "env.urdf"), dict(links=links, real_link=real_link, grow_mode=grow_mode, swept=swept, crate_only=crate_only)
 
 
 # ---------------------------------------------------------------- crate
@@ -378,26 +466,70 @@ def ee_frames(model, d, hold_q):
     return out
 
 
-def tab_handles(model):
+def grasp_choice(grasp):
+    """the plan's grasp choice (None | dict | object with side / roll_deg) -> (assign, roll) with assign = {claw side: the TAB side it takes}: "same" = each claw on its own side's tab, "swap" = the arms cross
+    over (nyu_hold.solve semantics); roll = None (the default jaw sign of the tab) | 0 | 180.  pitch_deg is not read: the tilt is solved by HPP (USER 2026-12-14)."""
+    g = (lambda k, d: grasp.get(k, d)) if isinstance(grasp, dict) else (lambda k, d: getattr(grasp, k, d))
+    side, roll = ("same", None) if grasp is None else (g("side", "same"), g("roll_deg", None))
+    if side not in ("same", "swap"):
+        raise ValueError(f"grasp side {side!r}: expected 'same' or 'swap'")
+    roll = None if roll is None else int(round(float(roll)))
+    if roll not in (None, 0, 180):
+        raise ValueError(f"grasp roll_deg {roll!r}: expected None, 0 or 180")
+    return ({"left": "left", "right": "right"} if side == "same" else {"left": "right", "right": "left"}), roll
+
+
+def tab_handles(model, pivot=False, grasp=None):
     """{tab_<side>: T_crate_handle (4,4)} of the fixed tab grasp built from the crate geometry, with no hold solve (HPP plans the grasp, USER
     2026-11-28): the target of nyu_hold.solve (site obj_grasp_<side> - SHIFT_M x approach, approach = R_obj APPROACH[side]; gripper_base z =
-    approach, y = GRASP_JAW_SIGN[side] x JAW) with the ee_grasp site's own rotation on gripper_base (MODEL).  The crate at the model's qpos0."""
+    approach, y = GRASP_JAW_SIGN[side] x JAW) with the ee_grasp site's own rotation on gripper_base (MODEL).  The crate at the model's qpos0.
+    pivot=True (claw tilt, 2026-12-15): the same frames moved by SHIFT_M along the approach, i.e. the origin at the TAB CENTRE (site obj_grasp_<side>); the claw's SRDF gripper frame is
+    then at the matching point (hpp_export.export(grip_shift_m=SHIFT_M)), so the grasp is the same at tilt 0 and the tilt pivots about the tab centre.
+    grasp (None | dict | object with side / roll_deg; the plan's choice, grasp_choice): the handle named tab_<side> is the one CLAW <side> takes.  side "swap": that claw takes the OTHER side's tab (its
+    approach and its tab centre; the claw's own site rotation C stays on it); roll_deg 0 / 180 forces the jaw sign +1 / -1 of BOTH claws (nyu_hold.solve: gripper_base y . JAW > 0 / < 0), None = the tab's
+    GRASP_JAW_SIGN (MODEL for "same"; for "swap" ASSUMED: the sign of the tab being taken, as the claw that took it before)."""
     from world_model.v2.backends.carry import nyu_hold as NH
+    assign, roll = grasp_choice(grasp)
     d = mujoco.MjData(model)
     mujoco.mj_forward(model, d)
     T_obj = obj_pose(model)
     out = {}
     for s in HE.SIDES:
-        app = T_obj[:3, :3] @ NH.APPROACH[s]
-        y = GRASP_JAW_SIGN[s] * NH.JAW
+        t = assign[s]                                                    # the tab this claw takes
+        app = T_obj[:3, :3] @ NH.APPROACH[t]
+        y = (GRASP_JAW_SIGN[t] if roll is None else (1.0 if roll == 0 else -1.0)) * NH.JAW
         Rg = np.column_stack([np.cross(y, app), y, app])
         sid = model.site(f"{s}_arm_ee_grasp").id
         C = np.zeros(9)
         mujoco.mju_quat2Mat(C, model.site_quat[sid])
         T = np.eye(4)
         T[:3, :3] = Rg @ C.reshape(3, 3)
-        T[:3, 3] = d.site_xpos[model.site(f"obj_grasp_{s}").id] - NH.SHIFT_M * app
+        T[:3, 3] = d.site_xpos[model.site(f"obj_grasp_{t}").id] - (0.0 if pivot else NH.SHIFT_M) * app
         out[f"tab_{s}"] = HE._Tinv(T_obj) @ T
+    return out
+
+
+
+def tilt_axes(handles):
+    """{handle: (k, sigma)}: the handle frame's own axis k (0 x, 1 y, 2 z) that is the OBJECT x axis (the crate frame x axis), up to sigma = +1 / -1 (handle axis k = sigma x object x axis).
+    MODEL: HPP masks act on the handle frame's own components, so the free axis must be one of them; raises ValueError otherwise."""
+    out = {}
+    for n, T in handles.items():
+        ax = T[:3, :3].T @ np.array([1.0, 0.0, 0.0])        # the crate x axis in the handle frame
+        k = int(np.argmax(np.abs(ax)))
+        if abs(ax[k]) < 1.0 - 1e-6:
+            raise ValueError(f"handle {n}: the object x axis is not a handle frame axis (components {np.round(ax, 6).tolist()})")
+        out[n] = (k, float(np.sign(ax[k])))
+    return out
+
+
+def tilt_masks(handles):
+    """{handle: [6 bools]} (x y z rx ry rz of the handle frame): the rotation about the OBJECT x axis (tilt_axes) is free (False), the rest fixed (True)."""
+    out = {}
+    for n, (k, _) in tilt_axes(handles).items():
+        mk = [True] * 6
+        mk[3 + k] = False
+        out[n] = mk
     return out
 
 
@@ -425,10 +557,11 @@ def fixed_scene(world, task):
     return BS.build_spec(world, base="swerve", second_table=False, scene=scene_of(task)).compile()
 
 
-def export_crate(out_dir, model, d, hold_q, handles=None):
+def export_crate(out_dir, model, d, hold_q, handles=None, masks=None):
     """write <out_dir>/crate.urdf, crate.srdf -> dict(urdf, srdf, handles={name: T_crate_handle (4,4)}, T_obj (4,4) start pose, link, contact, geoms (names), tab_geoms {side: name}).
     `model` = the compiled scene (crate + robot), `d` = its MjData with the robot at the START configuration (base pose; the arms are set to hold_q
-    here).  The crate root link is 'obj' (frame = the body frame); HPP loads it with a freeflyer root joint.  The collision shapes are carried_parts(model)."""
+    here).  masks = {handle: [6 bools]} (tilt_masks): written as the handle's <mask> (a False component is free: the grasp constraint leaves it out and the complement keeps it constant on a
+    grasp leaf); None = a fixed 6-D grasp, as before.  The result holds `masks`.  The crate root link is 'obj' (frame = the body frame); HPP loads it with a freeflyer root joint.  The collision shapes are carried_parts(model)."""
     out = pathlib.Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     T_obj = obj_pose(model)
@@ -447,7 +580,8 @@ def export_crate(out_dir, model, d, hold_q, handles=None):
     srdf = ['<?xml version="1.0"?>', '<robot name="crate">']
     for n, T in handles.items():
         pos = f"{HE._f(T[:3, 3])} {HE._f(HE._R_to_quat(T[:3, :3]))}"
-        srdf.append(f'<handle name="{n}" clearance="{HE._f(HANDLE_CLEARANCE_M)}"><position>{pos}</position>'
+        mk = "" if not masks or n not in masks else f"<mask>{' '.join('1' if b else '0' for b in masks[n])}</mask>"
+        srdf.append(f'<handle name="{n}" clearance="{HE._f(HANDLE_CLEARANCE_M)}"><position>{pos}</position>{mk}'
                     f'<link name="obj"/></handle>')
     fl = next(p for p in parts if p["role"] == "floor")
     if not np.allclose(fl["T"][:3, :3], np.eye(3)):
@@ -464,7 +598,7 @@ def export_crate(out_dir, model, d, hold_q, handles=None):
     if right is None:
         raise NotImplementedError(f"the carried object has {len(tabs)} grasp tabs / handles, the two-arm grasp needs 2")
     names = [p["name"] for p in parts]
-    return dict(urdf=str(out / "crate.urdf"), srdf=str(out / "crate.srdf"), handles=handles, T_obj=T_obj, link="obj", contact="bottom",
+    return dict(urdf=str(out / "crate.urdf"), srdf=str(out / "crate.srdf"), handles=handles, masks=dict(masks or {}), T_obj=T_obj, link="obj", contact="bottom",
                 geoms=names, tab_geoms=dict(left=left["name"], right=right["name"]), roles=[p["role"] for p in parts],
                 left_out=[n for n in ("contents",) if mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, n) >= 0])
 
@@ -514,7 +648,7 @@ def _grip_geoms(ex):
     return [f"robot/{g['link']}_{g['index']}" for g in ex["geoms"] if any(k in g["link"] for k in ("gripper", "finger"))]
 
 
-def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="exact", crate_model=None, extra_env_grows=None, start_arms=None, task=None, fixed=False):
+def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="exact", crate_model=None, extra_env_grows=None, start_arms=None, task=None, fixed=False, grasp=None, extra_env_hgrows=None, hgrow_mode="horizontal", extra_env_crate=None):
     """the full HPP problem files of one world under out_dir (robot/, env/, crate/, problem.json).
     scene_model: the compiled scene (TRUTH: base_sweep._episode(world).m, SET: geom_world.compose(gw)); robot_world: the sim world the robot is
     exported and positioned from (TRUTH: the world itself, SET: geom_world.point_world(gw)); hold_q = {side: (7,)} (TRUTH base_sweep.hold_q(world),
@@ -531,30 +665,45 @@ def export_world(out_dir, scene_model, robot_world, hold_q, grow_m, grow_mode="e
     extra_env_grows: {key: grow_m}: further environments written to env_<key>/ (the same boxes grown by another margin); `envs` of the result holds
       every environment ("main" = grow_m) with its piece links.
     fixed: a FIXED-base task (TaskDef.base is None): the goal is fixed_goal_pose (start + goal_dxy on the goal support) and the route-end base pose is the start pose.
-    The handles of a grasp-mode problem are tab_handles (box, tray) or nominal_hold_handles (the pot, whose grasp is the handles' captured hold)."""
+    The handles of a grasp-mode problem are tab_handles (box, tray) or nominal_hold_handles (the pot, whose grasp is the handles' captured hold).
+    grasp: the plan's side / roll_deg (tab_handles); None = the default grasp.  The pot (no tabs) ignores it."""
     from world_model.v2.backends import base_sweep as BSW
     out = pathlib.Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     cm = scene_model if crate_model is None else crate_model
-    ex = HE.export(out / "robot", robot_world)
-    ex_open = HE.export(out / "robot_open", robot_world, claw="open")              # the parts that do not hold the crate (USER 2026-12-14: the claw is binary)
+    tilt = hold_q is None and has_tabs(cm)             # claw tilt (2026-12-15): grasp mode with tabs; the pot (no tabs) and the hold_q mode keep the fixed 6-D grasp
+    from world_model.v2.backends.carry import nyu_hold as NH
+    gs = NH.SHIFT_M if tilt else 0.0
+    if tilt:                                           # ONE robot with the jaw hinges as joints: the server locks the fingers at the opening of each part (open / the exact hold opening of the solved tilt)
+        ex = HE.export(out / "robot", robot_world, grip_shift_m=gs, finger_joints=True)
+        ex_open = ex
+        from world_model.v2.robots.nero_arm import nyu_gripper as NG
+        ex["fingers"] = dict(joints={s_: [f"{s_}_arm_gripper_joint{k}" for k in (1, 2)] for s_ in HE.SIDES},
+                             idx={s_: [int(ex["q_map"][f"{s_}_arm_gripper_joint{k}"]) for k in (1, 2)] for s_ in HE.SIDES},
+                             open_theta=float(NG.THETA_POLY[0]))      # MODEL: the jaw angle at the open nut position u = 0 (set_opening(frac = 1))
+    else:
+        ex = HE.export(out / "robot", robot_world, grip_shift_m=gs)
+        ex_open = HE.export(out / "robot_open", robot_world, claw="open", grip_shift_m=gs)              # the parts that do not hold the crate (USER 2026-12-14: the claw is binary)
     x, y, yaw = BSW.start_pose(robot_world)
     q = np.zeros(ex["q_map"]["nq"])
     q[:4] = (x, y, np.cos(yaw), np.sin(yaw))
     for s in HE.SIDES:
         for i in range(7):
             q[ex["q_map"][f"{s}_arm_joint{i + 1}"]] = float((hold_q or start_arms)[s][i])   # lift_1 = lift_2 = 0 (as compiled)
+        for i_ in ex.get("fingers", {}).get("idx", {}).get(s, []):
+            q[i_] = ex["fingers"]["open_theta"]                                          # the claw starts open
     d = mujoco.MjData(cm)
     qm = ex["hpp_to_mj"](q)                                                           # the robot's MuJoCo qpos: base freejoint pose = the planar pose
     a_s, a_r = cm.jnt_qposadr[cm.joint("floating_base").id], ex["model"].jnt_qposadr[ex["model"].joint("floating_base").id]
     d.qpos[a_s:a_s + 7] = qm[a_r:a_r + 7]
-    handles = None if hold_q is not None else (tab_handles(cm) if has_tabs(cm) else nominal_hold_handles(robot_world, task))
-    crate = export_crate(out / "crate", cm, d, hold_q, handles=handles)
+    handles = None if hold_q is not None else (tab_handles(cm, pivot=True, grasp=grasp) if tilt else nominal_hold_handles(robot_world, task))
+    crate = export_crate(out / "crate", cm, d, hold_q, handles=handles, masks=tilt_masks(handles) if tilt else None)
     grows = {"main": float(grow_m), **{k: float(v) for k, v in (extra_env_grows or {}).items()}}
     envs = {}
     for k, gm_ in grows.items():
-        u, info = _export_env(out / ("env" if k == "main" else f"env_{k}"), scene_model, gm_, grow_mode=grow_mode, task=task)
-        envs[k] = dict(urdf=u, srdf=str(pathlib.Path(u).with_name("env.srdf")), grow_m=gm_, **info)
+        hg_ = float((extra_env_hgrows or {}).get(k, 0.0))
+        u, info = _export_env(out / ("env" if k == "main" else f"env_{k}"), scene_model, gm_, grow_mode=grow_mode, task=task, hgrow_m=hg_, hgrow_mode=hgrow_mode, crate_extra_m=float((extra_env_crate or {}).get(k, 0.0)))
+        envs[k] = dict(urdf=u, srdf=str(pathlib.Path(u).with_name("env.srdf")), grow_m=gm_, hgrow_m=hg_, hgrow_mode=hgrow_mode if hg_ else None, hgrow_min_m=(0.0 if not hg_ else float(min(hg_, drift_grow_extents(hg_, gm_)[1])) if hgrow_mode == "horizontal" else float(hg_)), **info)
     env_urdf = envs["main"]["urdf"]
     if fixed:
         T_goal, g = fixed_goal_pose(scene_model, crate["T_obj"], cm, task, (x, y, yaw))

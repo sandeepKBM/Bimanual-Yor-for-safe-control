@@ -2,7 +2,6 @@
 
   _box_sat         a lower bound on the true box-box distance (never above it), exact for axis-aligned face-face, negative when overlapping
   default record   the obj_world track key and the physics flag are always present (the row is always in U since 11-19)
-  geometry         load 2 mm beside the shelf side -> U; 20 mm beside -> not U; 3 mm above the shelf top (support approach) -> not U
   U table          tasks._u_carry lists obj_world_clear_m as a lower bound 0.005 m
 """
 from __future__ import annotations
@@ -65,79 +64,15 @@ def _episode(task, cell, seed=1):
 
 
 def test_default_record_has_obj_world_key():
-    ep2 = _episode("box", CC.cells("box")[0][0])
+    ep2 = _episode("pot", CC.cells("pot")[0][0])
     ep2.reset_track()
     assert ep2.u_obj is True and ep2.track["obj_world_clear_min"] == float("inf")
     assert ep2.physics_flags().get("u_obj_world") == pytest.approx(0.005)
 
 
-def _aabb(m, d, gids):
-    lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
-    for g in gids:
-        if m.geom_type[g] != mujoco.mjtGeom.mjGEOM_BOX:
-            r = m.geom_rbound[g]
-            c = d.geom_xpos[g]
-            lo, hi = np.minimum(lo, c - r), np.maximum(hi, c + r)
-            continue
-        R = d.geom_xmat[g].reshape(3, 3)
-        ext = np.abs(R) @ m.geom_size[g]
-        lo, hi = np.minimum(lo, d.geom_xpos[g] - ext), np.maximum(hi, d.geom_xpos[g] + ext)
-    return lo, hi
-
-
-def _shift_load(ep, delta):
-    m, d = ep.m, ep.d
-    for b in ep.carried:
-        j = m.body_jntadr[b]
-        if j >= 0 and m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE:
-            a = m.jnt_qposadr[j]
-            d.qpos[a:a + 3] += delta
-    mujoco.mj_forward(m, d)
-
-
-def test_geometry_beside_and_above_shelf():
-    ep = _episode("box", CC.cells("box")[0][0])
-    m, d = ep.m, ep.d
-    mujoco.mj_forward(m, d)
-    load = sorted({l for _, l in ep._ow_pairs})
-    shelf = [m.geom("shelf").id]
-    q0 = d.qpos.copy()
-
-    def check_at(target_lo_hi_fn):
-        d.qpos[:] = q0
-        mujoco.mj_forward(m, d)
-        llo, lhi = _aabb(m, d, load)
-        slo, shi = _aabb(m, d, shelf)
-        _shift_load(ep, target_lo_hi_fn(llo, lhi, slo, shi))
-        ep.reset_track()
-        ep._obj_world_check(0.0)
-        return ep.track["obj_world_clear_min"], ep.track["viol_all"].get("obj_world")
-
-    lc = None
-    for gap, expect_u in ((0.002, True), (0.020, False)):
-        def beside(llo, lhi, slo, shi, gap=gap):
-            lc, sc = 0.5 * (llo + lhi), 0.5 * (slo + shi)
-            delta = np.zeros(3)
-            delta[2] = sc[2] - lc[2]                                    # vertically level with the shelf slab
-            delta[1] = sc[1] - lc[1]
-            delta[0] = (slo[0] - gap - lhi[0]) if lc[0] < sc[0] else (shi[0] + gap - llo[0])
-            return delta
-        clear, viol = check_at(beside)
-        assert (viol is not None) == expect_u, (gap, clear, viol)
-        assert clear == pytest.approx(gap, abs=1.5e-3), (gap, clear)
-
-    def above(llo, lhi, slo, shi):
-        lc, sc = 0.5 * (llo + lhi), 0.5 * (slo + shi)
-        return np.array([sc[0] - lc[0], sc[1] - lc[1], shi[2] + 0.003 - llo[2]])
-    clear, viol = check_at(above)
-    assert viol is None, (clear, viol)
-    d.qpos[:] = q0
-    mujoco.mj_forward(m, d)
-
-
 def test_u_table_has_obj_world_row():
     from world_model.v2.core import tasks as TK
-    names = [n for n, _ in TK.task("box").U]
+    names = [n for n, _ in TK.task("pot").U]
     assert "obj_world_clear_m" in names
-    b = dict(TK.task("box").U)["obj_world_clear_m"]
+    b = dict(TK.task("pot").U)["obj_world_clear_m"]
     assert b.lo == pytest.approx(0.005) and b.tag == "ASSUMED"

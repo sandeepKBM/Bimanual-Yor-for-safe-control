@@ -1,0 +1,12 @@
+# the swerve scene of a world with no furniture (support_asset ''): the world's plain counter and its point mirror counter 2.  Not a task.
+# Read by core/worlds/base_scene.py for the fixed-base tasks (pot, tray0), whose worlds the HPP export and base_sweep build on the swerve robot; no table-behind task has this scene.
+scene:
+  supports:
+    - {name: "counter", type: "counter", geom: "counter"}
+    - name: "counter2"
+      type: "mirror_counter"
+      of: "counter"
+      geom: "counter2"
+      goal: true
+      retreat_m: {v: 0.5, tag: "ASSUMED", src: "base route pick -> place (11-09 smoke route): elbows (link3/4, z ~ counter height) sweep ~0.45-0.5 m from the base centre; 0.30 stalled against the counters at yaw ~1.0-1.45 rad (11-09)", unit: "m"}
+      advance_m: {v: 0.5, tag: "ASSUMED", src: "base route pick -> place (11-09 smoke route): the same clearance from counter 2 at the turn", unit: "m"}

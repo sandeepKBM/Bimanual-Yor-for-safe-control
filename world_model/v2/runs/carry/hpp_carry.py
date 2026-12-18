@@ -31,12 +31,14 @@ import types
 
 import numpy as np
 
+from world_model.v2.planners import hpp_recovery as HR
+
 SQRT2 = float(np.sqrt(2.0))
 RECOVERY_SKILLS = ("retrace", "set_down", "hold", "let_go")          # the recovery skills of schema.STEP_SKILLS an HPP plan can run (the rest: hpp_recovery_not_covered)
 HOLD_S = 1.0               # USER 2026-12-10 ("Approved those stuff") [s]: the hold after a "hold" recovery's path stop
 SETTLE_S = 0.3             # USER 2026-12-10 ("Approved those stuff") [s]: the hold before the weld opens in a recovery that lets go
 RELEASE_HOLD_S = 0.6       # USER 2026-12-10 ("Approved those stuff") [s]: the hold after the weld opens (= the hold of tests/sim/test_hpp_recovery_sim._tail)
-PART_OF_SKILL = dict(lift="P1", place="P3")        # a step's part: lift -> P1, place -> P3, every other motion step (move, base_move) -> P2 (MODEL: the HPP parts are lift / carry / place)
+PART_OF_SKILL = HR.PART_OF_SKILL        # a step's part: lift -> P1, place -> P3, every other motion step (move, base_move) -> P2 (planners/hpp_recovery; the compile checks use the same map)
 
 
 def assumptions():
@@ -44,6 +46,14 @@ def assumptions():
                 a_plan_rule="MODEL a_plan = min(plan a_plan, a_admit / sqrt 2) (runs/hpp_wb_smoke)", base_cmd="USER 2026-12-04 core/base_box.ROUTE_CMD",
                 contents="the PRIOR interval unless the weigh probe ran (then the interval it left: its upper bound stays the prior's when the object did not hang free); the rows hold over all of it or the world is refused",
                 planning_world="HPP plans on geom_world.point_world(set): the set's widths are not in the HPP clearances (hpp_problem grasp mode takes a sim world)")
+
+
+def lift_reach_row(parts):
+    """the lift-reachability row: every sample of the HPP P1 part (the lift that runs), both arms, against the joint limits (backends/lift_reach.check_path; JOINT_MARGIN_MIN ASSUMED).  -> LiftReach."""
+    from world_model.v2.backends import hpp_static as HS_
+    from world_model.v2.backends import lift_reach as LR
+    q = np.asarray(parts["P1"]["q"], float)
+    return LR.check_path({s: q[:, HS_.COL[s]] for s in LR.SIDES})
 
 
 def refusal(code, why, **extra):
@@ -59,9 +69,9 @@ def recovery_backups(cp, hplan, ep_retreat):
     from world_model.v2.planners import hpp_recovery as HR
     per = {}
     for st in cp.steps:
-        if st.get("phase") in ("pre_grasp", "grasp") or st["skill"] in ("grasp",):
+        part = HR.part_of_step(st)
+        if part is None:
             continue
-        part = PART_OF_SKILL.get(st["skill"], "P2")
         per.setdefault(part, []).append(st["backup"])
     out, cover = {}, {}
     for part, skills in per.items():
@@ -114,7 +124,7 @@ def base_tracks(ep):
     return out
 
 
-def close_grasp(ep, q_hold, run):
+def close_grasp(ep, q_hold, run, assign=None):
     """the weld of an HPP carry, behind the executor's SERVO CHECK (executor.wait_for_grasp; USER 2026-12-14 "yes add the grip check"): reached -> the claws close, ep.set_hold(q_hold), None; missed -> nothing is
     welded, the arms keep their command, returns the refusal text.  run["hpp"]["grasp"] = the arms' error at the weld; true_claw_tab_mm = claw TCP to tab centre read from the sim (a record only,
     never a decision input: it holds the base's parking error and the measuring error too)."""
@@ -122,26 +132,56 @@ def close_grasp(ep, q_hold, run):
     from world_model.v2.robots.nero_arm import gripper as G
     ok, e, waited = XE.wait_for_grasp(ep, q_hold)                          # the claws are still open here
     g = run["hpp"]["grasp"] = dict({k: float(e[k]) for k in ("tcp_err_mm", "tcp_err_deg", "q_residual_inf")}, reached=ok, settle_s=round(waited, 3), settle_max_s=XE.GRASP_SETTLE_MAX_S,
-                                   tol=dict(mm=XE.GRASP_TOL_MM, deg=XE.GRASP_TOL_DEG, tag="ASSUMED (user-accepted 11-20)"), true_claw_tab_mm=claw_tab_mm(ep))
+                                   tol=dict(mm=XE.GRASP_TOL_MM, deg=XE.GRASP_TOL_DEG, tag="ASSUMED (user-accepted 11-20)"), true_claw_tab_mm=claw_tab_mm(ep, assign))
     if not ok:
         g["refused"] = XE.grasp_missed(e, waited)
         return g["refused"]
     ep.run_phases([("claw", 0.0, None)])                                   # close on the handles (the handle stops the jaws), then attach
     e = ep.tcp_error(q_hold)
-    g["closed"] = dict(tcp_err_mm=float(e["tcp_err_mm"]), tcp_err_deg=float(e["tcp_err_deg"]), opening_frac={s: round(float(G.opening_frac(ep.m, ep.d, s)), 4) for s in ("left", "right")}, true_claw_tab_mm=claw_tab_mm(ep))
+    g["closed"] = dict(tcp_err_mm=float(e["tcp_err_mm"]), tcp_err_deg=float(e["tcp_err_deg"]), opening_frac={s: round(float(G.opening_frac(ep.m, ep.d, s)), 4) for s in ("left", "right")}, true_claw_tab_mm=claw_tab_mm(ep, assign))
     ep.set_hold(q_hold)
     return None
 
 
-def claw_tab_mm(ep):
-    """{side: distance [mm] of the claw TCP from the centre of its tab} in the sim (sim truth).  The planned value is nyu_hold.SHIFT_M = 55 mm, not 0."""
+def problem_key_error(problem_json, key):
+    """None when the problem.json on disk is the problem the solution `key` was solved for (planners/hpp_planner.content_key of the file equals the plan's key), else the reason text (review 2026-12-15, item 22:
+    another plan written to the same folder is never read in place of this plan's problem).  A plan without a key cannot be matched: also a reason."""
+    from world_model.v2.planners import hpp_planner as HPL
+    if not key:
+        return "the plan carries no solution key (provenance meta key): the problem.json on disk cannot be matched to it"
+    on_disk = HPL.content_key(problem_json)
+    return None if on_disk == key else f"the problem.json on disk ({problem_json}) has content key {on_disk[:12]}, the plan's solution key is {str(key)[:12]}: it is another plan's problem"
+
+
+def plan_assign(problem_json, key=None):
+    """{claw: tab} of the HPP problem's grasp record (problem["grasp"]["plan"]["assign"], backends/hpp_problem; the one source of the claw-to-tab pairing); the default pairing when the plan names none.
+    key (the plan's solution key; None = not checked): raises core.types.PlanRefused(reason="planner_defect") when the file on disk is not that plan's problem."""
+    if key is not None and problem_key_error(problem_json, key):
+        from world_model.v2.core.types import PlanRefused
+        raise PlanRefused("hpp: " + problem_key_error(problem_json, key), reason="planner_defect", part="")
+    plan = (json.loads(pathlib.Path(problem_json).read_text()).get("grasp") or {}).get("plan") or {}
+    return dict(plan.get("assign") or {"left": "left", "right": "right"})
+
+
+def claw_tab_mm(ep, assign=None):
+    """{claw: distance [mm] of the claw TCP from the centre of the tab it takes} in the sim (sim truth).  assign = {claw: tab} from the problem's grasp record (plan_assign; default: each claw its own side).
+    The planned value is nyu_hold.SHIFT_M = 55 mm, not 0."""
     p = lambda n: ep.d.site_xpos[ep.m.site(n).id]
-    return {s: round(1e3 * float(np.linalg.norm(p(f"{s}_arm_ee_grasp") - p(f"obj_grasp_{s}"))), 2) for s in ("left", "right")}
+    a = assign or {"left": "left", "right": "right"}
+    return {s: round(1e3 * float(np.linalg.norm(p(f"{s}_arm_ee_grasp") - p(f"obj_grasp_{a[s]}"))), 2) for s in ("left", "right")}
 
 
 def probe_ids(plan_pd):
     """the probe skill ids of a plan dict (v2 / v3 reply forms: ["weigh"] or [{"skill": "weigh"}])."""
     return tuple(q["skill"] if isinstance(q, dict) else q for q in (plan_pd or {}).get("probes", []))
+
+
+def believed_scene(gw):
+    """the scene the robot believes (robots/yor_base/clearance_probe.Believed): the grown set scene the plan was made on (backends/geom_world._episode(gw)), as hull vertex sets."""
+    from world_model.v2.backends import geom_world as GW
+    from world_model.v2.robots.yor_base import clearance_probe as CP
+    be = GW._episode(gw)
+    return CP.believed_from_model(be.m, be.d)
 
 
 def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, timeout_s=None, probe=True, plan_probes=()):
@@ -165,6 +205,7 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
     from world_model.v2.backends.strict_claw import install as strict_claw
     from world_model.v2.robots.nero_arm.travel_pose import tucked_q
     from world_model.v2.backends import base_route as BR
+    from world_model.v2.backends import lift_reach as LR_
     h = cp.hpp
     if h is None:
         return refusal("planner_refused", "the compiled plan carries no HPP plan (a set-world compile builds one; proposer/compile.build_hpp)")
@@ -179,6 +220,19 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
                                                      workers=(plan.provenance.get("meta") or {}).get("workers"))),
                hpp=dict(rows_covered=list(HS.ROWS_COVERED), rows_not_covered=list(HS.ROWS_NOT_COVERED), assumptions=assumptions(), prior_contents=[float(lo), float(hi)], plan_probes=list(plan_probes)), v2=dict(attempts=[]))
 
+    tl = (plan.provenance.get("meta") or {}).get("tilt")                    # claw tilt (2026-12-15): the tilt HPP solved at the handles, + = tips down (nyu_hold's pitch), and the closed opening for it
+    if tl:
+        from world_model.v2.backends.carry import nyu_hold as NH
+        try:
+            exact = {s_: dict(frac=float(NH.hold_opening(pitch=abs(float(v)))["frac"]), theta_rad=float(NH.hold_opening(pitch=abs(float(v)))["theta"])) for s_, v in tl["tilt_deg"].items()}     # MODEL: nyu_hold.hold_opening(pitch=), the opening for the exact solved tilt of each claw
+        except RuntimeError as e:
+            exact = dict(error=str(e)[:200])
+        planned = tl.get("finger_theta_rad")                                  # the jaw angle the plan's collision model had (locked per part)
+        agree = None if (planned is None or "error" in exact) else max(abs(planned[s_] - exact[s_]["theta_rad"]) for s_ in planned)
+        run["hpp"]["claw_tilt"] = dict(tilt_deg=tl["tilt_deg"], range_deg=tl["range_deg"], range_tag=tl["range_tag"], planned_finger_theta_rad=planned, hold_opening_exact=exact,
+                                       planned_vs_exact_theta_max_diff_rad=agree, claw_crate_clear_m=tl.get("claw_crate_clear_m"),
+                                       note="the executor closes the claw to command 0 and the tab stops the jaws (hpp_carry.close_grasp): the plan's jaw angle is the collision model and a record, the real stop opening is set by contact")
+
     def base_rows(c_lo, c_hi, tag):
         """the base command rows (the MEASURED base card, set world) at the plan's own carry configurations on the contents interval [c_lo, c_hi]; -> the picked command or None; the rows go in run["base_rows"][tag]."""
         best, rows = BE.pick_command_held(task, CS.upper_spec(task, c_lo, c_hi, gw), poses, (cmd,), "measured", world=gw)
@@ -189,17 +243,23 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
         return best, bad
 
     pj = pathlib.Path(plan.provenance["problem"])
-    sol_json = pj.parent / "cache" / f"{(plan.provenance.get('meta') or {}).get('key')}.json"
+    sol_key = (plan.provenance.get("meta") or {}).get("key")
+    sol_json = pj.parent / "cache" / f"{sol_key}.json"
+    mismatch = problem_key_error(pj, sol_key)                   # the recheck and the claw-to-tab pairing read this file: it must be this plan's problem
+    if mismatch:
+        return dict(run, **refusal("planner_defect", mismatch[:400]))
 
     def timed_recheck(segs, only=None, skip=(), tag=""):
         """planners/hpp_planner.recheck on the timed parts of `segs` (only = just these parts; skip = not these).  -> {part: summary}; raises core.types.PlanRefused (hpp_timed_clearance | hpp_error)."""
+        if problem_key_error(pj, sol_key):
+            raise PlanRefused("hpp: " + problem_key_error(pj, sol_key), reason="planner_defect", part="")
         P_ = json.loads(pj.read_text())
         rows = {n: v for n, v in HP.recheck_rows(segs, P_["mapping"]).items() if (only is None or n in only) and n not in skip}
         rc = HPL.recheck(pj, sol_json, rows, pj.parent / f"recheck_w{i}{tag}.json")
         return {n: dict(ok=v["ok"], n=v["stats"]["n_samples"], min_grown=v["stats"]["min_grown_pair_real_clearance_m"]) for n, v in rc["parts"].items()}
 
     def recheck_refusal(e):
-        code = "hpp_timed_clearance" if e.info.get("reason") == "hpp_timed_clearance" else "hpp_error"
+        code = e.info.get("reason") if e.info.get("reason") in ("hpp_timed_clearance", "claw_tilt_violation") else "hpp_error"
         run["hpp"]["recheck"] = dict(ok=False, reason=e.info.get("reason"), detail=str(e)[:600])
         return code, str(e)[:600]
 
@@ -207,9 +267,16 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
         return refusal("base_cmd", f"no base row set passes at the plan's base command {cmd} on the contents [{c_lo:.4g}, {c_hi:.4g}] kg: {json.dumps({k: str(v)[:160] for k, v in bad.items()})}")
 
     try:
+        HS.weld_continuity(parts)
         poses = HS.held_poses(plan.segments)
     except ValueError as e:
         return dict(run, **refusal("hpp_planned_path", str(e)[:400]))
+    # 0 lift reachability (2026-12-15, shelf review 26): the lift that runs is HPP's P1 path; a sample closer than JOINT_MARGIN_MIN (ASSUMED) to a joint limit refuses (box_shelf world 9 of the first card: the
+    #   lift reached a limit, margin 0.000 rad, claw 39 N > F_cap 25 N); carry.py keeps path_unreachable out of U, nothing else stops it.  Sampled at the P1 samples, nothing has moved.
+    lr = lift_reach_row(parts)
+    run["lift_reach"] = dict(ok=lr.ok, why=lr.why, side=lr.side, joint=lr.joint, margin_min=lr.margin_min, index=lr.index, margin_floor_rad=LR_.JOINT_MARGIN_MIN, floor_tag="ASSUMED", guarantee=lr.guarantee)
+    if not lr.ok:
+        return dict(run, **refusal("lift_unreachable", lr.why, evidence=dict(arm=lr.side, joint=lr.joint, margin_rad=lr.margin_min, sample=lr.index)))
     # 1 base command rows on the PRIOR contents; with no probe to run a refusal ends the world here, nothing has moved
     best, bad = base_rows(lo, hi, "prior")
     if best is None and not want_probe:
@@ -248,17 +315,18 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
             run["hpp"]["recheck_g"] = g_parts
             strict_claw()
             ep = CR.CarryEpisode(world_truth, base=td.base, goal_support=td.goal_support, start="free", hold_q=tucked_q(), claw_open=1.0, m_hat=0.0)     # payload guess 0, as the probe's calibration runs
+            ep.set_believed_scene(believed_scene(gw))          # USER 2026-12-15 STELA-style: run-time obstacle rows + base_clearance_low on the BELIEVED set scene (never the truth scene); no-op without a swerve base
             ep.hpp_plan = plan
             jg = parts["G2"]["q"][-1]
             for sg in segs0:
                 if sg.meta["part"] in ("G0", "G1", "G2"):
                     ep.run_phases(sg.meta["phases"])
                 elif sg.meta["part"] == "weld_on":
-                    missed = close_grasp(ep, {"left": jg[4:11], "right": jg[11:18]}, run)
+                    missed = close_grasp(ep, {"left": jg[4:11], "right": jg[11:18]}, run, plan_assign(pj, sol_key))
                     if missed:
                         return dict(run, **refusal("grasp_not_reached", missed))
                     break
-            cal = P.load_calib(P.default_calib(P.PROBE_METHOD), P.PROBE_METHOD)["eps"]
+            cal = P.load_calib(P.default_calib(P.PROBE_METHOD, task), P.PROBE_METHOD)["eps"]
             eps_lo, eps_free = float(cal["EPS_LO"]), float(cal["EPS_FREE"])
             e = P.empty_mass(bt)
             rest = HS.rest_envelope(pw, jg, be.R0, P.interval_spec(bt, lo, hi))
@@ -267,7 +335,7 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
                 pr = P.make_probe(ep, bt, eps_lo, eps_free, rng=np.random.default_rng(P._seed("e2e", bt, i)), noise=True, adaptive=True)
                 why = pr.run(M_stop=e + cm)
             c_lo, c_hi = pr.M_lo - e, pr.M_hi - e
-            run["probe"] = dict(method=P.PROBE_METHOD, eps=dict(EPS_LO=eps_lo, EPS_FREE=eps_free, src=str(P.default_calib(P.PROBE_METHOD))), why=why, contents=[round(c_lo, 4), round(c_hi, 4)],
+            run["probe"] = dict(method=P.PROBE_METHOD, eps=dict(EPS_LO=eps_lo, EPS_FREE=eps_free, src=str(P.default_calib(P.PROBE_METHOD, task))), why=why, contents=[round(c_lo, 4), round(c_hi, 4)],
                                 Theta=[round(pr.M_lo, 4), round(pr.M_hi, 4)], c_admit_max=cm, M_true=M_true, theta_sound=bool(pr.M_lo - 1e-9 <= M_true <= pr.M_hi + 1e-9),
                                 rungs=len(pr.rungs), probe_viol=ep.track["viol"], probe_track=dict(pr.track), probe_time_s=getattr(pr, "probe_time_s", None),
                                 note="diagnostic only: M_true / theta_sound read the sim truth, never a decision input")
@@ -342,6 +410,7 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
         if ep is None:
             strict_claw()                                              # strict_claw=True on every CarryEpisode
             ep = CR.CarryEpisode(world_truth, base=td.base, goal_support=td.goal_support, start="free", hold_q=tucked_q(), claw_open=1.0)
+            ep.set_believed_scene(believed_scene(gw))          # USER 2026-12-15 STELA-style: run-time obstacle rows + base_clearance_low on the BELIEVED set scene (never the truth scene); no-op without a swerve base
             ep.hpp_plan = plan
         for sg in segs_run:
             part = sg.meta["part"]
@@ -354,7 +423,7 @@ def run_world(task, i, world_truth, gw, cp, *, td, static_log, out_dir=None, tim
                 if held:                                                   # welded before the weighing (close_grasp there); the arms now carry the load
                     run["hpp"]["after_weighing"] = {k: float(v) for k, v in ep.tcp_error(q_hold).items() if k in ("tcp_err_mm", "tcp_err_deg", "q_residual_inf")}
                 else:
-                    missed = close_grasp(ep, q_hold, run)
+                    missed = close_grasp(ep, q_hold, run, plan_assign(pj, sol_key))
                     if missed:
                         return dict(run, **refusal("grasp_not_reached", missed))
                 break

@@ -8,7 +8,6 @@ from __future__ import annotations
 import importlib
 
 UNIVERSES = {
-    "contents": "world_model.v2.envs.universes.contents:ContentsUniverse",
     "democ": "world_model.v2.envs.universes.democ:DemoCUniverse",
     "pot": "world_model.v2.envs.universes.pot:PotUniverse",
     "house": None,    # placeholder: not built
@@ -37,6 +36,7 @@ TARGET_PROPOSERS = {                # Rule 4 target proposers: class(task, allow
 }
 FACTS = {                           # fact tables the skill cards render: name -> function() -> {key: (value, unit, tag, src)}
     "robot": "world_model.v2.proposer.robot_facts:facts",
+    "weigh_residuals": "world_model.v2.proposer.robot_facts:weigh_residuals",     # function(task) -> {"EPS_LO", "EPS_FREE": dict(value, unit, tag, src)}: the weigh residuals of the task's own calibration file
 }
 WORLD_LISTS = {                     # task world lists: name -> function(task, i) -> (seed, world)
     "table_behind": "world_model.v2.envs.table_behind.worlds:behind_world",
@@ -44,9 +44,6 @@ WORLD_LISTS = {                     # task world lists: name -> function(task, i
 TRAY_FILTERS = {                    # tray_rep safety filters built on bridge/filters.Filter (tray_rep/bridge/filters.make_filter resolves these names)
     "F5": "world_model.v2.backends.tray_rep.sets.filter:F5SetFilter",                 # analytic set-reachability filter
     "F5P": "world_model.v2.backends.tray_rep.sets.vlmprior.filter:F5PFilter",        # F5 + synthetic VLM prior / online belief resistance set
-}
-PRODUCERS = {
-    "truth": "world_model.v2.envs.producers:ContentsTruthProducer",
 }
 CHECKERS = {                       # unified rows (11-09): each is a function returning checks.row.Row (see the module docstrings for the arguments)
     "payload": "world_model.v2.checks.payload:torque_row",
@@ -64,7 +61,7 @@ CHECKERS = {                       # unified rows (11-09): each is a function re
     "goal": "world_model.v2.backends.goal:check_goal",
 }
 
-_KINDS = {"universes": UNIVERSES, "skills": SKILLS, "measure": MEASURE, "planners": PLANNERS, "producers": PRODUCERS, "checkers": CHECKERS,
+_KINDS = {"universes": UNIVERSES, "skills": SKILLS, "measure": MEASURE, "planners": PLANNERS, "checkers": CHECKERS,
           "target_proposers": TARGET_PROPOSERS, "tray_filters": TRAY_FILTERS,
           "world_lists": WORLD_LISTS, "facts": FACTS}
 

@@ -31,11 +31,10 @@ def two_arm(task):
     """grasp, lift, carry, place + release (the PLANS of carry.py as AgentChord atoms)."""
     from world_model.v2.core import tasks as TK
     from world_model.v2.backends import goal as GL
-    box = task == "box"
-    obj = "box" if box else ("pot" if task == "pot" else "tray")
+    obj = "pot" if task == "pot" else "tray"
     mv = dict(TK.task(task).moves)                       # the task's scripted moves (core/tasks.py)
     lift, carry_dx = mv["lift"][2], mv["carry"][0]
-    pre = 0.03 if box else 0.05
+    pre = 0.05
     from world_model.v2.proposer.agentchord_probe.nero import tasks   # place target from the scene (obj_xy + PLANS deltas), not literals: the scene moved +y by SCENE_DY on 11-03
     x_t, y_t = GL.goal_xy(task, tasks.rep_world(task))
     mk = lambda fn, **kw: (lambda b: (b["left_arm_action"], b["right_arm_action"]))(_both(fn, **kw))
@@ -70,7 +69,7 @@ def loop_recovery(g, thr=0.001):
         recovery=[dict(type="retry_failed_edge")], merge="target", repeat_until_success=False)])
 
 
-def replies(kind, task="tray4", **kw):
+def replies(kind, task="pot", **kw):
     g = dict(two_arm=two_arm, one_arm=one_arm, rotate=rotate, loop=two_arm)[kind](task)
     rec = loop_recovery(g, **kw) if kind == "loop" else empty_recovery(g)
     return [json.dumps(g), json.dumps(rec)]

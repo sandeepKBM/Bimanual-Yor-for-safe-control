@@ -25,10 +25,10 @@ Recovery skills (no arguments; run from the commanded state inside the step):
   set_down()          stop, retrace this step and all earlier steps to the start of the first, let go there (the object is back on its start support)
   let_go()            stop and let go in place
 Argument ranges (labels, AGENTS.md bounds rule):  the dz / dx / dy ranges are ASSUMED outer ranges for ONE motion (MODEL anchors: the counter is 0.40 x 0.30 m,
-scenes.Common; the box lift of 0.18 m reaches and 0.20 m does not, scenes.BoxWorld.shelf_top comment, 11-02); whether a plan is reachable is decided per plan by
+scenes.Common); whether a plan is reachable is decided per plan by
 the planner (PlanRefused), not by these ranges.  PARAMS ranges are SANITY limits of the hidden parameters (MODEL from the scene geometry where stated, else ASSUMED),
 NOT the prior box: the prompt does not contain the prior.
-Table-behind tasks (tray6_behind, box_behind; BASE_TASKS) also offer
+Table-behind tasks (box_stand; BASE_TASKS) also offer
   base_move(route)    drive the whole robot: route = 1 or more segments {"line": metres along the robot's current +x} | {"turn": degrees CCW, in place}; |line| <= 1.0 m,
                       |turn| <= 180 deg (ASSUMED outer ranges, design 2026-11-09 A3); the arms hold still, the object rides along; at most one per plan, after the lift.
                       A motion step (needs a recovery: hold = stop the base, retrace = drive the route back, set_down = retrace everything; let_go is accepted here and
@@ -59,6 +59,9 @@ def reply_keys(plan=None):
 def reply_of(plan):
     """the reply-format part of a plan dict (propose() output): only the keys of the format of that plan (v3 when it has failure_modes, else v2: old records replay)."""
     d = {k: plan[k] for k in reply_keys(plan) if k in plan}
+    if isinstance(d.get("steps"), list):                      # the compiled grasp step still carries pitch_deg (GRASP_PITCH_FIXED_DEG, read by compile.py); it is not part of the reply format: the claw tilt is the planner's
+        d["steps"] = [dict(st, args={k: v for k, v in st["args"].items() if k != "pitch_deg"}) if isinstance(st, dict) and st.get("skill") == "grasp" and isinstance(st.get("args"), dict) else st
+                      for st in d["steps"]]
     if isinstance(d.get("probes"), list):                     # a plan dict (TaskPlan.to_dict) lists probe skill ids; the reply format is [{"skill": id}] (11-09: the round trip was missing)
         d["probes"] = [{"skill": q} if isinstance(q, str) else q for q in d["probes"]]
     return d
@@ -79,12 +82,12 @@ BASE_STEP_SKILLS = {           # only offered for BASE_TASKS (fixed-base plans /
     "base_move": {"route": dict(segments="1..any", line_m=[-1.0, 1.0], turn_deg=[-180.0, 180.0])},
 }
 BASE_TAG = "ASSUMED outer ranges (any number of segments, USER 11-24; |line| <= 1.0 m, |turn| <= 180 deg, design 2026-11-09 A3); the sweep clearance and reach are decided by the planner (PlanRefused)"
-GRASP_STEP_SKILLS = {          # only offered for GRASP_TASKS.  roll_deg: null (the solver chooses) | 0 | 180; pitch_deg: degrees, tip down positive (nyu_hold.solve)
-    "grasp": {"side": ("same", "swap"), "roll_deg": (None, 0, 180), "pitch_deg": (-10.0, 10.0)},
+GRASP_STEP_SKILLS = {          # only offered for GRASP_TASKS.  roll_deg: null (the solver chooses) | 0 | 180.  NO pitch_deg (USER 2026-12-15: the claw tilt is solved by the planner, in -10..+30 deg, not given in a plan)
+    "grasp": {"side": ("same", "swap"), "roll_deg": (None, 0, 180)},
 }
-GRASP_PITCH_DEG = [-10.0, 10.0]   # ASSUMED (owner default 11-20, from the pitch exploration: world 2 solves at +10, pitch rescued only 1 of 9 finger-to-counter worlds); the pitch_deg range of the grasp step
+GRASP_PITCH_FIXED_DEG = 0.0       # the pitch_deg the compiled grasp SkillCall still carries for the legacy waypoint plan (compile.py reads it); never read from a plan: the claw tilt is the planner's
 PRE_ARMS = ("pregrasp", "tucked")  # ASSUMED (user 11-20: the proposer chooses the arm pose while the base moves before the grasp); the `arms` argument of the pre-grasp base_move
-GRASP_TAG = "ASSUMED outer ranges (owner 11-20): pitch_deg in GRASP_PITCH_DEG; the hold pose and its clearance are decided by the solver (PlanRefused grasp_unreachable)"
+GRASP_TAG = "the hold pose, the claw tilt and the clearance are decided by the planner (PlanRefused grasp_unreachable); a plan gives side and roll_deg only"
 MOTION_SKILLS = ("lift", "move", "place", "base_move", "grasp")
 RECOVERY_SKILLS = ("hold", "retrace", "set_down", "let_go")
 RANGE_TAG = "ASSUMED outer range per motion; reach is decided by the planner (PlanRefused)"
@@ -124,25 +127,25 @@ def vocabulary(supports=None, base=False, grasp=False):
         tags["base_move"] = BASE_TAG
     if grasp:
         steps["grasp"] = {n: list(r) for n, r in GRASP_STEP_SKILLS["grasp"].items()}
-        steps["grasp"]["pitch_deg"] = list(GRASP_PITCH_DEG)
         steps["base_move"] = dict(steps["base_move"], arms=list(PRE_ARMS))
         tags["grasp"] = GRASP_TAG
     return dict(steps=steps, recoveries=list(RECOVERY_SKILLS), tags=tags)
 
 
-def _fixed(task):
-    """the fixed-base task a table-behind task is built on ("tray6_behind" -> "tray6"): same hidden parameters."""
+def _kind(task):
+    """the object kind of a task (TaskDef.kind: "box" | "pot" | "tray"): the hidden parameters belong to the kind."""
     from world_model.v2.core import tasks as TK
-    return TK.fixed_task(task) if task in BASE_TASKS else task
+    if task not in TK.TASKS:
+        raise ValueError(f"unknown task {task!r}; have {TASKS}")
+    return TK.task(task).kind
 
 
 # ---- hidden parameters (belief) ---------------------------------------------------------------------------------------------------
 def params(task):
     """{name: dict(range=(lo, hi), unit, doc, probed, tag)} -- sanity range of each hidden parameter of the task (NOT the prior box)."""
-    from world_model.v2.core.worlds import objects as OB
     from world_model.v2.backends.scenes import contents as SC
-    task = _fixed(task)
-    if task == "box":
+    kind = _kind(task)
+    if kind == "box":
         w = SC.BoxWorld()
         hx, hy = w.box_outer[0] / 2 - w.wall_t - w.contents_half[0], w.box_outer[1] / 2 - w.wall_t - w.contents_half[1]
         return {"contents_kg": dict(range=(0.0, 20.0), unit="kg", probed=True, tag="ASSUMED sanity range",
@@ -151,11 +154,7 @@ def params(task):
                                    doc="x of the contents centre in the crate frame (crate centre = 0)"),
                 "contents_y": dict(range=(-hy, hy), unit="m", probed=False, tag="MODEL: crate interior minus the contents block",
                                    doc="y of the contents centre in the crate frame (crate centre = 0)")}
-    if task.startswith("tray"):
-        n = int(task[4:])
-        return {"fill_total_kg": dict(range=(0.0, n * OB.CUP["fill_max_kg"]), unit="kg", probed=True, tag="MODEL: n mugs x mug capacity (objects.CUP fill_max_kg)",
-                                      doc=f"total liquid in the {n} mugs together (1 L of liquid = 1 kg); the empty mugs and tray are known")}
-    if task == "pot":
+    if kind == "pot":
         return {"puck_kg": dict(range=(0.0, 10.0), unit="kg", probed=True, tag="ASSUMED sanity range", doc="mass of the hidden contents inside the pot (the empty pot with lid is known)"),
                 "puck_u": dict(range=(-0.06, 0.06), unit="m", probed=False, tag="MODEL: contents disc radius C_R = 0.06 m (pan/theta.py)", doc="contents centre offset along the handle axis (y)"),
                 "puck_w": dict(range=(-0.06, 0.06), unit="m", probed=False, tag="MODEL: contents disc radius C_R = 0.06 m (pan/theta.py)", doc="contents centre offset across the handles (x)"),
@@ -165,13 +164,12 @@ def params(task):
 
 def probe_offset(task):
     """contents-mass interval of the probe (total contents mass c, backends/carry/probe.py) -> value of the probed belief parameter: (param name, offset subtracted)."""
-    from world_model.v2.core.worlds import objects as OB
-    task = _fixed(task)
-    if task == "box":
+    kind = _kind(task)
+    if kind == "box":
         return "contents_kg", 0.0
-    if task == "pot":
+    if kind == "pot":
         return "puck_kg", 0.0
-    return "fill_total_kg", int(task[4:]) * OB.CUP["empty"]
+    raise ValueError(f"no probed belief parameter for task {task!r} (kind {kind!r})")
 
 
 # ---- result types ------------------------------------------------------------------------------------------------------------------
@@ -504,7 +502,7 @@ def _plan_parts(d, task, supports, errs):
             gerr = _grasp_errors(args, f"{w}.args")
             errs.extend(gerr)
             if not gerr:
-                steps.append(Step(SkillCall(sk, dict(side=args["side"], roll_deg=None if args["roll_deg"] is None else int(args["roll_deg"]), pitch_deg=float(args["pitch_deg"]))), s["why"].strip()))
+                steps.append(Step(SkillCall(sk, dict(side=args["side"], roll_deg=None if args["roll_deg"] is None else int(args["roll_deg"]), pitch_deg=GRASP_PITCH_FIXED_DEG)), s["why"].strip()))
             continue
         if sk == "base_move":
             rerr = _route_errors(args["route"], f"{w}.args.route")
@@ -586,18 +584,13 @@ def _plan_parts(d, task, supports, errs):
 
 
 def _grasp_errors(args, what):
-    """strict check of a grasp step's arguments: side same | swap, roll_deg null | 0 | 180, pitch_deg a finite number inside GRASP_PITCH_DEG."""
+    """strict check of a grasp step's arguments: side same | swap, roll_deg null | 0 | 180 (a pitch_deg is not an argument: _keys rejects it)."""
     errs = []
     if args["side"] not in GRASP_STEP_SKILLS["grasp"]["side"]:
         errs.append(f"{what}.side: {args['side']!r} not in {list(GRASP_STEP_SKILLS['grasp']['side'])}")
     r = args["roll_deg"]
     if not (r is None or (_num(r) and float(r) in (0.0, 180.0))):
         errs.append(f"{what}.roll_deg: must be null, 0 or 180, got {r!r}")
-    p = args["pitch_deg"]
-    if not _num(p):
-        errs.append(f"{what}.pitch_deg: must be a finite number, got {p!r}")
-    elif not GRASP_PITCH_DEG[0] - 1e-12 <= p <= GRASP_PITCH_DEG[1] + 1e-12:
-        errs.append(f"{what}.pitch_deg: {p} outside [{GRASP_PITCH_DEG[0]}, {GRASP_PITCH_DEG[1]}] deg")
     return errs
 
 

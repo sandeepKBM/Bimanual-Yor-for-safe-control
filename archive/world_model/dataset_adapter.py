@@ -23,9 +23,8 @@ Key mapping (collection -> dreamerv3-torch obs/action dict):
   proprio  (T, 26) float32        = concat([left_q(6), left_qd(6), right_q(6),
                                      right_qd(6), left_gripper_state(1),
                                      right_gripper_state(1)])
-                                     -- OBJECT-POSE-LEAK FIX (see
-                                     docs/design/state_spaces.md's "sim2real
-                                     line" section): `box_pose` (7-D; the
+                                     -- OBJECT-POSE-LEAK FIX:
+                                     `box_pose` (7-D; the
                                      cup's ground-truth 6-DoF pose for cup
                                      episodes) is NOT in proprio. It is
                                      privileged sim state -- unavailable on
@@ -84,8 +83,7 @@ import tools as dreamer_tools  # noqa: E402  (vendored dreamerv3-torch tools.py)
 # Proprio field order -- fixed so a trained model's mlp encoder input layout
 # is reproducible / documented. box_pose is DELIBERATELY excluded (object
 # pose is privileged sim state, not a real-robot observation -- see the
-# module docstring's "OBJECT-POSE-LEAK FIX" and
-# docs/design/state_spaces.md); it is routed to OBJECT_POSE_FIELD as a
+# module docstring's "OBJECT-POSE-LEAK FIX"); it is routed to OBJECT_POSE_FIELD as a
 # separate label instead.
 PROPRIO_FIELDS: tuple[str, ...] = (
     "left_q",

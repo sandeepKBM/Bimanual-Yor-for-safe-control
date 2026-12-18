@@ -57,6 +57,7 @@ def run_probe(request, m, d, world, gs, err_table, noise="clean", rng=None, mapp
     target = request.get("target") or (mapping or {}).get(entity)
     if not target:
         raise ValueError(f"no sim target for entity {entity!r} (pass request['target'] or mapping)")
+    _refuse_unplanned_shelf(m, [target], "run_probe")           # C12 is built for the scene probe only: a single-entity probe of a shelf would read the top slab's height
     ids = GP.entity_geoms(m, target)
     if clouds is None:
         clouds = GP.lab_clouds(m, d, world, noise=noise, rng=rng)
@@ -82,7 +83,11 @@ def run_probe(request, m, d, world, gs, err_table, noise="clean", rng=None, mapp
 # MODEL (the rules; the study worlds satisfy them by construction, so the error table can NOT cover a violation):
 #   C11 fallback when a slab's own vertical faces are not seen: the footprint = the minimum-area rectangle of the points on its top plane (geom_probe.top_footprint); a partly occluded top gives a smaller rectangle (the table carries it).
 #   C7  a free slab (counter, pan_table): bottom edge = the 1st percentile of the z of its points on its best vertical face (geom_probe.face_bottom_z); sz = top_z - bottom.
-#   C8  the crate rests on the counter: support_top_z = the counter's MEASURED top_z (not a truth value).
+#   C8  the crate rests on the counter: support_top_z = the counter's MEASURED top_z (not a truth value).  On a shelf the counter is BOARD 2 (C12): its own top plane.
+#   C12 a shelf (a task whose support is a board of a furniture piece: world field support_top > 0): the entity is board 2, the board the crate stands on.  cx, cy, yaw = the fit of the whole shelf
+#       (board 2 shares the shelf's centre: MODEL, asset file, checked in `board_model`); top_z = the top plane of board 2's own points (the privileged segmentation separates the board from the
+#       rest of the shelf: ASSUMED stand-in, as the rest of the segmentation); sx, sy, sz = the asset's board 2 size (MODEL, asset file; the sim shelf IS the asset), cz = top_z - sz / 2.
+#       The other boards and the posts are not entities: compose places them from the asset relative to board 2 (backends/geom_world._apply_grown).
 # MEASURED: plane offsets, top_z, yaw, floor z.  Segmentation is the privileged sim one (ASSUMED stand-in).  The error table is MEASURED per (entity, field) over a study run (max over n).
 # =================================================================================================================================================================================
 from world_model.v2.core.worlds import base_scene as _BSC
@@ -97,11 +102,61 @@ def _task_data(e):
     return any(e.startswith(p) for p in TASK_DATA_PREFIXES)
 
 
+def _support_top(td):
+    """the world field support_top of a task (0 = the counter is the furniture's highest box, a stand; > 0 = the counter is a board of a shelf)."""
+    return float(dict(td.world_kw).get("support_top", 0.0) or 0.0)
+
+
 def scene_kind(task):
-    """the prefix of the error-table keys of a task's scene: "stand" = the MolmoSpaces furniture scene (a support with `asset`), else TaskDef.kind: 'tray' (tray2 / tray4 / tray6 and their
-    _behind forms), 'pot', 'box' (the wall shelf scene and the table-behind box)."""
+    """the prefix of the error-table keys of a task's scene: "stand" = the MolmoSpaces furniture scene (a support with `asset`; the stand is one solid block), "shelf" = a furniture scene whose
+    support is a board of the piece (world field support_top > 0; the entity is board 2, C12), else TaskDef.kind: 'tray' (tray0), 'pot', 'box'.  A table of one kind is never read for another."""
     td = _TK.task(str(task))
-    return "stand" if any(s.get("asset") for s in _BSC.scene_of(td)["supports"]) else td.kind
+    if any(s.get("asset") for s in _BSC.scene_of(td)["supports"]):
+        return "shelf" if _support_top(td) > 0 else "stand"
+    return td.kind
+
+
+def shelf_boards(task):
+    """{sim entity: (model, support_top)} of the board supports of a task's scene (C12): the supports with an `asset` when the task's support_top > 0; {} for every other task.
+    The sim entity of a support is its geom name (`counter`, `counter2`); the board's own geom is the one with exactly that name."""
+    if task is None:
+        return {}
+    td = _TK.task(str(task))
+    top = _support_top(td)
+    if top <= 0:
+        return {}
+    return {s["geom"]: (str(s["asset"]), top) for s in _BSC.scene_of(td)["supports"] if s.get("asset")}
+
+
+def shelf_in_model(m, name):
+    """True when the sim geom `name` in the compiled model `m` is a board of a furniture piece: another box `<name>_part*` of the static scene has a higher top (the piece's own top box is its highest one
+    on a stand).  The model alone says so, no task is needed: a shelf measured without its task (C12) is refused by name (run_scene, run_probe)."""
+    if m is None:
+        return False
+    g0 = [g for g in range(m.ngeom) if m.geom(g).name == name]
+    if not g0:
+        return False
+    top = lambda g: float(m.geom_pos[g][2] + m.geom_size[g][2])           # noqa: E731  (static upright boxes of the world body)
+    return any(top(g) > top(g0[0]) + 1e-9 for g in range(m.ngeom) if (m.geom(g).name or "").startswith(name + "_part"))
+
+
+def _refuse_unplanned_shelf(m, names, where):
+    for n in names:
+        if shelf_in_model(m, n):
+            raise G.GeometryMissing(f"{where}: sim entity {n!r} is a board of a shelf (C12); it is measured only with its task (task=..., shelf_boards), never as a solid block: refused")
+
+
+def board_model(model, support_top):
+    """MODEL (asset file, backends/scenes/molmo_asset.furniture): board 2 of the shelf -> dict(half=(hx, hy, hz) of the board, centre_off=(dx, dy) = the board's centre minus the centre of the
+    shelf's outer box in the xy plane).  ValueError when the board is not at the centre of the outer box (the fit of the whole shelf then does not give the board's centre: not built)."""
+    from world_model.v2.backends.scenes import molmo_asset as MA
+    rows = MA.furniture(model, support_top)
+    lo = np.min([np.array(o) - np.array(h) for _, h, o in rows], axis=0)
+    hi = np.max([np.array(o) + np.array(h) for _, h, o in rows], axis=0)
+    off = -0.5 * (lo + hi)                                   # the board's centre (the origin of the rows) minus the outer box's centre
+    if abs(off[0]) > 1e-4 or abs(off[1]) > 1e-4:
+        raise ValueError(f"{model}: board 2 is {off[0] * 1000:.1f} / {off[1] * 1000:.1f} mm (x / y) off the centre of the shelf's outer box; the shelf fit gives the outer box's centre")
+    return dict(half=tuple(float(v) for v in rows[0][1]), centre_off=(float(off[0]), float(off[1])))
 
 
 def table_key(kind, target):
@@ -114,9 +169,11 @@ def scene_tables(errs, ns, kind):
     return tuple({k.split(":", 1)[1]: v for k, v in tab.items() if k.startswith(kind + ":")} for tab in (errs, ns))
 
 
-def measure_scene(clouds, m, entities=SCENE_ENTITIES, rng=None, scene_entities=None):
+def measure_scene(clouds, m, entities=SCENE_ENTITIES, rng=None, scene_entities=None, boards=None):
     """-> (derived, info).  derived = {entity: {field: dict(value, how)}} for the fields of G.FIELDS (+ 'top_z' where the entity's own fit observes it); a field that cannot be built is absent (MISSING).
-    info = dict(notes) for the report.  No hidden truth is read: `m` is used for the segmentation ids only."""
+    info = dict(notes) for the report.  No hidden truth is read: `m` is used for the segmentation ids only.
+    boards = shelf_boards(task) ({entity: (model, support_top)}): those entities are board 2 of a shelf (C12), not a solid block."""
+    boards = boards or {}
     from world_model.v2.perception.carry import geom_probe as GP
     scene_entities = SCENE_ENTITIES if scene_entities is None else scene_entities
     ents = [e for e in entities if e in scene_entities and not _task_data(e)]
@@ -149,17 +206,41 @@ def measure_scene(clouds, m, entities=SCENE_ENTITIES, rng=None, scene_entities=N
             cc, ss = math.cos(tf["yaw"]), math.sin(tf["yaw"])
             faces = [dict(normal=[sg * cc, sg * ss], offset=sg * (tf["cx"] * cc + tf["cy"] * ss) + 0.5 * tf["sx"]) for sg in (1, -1)] + \
                     [dict(normal=[-sg * ss, sg * cc], offset=sg * (-tf["cx"] * ss + tf["cy"] * cc) + 0.5 * tf["sy"]) for sg in (1, -1)]
+        if e in boards:
+            _board_fields(clouds, m, e, boards[e], rng, der, put)
+            continue
         bot = GP.face_bottom_z(clouds, ids[e], faces) if fl["top_z"]["observed"] else None
         if bot is not None:
             put(e, "sz", fl["top_z"]["value"] - bot["value"], f"C7 top_z - p{GP.BOTTOM_PCT:g} z of {bot['n_points']} face points")
             put(e, "cz", 0.5 * (fl["top_z"]["value"] + bot["value"]), "C7")
     if CARRIED in ents:
-        sup = der.get(_BSC.START_GEOM, {}).get("top_z")
+        sup = der.get(_BSC.START_GEOM, {}).get("top_z")      # C8 (a shelf: board 2's own top, C12)
         rc = GP.measure_box(clouds, ids[CARRIED], support_top_z=None if sup is None else sup["value"], rng=np.random.default_rng(0) if rng is None else rng)
         for f in G.FIELDS:
             if rc["fields"][f]["observed"]:
                 put(CARRIED, f, rc["fields"][f]["value"], "own fit: " + "/".join(rc["fields"][f]["faces_used"]) + ("; C8 support_top_z = measured counter top_z" if f in ("cz", "sz") else ""))
     return der, info
+
+
+def _board_fields(clouds, m, e, board, rng, der, put):
+    """C12: the fields of board 2 of the shelf `e` into der[e].  The outer-box fit of the whole shelf (already in der[e]: cx, cy, yaw, top_z of the TOP SLAB) gives the position; the slab's top_z and
+    the slab's size are not board 2's, so they are dropped here; board 2's top_z is the top plane of its own points; sizes = the asset's (MODEL)."""
+    from world_model.v2.perception.carry import geom_probe as GP
+    model, sup_top = board
+    try:
+        bm = board_model(model, sup_top)
+    except ValueError as ex:                                 # a named refusal (geometry_missing), not a raw ValueError out of the probe
+        raise G.GeometryMissing(f"shelf model of {e!r}: {ex}") from ex
+    for f in ("sx", "sy", "sz", "cz", "top_z"):
+        der[e].pop(f, None)
+    own = [g for g in range(m.ngeom) if m.geom(g).name == e]
+    rb = GP.measure_box(clouds, own, rng=np.random.default_rng(0) if rng is None else rng)
+    tz = rb["fields"]["top_z"]
+    for f, v in zip(("sx", "sy", "sz"), (2 * bm["half"][0], 2 * bm["half"][1], 2 * bm["half"][2])):
+        put(e, f, v, f"C12 board 2 size from the asset {model} (MODEL)")
+    if tz["observed"]:
+        put(e, "top_z", tz["value"], "own fit: top of board 2's own points (C12)")
+        put(e, "cz", tz["value"] - bm["half"][2], "C12 board 2 top_z - half thickness (asset)")
 
 
 def probe_group(target, entities=None):
@@ -178,7 +259,7 @@ def scene_reading(f, value, err, noise_model, n, note):
     return G.Reading(probe="measure_scene", value=value, err=float(err), guarantee="sampled", noise_model=noise_model, n=n, source="MEASURED", note=note, fold=G.YAW_PERIOD if f == "yaw" else None)
 
 
-def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None, n_table=None, clouds=None, probe_entity=None, scene_entities=None, task=None, missing=None):
+def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None, n_table=None, clouds=None, probe_entity=None, scene_entities=None, task=None, missing=None, boards=None):
     """fill `gs` from the four room cameras: one Reading per derived field of every entity of `gs` that has a sim target (name or mapping[name]) AND an error-table entry.  Fail closed: no table entry,
     no reading, no field.  -> list of (entity, field, Reading).  Never reads the true box (m / d only render and segment).
     probe_entity (a model entity name, e.g. the entity of a requested probe): restrict the measurement to the assembly of that entity's sim target (probe_group): only the model entities whose
@@ -200,7 +281,10 @@ def run_scene(m, d, world, gs, err_table, noise="clean", rng=None, mapping=None,
     if clouds is None:
         clouds = GP.lab_clouds(m, d, world, noise=noise, rng=rng)
     se = SCENE_ENTITIES if scene_entities is None else scene_entities
-    der, info = measure_scene(clouds, m, [t for t in tgt.values() if t in se], **({} if scene_entities is None else dict(scene_entities=scene_entities)))
+    boards = shelf_boards(task) if boards is None else boards              # C12: a task with a shelf measures board 2 (shelf_boards(None) = {})
+    if not boards:
+        _refuse_unplanned_shelf(m, [t for t in tgt.values() if t in se], "run_scene")      # a shelf without its task would be measured as a stand block: refused by name
+    der, info = measure_scene(clouds, m, [t for t in tgt.values() if t in se], **({} if scene_entities is None else dict(scene_entities=scene_entities)), **({"boards": boards} if boards else {}))
     nm = f"lab_clouds noise={noise if isinstance(noise, str) else 'custom'}; {GP.SEGMENTATION}"
     out = []
     for t, fl in der.items():

@@ -12,7 +12,7 @@
 #   scripts/offload/submit_via_slurm_gateway.sh experiments/imitation/train_policy.sbatch
 # (pin a free 24 GB node with e.g.  #SBATCH --nodelist=ilab3  after checking
 #  free GPUs via slurm_gateway_exec scontrol show node; rules:
-#  docs/runbooks/slurm.md + slurm_rules_vendor_skill.md -- no --cpus-per-task/
+#  docs/runbooks/slurm.md -- no --cpus-per-task/
 #  --ntasks, generous --time, finite step count, _DONE sentinel, 1 GPU here.)
 #
 # Training only -- no MuJoCo, no robot, no network. Data = gen_demos.py npz

@@ -28,6 +28,6 @@ def test_reset_keeps_debounce_counters_by_design():
 
 
 def test_mark_contents_box_world():
-    ep = CR.CarryEpisode(SC.BoxWorld(shelf=False), base="swerve", goal_support="counter2")
+    ep = CR.CarryEpisode(SC.BoxWorld(), base="swerve", goal_support="counter2")
     r = ep.mark_contents("start")
     assert r is not None and len(r["xyz_world"]) == 3 and len(r["xyz_in_obj"]) == 3 and ep.contents_poses["start"] is r

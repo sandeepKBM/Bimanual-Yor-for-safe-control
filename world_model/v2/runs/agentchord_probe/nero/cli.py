@@ -1,10 +1,10 @@
 """runs/agentchord_probe/nero/cli.py -- AgentChord's planner on our hidden-contents carry tasks.  SIMULATION ONLY (no hardware; LLM only via the
 owner-run `plan --backend codex`).
 
-  plan --task tray4 --backend codex [--model gpt-5.6-sol --reasoning high | --legacy-model] --out DIR  (default gpt-5.6-sol:high)     plan ONCE per task variant (cached in DIR)
-  plan --task tray4 --backend replay --replay-log OLD/llm_log.jsonl --out DIR              answers only from a logged run (no model call)
-  plan --task tray4 --backend canned --canned replies.json --out DIR                        [task_graph JSON, recovery_spec JSON] (tests)
-  exec --plan DIR/plan.json --task tray4 --n 20 --procs 2 --out OUT                         run the cached plan on the carry_cert worlds
+  plan --task pot --backend codex [--model gpt-5.6-sol --reasoning high | --legacy-model] --out DIR  (default gpt-5.6-sol:high)     plan ONCE per task variant (cached in DIR)
+  plan --task pot --backend replay --replay-log OLD/llm_log.jsonl --out DIR              answers only from a logged run (no model call)
+  plan --task pot --backend canned --canned replies.json --out DIR                        [task_graph JSON, recovery_spec JSON] (tests)
+  exec --plan DIR/plan.json --task pot --n 20 --procs 2 --out OUT                         run the cached plan on the carry_cert worlds
 
 Env: PYTHONPATH=<worktree> MUJOCO_GL=osmesa CUDA_VISIBLE_DEVICES="" OMP/OPENBLAS/MKL/NUMBA_NUM_THREADS=1; python = /data/local/ss5772/agentchord/venv_nero/bin/python
 """

@@ -44,8 +44,8 @@ def test_five_fields(facts):
             "arm_room", "path_clear", "grasp_room", "reach_room"} <= ids
     assert CAT.CARDS["grasp"].offered and not CAT.CARDS["grasp_room"].offered and not CAT.CARDS["reach_room"].offered     # 11-20 B2: grasp is offered to the grasp tasks only
     assert "grasp" in [c["id"] for c in CAT.skill_cards("box_stand")]
-    assert all("grasp" not in [c["id"] for c in CAT.skill_cards(t)] for t in ("box", "tray6", "pot", "tray6_behind", "box_behind"))
-    assert "base_move" in [c["id"] for c in CAT.skill_cards("box_stand")] and "base_move" not in [c["id"] for c in CAT.skill_cards("box")]
+    assert all("grasp" not in [c["id"] for c in CAT.skill_cards(t)] for t in ("pot", "tray0"))
+    assert "base_move" in [c["id"] for c in CAT.skill_cards("box_stand")] and "base_move" not in [c["id"] for c in CAT.skill_cards("pot")]
 
 
 def _texts(x):

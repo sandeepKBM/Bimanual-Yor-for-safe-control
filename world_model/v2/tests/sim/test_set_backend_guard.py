@@ -10,7 +10,7 @@ from world_model.v2.envs.table_behind import worlds as SM
 from world_model.v2.backends import base_route as BR
 
 GW = importlib.import_module("world_model.v2.backends.geom_world")
-TASK = "box_behind"
+TASK = "box_stand"
 
 
 def test_set_backend_rejects_point_world():

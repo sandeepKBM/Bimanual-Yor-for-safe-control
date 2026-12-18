@@ -19,7 +19,7 @@ def _gs():
     return gs
 
 
-def _run(monkeypatch, rounds, task="tray6"):
+def _run(monkeypatch, rounds, task="pot"):
     """a _Run whose requests / probes / compose are stubs: `rounds` = a list of callables (run, gs) -> None filling the readings of that round, then compose_check raises GeometryMissing while a field is missing."""
     from world_model.v2.backends import geom_bind as GB
     from world_model.v2.proposer import geo_schema as GSC
@@ -129,11 +129,11 @@ def _gw_box(sx):
     gs = G.GeometrySet()
     for name, kind, roles, iv in (("crate", "object", ("carried",), dict(cx=(0.4, 0.01), cy=(-0.24, 0.01), cz=(0.9, 0.005), sx=sx, sy=(0.26, 0.004), sz=(0.15, 0.003), yaw=(0.0, 0.01))),
                                   ("counter", "support", ("start_support",), dict(cx=(0.33, 0), cy=(-0.22, 0), cz=(0.82, 0.01), sx=(0.4, 0), sy=(0.3, 0), sz=(0.02, 0), yaw=(0.0, 0))),
-                                  ("shelf", "support", ("goal_support",), dict(cx=(0.165, 0), cy=(-0.22, 0), cz=(0.96, 0), sx=(0.21, 0), sy=(0.28, 0), sz=(0.02, 0), yaw=(0.0, 0)))):
+                                  ("counter2", "support", ("goal_support",), dict(cx=(-1.3, 0), cy=(-0.22, 0), cz=(0.82, 0), sx=(0.4, 0), sy=(0.3, 0), sz=(0.02, 0), yaw=(0.0, 0)))):
         gs.add_entity(name, kind, roles)
         for f, (v, e) in iv.items():
             gs.add_reading(name, f, G.Reading("test", v, e, "sampled", "TEST", None))
-    return GW.GeomWorld(gs, "box", entity_geom=dict(counter="counter", shelf="shelf"))
+    return GW.GeomWorld(gs, "box_stand", entity_geom=dict(counter="counter"))
 
 
 def test_d3_a_size_interval_reaching_zero_is_refused_by_name(monkeypatch):

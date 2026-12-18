@@ -11,7 +11,7 @@ place_pose_xy), but the scene geometry comes from a `stack.geometry.GeometrySet`
                               c2_dxy) is OVERWRITTEN from the set, so the set backend never reads a true value.
     entity_geom dict          set entity name -> scene geom name; default = the entity's own name, except the role defaults below (and "pan_table" -> "pan_table_top").
 Roles: carried = the carried object (crate, tray or pot: the pot as its bounding square, USER 2026-12-06; the mugs are task data, never entities); goal_support = the geom of the scene support
-flagged `goal: true` (the mirror counter, the wall shelf, or the start counter itself for the fixed tray / pot tasks); START SUPPORT = the geom of the scene support named
+flagged `goal: true` (the mirror counter, or the start counter itself for the fixed tray / pot tasks); START SUPPORT = the geom of the scene support named
 TaskDef.start_support: the kind=="support" entity without the goal_support role that maps to it (by name, or entity_geom), else the only such kind=="support" entity; ValueError when that is
 ambiguous.  Fixed-base tasks (TaskDef.base == ""): the base-route calls (start_pose, hold_q of a moved base, sweep) are not defined and raise NotImplementedError; the support, bounds and goal queries are.
 
@@ -84,7 +84,7 @@ def _geom_key(gw, name):
 
 
 def _base_non_geometry(bw):
-    """the base world's fields that are neither geometry (GEOMETRY_FIELDS) nor a hidden contents value: task-structure flags and model constants (shelf, gravcomp, drop_eps ...)."""
+    """the base world's fields that are neither geometry (GEOMETRY_FIELDS) nor a hidden contents value: task-structure flags and model constants (gravcomp, drop_eps ...)."""
     try:
         d = asdict(bw)
     except TypeError:
@@ -389,8 +389,7 @@ def object_box_bounds(world):
 
 # ------------------------------------------------------------------------------------------------------------------------------ the point / grown sim worlds
 def _goal_kw(gw, obj_xy, box_outer, counter_centre, counter_half):
-    """the sim-world fields that place the GOAL support, by the type of the scene's goal support (counter 2 = mirror_counter: c2_dxy; wall_shelf: the
-    shelf_* fields; the start counter itself: none) for a crate at obj_xy with outer size box_outer: the scene builders place them RELATIVE to the crate / counter, so a member world with the crate
+    """the sim-world fields that place the GOAL support, by the type of the scene's goal support (counter 2 = mirror_counter: c2_dxy; the start counter itself: none) for a crate at obj_xy with outer size box_outer: the scene builders place them RELATIVE to the crate / counter, so a member world with the crate
     elsewhere needs these recomputed to keep the goal support where the set puts it."""
     kw = {}
     typ = goal_support_def(gw)["type"]
@@ -402,9 +401,6 @@ def _goal_kw(gw, obj_xy, box_outer, counter_centre, counter_half):
         kw["c2_dxy"] = (float(g["cx"] - cc[0]), float(g["cy"] - cc[1]))
         if gw.base_world.support_asset:
             kw["c2_yaw"] = float(g["yaw"])
-    elif typ == "wall_shelf":                                      # MODEL: the shelf slab (axis-aligned) = contents scene fields shelf_x / shelf_yc / shelf_yhalf / shelf_top / shelf_t
-        kw.update(shelf_x=(float(g["cx"] - g["sx"] / 2), float(g["cx"] + g["sx"] / 2)), shelf_yc=float(g["cy"]), shelf_yhalf=float(g["sy"] / 2),
-                  shelf_top=float(g["cz"] + g["sz"] / 2), shelf_t=float(g["sz"]))
     else:
         raise NotImplementedError(f"goal support type {typ!r}: no set-world field mapping")
     return kw
@@ -425,8 +421,8 @@ def _sim_world(gw, grown=False):
     c = _mid(gw, counter_entity(gw))
     kw["counter_centre"] = (c["cx"], c["cy"], c["cz"])
     kw["counter_half"] = (c["sx"] / 2, c["sy"] / 2, c["sz"] / 2)
-    if base.support_asset:                                         # MODEL: a furniture stand is what the cameras measure, one solid block floor to top (the space under it counts as blocked)
-        kw["support_block"] = True
+    if base.support_asset and not base.support_top:                # MODEL: a furniture stand is what the cameras measure, one solid block floor to top (the space under it counts as blocked)
+        kw["support_block"] = True                                 # (a shelf, support_top > 0: the entity is board 2 and the asset's other boxes are placed from it, _grow_parts; never one block)
     kw.update(_goal_kw(gw, kw["obj_xy"], ob, kw["counter_centre"], kw["counter_half"]))
     if grown:                                                      # USER 11-23: the grown crate rests on the grown (capped) counter top, so the grown scene starts without overlap
         hb = grown_boxes(gw)[counter_entity(gw)]
@@ -450,6 +446,76 @@ def grown_world(world):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the grown scene
+def _pi_cover(rows):
+    """MODEL (asset file): the asset is nearly but not exactly symmetric under a turn of pi about board 2's centre (posts off by up to ~2 mm), and the cameras fix the shelf's yaw only mod pi/2, so the
+    front direction is taken from the scene (ref) and not measured.  A part box placed for the front direction `ref` must also contain the parts of the shelf turned by pi: each part k turned by pi
+    (centre -o_k, same half sizes) goes to the box of the part j with the same height whose centre is nearest, and that box grows to contain it.
+    -> {part name: (extra half x, extra half y, extra half z, |o| x, |o| y)}: the extra half sizes that contain the turned partner (0 for a self-partner) and the larger |offset| of the pair (for the yaw lever)."""
+    parts = rows[1:]
+    out = {n: [0.0, 0.0, 0.0, abs(o[0]), abs(o[1])] for n, _, o in parts}
+    for n, half, off in parts:
+        cands = [(abs(-off[0] - o2[0]) + abs(-off[1] - o2[1]), n2, h2, o2) for n2, h2, o2 in parts if abs(o2[2] - off[2]) < 1e-3]
+        if not cands:                                           # no part at this height (a non-finite height, or a part list without it): the turned partner is unknown, the box cannot be grown to contain it
+            raise GeometryMissing(f"geom_world._pi_cover: part {n!r} (height offset {off[2]!r}) has no same-height partner among the shelf parts {[q[0] for q in parts]}: the pi cover cannot be built")
+        _, n2, h2, o2 = min(cands)
+        e = out[n2]
+        e[0] = max(e[0], abs(-off[0] - o2[0]) + half[0] - h2[0])
+        e[1] = max(e[1], abs(-off[1] - o2[1]) + half[1] - h2[1])
+        e[2] = max(e[2], abs(o2[2] - off[2]) + half[2] - h2[2])
+        e[3], e[4] = max(e[3], abs(off[0])), max(e[4], abs(off[1]))
+    return {n: (max(0.0, e[0]), max(0.0, e[1]), max(0.0, e[2]), e[3], e[4]) for n, e in out.items()}
+
+
+def _grow_parts(gw, name, hb, gname, g_yaw_point):
+    """MODEL (shelf, support_top > 0): the asset's other boxes (the boards above and below, the slabs, the posts: molmo_asset.furniture) of the piece whose board 2 is the entity `name`, placed from
+    the MEASURED board 2 and grown so that every member world's part lies inside its box.  -> {part geom name: dict(centre, half, yaw)}.
+    The shelf turns about board 2's centre (its xy centre is the shelf's, geom_probe_run.board_model).  Frame F = (point-world front direction: 0 or pi) + the midpoint measured yaw.  Member worlds: board
+    centre c = mid +- (hcx, hcy), top T in top_range, yaw psi in the measured interval (half-width dy).  A part with offset o (frame F, from board 2's centre) and half sizes h lies at c + R(psi) o, so in F
+    its centre moves by at most |R(-psi)|(hcx, hcy) + (|ox| (1 - cos dy) + |oy| sin dy, |oy| (1 - cos dy) + |ox| sin dy), and its own turn by dy widens its half sizes (_ext).  z: the part's range
+    follows T (hb's top, capped at the crate's underside like board 2's own box).  Each box also contains the part of the shelf turned by pi that lands on it (_pi_cover), so a wrong front direction
+    (which the cameras cannot tell, the yaw is known mod pi/2) is still contained.  Containing, not tight; only the (hcx, hcy, T, yaw) readings enter, the offsets and sizes are the asset's."""
+    from world_model.v2.backends.scenes import molmo_asset as MA
+    base = gw.base_world
+    rows = MA.furniture(base.support_asset, base.support_top)
+    b = field_bounds(gw, name)
+    hcx, hcy = 0.5 * (b["cx"][1] - b["cx"][0]), 0.5 * (b["cy"][1] - b["cy"][0])
+    psi, dy = 0.5 * (b["yaw"][0] + b["yaw"][1]), 0.5 * (b["yaw"][1] - b["yaw"][0])
+    ref = math.pi * round(g_yaw_point / math.pi)                    # the point world's front direction: 0 (start shelf) or pi (goal shelf, mirrored)
+    yaw = ref + psi
+    c, s_ = math.cos(yaw), math.sin(yaw)
+    cm, sm = math.cos(psi), math.sin(psi)
+    ux, uy = abs(cm) * hcx + abs(sm) * hcy, abs(sm) * hcx + abs(cm) * hcy
+    t_lo, t_hi = top_range(gw, name)
+    if "top_cap" in hb:
+        t_hi = min(t_hi, hb["top_cap"])
+    hz_board = rows[0][1][2]
+    cx0, cy0 = hb["centre"][0], hb["centre"][1]
+    out = {}
+    cover = _pi_cover(rows)
+    for pname, half, off in rows[1:]:
+        xa, ya, za, ox, oy = cover[pname]
+        half = (half[0] + xa, half[1] + ya, half[2] + za)
+        ex, ey = _ext(half[0], half[1], dy)
+        dx = ox * (1 - math.cos(dy)) + oy * math.sin(dy)
+        dyy = oy * (1 - math.cos(dy)) + ox * math.sin(dy)
+        z_lo = t_lo - hz_board + off[2] - half[2]
+        z_hi = t_hi - hz_board + off[2] + half[2]
+        out[f"{gname}_{pname}"] = dict(centre=(cx0 + c * off[0] - s_ * off[1], cy0 + s_ * off[0] + c * off[1], 0.5 * (z_lo + z_hi)), half=(ex + ux + dx, ey + uy + dyy, 0.5 * (z_hi - z_lo)), yaw=yaw)
+    return out
+
+
+def _is_board(gw):
+    return bool(gw.base_world.support_asset) and float(gw.base_world.support_top or 0.0) > 0.0
+
+
+def _board_geoms(gw):
+    """the sim geoms that are board 2 of a shelf (geom_probe_run.shelf_boards of the task): only their entities get the asset's other boxes; every other entity is a plain box."""
+    if not _is_board(gw):
+        return frozenset()
+    from world_model.v2.backends import geom_probe_run as GPR
+    return frozenset(GPR.shelf_boards(gw.task))
+
+
 def _apply_grown(spec, gw, strict=True):
     boxes = grown_boxes(gw)
     geoms = {g.name: g for g in spec.worldbody.geoms}
@@ -459,11 +525,23 @@ def _apply_grown(spec, gw, strict=True):
         if gname is None or gname not in geoms:
             continue
         g = geoms[gname]
+        parts = {}
+        if gname in _board_geoms(gw):                              # read the point world's front direction BEFORE the box is overwritten
+            q = g.quat
+            parts = _grow_parts(gw, name, hb, gname, 2 * math.atan2(q[3], q[0]))
         yaw = hb["yaw"]
         g.pos = [float(v) for v in hb["centre"]]
         g.size = [float(v) for v in hb["half"]]
         g.quat = [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
         covered.add(gname)
+        for pn, pb in parts.items():
+            if pn not in geoms:
+                raise GeometryMissing(f"shelf part {pn!r} is not in the scene (the asset's boxes and the scene differ)")
+            pg = geoms[pn]
+            pg.pos = [float(v) for v in pb["centre"]]
+            pg.size = [float(v) for v in pb["half"]]
+            pg.quat = [math.cos(pb["yaw"] / 2), 0.0, 0.0, math.sin(pb["yaw"] / 2)]
+            covered.add(pn)
     if strict:
         need = [n for n, g in geoms.items() if g.type == mujoco.mjtGeom.mjGEOM_BOX and (g.contype or g.conaffinity) and n and n != "floor"]
         miss = sorted(set(need) - covered)
@@ -487,6 +565,9 @@ def uncovered_geoms(world):
     """scene geoms (collidable static boxes) that no entity of the set covers; compose(strict=True) raises when this is not empty."""
     spec = BS.build_spec(grown_world(world), **BS.build_kw(world.task))
     cov = {geom_of(world, n) for n in world.gs.entities}
+    bg = _board_geoms(world) & cov
+    if bg:                                                         # the asset's other boxes of a covered shelf are placed from its board 2 (_grow_parts)
+        cov |= {g.name for g in spec.worldbody.geoms if g.name and any(g.name.startswith(f"{c}_part") for c in bg)}
     return sorted(g.name for g in spec.worldbody.geoms
                   if g.type == mujoco.mjtGeom.mjGEOM_BOX and (g.contype or g.conaffinity) and g.name and g.name != "floor" and g.name not in cov)
 
@@ -513,6 +594,13 @@ def _episode(gw):
     BSW._EP[repr(grown_world(gw))] = ep
     BSW._EP[repr(point_world(gw))] = ep           # only the robot (start yaw) is read from it for the point world
     return ep
+
+
+def grown_scene_world(gw):
+    """the GROWN sim world (grown_world(gw)) with its episode built and registered in base_sweep._EP: the world a planner passes to base_sweep.sweep / hpp_problem (scene_world) to measure against the set-covering
+    scene (every member of the measured set lies inside the grown boxes; the crate pose / size spread beyond the grown crate is load_margin)."""
+    _episode(gw)
+    return grown_world(gw)
 
 
 SETTLE_MOVE_MAX_M = 1e-3     # ASSUMED (USER 11-23 "Fix scene + guard"): the grown-scene settle may move the robot's steer pivots by at most this much relative to the nominal scene's settle
@@ -812,6 +900,42 @@ def geo_bounds(world):
     crate = dict(size_lo=(cb["sx"][0], cb["sy"][0], cb["sz"][0]), size_hi=(cb["sx"][1], cb["sy"][1], cb["sz"][1]),
                  pos_hw=(0.5 * (cb["cx"][1] - cb["cx"][0]), 0.5 * (cb["cy"][1] - cb["cy"][0])), z_hw=0.5 * (cb["cz"][1] - cb["cz"][0]), yaw=0.5 * (cb["yaw"][0] + cb["yaw"][1]), yaw_hw=0.5 * (cb["yaw"][1] - cb["yaw"][0]))
     return dict(supports=sup, crate=crate, tag="MEASURED set (max over n of the noise study, no safety factor); box is sampled, rows over it are proofs under MODEL")
+
+
+def _geometry_hold(world):
+    """the arms' pose of a GEOMETRY-ONLY episode: the world's fixed-tilt hold when it has one, else the captured lift-off pose (as geom_world._make_ep and base_sweep._episode): never raises GraspUnreachable."""
+    import json
+    from world_model.v2.robots.nero_arm import config as C
+    from world_model.v2.backends.carry import nyu_hold as NH
+    from world_model.v2.backends.carry import envelope as E
+    try:
+        return hold_q(world)
+    except NH.GraspUnreachable:
+        cap = json.loads(E.CAP_FILE.read_text())["pot"]["q"]["W0_liftoff"]
+        return {s: cap[s] for s in C.SIDES}
+
+
+@_guard
+def map_error_m(world):
+    """MODEL [m] (coordinator 12-15; "set half-width (map error), not drift"): how far the set's members can lie from the planning POINT scene the HPP problem is built on (compile.build_hpp: the set widths do
+    NOT enter the HPP clearances): the largest Hausdorff growth of a static scene geom from the point scene to the GROWN scene (every grown vertex's distance to the point geom's hull; the grown geom contains the
+    point one), and load_margin (the crate at its upper size / pose spread).  A scalar over all obstacles (the HPP export grows every obstacle by one number: conservative).  Geoms are matched by name."""
+    from world_model.v2.robots.nero_arm import clearance as CL
+    from world_model.v2.backends import swerve_episode as SM
+    ep_g = _episode(world)
+    ep_p = SM.make_ep(point_world(world), hold_q=_geometry_hold(world))          # static geoms only: the arms' hold pose is not read (a world with no fixed-tilt hold must not raise GraspUnreachable here)
+    mg, dg, mp, dp = ep_g.m, ep_g.d, ep_p.m, ep_p.d
+    by_name = {mp.geom(g).name: g for g in range(mp.ngeom) if mp.geom_bodyid[g] == 0 and mp.geom(g).name and (mp.geom_contype[g] | mp.geom_conaffinity[g])}
+    worst = 0.0
+    for g in range(mg.ngeom):
+        nm = mg.geom(g).name
+        if mg.geom_bodyid[g] != 0 or not nm or nm not in by_name or mg.geom_type[g] == mujoco.mjtGeom.mjGEOM_PLANE or not (mg.geom_contype[g] | mg.geom_conaffinity[g]):
+            continue
+        h = by_name[nm]
+        Wg = CL._hull_pts(mg, g)[0] @ dg.geom_xmat[g].reshape(3, 3).T + dg.geom_xpos[g]
+        Wp = CL._hull_pts(mp, h)[0] @ dp.geom_xmat[h].reshape(3, 3).T + dp.geom_xpos[h]
+        worst = max(worst, max(float(CL._gjk(v[None, :], Wp)) for v in Wg))
+    return float(max(worst, load_margin(world)))
 
 
 @_guard

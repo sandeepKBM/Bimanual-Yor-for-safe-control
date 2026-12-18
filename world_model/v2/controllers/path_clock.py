@@ -20,6 +20,9 @@ def clock_step(refs, tau, r, r_goal, T, dt=None):
     x = min(max(tau / dt, 0.0), len(yd) - 1.0)
     k = min(int(x), len(yd) - 2) if len(yd) > 1 else 0
     w = x - k if len(yd) > 1 else 0.0
+    lat = refs.get("lim_a_t")
+    if lat is not None:                                  # path-varying limits (a tube part: the accel limits of the level's box at this sample): the clock never brakes harder than the plan's own box there
+        a = (1 - w) * lat[k] + w * lat[min(k + 1, len(lat) - 1)]
     v = (1 - w) * yd[k] + w * yd[min(k + 1, len(yd) - 1)]
     acc = (1 - w) * ydd[k] + w * ydd[min(k + 1, len(yd) - 1)]
     def bounds(rr):

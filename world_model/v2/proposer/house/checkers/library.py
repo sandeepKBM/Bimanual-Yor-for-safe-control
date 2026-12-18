@@ -3,7 +3,7 @@
 Idea (user): recovery should not be "go to a fixed home pose".  Every gatekeeper step already produces a CERTIFIED (nominal segment + backup-to-rest) under the
 current set-valued belief.  Keep those certificates.  The union of their preconditions is a growing set of certified, viable states; recovery = get back INTO it.
 
-Theory (docs/paper/theorems_T1_T2_draft_2026-10-16.md section 4):
+Theory:
   T2(a) admission of a FIXED trajectory is antitone in belief inclusion   -> reuse test is a CONTAINMENT test  b ⊑ X  (sound: lookup never returns an entry
         whose precondition X does not contain the belief, and shrinking the belief can only ADD applicable entries);
   T2(b) parameter sets only shrink by intersection (learn())             -> entries are never re-certified because of LEARNING;

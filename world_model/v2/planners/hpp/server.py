@@ -41,10 +41,19 @@ Pair rules of G1 / G2: robot vs the crate body >= m_still (grown copy), claw vs 
 the gap at JG), every other robot geom vs a tab >= m_still; the planner checks tabs at 0 margin and the sampled stats judge the rest.
 Fixed base (problem "fixed_base": true; tasks with no base move): the base is LOCKED at the start pose in every part (P2 too: its base is anchored; J1, J2, G and the grasp
 junction JG are projected at the start base pose with the base locked, sampling.base_draws draws of sampling.tries_per_base tries each); there is no base region, guess or drive (G0 is the zero-length leg).
+Claw tilt (grasp mode with tabs, problem "grasp.tilt"; 2026-12-15; USER 2026-12-14 "those angles should be solved not be discrete choices"): the tab handle's mask frees the rotation about the object x axis through the TAB
+CENTRE (the gripper frame is at the tab centre too), so HPP solves each claw's tilt with the joints.  Convention of backends/carry/nyu_hold.solve(grasp=dict(pitch_deg=)): tilt > 0 = claw tips down.  JG is projected with the
+tilt free and accepted only when both tilts lie in grasp.tilt.range_deg (ASSUMED, USER 2026-12-14: -10 .. +30); J1, J2 and G are projected with both tilts FIXED at JG's (Ctx.tilted_grasps: the grasp leaf's constant;
+the graph's complement constraint keeps it constant along every part).  The approach legs run along the SOLVED approach (approach_dir).  The jaw hinges are JOINTS of the one robot (hpp_export finger_joints): after JG every part locks each claw's
+fingers at the EXACT hold opening of that claw's own solved tilt (jaw_opening.theta_hold = nyu_hold.hold_opening(pitch=|tilt|), per claw, no grid; Ctx theta=); the open parts lock them at open_theta.  JG is validated with those
+fingers.  In the parts that hold the crate only the claw vs the tab it grips is exempt: the claw vs every other crate geom needs grasp.tilt.claw_crate_clear_m (ASSUMED 5 mm, class claw_crate), checked at JG / J1 / J2 / G
+and along P1-P3.  Every waypoint of P1-P3 is checked against the range and against JG's tilt (claw_tilt_violation), and the closed-chain residual excludes the free tilt.  solution["tilt"] records the tilts and the jaw angles.
 solution.json: {"parts": {name: {...}}, "seed": int, "junctions": {...}} or {"refused": reason, "part": name, "detail": str, "parts": <parts done>}.
 """
 import ctypes
+import importlib.util
 import json
+import pathlib
 import sys
 import time
 import traceback
@@ -54,11 +63,14 @@ import numpy as np
 import pinocchio
 import pyhpp.core as core
 import pyhpp.manipulation as pm
-from pyhpp.constraints import ComparisonType, ComparisonTypes, Implicit, LockedJoint, Orientation
+from pyhpp.constraints import ComparisonType, ComparisonTypes, Implicit, LockedJoint, Orientation, RelativeTransformation
 from pyhpp.manipulation import Device, Graph, ManipulationPlanner, Problem
 from pyhpp.manipulation.constraint_graph_factory import ConstraintGraphFactory, Rule
 from pyhpp.manipulation.urdf import loadModel
 
+_spec = importlib.util.spec_from_file_location("jaw_opening", pathlib.Path(__file__).resolve().parents[2] / "robots" / "nero_arm" / "jaw_opening.py")     # standalone (numpy only): the SAME scan as nyu_hold.hold_opening
+JO = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(JO)
 GR = ["robot/left_claw", "robot/right_claw"]
 HD = ["crate/tab_left", "crate/tab_right"]
 LIBC = ctypes.CDLL(None)
@@ -66,7 +78,10 @@ LEG_DLS_LAMBDA = 1e-3           # damping of the leg's least-squares steps (nume
 LEG_IK_ITERS = 200              # least-squares iterations per arm and start (numerics, as the straight leg's per-step loop)
 STATS_TOL_M = 1e-5               # USER 2026-11-28: the coal solver band of the 11-28 equivalence gate (BAND_M); a sampled clearance
                                  # this far below its need still passes
-CLASSES = ("grown", "real", "floor", "robot_crate", "self", "crate_grown", "tab_own", "tab_other")
+CLAW_CRATE_CLEAR_M_DEFAULT = 0.005   # ASSUMED (coordinator 2026-12-15): used only when the problem carries no grasp.tilt.claw_crate_clear_m
+TILT_TOL_DEG = 0.2              # ASSUMED (claw tilt, 2026-12-15): "the tilt is constant along a grasp leaf" is judged with this slack [deg] (a numeric tolerance, NOT a range extension: the range itself is judged
+                                # exactly, and JG is accepted only inside [lo + tol, hi - tol] so that every waypoint within tol of it stays inside the user range [lo, hi]); MODEL basis: the projection error threshold 1e-3 (rad on the log6 rows) = 0.057 deg
+CLASSES = ("grown", "real", "floor", "robot_crate", "claw_crate", "self", "crate_grown", "tab_own", "tab_other")
 PRUNE_M = 0.3                   # stats: pairs whose bounding spheres are farther apart than this are not measured (the min is reported capped at it)
 
 
@@ -76,8 +91,165 @@ class Refused(Exception):
         self.reason, self.part, self.detail, self.info = reason, part, detail, info
 
 
+def check_problem(P):
+    """the files this server loads must be in problem.json (planners/hpp_planner.problem_gaps is the same rule).  A problem built before a schema change (no robot_open_*, ...) is a named refusal, not a KeyError."""
+    F, need = P.get("files") or {}, ["robot_urdf", "robot_srdf", "crate_urdf", "crate_srdf"]
+    need += [f"env_{e}_{x}" for e in (P.get("envs") or {}) for x in ("urdf", "srdf")]
+    if P.get("mode") == "grasp" and (P.get("grasp") or {}).get("tilt") is None:
+        need += ["robot_open_urdf", "robot_open_srdf"]
+    gaps = [k for k in need if k not in F or not pathlib.Path(F[k]).exists()]
+    if gaps:
+        raise Refused("problem_stale", "", f"problem.json is stale or incomplete (missing {gaps}); rebuild it", missing=gaps)
+
+
 def seed(P, k):
     LIBC.srand(int(P["seed"]) * 1000 + int(k))
+
+
+# ------------------------------------------------------------------------------------------------ failure information (actor-critic S1, 2026-12-15)
+# DATA ONLY: every helper below runs after a refusal is decided, is wrapped so that it never raises, and no refusal decision reads its output.
+# It rides on Refused(..., **info) into solution.json["refused_info"]; backends/failure_record.py turns it into the typed failure record.
+PROBE_N = 101               # ASSUMED (2026-12-15): samples of the straight joint-space line start -> goal that a no_path refusal is probed with (free-graph parts only)
+PROBE_PAIRS_MAX = 6         # ASSUMED (2026-12-15): colliding pairs kept per probe / report
+
+
+def _js(x):
+    """json-safe copy (numpy -> python)."""
+    return json.loads(json.dumps(x, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o)))
+
+
+def rep_pairs(rep):
+    """[[name_a, name_b], ...] named in an isConfigValid / validate report ("Collision between object A and B")."""
+    import re
+    return [[a, b] for a, b in re.findall(r"Collision between object (\S+) and (\S+?)(?:[,.;:]|\s|$)", str(rep))]
+
+
+def pair_dist(ctx, q, na, nb, st=None):
+    """sampled coal distance [m] (+ the grown piece's margin: the REAL clearance, as Stats) of the named pair at the ctx q; None when the pair is not a checked pair or on any error."""
+    try:
+        st = st or Stats(ctx)
+        i, j = ctx.ix[na], ctx.ix[nb]
+        d = ctx.d
+        pm_, pd_ = d.model(), d.data()
+        gd = d.geomData()
+        pinocchio.forwardKinematics(pm_, pd_, np.asarray(q, float))
+        pinocchio.updateGeometryPlacements(pm_, pd_, ctx.gm, gd, np.asarray(q, float))
+        res = coal.DistanceResult()
+        Ta, Tb = gd.oMg[i], gd.oMg[j]
+        coal.distance(ctx.gm.geometryObjects[i].geometry, coal.Transform3s(Ta.rotation, Ta.translation), ctx.gm.geometryObjects[j].geometry,
+                      coal.Transform3s(Tb.rotation, Tb.translation), coal.DistanceRequest(), res)
+        off = 0.0
+        for k, (a, b) in enumerate(st.pairs):
+            if {a, b} == {i, j}:
+                off = float(st.offset[k])
+                break
+        return float(res.min_distance) + off
+    except Exception:
+        return None
+
+
+def joint_margins(ctx, q):
+    """smallest distance [rad] of each arm's joints to their limits at the ctx q: {"left": [margin, joint 1..7], "right": [...]}.  The device model's configuration is the ctx q (the anchored base and
+    the locked crate are not in it), so the problem's full-q arm indices shift by the 4 anchored base entries."""
+    try:
+        m = ctx.d.model()
+        lo, hi = np.array(m.lowerPositionLimit), np.array(m.upperPositionLimit)
+        q = np.asarray(q, float)
+        off = 4 if ctx.lock_base is not None else 0
+        out = {}
+        for s in ("left", "right"):
+            idx = [i - off for i in ctx.P["mapping"][s]]
+            mg = np.minimum(q[idx] - lo[idx], hi[idx] - q[idx])
+            out[s] = [float(mg.min()), int(mg.argmin()) + 1]
+        return out
+    except Exception:
+        return {}
+
+
+def config_info(ctx, q, rep=None, names=None, st=None):
+    """what the typed failure record needs about ONE failing ctx q: the FULL q (config_hpp), the colliding pairs [a, b, distance] (the report's, else the given names), the arms' joint margins,
+    the report text.  Never raises (returns what it could build)."""
+    out = {}
+    try:
+        qf = ctx.full(q)
+        out["config_hpp"] = qf.tolist()
+        out["joint_margin"] = joint_margins(ctx, q)
+        pr = names if names is not None else rep_pairs(rep) if rep else []
+        if pr:
+            st = st or Stats(ctx)
+            out["pairs"] = [[a, b, pair_dist(ctx, q, a, b, st)] for a, b in pr[:PROBE_PAIRS_MAX]]
+        if rep is not None:
+            out["report"] = str(rep)[:300]
+    except Exception as e:
+        out["info_error"] = repr(e)[:200]
+    return out
+
+
+def endpoint_refusal(name, what, ctx, q, rep, seed_independent=None):
+    """Refused("start_in_collision" | "goal_in_collision") for a part whose start / goal config is invalid in the part's scene (review 2026-12-15, item 16; the code used to be "no_path"): which=what,
+    the colliding pairs with their sampled distances (info["pairs"]) and the joint margins, from config_info.  seed_independent: the config does not come from a seed's sampling (the world's own
+    start config of G0, or the one grasp base of a fixed-base problem), so another seed cannot change it and planners/hpp_planner does not retry it; default = start of G0."""
+    si = (what == "start" and name == "G0") if seed_independent is None else bool(seed_independent)
+    return Refused(f"{what}_in_collision", name, f"{what} config invalid: {str(rep)[:200]}", which=what, seed_independent=si, **config_info(ctx, ctx.cq(q), rep))
+
+
+def straight_probe(ctx, qi, qg, n=PROBE_N):
+    """SAMPLED probe of a no_path refusal (free-graph parts only: a joint-space line stays on their manifold): n configs of the straight line start -> goal (FULL q, the base cos / sin renormalised),
+    each judged by the part's own isConfigValid.  -> dict(applicable, n, valid_frac, last_valid_u (end of the valid prefix), first_invalid_u, pairs [[a, b, n_samples_in_collision]], first_invalid)
+    where first_invalid = config_info of the first colliding sample.  A closed-chain part is not probed (a joint line leaves its constraint manifold): applicable False.  Never raises."""
+    try:
+        if ctx.g is not None:
+            return dict(applicable=False, why="closed-chain part: a joint-space line leaves the constraint manifold")
+        qi, qg = np.asarray(qi, float), np.asarray(qg, float)
+        mp = ctx.P["mapping"]
+        cnt, first, last_valid, n_bad, prefix = {}, None, 0.0, 0, True
+        for u in np.linspace(0.0, 1.0, int(n)):
+            q = qi + u * (qg - qi)
+            r = float(np.hypot(q[mp["cos"]], q[mp["sin"]]))
+            if r > 1e-9:
+                q[mp["cos"]], q[mp["sin"]] = q[mp["cos"]] / r, q[mp["sin"]] / r
+            ok, rep = ctx.valid(q)
+            if ok:
+                if prefix:
+                    last_valid = float(u)
+                continue
+            prefix = False
+            n_bad += 1
+            for a, b in rep_pairs(rep):
+                cnt[(a, b)] = cnt.get((a, b), 0) + 1
+            if first is None:
+                first = (float(u), q.copy(), rep)
+        out = dict(applicable=True, n=int(n), valid_frac=1.0 - n_bad / float(n), last_valid_u=last_valid, first_invalid_u=None if first is None else first[0],
+                   pairs=[[a, b, c] for (a, b), c in sorted(cnt.items(), key=lambda kv: -kv[1])[:PROBE_PAIRS_MAX]],
+                   tag="SAMPLED: n configs of the straight joint-space line start -> goal, each by the part's isConfigValid")
+        if first is not None:
+            fi = config_info(ctx, ctx.cq(first[1]), first[2])
+            out["first_invalid"] = fi
+        return out
+    except Exception as e:
+        return dict(applicable=False, why=f"probe error {e!r}"[:200])
+
+
+def path_report_info(ctx, path, r):
+    """info of a failed DiscretizedCollisionAndJointBound.validate result r = (ok, valid part, report) on `path`: the failing parameter, its fraction of the path, the config there, the report's pairs."""
+    out = {}
+    try:
+        rep = r[2] if isinstance(r, tuple) and len(r) > 2 else None
+        t = float(rep.parameter)
+        lo, hi = prange(path)
+        out.update(param=t, param_frac=(t - lo) / (hi - lo) if hi > lo else 0.0)
+        names = []
+        try:
+            names = [[getattr(rep, "object1").name, getattr(rep, "object2").name]]
+        except Exception:
+            pass
+        out.update(config_info(ctx, np.array(path.eval(t)[0]), str(getattr(rep, "configurationReport", "")), names=names or None))
+    except Exception as e:
+        out["info_error"] = repr(e)[:200]
+    return out
+
+
+G0_ENV = "move_g0"       # USER 2026-12-15 (sideways grow): G0 has its own drive env, grown by G0's e(level); P2 keeps "move".  A problem without it (no drift grow) plans G0 in "move" as before
 
 
 # ------------------------------------------------------------------------------------------------ collision speed-ups (same verdicts)
@@ -113,18 +285,32 @@ class Ctx:
     cq(full) and full(cq) convert.  Every method takes the FULL q unless it says ctx q."""
 
     def __init__(self, P, env, lock_base, rest_support, part, graph="both", crate_lock=None, crate_swept=None, keep_claw_crate=False,
-                 anchor=True):
+                 anchor=True, theta=None):
         """graph "both" (the single state both grasped) | "free" (the single state free: no grasp); crate_lock: pose7 the crate is locked at (its
         pairs with the scene are then not checked); crate_swept: {crate geom: radius} grown copies (swept sphere) for this part; keep_claw_crate:
         the claw vs crate pairs are checked (the grasp parts; otherwise removed, the weld).  anchor=False: a locked base is held by equal joint
         bounds and the q stays full (equiv_check only: it judges fixed configs and never samples)."""
         F = P["files"]
-        rb = "robot_open" if keep_claw_crate else "robot"               # the claw is binary (USER 2026-12-14): open in every part that does not hold the crate, closed (the hold opening) in the parts that do
+        cfg_t = tilt_cfg(P)
+        fcfg = None if cfg_t is None else cfg_t["fingers"]
+        if fcfg is None:                                                # the pot / hold_q mode: two robots, the claw is binary (USER 2026-12-14): open in every part that does not hold the crate, closed in the parts that do
+            rb = "robot_open" if keep_claw_crate else "robot"
+            self.theta, self.theta_locked = None, False
+        else:                                                           # claw tilt (2026-12-15): ONE robot, the jaw hinges are joints.  open parts: locked at open_theta; closed parts: locked at the exact hold
+            rb = "robot"                                                # opening of each claw's solved tilt (theta = {side: rad}, default P["_theta"]); neither given (JG sampling, tilt not solved yet): free fingers, q at the straight hold
+            th_ = None if keep_claw_crate else (theta if theta is not None else P.get("_theta"))
+            self.theta_locked = keep_claw_crate or th_ is not None
+            self.theta = {s_: float(fcfg["open_theta"]) for s_ in ("left", "right")} if keep_claw_crate else (
+                {s_: float(th_[s_]) for s_ in ("left", "right")} if th_ is not None else {s_: float(fcfg["straight_theta"]) for s_ in ("left", "right")})
         r_urdf, r_srdf = F[f"{rb}_urdf"], F[f"{rb}_srdf"]
+        self.claw_closed = fcfg is not None and not keep_claw_crate    # a part with the crate in the claws: the claw-crate pairs (but the gripped tab) are checked, the claw-crate class needs CLAW_CRATE_CLEAR_M
         self.spec = dict(env=env, lock_base=None if lock_base is None else [float(v) for v in lock_base], rest_support=rest_support, part=part,
                          graph=graph, crate_lock=None if crate_lock is None else [float(v) for v in crate_lock],
-                         crate_swept={k: float(v) for k, v in (crate_swept or {}).items()}, keep_claw_crate=bool(keep_claw_crate), anchor=bool(anchor))
+                         crate_swept={k: float(v) for k, v in (crate_swept or {}).items()}, keep_claw_crate=bool(keep_claw_crate), anchor=bool(anchor),
+                         theta=(dict(self.theta) if (self.theta_locked and not keep_claw_crate) else None))
         self.P, self.env, self.part = P, env, part
+        self._frames = None
+        self._stats = None
         E = P["envs"][env]
         d = self.d = Device(f"scene_{part}")
         I = pinocchio.SE3.Identity()
@@ -146,6 +332,10 @@ class Ctx:
         loadModel(d, 0, "env", "anchor", F[f"env_{env}_urdf"], F[f"env_{env}_srdf"], I)
         self.nfull = len(P["q_robot"]) + 7
         q0 = np.array(list(P["q_robot"]) + list(P["crate_pose"]), float)
+        if fcfg is not None:
+            for s_, ids in fcfg["idx"].items():
+                for i_ in ids:
+                    q0[i_] = self.theta[s_]
         self.q0 = q0                                     # FULL q
         if bounds_lock is not None:
             b = bounds_lock
@@ -159,6 +349,10 @@ class Ctx:
         self.crate_swept = dict(crate_swept or {})
         for jn, i in (("robot/lift_1", P["lift_idx"][0]), ("robot/lift_2", P["lift_idx"][1])):
             d.setJointBounds(jn, [q0[i], q0[i]])
+        if fcfg is not None and self.theta_locked:                  # the claw's opening of this part (like the lift lock)
+            for s_, ids in fcfg["idx"].items():
+                for k_, i_ in enumerate(ids):
+                    d.setJointBounds(f"robot/{fcfg['joints'][s_][k_]}", [q0[i_], q0[i_]])
         self.gm = d.geomModel()
         self.fast = speedups(self.gm, {**E, "swept": {**E.get("swept", {}), **self.crate_swept}}, P.get("fast", {}))
         names = self.names = [o.name for o in self.gm.geometryObjects]
@@ -167,13 +361,18 @@ class Ctx:
         self.removed = 0
         rm = []
         if P["pairs"].get("remove_claw_crate", True) and not keep_claw_crate:
-            rm += [(a, b) for a in P["pairs"]["claw_geoms"] for b in P["pairs"]["crate_geoms"]]
+            if fcfg is None:
+                rm += [(a, b) for a in P["pairs"]["claw_geoms"] for b in P["pairs"]["crate_geoms"]]
+            else:                                                       # claw tilt: only each claw vs the tab it grips is exempt (the rigid weld); the claw vs every other crate geom is checked
+                rm += [(a, P["grasp"]["tabs"][s_]) for s_ in ("left", "right") for a in P["pairs"]["claw_geoms"] if f"/{s_}_" in a]
         sup = E["supports"]
         keep_real = sup[rest_support]["real"] if rest_support else None
         if crate_lock is not None:                      # the crate does not move in this part: crate vs scene is not checked
             rm += [(a, o) for a in P["pairs"]["crate_geoms"] for o in names if o.startswith("env/")]
         elif rest_support:
             rm += [(a, b) for a in P["pairs"]["crate_geoms"] for b in sup[rest_support]["pieces"]]
+        for xl in E.get("crate_only_links", []):         # round 9: the load_margin copies of the obstacles collide with the CRATE only (robot vs scene keeps the plain margin)
+            rm += [(xl, o) for o in names if o != xl and not o.startswith("crate/")]
         for rl in E["real_links"]:
             if rl != keep_real:
                 rm += [(rl, o) for o in names if o != rl and not o.startswith("env/")]
@@ -238,10 +437,40 @@ class Ctx:
         c = list(np.asarray(c, float))
         return np.array((self.lock_base or []) + c + (self.crate_lock or []), float)
 
-    def projector(self, base_q, crate_pose, lock_crate=True, lock_base=True):
-        """lock_base=False (backward solve, USER 2026-11-29): the planar root moves with the arms; base_q is then only the start of the projection."""
+    def frames(self):
+        """({gripper key: Gripper}, {handle key: Handle}) of the device (cached)."""
+        if self._frames is None:
+            self._frames = ({g.key(): g.data() for g in self.d.grippers()}, {h.key(): h.data() for h in self.d.handles()})
+        return self._frames
+
+    def tilted_grasps(self, tilts):
+        """the two grasp constraints with the claw tilt FIXED: a full 6-D relative transformation claw frame ~ handle frame rotated by the tilt about the handle's free axis (claw-tilt, 2026-12-15).
+        tilts = {side: tilt deg, + = tips down} (claw_tilts' sign).  MODEL: the claw's rotation about the object x axis through the tab centre is a_x = TILT_SIGN[side] * tilt (nyu_hold.solve), the
+        handle's free axis k is +-x, so the rotation about the handle's axis k is sigma * a_x; claw frame = handle frame * Rot_k(that)."""
+        cfg = tilt_cfg(self.P)
+        gr, hd = self.frames()
+        out = []
+        for s in ("left", "right"):
+            g, h = gr[f"robot/{s}_claw"], hd[f"crate/tab_{s}"]
+            k, sig = int(cfg["free_axis"][f"tab_{s}"]), float(cfg["axis_sign"][f"tab_{s}"])
+            ax = np.zeros(3)
+            ax[k] = sig * float(cfg["sign"][s]) * np.deg2rad(float(tilts[s]))
+            F2 = h.localPosition * pinocchio.SE3(pinocchio.exp3(ax), np.zeros(3))
+            f = RelativeTransformation(f"tilted_{s}_{self.spec['part']}", self.d, g.getParentJointId(), h.getParentJointId(), g.localPosition, F2, [True] * 6)
+            cts = ComparisonTypes()
+            for _ in range(6):
+                cts.append(ComparisonType.Equality)
+            out.append(Implicit(f, cts, [True] * 6))
+        return out
+
+    def projector(self, base_q, crate_pose, lock_crate=True, lock_base=True, tilts=None):
+        """lock_base=False (backward solve, USER 2026-11-29): the planar root moves with the arms; base_q is then only the start of the projection.
+        tilts = {side: deg}: the grasp constraints with those claw tilts fixed (tilted_grasps) instead of the state's masked ones (claw tilt free); ONLY with the crate locked (the state's other
+        constraints, crate_level, are not part of the tilted set: with the crate locked its pose is fixed, so nothing is lost; with it free this raises)."""
+        if tilts is not None and not lock_crate:
+            raise ValueError("projector(tilts=) replaces the state's constraints by the two tilted grasps, so the crate_level constraint is not applied: the crate must be locked (lock_crate=True)")
         cp = core.ConfigProjector(self.d, "cp", float(self.P["sampling"]["project_error"]), int(self.P["sampling"]["project_max_iter"]))
-        for c in self.cons:
+        for c in (self.cons if tilts is None else self.tilted_grasps(tilts)):
             cp.add(c, 0)
         if lock_crate:
             cp.add(LockedJoint(self.d, "crate/root_joint", np.array(crate_pose, float)), 0)
@@ -287,12 +516,140 @@ def T_to_pose7(T):
 
 
 # ------------------------------------------------------------------------------------------------ junction sampling
-def sample_junction(P, ctx, kind, k, bq=None, tries=None, guess_q=None, free_base=False):
+# ------------------------------------------------------------------------------------------------ claw tilt (2026-12-15)
+def tilt_cfg(P):
+    """problem.json grasp.tilt (the tab grasp leaves the rotation about the object x axis through the tab centre free) or None (fixed 6-D grasp: the pot)."""
+    return P.get("grasp", {}).get("tilt")
+
+
+def claw_tilts(ctx, cq):
+    """the claw tilts at the ctx config cq: {side: dict(tilt_deg, off_axis_rad, pivot_m)}.  Convention of backends/carry/nyu_hold.solve(grasp=dict(pitch_deg=)): claw rotation = Rot(object x, a) x the
+    straight claw rotation, a = TILT_SIGN[side] * tilt, so tilt > 0 = both claw tips down.  The claw frame F1 and the handle frame F2 (world, Th = crate pose x handle): at tilt 0 they coincide; F1 = F2 Rot_k(a_k)
+    in the handle's free axis k, so log3(F1^-1 F2) = -a_k e_k; a_k = sigma * a (sigma = +-1: the handle axis k is sigma x the object x axis).  off_axis_rad = the rest of log3 (0 when the
+    grasp holds), pivot_m = |translation of F1^-1 F2| (0 when the claw frame sits at the tab centre)."""
+    cfg = tilt_cfg(ctx.P)
+    d = ctx.d
+    d.currentConfiguration(np.asarray(cq, float))
+    d.computeForwardKinematics(3)
+    data = d.data()
+    gr, hd = ctx.frames()
+    out = {}
+    for s in ("left", "right"):
+        g, h = gr[f"robot/{s}_claw"], hd[f"crate/tab_{s}"]
+        E = (data.oMi[g.getParentJointId()] * g.localPosition).inverse() * (data.oMi[h.getParentJointId()] * h.localPosition)
+        w = np.array(pinocchio.log3(E.rotation), float)
+        k, sig = int(cfg["free_axis"][f"tab_{s}"]), float(cfg["axis_sign"][f"tab_{s}"])
+        a = sig * (-w[k])
+        rest = w.copy()
+        rest[k] = 0.0
+        out[s] = dict(tilt_deg=float(np.rad2deg(a)) * float(cfg["sign"][s]), off_axis_rad=float(np.linalg.norm(rest)), pivot_m=float(np.linalg.norm(E.translation)))
+    return out
+
+
+def tilt_in_range(cfg, tilts, inner=False):
+    """every claw's tilt inside grasp.tilt.range_deg, EXACTLY (no slack: the user range is never extended).  inner=True (the JG acceptance): inside [lo + TILT_TOL_DEG, hi - TILT_TOL_DEG], so that
+    every waypoint the constancy check allows (within TILT_TOL_DEG of JG) still lies inside [lo, hi]."""
+    lo, hi = cfg["range_deg"]
+    if inner:
+        lo, hi = lo + TILT_TOL_DEG, hi - TILT_TOL_DEG
+    return all(lo <= v["tilt_deg"] <= hi for v in tilts.values())
+
+
+def finger_thetas(cfg, tilts):
+    """the jaw angle [rad] of each claw's closed fingers at ITS OWN solved tilt: robots/nero_arm/jaw_opening.theta_hold = nyu_hold.hold_opening(pitch=|tilt|)["theta"] (MODEL; the opening
+    is not shared between the claws).  tilts: claw_tilts' dict or {side: deg}."""
+    jaw = cfg["fingers"]["jaw"]
+    return {s: float(JO.theta_hold(jaw, abs(float(v["tilt_deg"] if isinstance(v, dict) else v)))) for s, v in tilts.items()}
+
+
+def try_finger_thetas(cfg, tilts):
+    """finger_thetas for ONE sample -> (theta, None) or (None, why): no jaw angle at this tilt (theta_hold raises RuntimeError) rejects the sample, not the solve (review 2026-12-15, item 19)."""
+    try:
+        return finger_thetas(cfg, tilts), None
+    except RuntimeError as e:
+        return None, str(e)[:160]
+
+
+def set_fingers(cfg, q, theta):
+    """a copy of the FULL q with the four jaw hinges at theta = {side: rad}."""
+    q = np.array(q, float)
+    for s, ids in cfg["fingers"]["idx"].items():
+        for i in ids:
+            q[i] = theta[s]
+    return q
+
+
+NOT_REACHED = ("project", "chain", "tilt", "jaw", "time")      # sample_junction fail keys of a draw that never reached the collision checks (projection, chain, tilt range, no jaw angle, deadline)
+
+
+def junction_counts(info):
+    """{claw_crate, other}: the SAMPLES that reached the collision checks and failed there, over every draw in `info`: the closed claw nearer the crate than its clearance (claw_crate) and every other failed check
+    (other: fails["invalid"], per-draw fail strings of the grasp sampler).  Both sides come from the same per-sample counts (a fails entry counts samples, a fail string is one sample); the draws that failed
+    before the collision checks (NOT_REACHED, "jaw:" strings) are on neither side."""
+    tot = {"claw_crate": 0, "other": 0}
+
+    def walk(o):
+        if isinstance(o, dict):
+            if isinstance(o.get("fails"), dict):
+                for k, v in o["fails"].items():
+                    if k == "claw_crate":
+                        tot["claw_crate"] += int(v)
+                    elif k not in NOT_REACHED:
+                        tot["other"] += int(v)
+            if isinstance(o.get("fail"), str) and not o["fail"].startswith("jaw:"):
+                tot["claw_crate" if o["fail"].startswith("claw_crate") else "other"] += 1
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(info)
+    return tot
+
+
+def junction_refusal(part, msg, info, junction=None):
+    """Refused for a junction that could not be found: "no_junction" with why="time" when the sampler ran out of its wall clock (info["timed_out"], sample_grasp), "claw_crate_collision" when the closed claw's
+    clearance to the crate (all but the gripped tab) was the most frequent failure among the samples that reached the collision checks (junction_counts), else "no_junction"."""
+    tot = junction_counts(info)
+    if isinstance(info, dict) and info.get("timed_out"):
+        return Refused("no_junction", part, msg, junction=junction, junction_info=_js(info), why="time", label_counts=tot)
+    return Refused("claw_crate_collision" if tot["claw_crate"] > 0 and tot["claw_crate"] >= tot["other"] else "no_junction", part, msg, junction=junction, junction_info=_js(info), label_counts=tot)
+
+
+def claw_open(P, q):
+    """the FULL q with both claws' jaws at the open angle (claw tilt problems; q unchanged for the pot / hold_q problems)."""
+    cfg = tilt_cfg(P)
+    return np.asarray(q, float).copy() if cfg is None else set_fingers(cfg, q, {s: float(cfg["fingers"]["open_theta"]) for s in ("left", "right")})
+
+
+def claw_crate_clear(ctx, q):
+    """min distance [m] of the closed claw's geoms to every crate geom except the tab it grips, at the FULL q (the Stats class claw_crate; PRUNE_M when nothing is nearer)."""
+    if ctx._stats is None:
+        ctx._stats = Stats(ctx)
+    return float(ctx._stats.clearance([ctx.cq(q)])["claw_crate"][0])
+
+
+def claw_crate_need(P):
+    return float(tilt_cfg(P).get("claw_crate_clear_m", CLAW_CRATE_CLEAR_M_DEFAULT)) if tilt_cfg(P) is not None else 0.0
+
+
+def approach_dir(P, ctx, q, side):
+    """the world approach direction of `side`'s claw at the full q: the claw's approach axis (grasp.tilt.approach_local, in the gripper frame) in the world, so it follows the SOLVED tilt;
+    without a tilt block the fixed grasp.approach[side]."""
+    cfg = tilt_cfg(P)
+    if cfg is None:
+        return np.array(P["grasp"]["approach"][side], float)
+    return claw_pose(ctx, q, side)[1].rotation @ np.array(cfg["approach_local"][side], float)
+
+
+def sample_junction(P, ctx, kind, k, bq=None, tries=None, guess_q=None, free_base=False, tilt_start=None, deadline=None):
     """J1 | J2 | G -> (q, info) or (None, info).  The crate pose (J1: the start pose raised; J2: the goal pose pulled back and raised; G: the goal
     pose), the base (default J1: start base; J2, G: goal base; `bq` overrides it) and the lift are LOCKED; the arms are projected onto the two grasp
     constraints from a random guess.  tries: default sampling.tries.  guess_q: a full q whose arms are the guess (try 0 exactly, then + noise).
     free_base (backward solve, USER 2026-11-29): bq is only the start; the base moves with the arms in the projection and info["base_q"] is the
-    solved base (q[:4])."""
+    solved base (q[:4]).  tilt_start ({side: deg}, kind "JG" with a claw tilt only): a STARTING guess for the tilt, not a constraint: each try is first projected with those tilts fixed and then
+    projected again with the tilt free (it stays where the first projection put it unless the solver moves it); the accepted tilt is the one read from the solved config.
+    J1, J2, G (a claw tilt): projected with P["_tilt"] (JG's tilts) fixed.  deadline (time.time() value, or None): no further try is made after it (fails["time"] counts the stop)."""
     S = P["sampling"]
     rng = np.random.default_rng(int(P["seed"]) * 1000 + k)
     seed(P, k)
@@ -311,9 +668,12 @@ def sample_junction(P, ctx, kind, k, bq=None, tries=None, guess_q=None, free_bas
     fails = dict(project=0, chain=0, invalid=0)
     first_invalid = ""
     for t in range(n_tries):
+        if deadline is not None and time.time() > deadline:
+            fails["time"] = fails.get("time", 0) + 1
+            break
         pose = cp0.copy()
         if kind in ("J1", "J2"):
-            pose[2] += mv + rng.uniform(*S["lift_extra_m"])
+            pose[2] += mv + float(P["margins"].get("crate_raise_m", 0.0)) + rng.uniform(*S["lift_extra_m"])        # + the crate-only margins (load_margin + the drift grow's vertical hz) of the move env
         q = q0.copy()
         q[:4] = bq
         q[-7:] = pose
@@ -327,19 +687,45 @@ def sample_junction(P, ctx, kind, k, bq=None, tries=None, guess_q=None, free_bas
                 continue
             q[i] = rng.uniform(max(lo[i], -3.0), min(hi[i], 3.0)) if rand_arms else q0[i] + rng.normal(0.0, float(S["arm_noise_rad"]))
             q[i] = float(np.clip(q[i], lo[i], hi[i]))
-        if not ctx.projector(bq, pose, lock_base=not free_base).apply(q):
+        locked = P.get("_tilt") if kind != "JG" else None           # claw tilt: J1, J2, G keep the tilt JG was solved at (the grasp leaf's constant)
+        if tilt_start is not None and kind == "JG" and not ctx.projector(bq, pose, lock_base=not free_base, tilts=tilt_start).apply(q):
+            fails["project"] += 1
+            continue
+        if not ctx.projector(bq, pose, lock_base=not free_base, tilts=locked).apply(q):
             fails["project"] += 1
             continue
         if ctx.chain_error(q) > 1e-3:
             fails["chain"] += 1
             continue
+        tt = None
+        if tilt_cfg(P) is not None and ctx.graph == "both":
+            tt = claw_tilts(ctx, ctx.cq(q))
+            if kind == "JG" and not tilt_in_range(tilt_cfg(P), tt, inner=True):
+                fails["tilt"] = fails.get("tilt", 0) + 1
+                continue
+            if locked is not None and any(abs(tt[s]["tilt_deg"] - float(locked[s])) > TILT_TOL_DEG for s in tt):
+                fails["tilt"] = fails.get("tilt", 0) + 1
+                continue
+        if tt is not None and kind == "JG":                              # the fingers at the exact opening of each claw's own solved tilt (this ctx's fingers are free), then validated
+            th_, why_ = try_finger_thetas(tilt_cfg(P), tt)
+            if th_ is None:                                              # no jaw angle at this tilt: this sample is rejected, the solve goes on (review 2026-12-15, item 19)
+                fails["jaw"] = fails.get("jaw", 0) + 1
+                first_invalid = first_invalid or f"jaw: {why_}"
+                continue
+            q = set_fingers(tilt_cfg(P), q, th_)
         ok, rep = ctx.valid(q)
         if not ok:
             fails["invalid"] += 1
             first_invalid = first_invalid or rep[:160]
             continue
+        if tt is not None and ctx.claw_closed:                           # the closed claw vs the crate (all but the gripped tab): the relative pose is the leaf's constant, checked at every junction
+            cc = claw_crate_clear(ctx, q)
+            if cc < claw_crate_need(P):
+                fails["claw_crate"] = fails.get("claw_crate", 0) + 1
+                first_invalid = first_invalid or f"claw_crate {cc * 1e3:.2f} mm < {claw_crate_need(P) * 1e3:.1f} mm"
+                continue
         return q, dict(tries=t + 1, fails=fails, crate_pose=[float(v) for v in q[-7:]], base_q=[float(v) for v in (q[:4] if free_base else bq)],
-                       **({"guess_base_q": [float(v) for v in bq]} if free_base else {}))
+                       **({"guess_base_q": [float(v) for v in bq]} if free_base else {}), **({"tilt_deg": {s: v["tilt_deg"] for s, v in tt.items()}} if tt is not None else {}))
     return None, dict(tries=n_tries, fails=fails, first_invalid=first_invalid, base_q=[float(v) for v in bq])
 
 
@@ -478,6 +864,7 @@ def sample_path(path, step):
 
 
 JUMP_FACTOR = 10.0     # ASSUMED (USER 2026-12-10 carry-path fixes): consecutive waypoints further apart than this x the median spacing are a jump.  Basis: the 2 cached solutions of 2026-12-10 (6 parts each) have max / median <= 1.4 on every continuous part, 341 on the P2 that left the closed chain
+JUMP_ABS_RAD = 0.05    # USER-approved ASSUMED 2026-12-15: a step is a jump only if it is also larger than this (an absolute floor: a 0.001 rad step against a 0.0001 median is motion, not a branch flip).  Same value as planners/hpp_plan.JUMP_ABS_RAD
 MAX_SPLIT = 6          # ASSUMED: a jumping pair is split at the midpoint of the path parameter at most this many times (spacing / 64) before the path counts as discontinuous
 
 
@@ -509,7 +896,7 @@ def sample_path_checked(path, step, name, crate_free):
     thr = JUMP_FACTOR * med
     n_ins = 0
     for _ in range(MAX_SPLIT):
-        bad = [i for i in range(len(d)) if d[i] > thr > 0.0]
+        bad = [i for i in range(len(d)) if d[i] > thr > 0.0 and d[i] > JUMP_ABS_RAD]
         if not bad:
             break
         for i in reversed(bad):
@@ -518,12 +905,14 @@ def sample_path_checked(path, step, name, crate_free):
             Q.insert(i + 1, np.array(path.eval(tm)[0]))
             n_ins += 1
         d = spacing()
-    jumps = [i for i in range(len(d)) if d[i] > thr > 0.0]
-    info = dict(median_spacing=med, max_spacing=float(d.max()) if len(d) else 0.0, jump_factor=JUMP_FACTOR, n_inserted=n_ins, n_jumps=len(jumps),
-                tag="JUMP_FACTOR, MAX_SPLIT ASSUMED (USER 2026-12-10 carry-path fixes)")
+    jumps = [i for i in range(len(d)) if d[i] > thr > 0.0 and d[i] > JUMP_ABS_RAD]
+    info = dict(median_spacing=med, max_spacing=float(d.max()) if len(d) else 0.0, jump_factor=JUMP_FACTOR, jump_abs_rad=JUMP_ABS_RAD, n_inserted=n_ins, n_jumps=len(jumps),
+                tag="JUMP_FACTOR, MAX_SPLIT ASSUMED (USER 2026-12-10 carry-path fixes); JUMP_ABS_RAD USER-approved ASSUMED 2026-12-15")
     if jumps:
-        raise Refused("discontinuous_path", name, f"{len(jumps)} consecutive waypoint pairs jump (max joint change {d[jumps[0]]:.3f} vs median spacing {med:.4f}, x{JUMP_FACTOR} limit) "
-                                                 f"after {MAX_SPLIT} midpoint splits: the interpolation between them leaves the closed chain")
+        raise Refused("discontinuous_path", name, f"{len(jumps)} consecutive waypoint pairs jump (max joint change {d[jumps[0]]:.3f} vs median spacing {med:.4f}, x{JUMP_FACTOR} limit and > {JUMP_ABS_RAD} rad) "
+                                                 f"after {MAX_SPLIT} midpoint splits: the interpolation between them leaves the closed chain",
+                      index=int(jumps[0]), n_samples=int(len(Q)), n_jumps=len(jumps), max_change=float(d[jumps[0]]), median=med, jump_factor=JUMP_FACTOR,
+                      q_ctx_at_jump=[float(v) for v in Q[jumps[0]]])
     return np.array(Q), info
 
 
@@ -559,9 +948,9 @@ class Stats:
                 elif c_ in tabs.values():
                     side = next(s_ for s_, g_ in tabs.items() if g_ == c_)
                     own = r_ in ctx.P["pairs"]["claw_geoms"] and f"/{side}_" in r_
-                    self.cls.append("tab_own" if own else "tab_other")
+                    self.cls.append("tab_own" if own else "claw_crate" if (ctx.claw_closed and r_ in ctx.P["pairs"]["claw_geoms"]) else "tab_other")
                 else:
-                    self.cls.append("robot_crate")
+                    self.cls.append("claw_crate" if (ctx.claw_closed and r_ in ctx.P["pairs"]["claw_geoms"]) else "robot_crate")
             else:
                 self.cls.append("self")
         self.rad = np.zeros(len(names))
@@ -571,7 +960,10 @@ class Stats:
         self.A = np.array([a for a, _ in self.pairs])
         self.B = np.array([b for _, b in self.pairs])
         crad = [ctx.crate_swept.get(names[a], ctx.crate_swept.get(names[b], 0.0)) for a, b in self.pairs]
-        self.offset = np.array([float(E["grow_m"]) if c == "grown" else float(r_) if c == "crate_grown" else 0.0 for c, r_ in zip(self.cls, crad)])
+        cx = set(E.get("crate_only_links", []))                                # round 9: the load_margin copies are swept by grow_m + load_margin (their real distance = coal distance + that)
+        lm = float(ctx.P["margins"].get("load_margin_m", 0.0))
+        self.offset = np.array([(float(E["grow_m"]) + (lm if any(names[i] in cx for i in pr) else 0.0)) if c == "grown" else float(r_) if c == "crate_grown" else 0.0
+                                for c, r_, pr in zip(self.cls, crad, self.pairs)])
         self.cls = np.array(self.cls)
         sup = E["supports"]
         self.handles = {h.key(): h.data() for h in ctx.d.handles()}
@@ -584,6 +976,8 @@ class Stats:
         pm_, pd_ = d.model(), d.data()
         gd = d.geomData()
         best = {c: [PRUNE_M, None, -1] for c in CLASSES}
+        best["grown_real_lb"] = [PRUNE_M, None, -1]
+        hmin = float(ctx.P["envs"][ctx.env].get("hgrow_min_m") or 0.0)
         req, res = coal.DistanceRequest(), coal.DistanceResult()
         for k, q in enumerate(Q):
             pinocchio.forwardKinematics(pm_, pd_, q)
@@ -600,12 +994,26 @@ class Stats:
                 c = self.cls[j]
                 if v < best[c][0]:
                     best[c] = [v, [ctx.names[a], ctx.names[b]], k]
+                if c == "grown":                                             # review F5 2026-12-15: v is the distance to the drift-grown set + g, NOT the real distance; real >= v + min(hgrow extents) (real box + ball(h) is inside the grown box)
+                    vr = v + hmin
+                    if vr < best["grown_real_lb"][0]:
+                        best["grown_real_lb"] = [vr, [ctx.names[a], ctx.names[b]], k]
         return best
 
     def residual(self, Q):
-        """left-hand vs right-hand crate pose (T_hand * T_handle^-1): max translation [m] and rotation [rad] over Q."""
+        """Without a tilt block: left-hand vs right-hand crate pose (T_hand * T_handle^-1): max translation [m] and rotation [rad] over Q (the lever arm to the crate origin is in the translation).
+        With a tilt block the meaning CHANGED (review 2026-12-15): the translation is the claw frame's offset from the tab centre only and an off-axis rotation error shows in the rotation only (it is not
+        converted to the ~0.15 m lever-arm displacement of the old translation); it gates nothing, it is recorded.
+        Claw tilt (grasp.tilt present): each claw's free tilt is removed first, i.e. the residual is the error of the grasp constraint itself: per claw the translation of F1^-1 F2 (claw frame at the
+        handle frame, the tab centre) and the rotation of F1^-1 F2 off the free axis (claw_tilts: pivot_m, off_axis_rad), max over the two claws."""
         d = self.ctx.d
         tr, rot = 0.0, 0.0
+        if tilt_cfg(self.ctx.P) is not None:
+            for q in Q:
+                tt = claw_tilts(self.ctx, q)
+                tr = max(tr, *(v["pivot_m"] for v in tt.values()))
+                rot = max(rot, *(v["off_axis_rad"] for v in tt.values()))
+            return tr, rot
         for q in Q:
             d.currentConfiguration(q)
             d.computeForwardKinematics(3)
@@ -631,32 +1039,66 @@ def judge(out, name, cl, need, ctx=None):
     if ctx is not None:
         out["ctx_spec"] = ctx.spec
     if bad:
-        raise Refused("stats_violation", name, f"sampled coal clearance below its need (tol {STATS_TOL_M} m): {bad}", solve_s=out.get("solve_s"))
+        c0 = next(iter(bad))
+        k0 = int(cl[c0][2])
+        wps = out.get("waypoints")
+        raise Refused("stats_violation", name, f"sampled coal clearance below its need (tol {STATS_TOL_M} m): {bad}", solve_s=out.get("solve_s"),
+                      bad_pairs=_js([[c, float(cl[c][0]), cl[c][1], float(need[c]), int(cl[c][2])] for c in bad]), n_samples=out.get("n_samples"),
+                      **({"config_hpp": wps[k0]} if wps and 0 <= k0 < len(wps) else {}))
 
 
 def release_open(P, base, q):
     """the claws open at the placed pose (USER 2026-12-14: the claw is binary): the open claws at the full q of the end of P3, the crate on the goal.  Refused(release_blocked) when a claw
     would touch the crate, a tab or the goal support (grown by the still margin).  One configuration, sampled: the jaw motion between closed and open is not swept."""
-    q = np.asarray(q, float)
+    q = claw_open(P, q)                                                  # the jaws open (claw tilt: the one robot's fingers go from the closed to the open angle)
     ctx = Ctx(P, "still", base, None, "release", graph="free", crate_lock=[float(v) for v in q[-7:]], keep_claw_crate=True)
     cl = Stats(ctx).clearance([ctx.cq(q)])
     need = dict(grown=float(P["margins"]["still"]), real=0.0, floor=0.0, robot_crate=0.0, tab_own=0.0, tab_other=0.0)
     bad = {c: cl[c][:2] for c, m in need.items() if cl[c][1] is not None and cl[c][0] < m - STATS_TOL_M}
     if bad:
-        raise Refused("release_blocked", "P3", f"the claws cannot open at the placed pose: {bad}")
+        raise Refused("release_blocked", "P3", f"the claws cannot open at the placed pose: {bad}",
+                      bad_pairs=_js([[c, float(cl[c][0]), cl[c][1], float(need[c]), 0] for c in bad]), config_hpp=_js(q))
     return {c: cl[c][0] for c in need if cl[c][1] is not None}
+
+
+def tilt_block(ctx, Q):
+    """claw tilt over the ctx configs Q (graph "both" parts): {side: dict(min, max)} [deg] and the range; None without a tilt block."""
+    cfg = tilt_cfg(ctx.P)
+    if cfg is None or ctx.graph != "both":
+        return None
+    rows = [claw_tilts(ctx, q) for q in Q]
+    return dict(range_deg=cfg["range_deg"], tol_deg=TILT_TOL_DEG, **{s: dict(min=min(r[s]["tilt_deg"] for r in rows), max=max(r[s]["tilt_deg"] for r in rows)) for s in ("left", "right")})
 
 
 def stats_block(st, cl, Q):
     tr, rot = st.residual(Q) if st.ctx.graph == "both" else (None, None)          # Q: ctx q
-    return dict(n_samples=int(len(Q)), prune_cap_m=PRUNE_M,
-                min_grown_pair_real_clearance_m=cl["grown"][0], worst_grown_pair=cl["grown"][1],
+    return dict(claw_tilt_deg=tilt_block(st.ctx, Q), n_samples=int(len(Q)), prune_cap_m=PRUNE_M,
+                min_grown_pair_real_clearance_m=cl["grown"][0], worst_grown_pair=cl["grown"][1], min_grown_pair_real_lower_bound_m=cl["grown_real_lb"][0],
                 min_real_support_pair_m=cl["real"][0], worst_real_support_pair=cl["real"][1],
-                min_floor_pair_m=cl["floor"][0], min_robot_crate_pair_m=cl["robot_crate"][0], min_self_pair_m=cl["self"][0],
+                min_floor_pair_m=cl["floor"][0], min_robot_crate_pair_m=cl["robot_crate"][0], min_claw_crate_pair_m=cl["claw_crate"][0], worst_claw_crate_pair=cl["claw_crate"][1], min_self_pair_m=cl["self"][0],
                 min_crate_grown_pair_real_m=cl["crate_grown"][0], worst_crate_grown_pair=cl["crate_grown"][1],
                 min_tab_own_m=cl["tab_own"][0], min_tab_other_m=cl["tab_other"][0], worst_tab_other_pair=cl["tab_other"][1],
                 closed_chain_residual_max_m=tr, closed_chain_residual_max_rad=rot,
-                note="real clearance = coal distance to a grown piece / copy + its growth (exact); the floor is not grown")
+                closed_chain_residual_note=("per claw: claw frame offset from the tab centre [m] | rotation off the free tilt axis [rad]; the rotation is not converted to a lever-arm displacement" if tilt_cfg(st.ctx.P) is not None
+                                            else "left-hand vs right-hand crate pose: translation [m] | rotation [rad]"),
+                note=("min_grown_pair_real_clearance_m = coal distance to a grown piece + the BALL margin g only (the level HPP judges: >= g = outside the grown set); it is NOT the real distance on a drift-grown env "
+                      "(review F5: it left out the horizontal drift grow e, 20.7 mm reported against 67.4 mm).  min_grown_pair_real_lower_bound_m = that + min(hgrow extents) = a LOWER bound of the real distance "
+                      "(real box + ball(h) lies inside the grown box); exact only when the pair approaches along the smallest-grown axis.  The floor is not grown"))
+
+
+def check_part_tilt(name, tb, j0):
+    """the planned claw tilt of a part that holds the crate (tb = tilt_block over its waypoints): inside the user range exactly, and within TILT_TOL_DEG of the grasp's solved tilt j0 ({side: deg}).
+    Raises Refused("claw_tilt_violation"); fail closed (review 2026-12-15, item 20; as recheck_tilt): no solved tilt (j0 None) is Refused("planner_defect"), the constancy cannot be judged."""
+    lo, hi = tb["range_deg"]
+    if j0 is None:
+        raise Refused("planner_defect", name, "the part holds the crate with a claw tilt block but the grasp's solved tilt (P[\"_tilt\"]) is missing: the constancy of the claw tilt cannot be judged")
+    for s in ("left", "right"):
+        if tb[s]["min"] < lo or tb[s]["max"] > hi:
+            raise Refused("claw_tilt_violation", name, f"the {s} claw tilt over the path is [{tb[s]['min']:.2f}, {tb[s]['max']:.2f}] deg, outside the range [{lo:g}, {hi:g}] deg",
+                          side=s, tilt_min_deg=float(tb[s]["min"]), tilt_max_deg=float(tb[s]["max"]), range_deg=[float(lo), float(hi)], tol_deg=TILT_TOL_DEG)
+        if max(abs(tb[s]["min"] - float(j0[s])), abs(tb[s]["max"] - float(j0[s]))) > TILT_TOL_DEG:
+            raise Refused("claw_tilt_violation", name, f"the {s} claw tilt changes along the path: [{tb[s]['min']:.2f}, {tb[s]['max']:.2f}] deg vs {float(j0[s]):.2f} deg at the grasp (slack {TILT_TOL_DEG} deg)",
+                          side=s, tilt_min_deg=float(tb[s]["min"]), tilt_max_deg=float(tb[s]["max"]), grasp_tilt_deg=float(j0[s]), tol_deg=TILT_TOL_DEG)
 
 
 def plan_part(P, name, ctx, qi, qg, k, extra_need=None):
@@ -664,14 +1106,15 @@ def plan_part(P, name, ctx, qi, qg, k, extra_need=None):
     budget = float(P["budget_s"][name])
     out = dict(part=name, seed=int(P["seed"]), solve_seed_index=k, budget_s=budget, scene=ctx.env, pairs_removed=int(ctx.removed))
     mtag = P["margins"]["tags"]
-    out["margin_m"] = float(P["margins"]["still" if ctx.env == "still" else "move"])
+    out["margin_m"] = float(P["margins"][ctx.env])
     out["margin_tag"] = mtag["m_still" if ctx.env == "still" else "m_move"]
     out["grow_m"] = float(P["envs"][ctx.env]["grow_m"])
     p = ctx.p
     for q, what in ((qi, "start"), (qg, "goal")):
         ok, rep = ctx.valid(q)
         if not ok:
-            raise Refused("no_path", name, f"{what} config invalid: {rep[:200]}")
+            raise endpoint_refusal(name, what, ctx, q, rep)
+    p.resetGoalConfigs()                                                  # G1 and the bent G2 share one problem: G1's goal (JP) is G2's start, and a leftover goal made G2 a zero-length path that ended at JP (2026-12-15, acvar a_s1 / c_s1)
     p.initConfig(ctx.cq(qi))
     p.addGoalConfig(ctx.cq(qg))
     pl = ManipulationPlanner(p) if ctx.g is not None else core.BiRRTPlanner(p)
@@ -684,7 +1127,7 @@ def plan_part(P, name, ctx, qi, qg, k, extra_need=None):
     except Exception as e:                                                   # no path within the budget (the planner raises)
         out["solve_s"] = time.time() - t0
         raise Refused("no_path", name, f"{str(e)[:300]} (solve {out['solve_s']:.1f} s, budget {budget:.0f} s)",
-                      solve_s=out["solve_s"], budget_s=budget)
+                      solve_s=out["solve_s"], budget_s=budget, solve_seed_index=int(k), probe=straight_probe(ctx, qi, qg))
     out["solve_s"] = time.time() - t0
     out["nodes"] = int(len(pl.roadmap().nodes()))
     out["length_raw"] = float(path.length())
@@ -708,16 +1151,25 @@ def plan_part(P, name, ctx, qi, qg, k, extra_need=None):
         out["shortcut_rejected"] = (f"the shortcut path fails DiscretizedCollisionAndJointBound({ctx.step}) ({describe(r, ctx)}); "
                                     f"raw path valid: {ok0}")
         if not ok0:
-            raise Refused("invalid_path", name, f"final path fails DiscretizedCollisionAndJointBound({ctx.step}) in its scene: {describe(r0, ctx)}")
+            raise Refused("invalid_path", name, f"final path fails DiscretizedCollisionAndJointBound({ctx.step}) in its scene: {describe(r0, ctx)}", **path_report_info(ctx, path, r0))
         path2 = path                                      # the raw planner path passed the 5 mm validation: it is the final path
         out["length_short"] = out["length_raw"]
         out["validated"] = True
-    Q, out["continuity"] = sample_path_checked(path2, ctx.step, name, crate_free=ctx.crate_lock is None)
+    try:
+        Q, out["continuity"] = sample_path_checked(path2, ctx.step, name, crate_free=ctx.crate_lock is None)
+    except Refused as e:
+        if "q_ctx_at_jump" in e.info:                                   # failure information: the FULL q at the jump (sample_path_checked has no ctx)
+            e.info["config_hpp"] = ctx.full(np.array(e.info.pop("q_ctx_at_jump"))).tolist()
+        raise
     if ctx.graph == "both" and ctx.crate_lock is None and P.get("crate_tilt_max_deg") is not None:      # the carry parts: the planned crate tilt vs the task's U limit (server.crate_tilt_deg)
         tl = crate_tilt_deg(Q)
         out["crate_tilt_max_deg"] = float(tl.max())
         if tl.max() >= float(P["crate_tilt_max_deg"]):
-            raise Refused("tilt_violation", name, f"planned crate tilt {tl.max():.1f} deg >= the limit {float(P['crate_tilt_max_deg']):.1f} deg (sample {int(tl.argmax())} of {len(tl)})")
+            raise Refused("tilt_violation", name, f"planned crate tilt {tl.max():.1f} deg >= the limit {float(P['crate_tilt_max_deg']):.1f} deg (sample {int(tl.argmax())} of {len(tl)})",
+                          tilt_deg=float(tl.max()), limit_deg=float(P["crate_tilt_max_deg"]), index=int(tl.argmax()), n_samples=int(len(tl)), config_hpp=_js(ctx.full(Q[int(tl.argmax())])))
+    tb = tilt_block(ctx, Q) if ctx.crate_lock is None else None
+    if tb is not None:                                                 # claw tilt: every waypoint of a part that holds the crate inside the range, and the tilt is the grasp leaf's constant
+        check_part_tilt(name, tb, P.get("_tilt"))
     out["n_waypoints"] = int(len(Q))
     out["waypoints"] = [ctx.full(q).tolist() for q in Q]              # FULL q; Q (ctx q) is what the stats read
     st = Stats(ctx)
@@ -727,6 +1179,8 @@ def plan_part(P, name, ctx, qi, qg, k, extra_need=None):
     # isConfigValid is stateful (runbook, 11-28: a 2.5 mm crate-vs-shelf penetration passed right after a valid call), so the planner's own
     # validation can pass a penetrating config.  The sampled coal distances judge the path here: grown pairs need the margin, the rest no penetration.
     need = dict(grown=out["margin_m"], real=0.0, floor=0.0, robot_crate=0.0, self=0.0, crate_grown=out["margin_m"], tab_own=0.0, tab_other=0.0)
+    if ctx.claw_closed:                                                 # the closed claw vs the crate (all but the gripped tab): CLAW_CRATE_CLEAR_M
+        need["claw_crate"] = claw_crate_need(P)
     need.update(extra_need or {})
     judge(out, name, cl, need, ctx)
     return out
@@ -754,6 +1208,7 @@ def grasp_leg(P, ctx, qg):
     T0 = {}
     for s in ("left", "right"):
         T0[s] = claw_pose(ctx, q, s)[1].copy()
+    app0 = {s: approach_dir(P, ctx, q, s) for s in ("left", "right")}        # the approach of the SOLVED grasp (claw tilt), not the fixed one
     worst = 0.0
     for k in range(1, n + 1):
         u = float(G["pregrasp_m"]) * k / n
@@ -762,7 +1217,7 @@ def grasp_leg(P, ctx, qg):
             jids = [m.getJointId(f"robot/{s}_arm_joint{i + 1}") for i in range(7)]
             vi = [m.joints[j].idx_v for j in jids]
             qi = [m.joints[j].idx_q for j in jids]
-            tgt = pinocchio.SE3(T0[s].rotation, T0[s].translation - u * np.array(G["approach"][s], float))
+            tgt = pinocchio.SE3(T0[s].rotation, T0[s].translation - u * app0[s])
             err = None
             for _ in range(200):
                 pinocchio.computeJointJacobians(m, dat, q)
@@ -794,7 +1249,7 @@ def pregrasp_q(P, ctx, ctx_valid, qg, rng, tries):
     tgt, idx = {}, {}
     for s in ("left", "right"):
         gr, T = claw_pose(ctx, qg, s)
-        tgt[s] = (gr, pinocchio.SE3(T.rotation, T.translation - float(G["pregrasp_m"]) * np.array(G["approach"][s], float)))
+        tgt[s] = (gr, pinocchio.SE3(T.rotation, T.translation - float(G["pregrasp_m"]) * approach_dir(P, ctx, qg, s)))
         jids = [m.getJointId(f"robot/{s}_arm_joint{i + 1}") for i in range(7)]
         idx[s] = ([m.joints[j].idx_v for j in jids], [m.joints[j].idx_q for j in jids])
     fails = []
@@ -836,7 +1291,7 @@ def leg_part(P, name, ctx, legs, need):
     t0 = time.time()
     still = ctx.env == "still"
     out = dict(part=name, seed=int(P["seed"]), scene=ctx.env, pairs_removed=int(ctx.removed),
-               margin_m=float(P["margins"]["still" if still else "move"]),
+               margin_m=float(P["margins"][ctx.env]),
                margin_tag=P["margins"]["tags"]["m_still" if still else "m_move"], grow_m=float(P["envs"][ctx.env]["grow_m"]), solve_s=0.0, nodes=0,
                shortcut_s=0.0)
     Q = [legs[0]]
@@ -845,7 +1300,7 @@ def leg_part(P, name, ctx, legs, need):
     for i, q in enumerate(Q):
         ok, rep_ = ctx.valid(q)
         if not ok:
-            raise Refused("invalid_path", name, f"leg config {i}/{len(Q)} invalid: {rep_[:200]}")
+            raise Refused("invalid_path", name, f"leg config {i}/{len(Q)} invalid: {rep_[:200]}", index=int(i), n_samples=int(len(Q)), **config_info(ctx, ctx.cq(q), rep_))
     Q = np.array([ctx.cq(q) for q in Q])                              # ctx q for the stats
     out.update(validated=True, validation_step_m=float(P["grasp"]["leg_step_m"]) / 2, n_waypoints=int(len(Q)),
                waypoints=[ctx.full(q).tolist() for q in Q],
@@ -872,7 +1327,9 @@ def rest_crate(P):
 def grasp_contexts(P, cpp):
     G, M = P["grasp"], P["margins"]
     body = [g for g in P["pairs"]["crate_geoms"] if g not in G["tabs"].values()]
-    sw_move = {g: float(M["move"]) for g in P["pairs"]["crate_geoms"]}
+    g0 = G0_ENV if G0_ENV in P["envs"] else "move"
+    e_g0 = float(P["envs"][g0].get("hgrow_m") or 0.0)                    # the drift grow of G0's env: the locked crate is an obstacle of G0 too, grown by it on EVERY axis (isotropic, conservative: B (+) ball(e) is in B grown by e) beside the margin
+    sw_move = {g: float(M[g0]) + e_g0 + float(M.get("load_margin_m", 0.0)) for g in P["pairs"]["crate_geoms"]}
     sw_still = {g: float(M["still"]) for g in body}
     return sw_move, sw_still
 
@@ -885,7 +1342,7 @@ def sample_grasp(P, ctx2, cpp, k):
     sw_move, sw_still = grasp_contexts(P, cpp)
     ctx_lift = Ctx(P, "still", None, "start", "Gs")                                      # both grasped, base not locked (P1's scene)
     ctx_reach = Ctx(P, "still", None, None, "Gr", graph="free", crate_lock=cpp, crate_swept=sw_still, keep_claw_crate=True)
-    ctx_drive = Ctx(P, "move", None, None, "Gd", graph="free", crate_lock=cpp, crate_swept=sw_move, keep_claw_crate=True)
+    ctx_drive = Ctx(P, G0_ENV if G0_ENV in P["envs"] else "move", None, None, "Gd", graph="free", crate_lock=cpp, crate_swept=sw_move, keep_claw_crate=True)
     rng = np.random.default_rng(int(P["seed"]) * 1000 + 9000 + k)
     # the hold-solver seeds first (USER 2026-11-28 "yes to 1": each cell's base pose with its hold as the guess), then the random draws
     free = P.get("base_solve") == "free"
@@ -900,61 +1357,108 @@ def sample_grasp(P, ctx2, cpp, k):
         for off in draw_offsets(G["base_region"], int(S["base_draws"]), rng):
             cand.append((offset_pose(P["start_base_pose"], off), None, "random", [float(off[0]), float(off[1]), float(np.rad2deg(off[2]))]))
     draws = []
-    for b, (B, gq, src, offr) in enumerate(cand):
-        bq = base_q(B)
+    ctx_lift0, ctx2_0, cfg = ctx_lift, ctx2, tilt_cfg(P)
+    budget = (P.get("budget_s") or {}).get("G1")                       # the part's budget is the sampler's wall clock (review 2026-12-15, item 23): out of time = a refusal "no_junction" (why "time")
+    t_end = None if budget is None else time.time() + float(budget)
+    for b, (B0, gq, src, offr) in enumerate(cand):
+        if t_end is not None and time.time() > t_end:
+            break
+        bq0 = base_q(B0)
         rec = dict(draw=b, source=src, offset=offr)
         draws.append(rec)
-        jg, ig = sample_junction(P, ctx_lift, "JG", 30_000 + b, bq=bq, tries=int(S["tries_per_base"]), guess_q=gq, free_base=free)
-        rec["JG"] = {a: ig[a] for a in ("tries", "fails", "first_invalid") if a in ig}
-        if jg is None:
-            continue
-        if free:                                                       # the base pose came out of the projection: everything after uses it
-            guess, B = B, q_pose(jg)
-            bq = [float(v) for v in jg[:4]]
-            rec.update(guess=[float(v) for v in guess], base_pose=B, shift_m_deg=_shift(guess, B))
-        jg[-7:] = cpp
-        ok, rp = ctx_reach.valid(jg)
-        if not ok:
-            rec["fail"] = f"JG invalid in the reach scene: {rp[:160]}"
-            continue
-        legs, il = grasp_leg(P, ctx_lift, jg)                              # kinematics on the full q (no anchors in ctx_lift)
-        rec["leg"] = il
-        bent = False
-        why = "no leg" if legs is None else None
-        if legs is not None:
-            bad = next((i for i, q in enumerate(legs) if not ctx_reach.valid(q)[0]), None)
-            if bad is not None:
-                why = f"leg config {bad} invalid: {ctx_reach.valid(legs[bad])[1][:160]}"
-        if why is not None:                                                # USER 2026-11-29 "yes to 2": the leg may bend (G2 planned)
-            jp, ip = pregrasp_q(P, ctx_lift, ctx_reach, jg, rng, int(S["tries_per_base"]))
-            rec["bent_leg"] = dict(straight_fail=why, **ip)
-            if jp is None:
-                rec["fail"] = f"{why}; no pregrasp config for a bent leg"
+        starts = [None]                                                    # claw tilt: attempt 0 = the straight-claw start (the hold seed); when its draw fails (no leg, invalid, J1) further attempts start the tilt elsewhere
+        if cfg is not None:
+            lo_t, hi_t = (float(v) for v in cfg["range_deg"])
+            rng_t = np.random.default_rng(int(P["seed"]) * 1000 + 9500 + b)
+            starts += [{s_: float(rng_t.uniform(lo_t, hi_t)) for s_ in ("left", "right")} for _ in range(int(cfg.get("starts_per_draw", 0)))]
+        rec["attempts"] = 0
+        for a_i, ts in enumerate(starts):
+            if t_end is not None and time.time() > t_end:
+                break
+            rec["attempts"] = a_i + 1
+            B, bq = B0, bq0
+            ctx_lift, ctx2 = ctx_lift0, ctx2_0                                # claw tilt: every attempt starts from the straight-claw contexts and no locked tilt
+            P["_tilt"], P["_theta"] = None, None
+            if ts is not None:
+                rec["tilt_start_deg"] = ts
+            jg, ig = sample_junction(P, ctx_lift, "JG", 30_000 + b + 1000 * a_i, bq=bq, tries=int(S["tries_per_base"]), guess_q=gq, free_base=free, tilt_start=ts, deadline=t_end)
+            rec["JG"] = {a: ig[a] for a in ("tries", "fails", "first_invalid") if a in ig}
+            if jg is None:
                 continue
-            legs, bent = [jp, jg], True
-            il = dict(bent=True, straight_fail=why, pregrasp_tries=ip["tries"])
-        jb = jg.copy()
-        for side in ("left", "right"):
-            for i, j in enumerate(P["mapping"][side]):
-                jb[j] = float(G["start_arms"][side][i])
-        okd, rd = ctx_drive.valid(jb)
-        okr, rr = ctx_reach.valid(jb)
-        if not (okd and okr):
-            rec["fail"] = f"JB invalid: {(rd if not okd else rr)[:160]}"
-            continue
-        P["_arm_guess"] = [float(v) for v in jg]
-        j1, i1 = sample_junction(P, ctx2, "J1", 40_000 + b, bq=bq, tries=int(S["tries_per_base"]))
-        rec["J1"] = {a: i1[a] for a in ("tries", "fails", "first_invalid") if a in i1}
-        if j1 is None:
-            continue
-        st = Stats(ctx_reach)
-        gap = st.clearance([ctx_reach.cq(jg)])["tab_own"][0]
-        return dict(B=B, JG=jg, legs=legs, leg_info=il, bent=bent, JB=jb, J1=j1, own_tab_gap_m=float(gap)), dict(base_pose=B, offset=rec["offset"], draw=b, bent_leg=bent,
-                                                                                      source=src, n_hold_seeds=len(G.get("hold_seeds", [])),
-                                                                                      base_solve="free" if free else "locked",
-                                                                                      shift_m_deg=rec.get("shift_m_deg"),
-                                                                                      n_draws=b + 1, draws=draws[-5:], own_tab_gap_m=float(gap))
-    return None, dict(n_draws=len(draws), n_hold_seeds=len(G.get("hold_seeds", [])), draws=draws, base_solve="free" if free else "locked")
+            if free:                                                       # the base pose came out of the projection: everything after uses it
+                guess, B = B, q_pose(jg)
+                bq = [float(v) for v in jg[:4]]
+                rec.update(guess=[float(v) for v in guess], base_pose=B, shift_m_deg=_shift(guess, B))
+            jg[-7:] = cpp
+            tt = None
+            if cfg is not None:                                                # claw tilt: the solved tilts (in range, sample_junction), the closed-claw collision model for them, J1 / J2 / G at the same tilts
+                tt = claw_tilts(ctx_lift, ctx_lift.cq(jg))
+                th, why_jaw = try_finger_thetas(cfg, tt)                       # each claw's closed jaw angle at its own tilt (nyu_hold.hold_opening(pitch=)); none at this tilt = this draw fails (review 2026-12-15, item 19)
+                if th is None:
+                    rec["fail"] = f"jaw: {why_jaw}"
+                    continue
+                rec["tilt_deg"], rec["finger_theta_rad"] = {s_: v["tilt_deg"] for s_, v in tt.items()}, th
+                jg = set_fingers(cfg, jg, th)
+                P["_tilt"], P["_theta"] = {s_: float(v["tilt_deg"]) for s_, v in tt.items()}, th
+                ctx_lift = Ctx(P, "still", None, "start", "Gs", theta=th)       # the fingers locked at that opening in every later part (J1, J2, G, P1, P2, P3)
+                ctx2 = Ctx(P, "move", None, None, "P2", theta=th)
+                okc, rpc = ctx_lift.valid(jg)
+                if not okc:
+                    rec["fail"] = f"JG invalid with the fingers at the exact opening of its tilt: {rpc[:160]}"
+                    continue
+                cc = claw_crate_clear(ctx_lift, jg)
+                if cc < claw_crate_need(P):
+                    rec["fail"] = f"claw_crate: the closed claw is {cc * 1e3:.2f} mm from the crate (need {claw_crate_need(P) * 1e3:.1f} mm)"
+                    rec["claw_crate_mm"] = cc * 1e3
+                    continue
+            jgo = claw_open(P, jg)                                             # the approach (JB, the legs, JG in the reach scene) is with the claws OPEN; the jaws close at JG
+            ok, rp = ctx_reach.valid(jgo)
+            if not ok:
+                rec["fail"] = f"JG invalid in the reach scene: {rp[:160]}"
+                continue
+            legs, il = grasp_leg(P, ctx_lift, jgo)                              # kinematics on the full q (no anchors in ctx_lift)
+            rec["leg"] = il
+            bent = False
+            why = "no leg" if legs is None else None
+            if legs is not None:
+                bad = next((i for i, q in enumerate(legs) if not ctx_reach.valid(q)[0]), None)
+                if bad is not None:
+                    why = f"leg config {bad} invalid: {ctx_reach.valid(legs[bad])[1][:160]}"
+            if why is not None:                                                # USER 2026-11-29 "yes to 2": the leg may bend (G2 planned)
+                jp, ip = pregrasp_q(P, ctx_lift, ctx_reach, jgo, rng, int(S["tries_per_base"]))
+                rec["bent_leg"] = dict(straight_fail=why, **ip)
+                if jp is None:
+                    rec["fail"] = f"{why}; no pregrasp config for a bent leg"
+                    continue
+                legs, bent = [jp, jgo], True
+                il = dict(bent=True, straight_fail=why, pregrasp_tries=ip["tries"])
+            jb = jgo.copy()
+            for side in ("left", "right"):
+                for i, j in enumerate(P["mapping"][side]):
+                    jb[j] = float(G["start_arms"][side][i])
+            okd, rd = ctx_drive.valid(jb)
+            okr, rr = ctx_reach.valid(jb)
+            if not (okd and okr):
+                rec["fail"] = f"JB invalid: {(rd if not okd else rr)[:160]}"
+                if fixed:                                                      # one base (the start pose) and the start arms: JB is the same in every draw, so another draw or seed cannot help
+                    raise endpoint_refusal("G0", "start", ctx_drive if not okd else ctx_reach, jb, rd if not okd else rr, seed_independent=True)
+                continue
+            P["_arm_guess"] = [float(v) for v in jg]
+            j1, i1 = sample_junction(P, ctx2, "J1", 40_000 + b, bq=bq, tries=int(S["tries_per_base"]), deadline=t_end)
+            rec["J1"] = {a: i1[a] for a in ("tries", "fails", "first_invalid") if a in i1}
+            if j1 is None:
+                continue
+            st = Stats(ctx_reach)
+            gap = st.clearance([ctx_reach.cq(jgo)])["tab_own"][0]
+            return dict(B=B, JG=jg, JG_open=jgo, legs=legs, leg_info=il, bent=bent, JB=jb, J1=j1, own_tab_gap_m=float(gap), ctx2=ctx2, tilt=None if tt is None else {s_: v["tilt_deg"] for s_, v in tt.items()},
+                        finger_theta=P.get("_theta")), dict(base_pose=B, tilt_deg=None if tt is None else {s_: v["tilt_deg"] for s_, v in tt.items()}, finger_theta=P.get("_theta"), offset=rec["offset"], draw=b, bent_leg=bent,
+                                                                                          source=src, n_hold_seeds=len(G.get("hold_seeds", [])),
+                                                                                          base_solve="free" if free else "locked",
+                                                                                          shift_m_deg=rec.get("shift_m_deg"),
+                                                                                          n_draws=b + 1, draws=draws[-5:], own_tab_gap_m=float(gap))
+    P["_tilt"], P["_theta"] = None, None
+    timed_out = t_end is not None and time.time() > t_end
+    return None, dict(n_draws=len(draws), n_hold_seeds=len(G.get("hold_seeds", [])), draws=draws, base_solve="free" if free else "locked", **(dict(timed_out=True, budget_s=float(budget)) if timed_out else {}))
 
 
 OUTP = None
@@ -973,6 +1477,26 @@ def _arg(a, flag, default=None):
     return a[a.index(flag) + 1] if flag in a else default
 
 
+def recheck_tilt(P, sol, tb):
+    """claw tilt of a TIMED part (tb = tilt_block over its rows, None for the parts without a tilt block or with the crate locked) JUDGED: every row inside the user range [lo, hi] exactly
+    and within TILT_TOL_DEG of the tilt the grasp was solved at (sol["tilt"]["tilt_deg"], the leaf's constant).  -> {} (ok) or {side: reason}; a plan with a tilt block but no solved tilt in
+    the solution is NOT ok (the constancy cannot be judged)."""
+    cfg = tilt_cfg(P)
+    if cfg is None or tb is None:
+        return {}
+    lo, hi = tb["range_deg"]
+    j0 = (sol.get("tilt") or {}).get("tilt_deg")
+    bad = {}
+    for s in ("left", "right"):
+        if tb[s]["min"] < lo or tb[s]["max"] > hi:
+            bad[s] = f"claw tilt [{tb[s]['min']:.3f}, {tb[s]['max']:.3f}] deg outside the range [{lo:g}, {hi:g}] deg"
+        elif j0 is None:
+            bad[s] = "the solution has no solved claw tilt: the constancy cannot be judged"
+        elif max(abs(tb[s]["min"] - float(j0[s])), abs(tb[s]["max"] - float(j0[s]))) > TILT_TOL_DEG:
+            bad[s] = f"claw tilt [{tb[s]['min']:.3f}, {tb[s]['max']:.3f}] deg is not the grasp's {float(j0[s]):.3f} deg (tolerance {TILT_TOL_DEG} deg)"
+    return bad
+
+
 def recheck(P, sol, timed, outp):
     """--recheck (USER 2026-11-29 "yes to 1"): the TIMED path (planners/hpp_plan, every control period, FULL q) of each part, judged by the same
     coal stats and the same needs as the planned path, in a scene rebuilt from the part's ctx_spec.  Writes {part: stats + ok + bad}; a part
@@ -985,11 +1509,14 @@ def recheck(P, sol, timed, outp):
             res["parts"][name] = dict(ok=None, why="solution has no ctx_spec / need_m for this part (planned before 11-29)")
             continue
         ctx = Ctx(P, **spec)
-        Qc = np.array([ctx.cq(np.asarray(q, float)) for q in Q])
+        cfg_ = tilt_cfg(P)
+        Qc = np.array([ctx.cq(np.asarray(q, float) if cfg_ is None else set_fingers(cfg_, q, ctx.theta)) for q in Q])      # claw tilt: the jaws at the part's locked opening (the timed rows carry none)
         st = Stats(ctx)
         cl = st.clearance(Qc)
         bad = {c: cl[c][:2] for c, m in need.items() if cl[c][1] is not None and cl[c][0] < m - STATS_TOL_M}
-        res["parts"][name] = dict(ok=not bad, bad=bad, need_m=need, stats=stats_block(st, cl, Qc))
+        sb = stats_block(st, cl, Qc)
+        tilt_bad = recheck_tilt(P, sol, sb["claw_tilt_deg"])
+        res["parts"][name] = dict(ok=not bad and not tilt_bad, bad=bad, tilt_bad=tilt_bad, need_m=need, stats=sb)
     res["ok"] = all(v["ok"] for v in res["parts"].values())
     _write_sol(res, outp)
 
@@ -1011,6 +1538,7 @@ def main():
     sol = dict(seed=int(P["seed"]), parts={}, junctions={}, junction_q={}, requested_parts=parts)
     t_start = time.time()
     try:
+        check_problem(P)
         if grasp_mode:
             if jfile:
                 raise Refused("error", "", "--junctions is not supported in grasp mode")
@@ -1028,7 +1556,11 @@ def main():
             GJ, ginfo = sample_grasp(P, ctx2, P["crate_pose"], 0)
             sol["junctions"]["grasp"] = ginfo
             if GJ is None:
-                raise Refused("no_junction", "G1", f"grasp over {ginfo['n_draws']} base draws: {ginfo}")
+                raise junction_refusal("G1", f"grasp over {ginfo['n_draws']} base draws: {ginfo}", ginfo, junction="grasp")
+            ctx2 = GJ["ctx2"]                                                  # claw tilt: P2's context with the closed claw of the solved tilt
+            if GJ["tilt"] is not None:
+                sol["tilt"] = dict(tilt_deg=GJ["tilt"], range_deg=tilt_cfg(P)["range_deg"], range_tag=tilt_cfg(P)["range_tag"], finger_theta_rad=GJ["finger_theta"],
+                                   finger_tag=tilt_cfg(P)["fingers"]["tag"], claw_crate_clear_m=claw_crate_need(P))
             bs = base_q(GJ["B"])
             J["J1"] = GJ["J1"]
             sol["junctions"]["J1"] = dict(from_grasp_draw=ginfo["draw"])
@@ -1048,14 +1580,14 @@ def main():
                     q, g, info = sample_goal_pair(P, ctx2, ctxg, k)
                     sol["junctions"]["J2"] = info
                     if q is None:
-                        raise Refused("no_junction", "P3", f"J2+G over {info['n_draws']} base draws: {info}")
+                        raise junction_refusal("P3", f"J2+G over {info['n_draws']} base draws: {info}", info, junction="J2+G")
                     J["J2"], J["G"] = q, g
                     sol["junction_q"]["G"] = [float(v) for v in g]
                 else:
                     q, info = sample_junction(P, ctx2, kind, k)
                     sol["junctions"][kind] = info
                     if q is None:
-                        raise Refused("no_junction", need[0] if kind == "J1" else need[-1], f"{kind}: {info}")
+                        raise junction_refusal(need[0] if kind == "J1" else need[-1], f"{kind}: {info}", info, junction=kind)
                     J[kind] = q
                 sol["junction_q"][kind] = [float(v) for v in J[kind]]
         if "--junctions-only" in a:
@@ -1067,9 +1599,12 @@ def main():
             own = min(float(P["grasp"]["own_tab_min_m"]), GJ["own_tab_gap_m"])
             need_reach = dict(tab_other=float(P["margins"]["still"]), tab_own=own)
             if "G0" in parts:
-                c0 = Ctx(P, "move", None, None, "G0", graph="free", crate_lock=P["crate_pose"], crate_swept=sw_move, keep_claw_crate=True)
+                c0 = Ctx(P, G0_ENV if G0_ENV in P["envs"] else "move", None, None, "G0", graph="free", crate_lock=P["crate_pose"], crate_swept=sw_move, keep_claw_crate=True)
                 if P.get("fixed_base") or float(np.abs(start_q - GJ["JB"]).max()) < 1e-9:          # B = the start pose: the robot does not drive
-                    mv = float(P["margins"]["move"])
+                    mv = float(P["margins"][c0.env])
+                    ok0, rep0 = c0.valid(start_q)
+                    if not ok0:                                                # the start config of the world itself: its own refusal (leg_part would say "invalid_path")
+                        raise endpoint_refusal("G0", "start", c0, start_q, rep0)
                     sol["parts"]["G0"] = leg_part(P, "G0", c0, [start_q, start_q], dict(grown=mv, real=0.0, floor=0.0, robot_crate=0.0, self=0.0,
                                                                                          crate_grown=mv, tab_own=0.0, tab_other=0.0))
                     sol["parts"]["G0"].update(length_raw=0.0, length_short=0.0)
@@ -1083,7 +1618,7 @@ def main():
                     _write_sol(sol, outp)
                 if "G2" in parts and GJ["bent"]:                            # bent leg (USER 2026-11-29 "yes to 2"): planned JP -> JG, budget = G1's
                     P["budget_s"].setdefault("G2", P["budget_s"]["G1"])
-                    sol["parts"]["G2"] = plan_part(P, "G2", c1, GJ["legs"][0], GJ["JG"], 6, extra_need=need_reach)
+                    sol["parts"]["G2"] = plan_part(P, "G2", c1, GJ["legs"][0], GJ["JG_open"], 6, extra_need=need_reach)
                     sol["parts"]["G2"]["budget_tag"] = "the G1 budget (USER 2026-11-28)"
                     sol["parts"]["G2"]["leg"] = GJ["leg_info"]
                     _write_sol(sol, outp)
@@ -1112,7 +1647,7 @@ def main():
                     G, info = sample_junction(P, ctx, "G", 3, bq=bg)
                     sol["junctions"]["G"] = info
                     if G is None:
-                        raise Refused("no_junction", "P3", f"G: {info}")
+                        raise junction_refusal("P3", f"G: {info}", info, junction="G")
                 qi, qg = J["J2"], G
             sol["parts"][name] = plan_part(P, name, ctx, qi, qg, k)
             _write_sol(sol, outp)

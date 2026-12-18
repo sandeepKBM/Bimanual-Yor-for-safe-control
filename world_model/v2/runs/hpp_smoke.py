@@ -1,6 +1,6 @@
-"""runs/hpp_smoke.py -- H3 smoke: the nominal box_stand world, truth backend (base_sweep): build the HPP problem, run the HPP server through the
+"""runs/hpp_smoke.py -- H3 smoke: the nominal box_stand world (--task: another base carry task), truth backend (base_sweep): build the HPP problem, run the HPP server through the
 adapter, print per part: solved, wall time, nodes, path length, the sampled min clearance (coal, every validation step of path parameter) against that
-part's margin, and the closed-chain (left- vs right-hand crate pose) residual max.  SIMULATION ONLY.
+part's margin, and the closed-chain grasp residual max (tab grasp with a claw tilt: per claw, the translation of the claw frame off the tab-centre handle and the rotation off the free tilt axis, the rotation NOT turned into a lever-arm displacement; pot / fixed grasp: left- vs right-hand crate pose).  SIMULATION ONLY.
 
     PYTHONPATH=<worktree root> python -m world_model.v2.runs.hpp_smoke --out <dir> [--parts P1,P2,P3] [--seed 0] [--budget P2=300] [--timeout 580]
     [--workers 1]
@@ -24,6 +24,7 @@ def main(argv=None):
     ap.add_argument("--budget", action="append", default=[], help="PART=seconds, repeatable")
     ap.add_argument("--timeout", type=float, default=None)
     ap.add_argument("--workers", type=int, default=1, help="parallel server processes, the first complete solution wins (USER 2026-11-28 default 1)")
+    ap.add_argument("--task", default="box_stand", help="a base carry task of the grasp mode (box_stand, box_shelf)")
     ap.add_argument("--world", type=int, default=0)
     ap.add_argument("--nominal", type=int, default=1)
     ap.add_argument("--hold-procs", type=int, default=1, help="grasp mode: processes for the hold-solver grid (size from the idle cores)")
@@ -39,12 +40,12 @@ def main(argv=None):
     from world_model.v2.core.types import PlanRefused
     from world_model.v2.envs.table_behind.worlds import behind_world
     from world_model.v2.planners import hpp_planner as HPL
-    _, w = behind_world("box_stand", a.world, nominal=bool(a.nominal))
+    _, w = behind_world(a.task, a.world, nominal=bool(a.nominal))
     if not a.nominal and (a.geom_reset or a.geom_only is not None):
         from world_model.v2.nero.base import geom_prior as GP
         gl = lambda v: [g for g in v.split(",") if g]
-        d = GP.with_groups(GP.draw("box_stand", a.world), reset=gl(a.geom_reset), only=None if a.geom_only is None else gl(a.geom_only))
-        w = GP.apply(behind_world("box_stand", a.world, nominal=True)[1], d)
+        d = GP.with_groups(GP.draw(a.task, a.world), reset=gl(a.geom_reset), only=None if a.geom_only is None else gl(a.geom_only))
+        w = GP.apply(behind_world(a.task, a.world, nominal=True)[1], d)
         print(f"geometry: reset {a.geom_reset or '-'}, only {a.geom_only}: {d}", flush=True)
     t0 = time.time()
     budget = {k: float(v) for k, v in (b.split("=") for b in a.budget)}
@@ -55,7 +56,7 @@ def main(argv=None):
         try:
             seed_arms = BSW.hold_q(w)                              # a projection guess only
         except NH.GraspUnreachable:
-            seed_arms = BSW.hold_q(behind_world("box_stand", 0, nominal=True)[1])
+            seed_arms = BSW.hold_q(behind_world(a.task, 0, nominal=True)[1])
             print("no hold pose at the start base: the projection guess of JG is the NOMINAL world's hold", flush=True)
         cells = None
         if a.hold_grid == 1 or (a.hold_grid == -1 and a.base_solve == "locked"):
@@ -63,7 +64,7 @@ def main(argv=None):
             cells = HPR.grasp_cells(w, procs=a.hold_procs)
             print(f"hold-solver grid: {len(cells[0])} of {cells[1]} cells have a hold ({time.time() - t1:.1f} s)", flush=True)
         kw = dict(grasp=True, start_arms=TP.TUCKED_Q, seed_arms=seed_arms, hold_cells=cells)
-    pj = HPR.build_problem(a.out, w, BSW, a.cmd, seed=a.seed, budget=budget, task="box_stand", base_solve=a.base_solve, **kw)
+    pj = HPR.build_problem(a.out, w, BSW, a.cmd, seed=a.seed, budget=budget, task=a.task, base_solve=a.base_solve, **kw)
     P = json.loads(pathlib.Path(pj).read_text())
     mg, tg = P["margins"], P["margins"]["tags"]
     print(f"problem built in {time.time() - t0:.1f} s: {pj}\n  margins: still {mg['still'] * 1e3:.1f} mm ({tg['m_still'][:60]}), "
@@ -110,7 +111,7 @@ def _print_part(n, p, nw, q=None):
         print(f"    grasp pairs: robot vs crate body {s['min_crate_grown_pair_real_m'] * 1e3:.2f} mm, claw vs own tab "
               f"{s['min_tab_own_m'] * 1e3:.2f} mm, other vs tab {s['min_tab_other_m'] * 1e3:.2f} mm; need {s.get('need_m')}")
     if s["closed_chain_residual_max_m"] is not None:
-        print(f"    closed chain (left vs right hand crate pose) max {s['closed_chain_residual_max_m'] * 1e3:.4f} mm / "
+        print(f"    closed-chain grasp residual max (translation | rotation; see Stats.residual for what each is) {s['closed_chain_residual_max_m'] * 1e3:.4f} mm / "
               f"{s['closed_chain_residual_max_rad']:.2e} rad")
 
 

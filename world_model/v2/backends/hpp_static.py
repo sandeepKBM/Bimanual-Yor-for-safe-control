@@ -143,6 +143,28 @@ def plan_samples(parts, world, segs):
     return path_samples({n: parts[n]["q"] for n in ("P1", "P2", "P3")}, world, crate_rest, crate_end, float(jg[2]))
 
 
+WELD_GAP_TOL = 1e-4      # ASSUMED [rad, m] (numerics, 2026-12-15): the weld is made at G2's last configuration and P1 starts from its first; one configuration, so the planned gap is 0.0
+
+
+def weld_continuity(parts, tol=WELD_GAP_TOL):
+    """fail closed: the configuration the weld is made at (G2's last configuration, what the executor welds at) is the configuration the admission rows start from (P1's first sample, the rows' grasp configuration p0):
+    arms and lift, base x, y and yaw (the difference wrapped to [-pi, pi]: each part unwraps its own heading) and, when both parts carry their full HPP rows ("hpp_q"), the crate xyz (its last 7 columns; the quaternion
+    is left out: q and -q are one rotation).  parts = {part: dict with "q" (n, 18) [, "hpp_q"]}.  Raises ValueError (runs/carry/hpp_carry: refusal "hpp_planned_path") when they differ by more than tol (acvar
+    a_s1 / c_s1, 2026-12-15: the rows judged P1 from JG while the claws were welded at the pre-grasp).  Returns the gap."""
+    if "G2" not in parts or "P1" not in parts:
+        raise ValueError("hpp_static.weld_continuity: needs a grasp-mode plan (parts G2 and P1)")
+    qg, q1 = np.asarray(parts["G2"]["q"], float)[-1], np.asarray(parts["P1"]["q"], float)[0]
+    cols = np.r_[np.arange(0, 2), np.arange(3, 18)]                  # base x, y, lift + both arms
+    d = [np.abs(qg[cols] - q1[cols]).max(), abs((qg[2] - q1[2] + np.pi) % (2.0 * np.pi) - np.pi)]
+    if "hpp_q" in parts["G2"] and "hpp_q" in parts["P1"]:
+        hg, h1 = np.asarray(parts["G2"]["hpp_q"], float)[-1], np.asarray(parts["P1"]["hpp_q"], float)[0]
+        d.append(np.abs(hg[-7:-4] - h1[-7:-4]).max())
+    gap = float(max(d)) if all(np.isfinite(d)) else float("nan")
+    if not np.isfinite(gap) or gap > float(tol):
+        raise ValueError(f"hpp_static.weld_continuity: the weld configuration (G2 end) is {gap:.4g} rad / m from where the admission rows start (P1 start), tolerance {tol:g}")
+    return gap
+
+
 def held_poses(segs, n=N_PER_PART):
     """the planned carry configurations of the parts that drive the base, for the base rows (base_envelope.pick_command_held): n + 1 samples per part, evenly in the timed sample index, both ends.
     segs = the plan's timed Segments (hpp_plan.segments: meta["phases"][0] = ("wb_track", refs, n), meta["full_q"] = the HPP rows: base x, y, cos, sin first, crate pose last).

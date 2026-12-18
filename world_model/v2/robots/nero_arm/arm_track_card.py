@@ -77,3 +77,58 @@ def final_pair_margin(path=None):
     """planner side (the backend attribute ARM_TRACK_FINAL_PAIR_MARGIN): the FINAL-leg pair function pair_margin(card, "final")[0], None when the card is absent."""
     c, _ = load(path)
     return None if c is None else pair_margin(c, "final")[0]
+
+
+# ---- the arm HOLD card (2026-12-15): the arm tracker's deviation where the planned arms are STILL (G0 unloaded); the file path is core/results.ARM_HOLD_CARD (the caller passes it) ------------------------------------
+def hold_margin(part, path):
+    """-> (e_hold_m, why): the MEASURED arm hold deviation of `part` (G0): the card's max over n runs of the max over the sampled instants (every 0.25 s) of the arm collision geoms' hull-point displacement between
+    FK(q actual) and FK(q commanded) while the commanded arms do not move (runs/arm_hold_card.py builds the card from runs/hpp_wb_smoke --hold-dev 1).  (None, reason) when the card or the part is missing: the caller
+    keeps the travel deviation (fail closed = the larger number)."""
+    p = Path(path)
+    try:
+        c = json.loads(p.read_text())
+        e = c["by_part"][part]
+        v = float(e["max_m"])
+        if not (v >= 0.0) or int(e["n_runs"]) < 1:
+            raise ValueError("max_m < 0 or n_runs < 1")
+        return v, ""
+    except (OSError, ValueError, KeyError, TypeError) as ex:
+        return None, f"{REASON_MISSING}: arm hold card {p}: {ex.__class__.__name__}: {ex}"
+
+
+# ---- the arm SPEED-SCALE card (2026-12-15): per HPP part the largest arm speed scale k (x the TOPP-RA arm joint velocity and acceleration limits) whose MEASURED deviation stays within the margin HPP used ---------------
+def speed_scale(part, path):
+    """-> (k, why): the card's proposed arm speed scale of `part` (card by_part[part]["scale"], 0 < k <= 1; MEASURED max over n worlds at that scale <= the card's margin_m).  (None, reason) when the card, the part or its
+    scale is missing / malformed (the caller keeps k = 1 and must treat the part as unlimited-and-unmeasured, i.e. fail closed where it relies on the margin).  A part for which NO scale passed carries scale null in the card -> (None, reason)."""
+    p = Path(path)
+    try:
+        c = json.loads(p.read_text())
+        e = c["by_part"][part]
+        k = e["scale"]
+        if k is None:
+            return None, f"{REASON_MISSING}: arm speed card {p}: no scale passes for {part} ({e.get('why', '')})"
+        k = float(k)
+        if not (0.0 < k <= 1.0) or int(e["n"]) < 1 or not (float(e["max_dev_m_at_scale"]) <= float(c["margin_m"]) + 1e-12):
+            raise ValueError("scale outside (0, 1], n < 1, or the measured max exceeds the card's margin")
+        return k, ""
+    except (OSError, ValueError, KeyError, TypeError) as ex:
+        return None, f"{REASON_MISSING}: arm speed card {p}: {ex.__class__.__name__}: {ex}"
+
+
+def crate_travel(path, part=None):
+    """-> (crate_travel_m, why): the MEASURED crate-corner deviation from the planned crate pose on the carry parts P1 / P2 / P3 (card key crate_travel_m = max over n worlds of the per-world max over every control step;
+    runs/arm_track_parts --crate 1).  With `part` (P1 / P2 / P3): that part's max over n worlds.  (None, reason) when the card, the key or the part is missing / malformed: the caller must not assume the crate is covered."""
+    p = Path(path)
+    try:
+        c = json.loads(p.read_text())
+        if part is None:
+            v = float(c["crate_travel_m"])
+            n = int(c["crate"]["n"])
+        else:
+            e = c["crate"]["by_part"][part]
+            v, n = float(e["max"]), int(e["n"])
+        if not (v >= 0.0) or n < 1:
+            raise ValueError("value < 0 or n < 1")
+        return v, ""
+    except (OSError, ValueError, KeyError, TypeError) as ex:
+        return None, f"{REASON_MISSING}: arm card {p} crate_travel{'' if part is None else ' ' + part}: {ex.__class__.__name__}: {ex}"

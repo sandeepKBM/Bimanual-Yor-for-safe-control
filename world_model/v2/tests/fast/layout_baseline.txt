@@ -198,9 +198,6 @@ nero/base/geom_prior.py
 nero/base/smoke.py
 nero/base/tests/__init__.py
 nero/coffee_run.py
-nero/contents/IMAGES_COMPARE_RUN.md
-nero/contents/PROBE_FIX_RUN.md
-nero/contents/SONNET_COMPARE_RUN.md
 nero/contents/__init__.py
 nero/contents/capture_nyu.json
 nero/contents/tests/__init__.py

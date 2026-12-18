@@ -67,7 +67,7 @@ def _add_mirror_counter(spec, c, sup, retreat, advance):
     ctr = mirror_centre(retreat, advance)
     if c.support_asset:
         cc = mirror(c.counter_centre[:2], ctr) + np.asarray(c.c2_dxy, float)
-        SC.add_furniture(spec, sup["geom"], c.support_asset, (float(cc[0]), float(cc[1]), c.counter_centre[2]), c.counter_half, float(np.pi + c.c2_yaw), c.counter_mu, c.support_block)
+        SC.add_furniture(spec, sup["geom"], c.support_asset, (float(cc[0]), float(cc[1]), c.counter_centre[2]), c.counter_half, float(np.pi + c.c2_yaw), c.counter_mu, c.support_block, c.support_top)
         return
     if c.c2_yaw != 0.0:
         raise ValueError("c2_yaw: only a furniture support (support_asset) can be turned")
@@ -87,7 +87,7 @@ def _add_mirror_counter(spec, c, sup, retreat, advance):
 
 def build_spec(world, second_table=True, base="swerve", retreat=None, advance=None, wheel=None, scene=None):
     """-> MjSpec: contents scene `world` on the swerve base + the scene's supports behind the robot (`scene`: a core/worlds/base_scene.scene_of dict, None = the world's scene:
-    a `mirror_counter` support = the mirrored second table / counter 2; `counter` and `wall_shelf` come from the contents builder / world fields).
+    a `mirror_counter` support = the mirrored second table / counter 2; `counter` comes from the contents builder / world fields).
     base="fixed" = same scene on the fixed-base variant.  retreat / advance: the route (None = the support's retreat_m / advance_m).
     wheel: the tyre collision shape of the swerve base, "cylinder" | "mesh" (None = WHEEL).  second_table=False leaves out the mirror_counter supports."""
     c = world

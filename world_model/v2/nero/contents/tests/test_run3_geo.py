@@ -52,7 +52,7 @@ def test_resume_atomic(tmp_path, monkeypatch):
     ran = []
     monkeypatch.setattr(GL, "run_world_geo", lambda task, i, w, g: (ran.append(i), _fake(i))[1])
     from world_model.v2.envs.table_behind import worlds as SM
-    monkeypatch.setattr(SM, "behind_world", lambda task, i: (0, object()))
+    monkeypatch.setattr(SM, "behind_world", lambda task, i, nominal=False: (0, object()))
     monkeypatch.setattr(R3, "add_scoring", lambda rec, w: rec)
     out = tmp_path / "o"
     args = ["--task", "box_stand", "--worlds", "1-3", "--spec", "mock:geo:ok", "--out", str(out)]

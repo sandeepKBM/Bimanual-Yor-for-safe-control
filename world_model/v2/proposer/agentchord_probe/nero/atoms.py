@@ -8,7 +8,7 @@ Mapping (grasp = rigid weld, ASSUMED by the user 11-01; the weld is on from t = 
         accepted only if the two arms' deltas agree within ARM_TOL (rigid object => the claws cannot move differently), else "rejected_arm_mismatch";
         once the weld is off (after open_gripper / place_on_table) each arm moves by its OWN delta ("move2"; 11-03 fix: the box plan's
         withdraw step dy +0.1 / -0.1 after release was wrongly rejected).  No arm-arm clearance row is checked for these moves.
-  place_on_table(x, y, pre_place_dis) -> object to (x, y) pre_place_dis above the support top (counter; the SHELF if x,y is on it in the box task),
+  place_on_table(x, y, pre_place_dis) -> object to (x, y) pre_place_dis above the support top (the counter),
         down to rest, then release = carry.segment_phases("release") (hold, weld off, retreat 5 cm outward, hold)
   open_gripper -> weld off, hold 0.2 s.      close_gripper -> no-op (weld is on).
   grasp -> no-op while the weld is on; if the weld is off (after open_gripper): re-weld only when both TCPs are within REGRASP_TOL of the object's
@@ -30,7 +30,6 @@ import types
 
 import numpy as np
 
-from world_model.v2.core import tasks as TK
 from world_model.v2.backends.agentchord_probe.nero.env import SIDES, NeroEnv
 from world_model.v2.backends.agentchord_probe.nero.sim_imports import CR, SC
 
@@ -174,10 +173,6 @@ def _delta(cmd, env):
 
 def _support(env, x, y):
     w = env.ep.world
-    if TK.of_kind(env.task).goal_support == "shelf" and getattr(w, "shelf", False):
-        x0, x1 = w.shelf_x
-        if x0 <= x <= x1 and abs(y - w.shelf_yc) <= w.shelf_yhalf:
-            return "shelf", w.shelf_top
     return "counter", w.counter_top
 
 

@@ -117,7 +117,8 @@ def _closest(P, m, lam_out):
 
 
 @njit(cache=True)
-def gjk(Wa, Wb, tol, maxit):
+def gjk_vec(Wa, Wb, tol, maxit):
+    """the closest point v of the Minkowski difference conv(Wa) - conv(Wb) to the origin: |v| = the distance, v = a* - b* (the witness points); zeros when the hulls touch / overlap (nv < 1e-12)."""
     na = Wa.shape[0]
     nb = Wb.shape[0]
     v = np.empty(3)
@@ -133,7 +134,7 @@ def gjk(Wa, Wb, tol, maxit):
     for _ in range(maxit):
         nv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
         if nv < 1e-12:
-            return 0.0
+            return np.zeros(3)
         # support of A - B in direction -v: argmax Wa.(-v) , argmin Wb.(-v)
         ia = 0
         best = Wa[0, 0] * -v[0] + Wa[0, 1] * -v[1] + Wa[0, 2] * -v[2]
@@ -176,4 +177,10 @@ def gjk(Wa, Wb, tol, maxit):
             for c in range(3):
                 S[i, c] = Pt[i, c]
         m = k
+    return v
+
+
+@njit(cache=True)
+def gjk(Wa, Wb, tol, maxit):
+    v = gjk_vec(Wa, Wb, tol, maxit)
     return np.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])

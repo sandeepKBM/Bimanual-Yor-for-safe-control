@@ -31,7 +31,7 @@ Frames and joints
   inertial  mass / inertia of each MuJoCo body, floor 1e-3 kg (ASSUMED; HPP needs a positive mass; not used by planning).
 SRDF
   grippers  left_claw / right_claw at the ee_grasp sites nyu_hold.solve aims with (<side>_arm_ee_grasp on <side>_arm_gripper_base): position and
-            quaternion (w x y z) of the site frame in its link.  clearance 0.02 m: USER 11-27 (HPP pre-grasp offset only; the spike's value).
+            quaternion (w x y z) of the site frame in its link; export(grip_shift_m=) moves the position along the gripper_base z axis (the claw-tilt pivot: the tab centre).  clearance 0.02 m: USER 11-27 (HPP pre-grasp offset only; the spike's value).
   disable   every link pair with no MuJoCo-colliding geom pair: parent-child bodies (MuJoCo filterparent), <exclude> pairs, contype / conaffinity
             filtering ((c1 & a2) | (c2 & a1) == 0).  In this model only left-arm vs right-arm pairs stay enabled (the base and lift never collide
             with the arms in MuJoCo).  Added (USER 11-27): arm vs chassis (base, wheels, lift) pairs, see arm_chassis_pairs.
@@ -252,25 +252,45 @@ def check_limits(m):
                 raise AssertionError(f"{n}: MJCF range ({lo}, {hi}) != config.URDF_LIMITS {C.URDF_LIMITS[i].tolist()}")
 
 
-def export(out_dir, world, hull="mujoco", claw="closed"):
+def export(out_dir, world, hull="mujoco", claw="closed", pitch_deg=0.0, grip_shift_m=0.0, meshes_dir=None, finger_joints=False):
     """write <out_dir>/robot.urdf, robot.srdf, meshes/*.stl.  -> dict(urdf, srdf, joints, q_map, geoms, links, enabled_pairs, mj_to_hpp,
     hpp_to_mj, base_frame, hold_frac).
     hull: "mujoco" (default) = the hull MuJoCo collides with (mesh_graph, <= 64 vertices); "full" = the hull of all mesh vertices (conservative;
     what robots/nero_arm/clearance.py uses).
     claw: "closed" = both claws at the hold opening (nyu_hold.hold_finger_frac) | "open" = fully open (opening 1.0): the two states of the binary claw (USER 2026-12-14).
+    pitch_deg (claw "closed" only; claw-tilt 2026-12-15): the closed opening of a claw tilted by this angle about the object x axis, nyu_hold.hold_opening(pitch=) (MODEL; sign irrelevant).  0 = the
+      straight hold opening, exactly as before.
+    grip_shift_m: the SRDF gripper frame lies this far further along the approach (the gripper_base z axis) than the ee_grasp site: the gripper frame is then at the TAB CENTRE
+      (grip_shift_m = nyu_hold.SHIFT_M, the pivot of the claw tilt, see hpp_scene.export_crate), not at the site.  0 = the site, as before.
+    finger_joints (claw tilt, 2026-12-15): the four jaw hinges (<side>_arm_gripper_joint1/2) are exported as REVOLUTE joints (value = the jaw angle theta [rad], closing positive; origin at theta = 0), not as
+      fixed links at one opening: ONE robot for every claw state, the server locks the fingers at the opening of the part (open: nyu_gripper.THETA_POLY[0]; closed: nyu_hold hold opening at the solved tilt).
+      `claw` and `pitch_deg` are then ignored (hold_frac = None).  The joint range is widened to the open pose (the polynomial's theta(0) is -1e-4 rad, below the MJCF range 0).
+    meshes_dir: where the collision hull STLs are written (default <out_dir>/meshes); the hulls do not depend on the claw opening, so the opening variants share one directory.
     joints: movable joint names in HPP q order after the planar root (q = [x, y, cos, sin, *joints]); q_map = {joint: index in q} (+ 'root':
     slice(0, 4), 'nq')."""
     from world_model.v2.backends.carry import nyu_hold as NH
     out = pathlib.Path(out_dir).resolve()
-    (out / "meshes").mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
+    mesh_dir = out / "meshes" if meshes_dir is None else pathlib.Path(meshes_dir).resolve()
+    mesh_dir.mkdir(parents=True, exist_ok=True)
     m = compile_model(world)
     check_limits(m)
     d = mujoco.MjData(m)
     if claw not in ("closed", "open"):
         raise ValueError(f"hpp_export.export: claw {claw!r} is not closed | open")
-    hold = float(NH.hold_finger_frac()) if claw == "closed" else 1.0
+    if finger_joints:
+        hold = None
+    elif claw == "open":
+        hold = 1.0
+    elif float(pitch_deg) == 0.0:
+        hold = float(NH.hold_finger_frac())
+    else:
+        hold = float(NH.hold_opening(pitch=float(pitch_deg))["frac"])
     for s in SIDES:
-        G.set_opening(m, d, s, hold)                       # qpos0 otherwise: arms 0, lift 0, wheels 0, base at its XML pose
+        G.set_opening(m, d, s, 1.0 if hold is None else hold)                       # qpos0 otherwise: arms 0, lift 0, wheels 0, base at its XML pose
+        if hold is None:                                   # finger_joints: the body frames at theta = 0 (the joint origin), the value is the joint's
+            for k in (1, 2):
+                d.qpos[m.jnt_qposadr[m.joint(f"{s}_arm_gripper_joint{k}").id]] = 0.0
     mujoco.mj_forward(m, d)
     c, fz, yaw0 = base_frame(m, d)
     T_w_fp = _T_w_fp(c, yaw0)
@@ -290,13 +310,16 @@ def export(out_dir, world, hull="mujoco", claw="closed"):
             if len(js) > 1 or np.abs(m.jnt_pos[j]).max() > 0:
                 raise NotImplementedError(f"{name}: several joints or a joint anchor off the body origin")
             movable = (m.jnt_type[j] in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE)
-                       and (m.joint(j).name.startswith(("left_arm_joint", "right_arm_joint", "Slider_"))))
+                       and (m.joint(j).name.startswith(("left_arm_joint", "right_arm_joint", "Slider_"))
+                            or (finger_joints and m.joint(j).name.startswith(("left_arm_gripper_joint", "right_arm_gripper_joint")))))
             if movable:
                 jn = m.joint(j).name
                 if jn.startswith("Slider_"):
                     jn = "lift_" + jn[-1]
                 jt = "prismatic" if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_SLIDE else "revolute"
                 lo, hi = (float(x) for x in m.jnt_range[j])
+                if "gripper_joint" in jn:
+                    lo = min(lo, -1e-3)                    # MODEL: the open pose theta(u = 0) = THETA_POLY[0] = -1.03e-4 rad lies below the MJCF range [0, 0.82]
                 ax = f'<axis xyz="{_f(m.jnt_axis[j])}"/>'
                 lim = f'<limit lower="{_f(lo)}" upper="{_f(hi)}" effort="{_f(C.URDF_EFFORT)}" velocity="{_f(C.URDF_VEL)}"/>'
                 joints.append(jn)
@@ -312,7 +335,7 @@ def export(out_dir, world, hull="mujoco", claw="closed"):
             if m.geom_bodyid[g] != b or not _is_collidable(m, g):
                 continue
             Tg = _T(m.geom_pos[g], _quat_to_R(m.geom_quat[g]))
-            for shape, Te in _geom_elements(m, g, out / "meshes", hull):
+            for shape, Te in _geom_elements(m, g, mesh_dir, hull):
                 o = _origin(Tg @ Te)
                 cols.append(f'<visual>{o}<geometry>{shape}</geometry></visual><collision>{o}<geometry>{shape}</geometry></collision>')
                 geoms.append(dict(name=m.geom(g).name, geom_id=g, link=name, index=len(cols) - 1))
@@ -334,7 +357,13 @@ def export(out_dir, world, hull="mujoco", claw="closed"):
     for s in SIDES:
         site = m.site(f"{s}_arm_ee_grasp")
         q = _R_to_quat(_quat_to_R(m.site_quat[site.id]))
-        srdf.append(f'<gripper name="{s}_claw" clearance="{_f(CLAW_CLEARANCE_M)}"><position>{_f(m.site_pos[site.id])} {_f(q)}</position>'
+        body = m.body(m.site_bodyid[site.id]).name
+        pos = np.array(m.site_pos[site.id], float)
+        if float(grip_shift_m) != 0.0:
+            if not body.endswith("gripper_base"):
+                raise NotImplementedError(f"{s}_arm_ee_grasp is on {body}, not a gripper_base: the approach axis (its z) is not known")
+            pos = pos + float(grip_shift_m) * np.array([0.0, 0.0, 1.0])       # MODEL: gripper_base z = the approach (hpp_scene.tab_handles), the site lies SHIFT_M outside the tab centre along -approach
+        srdf.append(f'<gripper name="{s}_claw" clearance="{_f(CLAW_CLEARANCE_M)}"><position>{_f(pos)} {_f(q)}</position>'
                     f'<link name="{m.body(m.site_bodyid[site.id]).name}"/></gripper>')
     for b1, b2 in combinations(col_bodies, 2):
         if (b1, b2) not in enabled:

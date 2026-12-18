@@ -20,7 +20,7 @@ U:
 R:
   - obj_speed: {ub: 0.005, tag: "ASSUMED", src: "backends/carry/carry.py R_SPEED (linear speed of the object)", unit: "m/s"}
   - obj_tilt_deg: {ub: 3.0, tag: "ASSUMED", src: "backends/carry/carry.py R_TILT_OBJ", unit: "deg"}
-  - support_contact: {lb: 1.0, tag: "MODEL", src: "backends/carry/carry.py in_R: object touches the goal support, the counter OR (box only, carry.py:628) the shelf (1/0)", unit: "flag"}
+  - support_contact: {lb: 1.0, tag: "MODEL", src: "backends/carry/carry.py in_R: object touches the goal support (or the start counter) (1/0)", unit: "flag"}
 obj: "obj"
 note: "moves: backends/carry/carry.py PLANS / PLANS_EXTRA (ASSUMED, user-confirmed 11-02)"
 r_includes_U: true

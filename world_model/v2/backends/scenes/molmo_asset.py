@@ -21,7 +21,8 @@ from world_model.v2.backends.house import assets as A
 
 THOR_DIR = A.THOR_DIR                                    # the house pack (westeros local disk)
 CARRY_ROOT = Path("/common/users/ss5772/bimanual_data/assets/molmospaces/objects/thor")      # the carry scenes' pieces (source and license: README.md two levels up); every host reads it
-CARRY_MODELS = {"TV_Stand_223_1": "Living Room Objects/TVStand", "Box_28": "Living Room and Bedroom Objects/Box_Full"}      # model -> category
+CARRY_MODELS = {"TV_Stand_223_1": "Living Room Objects/TVStand", "Box_28": "Living Room and Bedroom Objects/Box_Full",
+                "Shelving_Unit_215_1": "Common Objects/ShelvingUnit"}      # model -> category
 RX90 = np.array([math.sqrt(0.5), math.sqrt(0.5), 0.0, 0.0])
 
 
@@ -177,10 +178,15 @@ def _compiled(model, closed=False):
     return m, d
 
 
+SUPPORT_TOL = 1e-3          # m: how closely a support height must match a board's top face (a shelf's boards are 0.43 m or more apart)
+
+
 @lru_cache(maxsize=None)
-def furniture(model: str):
+def furniture(model: str, support: float = 0.0):
     """MODEL (asset file): the collision boxes of a standard piece of furniture, z up, as ((name, half (3,), offset (3,)), ...).  The piece is turned so that its WIDTH runs along y
-    and its front faces -x.  The first entry is `top` (the box with the highest top face); offsets are measured from the centre of `top`.  The others are `part0`, `part1`, ... in file order.
+    and its front faces -x.  The first entry is `top`: the box that carries the object, offsets are measured from its centre.  The others are `part0`, `part1`, ... in file order.
+    support = 0.0: `top` is the box with the highest top face (a stand, a table).  support > 0: `top` is the box whose top face is `support` m above the lowest collider face
+    (a shelf board: the boards above it are parts); ValueError when no box, or two boxes, match within SUPPORT_TOL.
     Every collider must be an axis-aligned box in the asset frame (ValueError names one that is not)."""
     m, d = _compiled(model)
     Rz = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])          # Rz(-90 deg): asset front (world -y after Rx(90)) -> -x
@@ -192,7 +198,15 @@ def furniture(model: str):
         if m.geom_type[g] != mujoco.mjtGeom.mjGEOM_BOX or not np.allclose(np.sort(np.abs(R), axis=None)[-3:], 1.0, atol=1e-6):
             raise ValueError(f"{model}: collider {m.geom(g).name!r} is not an axis-aligned box")
         boxes.append((np.abs(R) @ m.geom_size[g], Rz @ _YUP @ d.geom_xpos[g]))
-    it = max(range(len(boxes)), key=lambda i: boxes[i][1][2] + boxes[i][0][2])
+    tops = [b[1][2] + b[0][2] for b in boxes]
+    if support == 0.0:
+        it = max(range(len(boxes)), key=lambda i: tops[i])
+    else:
+        z0 = min(b[1][2] - b[0][2] for b in boxes)
+        hit = [i for i in range(len(boxes)) if abs(tops[i] - z0 - support) <= SUPPORT_TOL]
+        if len(hit) != 1:
+            raise ValueError(f"{model}: {len(hit)} boxes have their top face {support} m above the lowest face (tops: {sorted(round(t - z0, 4) for t in tops)})")
+        it = hit[0]
     c0 = boxes[it][1]
     rest = [b for i, b in enumerate(boxes) if i != it]
     row = lambda n, b: (n, tuple(float(v) for v in b[0]), tuple(float(v) for v in b[1] - c0))          # noqa: E731
@@ -200,9 +214,9 @@ def furniture(model: str):
 
 
 @lru_cache(maxsize=None)
-def furniture_height(model: str) -> float:
-    """MODEL (asset file): the height of the top face above the lowest collider face."""
-    parts = furniture(model)
+def furniture_height(model: str, support: float = 0.0) -> float:
+    """MODEL (asset file): the height of the top face of `top` (see furniture(model, support)) above the lowest collider face."""
+    parts = furniture(model, support)
     return float(parts[0][1][2] - min(o[2] - h[2] for _, h, o in parts))
 
 

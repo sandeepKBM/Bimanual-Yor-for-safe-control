@@ -1,4 +1,4 @@
-"""envs/table_behind/worlds.py -- the world list of the table-behind tasks (tray6_behind, box_behind, box_stand): the ONE list
+"""envs/table_behind/worlds.py -- the world list of the table-behind task (box_stand): the ONE list
 both methods run (same_worlds ours + theirs); two named single-world variants, `light` and `taskdef_default`.  SIMULATION ONLY.
 """
 from __future__ import annotations
@@ -9,15 +9,13 @@ from world_model.v2.envs.table_behind.base_episode import _contents_kg  # noqa: 
 
 
 def light_world(task, seed=None):
-    """variant `light`: smoke world of a table-behind task: tray6 -> TrayWorld (6 mugs), box -> BoxWorld(shelf=False) (task box_behind: no wall shelf).
-    seed None = light (tray: default fills; box: the prior low end); else probe._world(task, seed) (the e2e world list)."""
+    """variant `light`: smoke world of a table-behind task (box_stand): BoxWorld with the task's world_kw.
+    seed None = light (the prior low end of the contents); else probe._world(task, seed) (the e2e world list)."""
     from dataclasses import replace
-    if task == "tray6":
-        return SC.TrayWorld(n_cups=6) if seed is None else PR._world("tray6", seed)
-    if task == "box":
+    if task == "box_stand":
         from world_model.v2.core import tasks as TK
-        w = SC.BoxWorld(shelf=False, contents_kg=TK.prior_box("box")[0]) if seed is None else PR._world("box", seed)
-        return replace(w, **dict(TK.task("box_behind").world_kw))
+        w = SC.BoxWorld(contents_kg=TK.prior_box("box_stand")[0]) if seed is None else PR._world("box_stand", seed)
+        return replace(w, **dict(TK.task("box_stand").world_kw))
     raise ValueError(task)
 
 
@@ -30,7 +28,7 @@ def taskdef_default_world(task):
     return CS.build_world(task)
 
 
-VARIANTS = {"light": light_world, "taskdef_default": taskdef_default_world}      # the two named worlds of a task; they differ for the box tasks
+VARIANTS = {"light": light_world, "taskdef_default": taskdef_default_world}      # the two named worlds of a task
 
 
 def named_world(variant, task, *a, **kw):
@@ -40,7 +38,7 @@ def named_world(variant, task, *a, **kw):
 
 def behind_world(task, i, nominal=False):
     """THE world list of the carry tasks, for BOTH methods (same_worlds ours + theirs): (seed, world) of world i of `task` (a table-behind task or a fixed-base one) =
-    probe._seed("e2e", base task, i) and probe._world(base task, seed) (full prior box) with the task's world_kw (box_behind / box_stand: shelf=False), with the scene GEOMETRY drawn from
+    probe._seed("e2e", base task, i) and probe._world(base task, seed) (full prior box) with the task's world_kw, with the scene GEOMETRY drawn from
     geom_prior.GEOM_PRIOR (own rng: the contents draw is the same as nominal).  nominal=True = the fixed scene (test fixture): the geometry fields at their defaults."""
     from dataclasses import replace
     from world_model.v2.core import tasks as TK
@@ -55,7 +53,7 @@ def behind_world(task, i, nominal=False):
     return seed, (w if nominal else GP.apply(w, GP.draw(task, i)))
 
 
-def heaviest_seed(n=40, task="tray6"):
+def heaviest_seed(n=40, task="box_stand"):
     best = (-1.0, None)
     for sd in range(n):
         w = PR._world(task, sd)

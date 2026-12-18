@@ -30,7 +30,7 @@ def test_error_record_runs_again(tmp_path):
     assert R3.done_worlds(tmp_path) == {0}
 
 
-@pytest.mark.parametrize("kw", [dict(task="tray6_behind"), dict(spec="mock:geo:ok"), dict(noise="table")])
+@pytest.mark.parametrize("kw", [dict(task="pot"), dict(spec="mock:geo:ok"), dict(noise="table")])
 def test_other_configuration_refused(tmp_path, kw):
     _rec(tmp_path, 0)
     _rec(tmp_path, 3, **kw)

@@ -1,6 +1,6 @@
 """assets.py -- MolmoSpaces data paths, house extraction from the local val shard, texture-stripped XML copies,
 object-pack presence check.  OFFLINE: reads only local files (no network here; the shard was fetched earlier by
-HF byte-range reads, see docs/status/molmospaces_integration_plan.md).  Never imports tray_rep or any YOR driver.
+HF byte-range reads).  Never imports tray_rep or any YOR driver.
 
 Data root: env HOUSE_DATA (default /data/local/ss5772/molmospaces/assets).  Never /common/users or home.
 License policy (plan section 1.1/6): code Apache-2.0; data odc-by / cc-by-4.0; THOR pack license NOT read; do not

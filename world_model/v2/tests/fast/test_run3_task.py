@@ -7,7 +7,7 @@ from world_model.v2.core import task_load as TL
 from world_model.v2.proposer import mock as MK
 from world_model.v2.runs.carry import run3_geo as R3
 
-NINE = ("box", "box_behind", "box_stand", "pot", "tray2", "tray4", "tray6", "tray6_behind")
+NINE = ("box_stand", "pot")
 
 
 def test_task_is_required(tmp_path):
@@ -45,9 +45,7 @@ def test_motion_follows_the_task_fields():
     steps, rec = MK._motion("box_stand")
     assert [s["skill"] for s in steps] == ["grasp", "lift", "base_move", "place", "release"] and set(rec) == {"0", "1", "2", "3"}
     assert steps[2]["args"]["route"] == [dict(line=-0.5), dict(turn=180.0), dict(line=0.5)] and steps[3]["args"]["support"] == "counter2"
-    s3, _ = MK._motion("tray6_behind")
-    assert s3[1]["args"]["route"] == [dict(line=-0.5), dict(turn=180.0), dict(line=0.5)] and s3[2]["args"]["support"] == "counter2"
-    assert MK._motion("box")[0][-2]["args"]["support"] == "shelf" and MK._motion("pot")[0][-2]["args"]["support"] == "counter"
+    assert MK._motion("pot")[0][-2]["args"]["support"] == "counter"
 
 
 def test_loader_rules_for_the_new_keys(tmp_path):

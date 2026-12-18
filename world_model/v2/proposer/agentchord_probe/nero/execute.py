@@ -124,7 +124,7 @@ def same_world_trial(task, i, plan_dir, mon_period=0.1, edge_settle=0.3, cmd=Non
     from world_model.v2.backends.carry import probe as P
     from world_model.v2.backends import strict_claw
     strict_claw.install()
-    if task.endswith("_behind"):                                   # table-behind tasks (swerve base): behind.run_world on world i of smoke.behind_world; cmd = the base speed cap command
+    if TK.task(task).base:                                         # table-behind tasks (swerve base): behind.run_world on world i of smoke.behind_world; cmd = the base speed cap command
         from world_model.v2.proposer.agentchord_probe.nero import behind as BH
         return BH.same_world_trial(task, i, plan_dir, cmd, mon_period, edge_settle)
     pj = pathlib.Path(plan_dir)

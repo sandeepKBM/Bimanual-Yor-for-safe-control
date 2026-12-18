@@ -19,7 +19,7 @@
 # eval_flow_samples=8 is what actually dominated wall clock in the
 # single-GPU runs (272949/273001/273272), not the ~1.4k train batches/epoch.
 # See train_bimanual_floq_ddp.py's module docstring for the full rationale
-# and docs/runbooks/slurm.md / docs/runbooks/slurm_rules_vendor_skill.md for
+# and docs/runbooks/slurm.md for
 # the node-selection reasoning.
 #
 # NODE PINNING NOTE: no --nodelist here on purpose. Live `scontrol show node`

@@ -223,7 +223,7 @@ A reply is valid only if all of the following hold:
 3. probes: each measuring skill appears once, in the order it runs; every skill in probes is the probe handle of at least one failure mode and every skill used as a probe handle is in probes. The checker may skip a probe that its own limits do not allow.
 4. A number appears only in the arguments of steps and in the step indices of failure_modes; there is no number about the contents anywhere else.
 5. steps: at most {S.MAX_STEPS} steps; each skill is a step skill of the skill cards and each argument is inside the range on its card; all lengths are metres in the world frame. The last step is release, exactly one place comes directly before it, and there is at most one base_move.
-6. recoveries: every motion step (lift, move, place, base_move) has at least one recovery skill from the recovery cards; the keys are the 0-based step indices as strings; only the first recovery listed for a step is executed. Recoveries take no "covers" field.
+6. recoveries: every motion step (lift, move, place, base_move) has at least one recovery skill from the recovery cards; the keys are the 0-based step indices as strings; only the first recovery listed for a step is executed. Steps of one carry part share one recovery: all move and base_move steps (after the grasp, when there is one) are one part, so their first recoveries must be the same skill (a plan that gives them different recoveries is rejected). Recoveries take no "covers" field.
 7. fallback: 1 to 3 recovery skills, run if the whole plan is not admitted (nothing has moved yet; the object is on its start support).
 8. The plan is rejected if its object ends farther from the task goal than the goal tolerance, or not on the named support.
 9. The reply has no speed or acceleration field: the checker admits or slows the plan.
@@ -331,6 +331,18 @@ def reask_evidence_block(ev):
     return "\n\n".join(parts) + "\n"
 
 
+def _rejection_line(i, at):
+    """the REJECTION line of attempt i.  feedback = text (the default; core/config.py): the raw reason strings, byte-identical to the line before the typed record existed.
+    feedback = typed | typed_images | critic: the code-computed failure record of the attempt (backends/failure_record.py: summary + JSON) in place of the reason strings; an attempt without a record keeps the reason strings."""
+    from world_model.v2.core.config import config
+    rec = at.get("record")
+    if rec and config().feedback in ("typed", "typed_images", "critic"):
+        from world_model.v2.backends import failure_record as FR
+        return (f"REJECTION {i}: stage={at['stage']}; FAILURE RECORD computed by code from the checkers (summary, then JSON; each number carries its unit and tag): "
+                f"{rec.get('summary', '')} JSON: {FR.prompt_json(rec)}")
+    return f"REJECTION {i}: stage={at['stage']}; reasons: " + json.dumps(list(at["reasons"]))
+
+
 def rejection_prompt(task, attempts, facts=None, world=None, prefix=None, named_failed=None):
     """Rule 2 re-ask after a REJECTED plan (user 11-09: no cap on re-asks).  attempts = [{"plan": <validated plan dict or None>, "reply": <raw reply text>, "stage", "reasons"}, ...]
     oldest first.  The prompt = the original prompt + every rejected plan with the checker's structured rejection.  Only what the checker said: no truth, no world seed."""
@@ -348,7 +360,7 @@ def rejection_prompt(task, attempts, facts=None, world=None, prefix=None, named_
         body = (json.dumps(S.reply_of(pl), sort_keys=True)
                 if pl and pl.get("status") == "ok" else "(the reply did not parse or validate; raw reply follows)\n" + str(at.get("reply") or ""))
         parts += [f"REJECTED PLAN {i} (JSON):", body,
-                  f"REJECTION {i}: stage={at['stage']}; reasons: " + json.dumps(list(at["reasons"])), ""]
+                  _rejection_line(i, at), ""]
     parts.append("The checker rejected the plan above; it was not run (stages: parse/schema = the reply format or ranges; compile = the plan's own consistency with the task; "
                  "planner = the arms cannot build it). Give a COMPLETE plan in the same JSON format. " + RETURN_MARK)
     return "\n".join(parts)
@@ -378,7 +390,7 @@ GEO_SYSTEM = (
 def geo_system():
     """the system prompt of every geometry request (deterministic; the allowed probe and query ids are read from the cards and the schema)."""
     from world_model.v2.proposer import geo_schema as GSC
-    return GEO_SYSTEM.format(probes=", ".join(GSC._probe_ids()), queries=", ".join(GSC.QUERY_SKILLS))
+    return GEO_SYSTEM.format(probes=", ".join(GSC._probe_ids()), queries=", ".join(GSC.ACTOR_QUERY_SKILLS))
 
 
 def geom_probe_on():

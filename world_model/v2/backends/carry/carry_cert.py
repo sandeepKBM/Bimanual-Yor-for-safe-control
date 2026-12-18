@@ -1,7 +1,7 @@
 """backends/carry/carry_cert.py -- static admission of an HPP carry plan per contents cell, and the worlds and seeds of the carry tasks.  SIMULATION ONLY.
 
 The robot's belief about the hidden contents is a CELL: a contents-mass interval x the full COM set (placement unknown).
-  tray{n}   n mugs visible (ASSUMED), fill per mug in TRAY_FILL_CELLS, mugs anywhere inside the rim
+  tray{n}   n mugs visible (ASSUMED; the coffee tray tray0 has none), fill per mug in TRAY_FILL_CELLS, mugs anywhere inside the rim
   box       contents mass in [0.5, 1.0], ..., [4.5, 5.0] kg, COM anywhere in the interior
 STATIC rows (exact under MODEL at each path sample; corner checks over the cell's contents vertices x the acceleration box; guarantee `sampled`):
   torque_payload   ARM-SIDE envelope u* (joint torque, arm vertical load vs the payload rating) of the COMMANDED lever split (carry.LeverCtl) at the plan's path samples, <= U_ADMIT
@@ -33,7 +33,7 @@ A_MIN = 0.05                                            # m/s^2, ASSUMED: slower
 
 
 def plan_key(task):
-    """which carry.PLANS entry / support applies: "tray" (tray2/4/6) | "pot" | "box"."""
+    """which carry.PLANS entry / support applies: "tray" (tray0) | "pot" | "box" (box_stand)."""
     return "tray" if task.startswith("tray") else ("pot" if task == "pot" else "box")
 
 
@@ -108,7 +108,7 @@ def support_row(task, spec, contents, world, disp=None):
     else:
         yaw = float(getattr(world, "obj_yaw", 0.0) or 0.0)
         tops = SC.support_tops(world)
-        sup = tops["shelf"] if plan_key(task) == "box" else tops["counter"]
+        sup = tops["counter"]
         dest = o_ref + (sum(np.asarray(dl, float) for _, dl in CR.plan_moves(plan_key(task))) if disp is None else np.asarray(disp, float))
     disc = None
     if task == "pot":     # MODEL: the pot's contact is its bottom disc, radius R + t (pan/scene.py:102, cylinder geom "pan_bottom")

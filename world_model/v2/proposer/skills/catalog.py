@@ -84,7 +84,7 @@ class SkillEntry:
     card: dict = field(default_factory=dict)   # what the LLM sees (no contents prior, no hidden truth)
 
 
-_CALIB = "world_model/v2/nero/results/probe_calib_poslift_2026-11-09/CALIB.json"
+_CALIB = "world_model/v2/nero/results/probe_calib_poslift_2026-11-09/CALIB.json"      # the poslift method's file: WEIGH.noise below documents it; the cards show weigh_residuals(task) (the file the probe reads)
 _WEIGH_TRACKER = "carry.LeverCtl (FL-MPC, pre-11-07): the poslift calibration was run under it (design D8); the numbers are conditional on it"
 
 _EPS_LO = Bound(0.0, 0.0766, "MEASURED", f"{_CALIB} eps.EPS_LO: max over n = 20 worlds per task, noise-free reads; lower-bound residual after lift-off", "kg")
@@ -257,15 +257,34 @@ class SkillCard:
     offered: bool = True           # False: written for a skill that is not a plan step / query yet; never shown
     tasks: tuple | None = None     # None = every task; else the task ids that see it
 
-    def render(self, facts):
+    def render(self, facts, task=None):
+        """task: read by the limit entries that depend on it (`takes_task`: the weigh residuals of the task's calibration file); None = the probe method's default file."""
+        lim = lambda e: RC.limit(e, facts) if isinstance(e, str) else ((e(facts, task) if getattr(e, "takes_task", False) else e(facts)) if callable(e) else dict(RC.fmt(e, facts)))
         return dict(id=self.id, kind=self.kind, mechanism=RC.fmt(self.mechanism, facts), inputs=RC.fmt(list(self.inputs), facts), changes=RC.fmt(self.changes, facts),
-                    limits=[RC.limit(e, facts) if isinstance(e, str) else (e(facts) if callable(e) else dict(RC.fmt(e, facts))) for e in self.limits], cannot=RC.fmt(list(self.cannot), facts))
+                    limits=[lim(e) for e in self.limits], cannot=RC.fmt(list(self.cannot), facts))
 
 
 def _lit(name, bound, unit=None):
     """a limit entry from a catalog Bound: value [lo, hi], or just hi for an upper limit (lo = -inf: the name says "at_most")."""
     v = bound.hi if bound.lo == -INF else [bound.lo, bound.hi]
     return dict(name=name, value=v, unit=unit or bound.unit, tag=bound.tag, src=bound.src)
+
+
+def weigh_residuals(task=None):
+    """(EPS_LO, EPS_FREE) of the weigh as tagged Bounds, from the CALIB the probe itself reads for `task` (proposer/robot_facts.weigh_residuals through core/registry FACTS: stack/ imports no
+    adapter).  The module constants _EPS_LO / _EPS_FREE are the 11-09 poslift file's and are not shown to the proposer (2026-12-15 review: the shelf card showed 0.0766 / 0.0316 where its own
+    file says otherwise).  Raises when the file or its eps is missing."""
+    from world_model.v2.core import registry as RG
+    r = RG.get("facts", "weigh_residuals")(task)
+    return tuple(Bound(0.0, r[k]["value"], r[k]["tag"], r[k]["src"], r[k]["unit"]) for k in ("EPS_LO", "EPS_FREE"))
+
+
+def _weigh_residual(i, name):
+    """a limit entry of the weigh card: weigh_residuals(task)[i] (0 = lower bound, 1 = free interval); skill_cards passes the task."""
+    def entry(facts, task=None):
+        return _lit(name, weigh_residuals(task)[i])
+    entry.takes_task = True
+    return entry
 
 
 def _weigh_range(facts):
@@ -335,13 +354,12 @@ CARDS = {c.id: c for c in (
               "(the hold pose backed off by the stand-off below along each claw's approach axis, claws fully open) and from there straight along the approach axis to the planned hold pose, at which each "
               "claw centre point is on its tab; then the nut of each claw's lead screw is driven until the jaws close on the tab (the nut force is the actuator limit; the closing time is below). "
               "In the simulation the closed claw is a rigid weld. side same puts the left claw on the +y tab and the right claw on the -y tab; swap exchanges them. roll_deg turns a claw "
-              "about its approach axis (null = the solver chooses, 0 or 180); pitch_deg tilts the approach direction about the object's x axis, positive = both claw tips point down. "
+              "about its approach axis (null = the solver chooses, 0 or 180). The tilt of the claws about the object's x axis is not an argument: the planner solves it (claw tips down up to {claw_tilt_down_deg} deg, up up to {claw_tilt_up_deg} deg). "
               "The base does not move during the grasp, and the object stands on its start support throughout it.",
-              (dict(name="side", type="string", unit="-", range="same | swap"), dict(name="roll_deg", type="number or null", unit="deg", range="null | 0 | 180"),
-               dict(name="pitch_deg", type="number", unit="deg", range="{grasp_pitch_range_deg}")),
+              (dict(name="side", type="string", unit="-", range="same | swap"), dict(name="roll_deg", type="number or null", unit="deg", range="null | 0 | 180")),
               "The joint positions of both arms (they move to the hold pose), the opening of both claws (closed on the tabs), and what is held (the object).",
               ("claw_nut_force_N", "claw_jaw_gap_open_m", "claw_jaw_gap_closed_m", "claw_handle_thickness_m", "claw_grasp_clearance_per_side_m", "arm_joint_speed_deg_s",
-               "grasp_pitch_range_deg"),
+               "claw_tilt_down_deg", "claw_tilt_up_deg"),
               ("set the squeeze force: the nut force is the actuator limit and the squeeze force of the real claw is unknown", "grasp a tab thicker than the closed jaw gap", "grasp without a hold pose "
                "inside the joint ranges and clear of the world: the planner refuses", "move the base or the object")),
     # ---- recoveries
@@ -377,7 +395,7 @@ CARDS = {c.id: c for c in (
               "The joint positions of both arms: both claws rise by at most {probe_height_cap_m} m during the probe and are moved back to the start height before it ends. The claws stay "
               "closed and the object stays held.",
               ("probe_height_step_m", "probe_height_step_min_m", "probe_height_cap_m", "probe_hold_per_step_s", "probe_torque_noise_Nm", "arm_payload_kg_per_arm", "arm_joint_torque_limit_Nm",
-               _weigh_range, _lit("weigh_residual_lower_bound", _EPS_LO), _lit("weigh_residual_free_interval", _EPS_FREE),
+               _weigh_range, _weigh_residual(0, "weigh_residual_lower_bound"), _weigh_residual(1, "weigh_residual_free_interval"),
                _lit("weigh_row_rung_utilisation_at_most", WEIGH.own_limits[0][1]), _lit("weigh_row_rung_overshoot_at_most", WEIGH.own_limits[1][1])),
               ("give the position or the height of the contents, or how they are split between the arms: it reads the vertical load only",
                "separate the contents' mass from the object's mass: the empty object mass is a number in the scene facts",
@@ -464,7 +482,7 @@ def skill_cards(task, kinds=None, facts=None):
             continue
         if c.id == "base_move" and task in TK.GRASP_TASKS:
             c = _base_move_with_arms(c)
-        out.append(c.render(facts))
+        out.append(c.render(facts, task))
     return out
 
 

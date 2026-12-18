@@ -156,7 +156,7 @@ def _review_note(v):
     return None if v is None else f"DIAGNOSTIC review: base-move sweep clearance {float(v) * 1e3:g} mm"
 
 
-def done_worlds(out, task=None, spec=None, noise=None, review_base_clearance_m=None, nominal=False):
+def done_worlds(out, task=None, spec=None, noise=None, review_base_clearance_m=None, nominal=False, feedback="text", critic_spec=None):
     """-> the worlds --resume skips: a record of this schema whose outcome is not "error" (a crashed world runs again).  With task / spec / noise given, a finished record of
     another task, proposer spec, noise, scene (--nominal or drawn) or review clearance is refused (SystemExit naming the worlds): one --out folder holds one configuration."""
     done, other = set(), []
@@ -170,6 +170,9 @@ def done_worlds(out, task=None, spec=None, noise=None, review_base_clearance_m=N
             got = (d.get("task"), (d.get("proposer") or {}).get("spec"), (d.get("geometry") or {}).get("noise"), bool(has) and any(str(a).startswith(note) for a in has) if note else not has)
             if got != (task, spec, noise, True):
                 other.append(f"{p.name}: task {got[0]}, spec {got[1]}, noise {got[2]}, review clearance {'matches' if got[3] else 'differs'}")
+                continue
+            if (d.get("feedback", "text"), (d.get("critic") or {}).get("spec")) != (feedback, critic_spec):
+                other.append(f"{p.name}: feedback {d.get('feedback', 'text')}, critic {(d.get('critic') or {}).get('spec')}")
                 continue
             if bool(d.get("nominal_scene")) != bool(nominal):
                 other.append(f"{p.name}: {'fixed' if d.get('nominal_scene') else 'drawn'} scene")
@@ -298,6 +301,10 @@ def write_config(out, a, gcfg_d, worlds):
                err_table=dict(path=str(errp), sha256=GL._sha(errp) if errp.exists() else None, tag="MEASURED worlds 0..49 (in-sample for Run 3)"), assumptions=GL.assumptions_list(),
                review_base_clearance_m=gcfg_d.get("review_base_clearance_m"), planner="hpp (the only carry planner, USER 2026-12-09)", hpp_dir=gcfg_d.get("hpp_dir"),
                feasibility_tag=_feasibility_tag(a.task))
+    cfg.update(feedback=gcfg_d.get("feedback") or "text")             # the EFFECTIVE mode of the run (the one GeoCfg gets)
+    if cfg["feedback"] != "text":
+        if gcfg_d["feedback"] == "critic":
+            cfg.update(critic=dict(spec=gcfg_d.get("critic_spec"), budget=gcfg_d.get("critic_budget"), info=LLM.info(gcfg_d["critic_spec"])))
     _write_atomic(Path(out) / "CONFIG.json", cfg)
     return cfg
 
@@ -321,6 +328,11 @@ def main(argv=None):
     ap.add_argument("--hpp-dir", default=None, help="where the HPP problems and their solution cache go (default <out>/hpp; the cache key is the problem content, so a shared dir makes a rerun a cache hit)")
     ap.add_argument("--hpp-timeout-s", type=float, default=None, help="override of the HPP solve timeout per world")
     ap.add_argument("--task", default=None, help="a registered carry task (required, except with --summarize)")
+    ap.add_argument("--feedback", default=None, choices=GL.FEEDBACK_MODES,
+                    help="what the actor gets after a rejection: text | typed (the failure record) | typed_images (record + failure renders) | critic (record + a second model's advice, needs --critic-spec).  Default: core/config.py (BIMANUAL_FEEDBACK, text)")
+    ap.add_argument("--critic-spec", default=None, help="the critic's model spec (proposer/pan/llm.py string or mock:critic:<fixed|whatif|invalid|invented|garbage>); its cache is <cache>_critic.  Default: core/config.py (BIMANUAL_CRITIC_SPEC)")
+    ap.add_argument("--critic-budget", type=int, default=None, help="critic requests per world, counted apart from --plan-budget.  Default: core/config.py (USER 2026-12-15: 8)")
+    ap.add_argument("--replay-advice", action="store_true", help="evaluation only (--feedback critic): replay each advised edit through the checkers and record the verdict (core/config.py critic_replay); never shown to the actor")
     ap.add_argument("--summarize", action="store_true")
     ap.add_argument("--cause", default="", help="why this run exists; written to README.md")
     ap.add_argument("--no-finish", action="store_true", help=argparse.SUPPRESS)   # screen_worlds finishes the folder itself
@@ -336,19 +348,33 @@ def main(argv=None):
         raise SystemExit(f"--task is required (a registered carry task: {', '.join(carry_tasks())})")
     if a.task not in carry_tasks():
         raise SystemExit(f"unknown task {a.task!r}: run3_geo takes a registered carry task ({', '.join(carry_tasks())})")
-    if is_live(a.spec) and a.procs > 1:
-        raise SystemExit(f"--procs {a.procs} refused: a live spec ({a.spec}) runs one LLM call at a time (sequential worlds)")
+    from world_model.v2.core.config import config
+    cfg = config()                                                 # the one source of the actor-critic settings; a flag overrides it
+    a.feedback = a.feedback or cfg.feedback
+    a.critic_spec = a.critic_spec or (cfg.critic_spec if a.feedback == "critic" else None)
+    a.critic_budget = int(cfg.critic_budget if a.critic_budget is None else a.critic_budget)
+    if a.feedback == "critic" and not a.critic_spec:
+        raise SystemExit("--feedback critic needs --critic-spec")
+    if a.critic_spec and a.feedback != "critic":
+        raise SystemExit("--critic-spec is used only with --feedback critic")
+    if (is_live(a.spec) or (a.critic_spec and is_live(a.critic_spec))) and a.procs > 1:
+        raise SystemExit(f"--procs {a.procs} refused: a live spec ({a.spec}, critic {a.critic_spec}) runs one LLM call at a time (sequential worlds)")
     worlds = parse_worlds(a.worlds)
     out.mkdir(parents=True, exist_ok=True)
     (out / "worlds").mkdir(exist_ok=True)
     clean_tmp(out)
-    done = done_worlds(out, a.task, a.spec, a.noise, a.review_base_clearance_m, nominal=a.nominal) if a.resume else set()
+    done = done_worlds(out, a.task, a.spec, a.noise, a.review_base_clearance_m, nominal=a.nominal, feedback=a.feedback, critic_spec=a.critic_spec) if a.resume else set()
     todo = [i for i in worlds if i not in done]
     cache = Path(a.cache) if a.cache else out / "llm_cache"
     cache.mkdir(parents=True, exist_ok=True)
     gd0 = dict(spec=a.spec, cache_dir=str(cache), offline=bool(a.offline), noise=a.noise, plan_budget=a.plan_budget, callback_budget=a.callback_budget, request_timeout_s=a.timeout_s,
                err_table=a.err_table, out_dir=str(out), task=a.task, review_base_clearance_m=a.review_base_clearance_m,
                hpp_dir=a.hpp_dir, hpp_timeout_s=a.hpp_timeout_s)
+    gd0.update(feedback=a.feedback)                                # ALWAYS (also "text"): GeoCfg.feedback = None would read config().feedback, so an environment setting could turn a "text" run into another mode
+    if a.feedback != "text":
+        gd0.update(critic_spec=a.critic_spec, critic_budget=a.critic_budget)
+        if a.replay_advice or cfg.critic_replay:
+            gd0.update(replay_advice=True)
     write_config(out, a, gd0, worlds)
     jobs = [(a.task, i, dict(gd0, nominal=a.nominal, noise_seed=a.noise_seed_base + i)) for i in todo]
     print(f"run3_geo: {len(worlds)} worlds, {len(done & set(worlds))} done (resume), {len(jobs)} to run; spec {a.spec}, noise {a.noise}, procs {a.procs}", flush=True)

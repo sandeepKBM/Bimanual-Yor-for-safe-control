@@ -82,7 +82,7 @@ def test_tip_corner_worst_is_below_every_corner_and_random_point():
 def test_torque_corner_worst_is_above_every_random_point():
     from world_model.v2.backends import payload_envelope as PE
     from world_model.v2.backends.carry import envelope as E
-    path = PE.scripted_path("box")
+    path = PE.scripted_path("box_stand")
     keys = list(path.offs)
     base = dataclasses.replace(OB.boxed(0.5, 4.0), com_offset_hw=HW)
     be = PE.EnvelopeBackend(None)
@@ -192,8 +192,8 @@ def gw():
 @needs_study
 def test_interval_spec_raises_on_a_set_world(gw):
     with pytest.raises(ValueError, match="set world"):
-        PR.interval_spec("box", 0.5, 4.0, world=gw)
-    assert PR.interval_spec("box", 0.5, 4.0).empty_mass > 0                    # no world: unchanged
+        PR.interval_spec("box_stand", 0.5, 4.0, world=gw)
+    assert PR.interval_spec("box_stand", 0.5, 4.0).empty_mass > 0                    # no world: unchanged
 
 
 @needs_study
@@ -203,34 +203,34 @@ def test_com_offset_hw_and_vertex_specs_of_a_set(gw):
     hw = CS.com_offset_hw(gw)
     assert np.allclose(hw, (c["pos_hw"][0] + r * c["yaw_hw"], c["pos_hw"][1] + r * c["yaw_hw"], c["z_hw"]))
     assert CS.com_offset_hw(None) == (0.0, 0.0, 0.0)
-    vs = CS.vertex_specs("box", 0.5, 4.0, gw)
+    vs = CS.vertex_specs("box_stand", 0.5, 4.0, gw)
     assert len(vs) == len(CS.size_vertices(gw)) == 27
     assert all(sp.com_offset_hw == hw for _, _, sp in vs)
     # each vertex spec sits on ITS crate: the empty COM height is lz / 2 of that crate
     assert all(abs(sp.empty_com[2] - w.box_outer[2] / 2) < 1e-12 for _, w, sp in vs)
-    mem = CS.vertex_corner_members("box", 0.5, 4.0, gw)
+    mem = CS.vertex_corner_members("box_stand", 0.5, 4.0, gw)
     assert len(mem) == 27 * len(OB.com_shifts(hw))
     base = {l: sp for l, _, sp in vs}
     for lab, _, sp, sh in mem:
         assert np.allclose(sp.empty_com - base[lab.split("|")[0]].empty_com, sh) and sp.com_offset_hw == (0.0, 0.0, 0.0)      # the corner is applied to the vertex spec
-    up = CS.upper_spec("box", 0.5, 4.0, gw)
+    up = CS.upper_spec("box_stand", 0.5, 4.0, gw)
     assert up.com_offset_hw == hw and abs(up.empty_com[2] - ST.GW.grown_world(gw).box_outer[2] / 2) < 1e-12
     with pytest.raises(ValueError):
-        CS.vertex_specs("box", 0.5, 4.0, ST.GW.point_world(gw))                # a sim world is not a set
+        CS.vertex_specs("box_stand", 0.5, 4.0, ST.GW.point_world(gw))                # a sim world is not a set
 
 
 @needs_study
 def test_upper_contents_prism_contains_every_vertex_prism(gw):
-    up = CS.upper_spec("box", 0.5, 4.0, gw).contents.P
+    up = CS.upper_spec("box_stand", 0.5, 4.0, gw).contents.P
     lo, hi = up.min(0), up.max(0)
-    for _, w, sp in CS.vertex_specs("box", 0.5, 4.0, gw):
+    for _, w, sp in CS.vertex_specs("box_stand", 0.5, 4.0, gw):
         assert np.all(sp.contents.P >= lo - 1e-12) and np.all(sp.contents.P <= hi + 1e-12)        # nested prisms: support rows over the upper one are a proof under MODEL
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ sweep load_margin (G2)
 @pytest.fixture(scope="module")
-def tray_world():                    # name kept; 11-21: the welded behind task is box_behind (the default hold of the nominal tray refuses, claw-vs-mug 5 mm)
-    return BSW.world_default("box_behind")
+def tray_world():                    # name kept; 11-21: the welded behind task is box_stand (the default hold of the nominal tray refuses, claw-vs-mug 5 mm)
+    return BSW.world_default("box_stand")
 
 
 def _load_pairs_only(m, g1, g2):            # keep robot-vs-crate pairs (a geom of a non-world body): the pairs load_margin must shift

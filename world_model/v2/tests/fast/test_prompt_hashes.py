@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 DATA = Path(__file__).parent / "data" / "prompt_hashes.json"
-TASKS = ("box", "tray2", "tray4", "tray6", "pot", "tray6_behind", "box_behind", "box_stand")
+TASKS = ("pot", "box_stand")
 WORLDS = range(5)
 _PLAN = {"status": "ok", "task": "x", "failure_modes": [], "probes": [], "steps": [{"skill": "release", "args": {}, "why": "w"}], "recoveries": {}, "fallback": []}
 _EV = {"trigger": "T2", "readings": [], "failing_rows": [{"row": "r", "margin": -0.1}], "coverage": []}
@@ -56,7 +56,7 @@ def compute():
 
 def test_prompt_text_byte_identical_to_the_reference():
     ref = json.loads(DATA.read_text())
-    assert len(ref) == 280 and not [k for k, v in ref.items() if "error" in v]
+    assert len(ref) == 70 and not [k for k, v in ref.items() if "error" in v]
     now = compute()
     bad = [k for k, v in ref.items() if now.get(k) != v]
     assert not bad, f"{len(bad)} of {len(ref)} prompt texts changed, e.g. {bad[:5]}"

@@ -1,6 +1,6 @@
 """nav.py -- 2-D route planning for the mocap YOR base in a MolmoSpaces house (Phase 2, SIMULATION only).
 
-Pipeline (docs/status/molmospaces_integration_plan.md section 3.4):
+Pipeline:
   1. occupancy   fine 1 cm grid from UPWARD rays (house collision groups 3+4, static furniture only).  Upward from below
                  the floor so that a start point inside a wall box cannot read as "free"; thin decals (top < 4 cm,
                  rugs) are skipped; anything whose underside is < 1.15 m (robot top 1.05 m) is an obstacle.

@@ -90,6 +90,9 @@ def true_box(m, d, name, names=None):
     ids = entity_geoms(m, name, names)
     if name == CARRIED:
         ids = [g for g in ids if not (m.geom(g).name or "").startswith("tab")]
+    own = [g for g in ids if m.geom(g).name == name]
+    if name != CARRIED and len(ids) > 1 and own and any(d.geom_xpos[g][2] + m.geom_size[g][2] > d.geom_xpos[own[0]][2] + m.geom_size[own[0]][2] + 1e-9 for g in ids):
+        ids = own                      # a shelf (support_top > 0): the entity is board 2 (the box named `name`), another box of the piece is higher; a stand's own box is its highest one (C12 of backends/geom_probe_run.py)
     cyl = [g for g in ids if m.geom_type[g] == _mj().mjtGeom.mjGEOM_CYLINDER]
     lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
     yaw = 0.0
@@ -487,6 +490,23 @@ def _fit_faces(per, support_top_z, rng):
     return lines, tops, yaw, sides
 
 
+def top_consensus(tops_ok):
+    """the cameras' top peaks (z, n, camera, range, occluded) that are not occluded -> (the peaks of the largest set of cameras whose heights agree within TOP_AGREE_M, None) or (None, why).
+    A single camera's top is not observed (it cannot be told from an occlusion-edge row).  A set that another camera CONTRADICTS is not observed either: when a camera outside the set has a credible
+    top higher than the set's by more than TOP_AGREE_M and with at least as many points as the set's weakest camera, the set may be a lower plane that looks like a top (box_shelf w2 zed2i_lab seed 1: two side cameras fitted the L-shaped band of two vertical walls
+    at z 0.606 / 0.614, 73 mm under the lid, while the other two cameras saw 0.683 / 0.668)."""
+    best = max(([u for u in tops_ok if abs(u[0] - t[0]) <= TOP_AGREE_M] for t in tops_ok), key=lambda g: (len({u[2] for u in g}), sum(u[1] for u in g)))
+    cams = {u[2] for u in best}
+    if len(cams) < 2:
+        return None, "top height seen by one camera only: not observed"
+    zb = float(np.average([u[0] for u in best], weights=[u[1] / u[3] ** 2 for u in best]))
+    n_min = min(u[1] for u in best)                    # a dissenter counts only when its peak has at least as many points as the weakest camera of the set (a 63-point peak of a camera that sees a sliver of the board is no dissent)
+    hi = sorted(u[2] for u in tops_ok if u[2] not in cams and u[0] > zb + TOP_AGREE_M and u[1] >= n_min)
+    if hi:
+        return None, f"top height contradicted: camera(s) {hi} see a top more than {TOP_AGREE_M * 1000:.0f} mm above the agreeing cameras' {zb:.4f} m: not observed"
+    return best, None
+
+
 def measure_box(clouds, target_geom_ids, support_top_z=None, rng=None, yaw=None):
     """fit an upright oriented box to one entity from PLANES (design 11-19 phase 2).  Per camera: the top face (highest horizontal plane), the vertical side faces
     (RANSAC lines in xy); yaw = the side-face direction (merged over cameras, weight n_points * range^-2); with the yaw fixed, per camera plane offsets of the 4 signed
@@ -525,14 +545,14 @@ def measure_box(clouds, target_geom_ids, support_top_z=None, rng=None, yaw=None)
     top_z = None
     tops_ok = [t for t in tops if t[4] < OCC_FRAC * t[1]]
     tops_occ = [t for t in tops if t[4] >= OCC_FRAC * t[1]]
-    if tops_ok:                                   # the largest set of cameras whose top heights agree; a single camera's top is not observed (cannot be told from an occlusion-edge row)
-        best = max(([u for u in tops_ok if abs(u[0] - t[0]) <= TOP_AGREE_M] for t in tops_ok), key=lambda g: (len({u[2] for u in g}), sum(u[1] for u in g)))
-        if len({u[2] for u in best}) >= 2:
+    if tops_ok:
+        best, why_top = top_consensus(tops_ok)
+        if best is not None:
             tops_ok = best
         else:
             tops_occ = tops_occ + tops_ok
             tops_ok = []
-            why.append("top height seen by one camera only: not observed")
+            why.append(why_top)
     if tops_ok:
         wt = np.array([t[1] / t[3] ** 2 for t in tops_ok])
         top_z = float(np.average([t[0] for t in tops_ok], weights=wt))
